@@ -75,6 +75,7 @@
     var S = BK.Store, s = S.sync, txt, cls = 'sync';
     if (S.mode === 'demo') { z.innerHTML = '<span class="sync demo">● Exemple — données fictives</span>'; return; }
     if (S.mode === 'device') {
+      var e = S.notice && S.notice.busy ? null : S.essai(); // rien sur l'essai pendant l'activation
       txt = {
         anon: '● Enregistré sur cet appareil',
         free: '● Enregistré sur cet appareil',
@@ -82,11 +83,15 @@
         lapsed: '● Enregistré sur cet appareil (synchro arrêtée)',
         pending: '● Enregistré sur cet appareil — compte injoignable, nouvel essai…'
       }[S.reason] || '● Enregistré sur cet appareil';
-      z.innerHTML = '<span class="sync' + (S.reason === 'pending' ? ' warn' : '') + '">' + esc(txt) + '</span>';
+      if (e && S.reason !== 'pending') {
+        txt = e.plein ? '● Essai gratuit terminé · ' + e.utilises + ' paris enregistrés sur cet appareil, toujours consultables'
+          : '● Essai gratuit : ' + e.utilises + '/' + e.limite + ' paris · enregistrés sur cet appareil';
+      }
+      z.innerHTML = '<span class="sync' + (S.reason === 'pending' || e && e.plein ? ' warn' : '') + '">' + esc(txt) + '</span>';
       return;
     }
     switch (s.status) {
-      case 'synced': txt = '● Synchronisé avec ton compte MatchUp'; cls += ' ok'; break;
+      case 'synced': txt = '● Synchronisé avec ton compte'; cls += ' ok'; break;
       case 'saving': txt = '● Enregistrement…'; break;
       case 'loading': txt = '● Chargement de tes paris…'; break;
       case 'offline': txt = '● Hors connexion — ' + s.pending + ' modif. en attente'; cls += ' warn'; break;
@@ -99,25 +104,44 @@
   /** Bouton du compte, en haut à droite. */
   function acct() {
     var z = $('bk-acct'); if (!z) return;
-    var A = BK.Auth || {};
-    if (!A.ready) { z.innerHTML = '<span class="acct-dot"></span>Compte<span class="acct-long"> MatchUp</span>'; return; }
-    if (!A.user) { z.innerHTML = '<span class="acct-dot"></span>Connexion<span class="acct-long"> MatchUp</span>'; z.classList.remove('on'); return; }
+    var A = BK.Auth || {}, C = caps();
+    if (!A.ready || !A.user) {
+      z.innerHTML = '<span class="acct-dot"></span>' + (A.ready ? 'Connexion' : 'Compte');
+      z.classList.remove('on', 'tagged'); z.removeAttribute('aria-label'); return;
+    }
     var mail = String(A.user.email || 'Mon compte');
+    var tag = C.premium ? 'Premium' : C.abonne ? 'Abonné' : '';
     z.classList.add('on');
-    z.innerHTML = '<span class="acct-dot' + (A.premium ? ' prem' : '') + '"></span><span class="acct-mail">' + esc(mail) + '</span><span class="acct-short">Compte</span>' +
-      (A.premium ? '<span class="acct-tag">Premium</span>' : '');
+    // Sur téléphone, le badge remplace le mot « Compte » : le nom accessible garde tout.
+    z.classList.toggle('tagged', !!tag);
+    z.setAttribute('aria-label', 'Compte ' + mail + (tag ? ' · ' + tag : ''));
+    z.innerHTML = '<span class="acct-dot' + (tag ? ' prem' : '') + '"></span><span class="acct-mail">' + esc(mail) + '</span><span class="acct-short">Compte</span>' +
+      (tag ? '<span class="acct-tag">' + tag + '</span>' : '');
   }
 
   function gate() {
     var z = $('bk-gate'); if (!z) return;
     var S = BK.Store, html = '';
     if (S.notice) {
-      html += '<div class="gate ' + (S.notice.type === 'err' ? 'err' : 'warn') + '"><div class="gate-txt">' + esc(S.notice.text) + '</div>' +
-        '<div class="gate-cta">' + (S.notice.type !== 'err' && S.reason === 'lapsed' ? '<a class="btn btn-primary btn-sm" href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">Réactiver Premium</a>' : '') +
-        '<button class="btn btn-ghost btn-sm" data-act="notice-ok">OK</button></div></div>';
+      var nt = S.notice.type === 'err' ? 'err' : S.notice.type === 'info' ? 'info' : 'warn';
+      html += '<div class="gate ' + nt + '"><div class="gate-txt">' + (S.notice.busy ? '<span class="spin"></span> ' : '') + esc(S.notice.text) + '</div>' +
+        '<div class="gate-cta">' + (S.notice.type !== 'err' && S.reason === 'lapsed' ? '<button class="btn btn-primary btn-sm" data-act="subscribe">Me réabonner</button>' : '') +
+        (S.notice.busy ? '' : '<button class="btn btn-ghost btn-sm" data-act="notice-ok">OK</button>') + '</div></div>';
+    }
+    var e = S.mode === 'device' && !(S.notice && S.notice.busy) ? S.essai() : null;
+    if (e && e.plein) {
+      html += '<div class="gate warn"><div class="gate-txt"><b>Essai gratuit terminé : tes ' + e.utilises + ' paris sont enregistrés.</b> Ils restent consultables, réglables et exportables. ' +
+        'Pour ajouter les suivants (illimités, synchronisés sur tous tes appareils) : ' + esc(prix()) + ', sans engagement.</div>' +
+        '<div class="gate-cta"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner</button>' +
+        (BK.Auth && BK.Auth.user ? '' : '<button class="btn btn-ghost btn-sm" data-act="paywall-login">J\'ai un compte</button>') + '</div></div>';
+    } else if (e && e.restants <= 5) {
+      html += '<div class="gate info"><div class="gate-txt">Plus que <b>' + e.restants + ' pari' + (e.restants > 1 ? 's' : '') + '</b> dans l\'essai gratuit. ' +
+        'Ensuite : ' + esc(prix()) + ', paris illimités et synchronisés sur tous tes appareils.</div>' +
+        '<div class="gate-cta"><button class="btn btn-ghost btn-sm" data-act="subscribe">Voir l\'abonnement</button></div></div>';
     }
     if (S.mode === 'demo') {
-      html += '<div class="gate info"><div class="gate-txt"><b>Exemple, données fictives.</b> Rien de tout ça n\'est enregistré : c\'est pour voir à quoi ressemble ton suivi une fois quelques paris ajoutés.</div>' +
+      html += '<div class="gate info"><div class="gate-txt"><b>Exemple, données fictives.</b> Rien de tout ça n\'est enregistré : c\'est pour voir à quoi ressemble ton suivi une fois quelques paris ajoutés.' +
+        (caps().mu ? '' : ' Les paris 🎾 reliés au programme et leur lecture MatchUp montrent ce qu\'ajoute MatchUp Premium.') + '</div>' +
         '<div class="gate-cta"><button class="btn btn-primary btn-sm" data-act="demo-stop">Commencer avec mes paris</button></div></div>';
     }
     if (S.mode === 'cloud' && S.offers.merge > 0) {
@@ -129,8 +153,8 @@
     }
     if (S.mode === 'device' && S.offers.copy && !S.copyDismissed()) {
       var c = S.offers.copy.n;
-      html += '<div class="gate info"><div class="gate-txt"><b>Ton compte MatchUp contient ' + c + ' pari' + (c > 1 ? 's' : '') + '</b> synchronisé' + (c > 1 ? 's' : '') + ' quand tu étais abonné. ' +
-        'Tu peux les copier sur cet appareil et continuer gratuitement (sans synchro).</div>' +
+      html += '<div class="gate info"><div class="gate-txt"><b>Ton compte contient ' + c + ' pari' + (c > 1 ? 's' : '') + '</b> synchronisé' + (c > 1 ? 's' : '') + ' quand tu étais abonné. ' +
+        'Tu peux les copier sur cet appareil pour les garder sous la main (sans synchro).</div>' +
         '<div class="gate-cta"><button class="btn btn-primary btn-sm" data-act="copy">Les copier ici</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="copy-later">Non merci</button></div></div>';
     }
@@ -230,8 +254,10 @@
     var mv = ST.split(S, 'muValue').find(function (x) { return x.key === 'Dans le sens de la value'; });
 
     if (!S.bets.length && writable()) {
-      z.innerHTML = alerts(g) + '<div class="empty"><div class="empty-ico">🎾</div><h3>Aucun pari pour l\'instant</h3>' +
-        '<p>Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main pour les autres sports.</p>' +
+      var e0 = BK.Store.essai();
+      z.innerHTML = alerts(g) + '<div class="empty"><div class="empty-ico">' + (caps().mu ? '🎾' : '💰') + '</div><h3>Aucun pari pour l\'instant</h3>' +
+        '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main pour les autres sports.'
+          : 'Ajoute ton premier pari en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div></div>';
       return;
@@ -389,8 +415,11 @@
     var settled = S.bets.filter(ST.isSettled);
     var lies = settled.filter(function (b) { return b.selections && b.selections.length === 1 && b.selections[0].mu; });
     if (!lies.length) {
-      return '<div class="card"><div class="card-h"><h3>🎾 Lecture MatchUp</h3></div><p class="hint">Les paris tennis ajoutés depuis le programme MatchUp seront découpés ici : surface, circuit, tour du tableau, type de marché' +
-        (caps().premium ? ', value MatchUp, style de jeu et cote du marché' : '') + '.</p></div>';
+      if (!caps().mu) {
+        return '<div class="card"><div class="card-h"><h3>🎾 Lecture MatchUp</h3><span class="hint">avec MatchUp Premium</span></div><p class="hint">Avec MatchUp Premium, tes paris tennis ajoutés depuis le programme sont découpés ici : surface, circuit, tour du tableau, value MatchUp, style de jeu, cote face au marché. ' +
+          '<a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></p></div>';
+      }
+      return '<div class="card"><div class="card-h"><h3>🎾 Lecture MatchUp</h3></div><p class="hint">Les paris tennis ajoutés depuis le programme MatchUp seront découpés ici : surface, circuit, tour du tableau, type de marché, value MatchUp, style de jeu et cote du marché.</p></div>';
     }
     var full = lies.some(function (b) { return b.selections[0].mu.full !== false; });
     var dims = MU_DIMS.filter(function (d) { return full || !d[3]; });
@@ -454,48 +483,116 @@
     if (c) c.innerHTML = SPLIT_HEAD + splitRows(ST.split(BK.Store.state, t));
   }
 
-  /* ── Compte MatchUp ───────────────────────────────────────────────────── */
-  var PERKS = '<ul class="perks"><li>Cotes du programme pré-remplies</li><li>Photo de l\'analyse MatchUp au moment du pari (value, styles, proba)</li>' +
-    '<li>Paris tennis réglés tout seuls après le match</li><li>Tes paris synchronisés sur tous tes appareils</li></ul>';
-
-  function accountHTML() {
-    var A = BK.Auth || {}, S = BK.Store, L = LINKS();
-    if (!A.user) {
-      return '<p class="hint">Pas connecté. Le site marche entièrement sans compte : tes paris restent sur cet appareil.</p>' +
-        '<p class="acct-p"><b>Abonné MatchUp Tennis ?</b> Connecte ton compte pour avoir en plus :</p>' + PERKS +
-        '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="login">Connecter mon compte MatchUp</button>' +
-        '<a class="btn btn-ghost btn-sm" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></div>';
-    }
-    var who = '<p class="acct-p">Connecté : <b>' + esc(A.user.email || '') + '</b> · ' + (A.premium ? '<span class="pos">Premium ✓</span>' : 'compte gratuit') + '</p>';
-    var etat;
-    if (A.premium && S.mode === 'cloud') etat = '<p class="hint">Cotes, analyse et règlement automatique actifs. Tes paris sont synchronisés : tu les retrouves sur tous tes appareils, visibles de toi seul.</p>';
-    else if (A.premium) etat = '<p class="hint">Cotes, analyse et règlement automatique actifs. La synchro entre appareils n\'est pas encore activée : tes paris restent sur cet appareil (exporte-les pour en changer).</p>';
-    else etat = '<p class="hint">Le compte gratuit n\'ajoute rien ici : avec MatchUp Premium tu aurais en plus :</p>' + PERKS;
-    var offre = '';
-    if (S.mode === 'device' && S.offers.copy) offre = '<p class="hint">Ton compte contient ' + S.offers.copy.n + ' pari(s) d\'une période Premium. <button class="lnk" data-act="copy">Les copier sur cet appareil</button></p>';
-    if (S.mode === 'cloud' && S.offers.merge) offre = '<p class="hint">' + S.offers.merge + ' pari(s) de cet appareil ne sont pas sur ton compte. <button class="lnk" data-act="merge">Les ajouter</button></p>';
-    return who + etat + offre + '<div class="row-btns">' +
-      (A.premium ? '' : '<a class="btn btn-primary btn-sm" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Passer Premium ↗</a><button class="btn btn-ghost btn-sm" data-act="refresh-premium">J\'ai pris Premium : actualiser</button>') +
-      '<button class="btn btn-ghost btn-sm" data-act="logout">Se déconnecter</button></div>';
+  /* ── Compte et abonnement ─────────────────────────────────────────────── */
+  function prix() { return (BK.CONF && BK.CONF.PRIX) || '5\u00a0€/mois'; }
+  var OFFRE = '<ul class="perks"><li>Paris illimités</li><li>Synchronisés sur tous tes appareils (téléphone, ordinateur)</li>' +
+    '<li>Sans engagement : tu résilies en deux clics, depuis Réglages</li></ul>';
+  var PREMIUM_PLUS = '<ul class="perks"><li>Le programme tennis du jour : un pari en deux touches</li><li>Cotes et analyse MatchUp au moment du pari (value, styles, proba)</li>' +
+    '<li>Paris tennis réglés tout seuls après le match</li></ul>';
+  /** « 19 janvier 2027 » (heure de Paris). */
+  function jour(iso) {
+    var t = Date.parse(iso || '');
+    if (!isFinite(t)) return '';
+    try { return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' }); }
+    catch (_) { return U.fdate(U.today(t)); }
   }
 
-  function loginModal(msg) {
-    var L = LINKS();
-    modal('Compte MatchUp Tennis', '<form class="bk-form" data-form="login" autocomplete="on">' +
-      '<p class="hint">Mêmes identifiants que sur matchup-tennis.fr. Ta session ici est indépendante : te déconnecter d\'un site ne déconnecte pas l\'autre.</p>' +
-      '<label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" inputmode="email" required></label>' +
-      '<label class="f"><span>Mot de passe</span><input name="password" type="password" autocomplete="current-password" required></label>' +
+  function accountHTML() {
+    var A = BK.Auth || {}, S = BK.Store, C = caps(), L = LINKS(), ac = S.access || {}, ab = ac.abonnement || {};
+    var e = S.essai();
+    var essaiTxt = !e ? '' : e.plein
+      ? '<p class="hint">Essai gratuit terminé : <b>' + e.utilises + '</b> paris enregistrés sur cet appareil.</p>'
+      : '<p class="hint">Essai gratuit : <b>' + e.utilises + '/' + e.limite + '</b> paris enregistrés sur cet appareil.</p>';
+    if (!A.user) {
+      return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prix()) + '</b></p>' + OFFRE +
+        '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + esc(prix()) + '</button>' +
+        '<button class="btn btn-ghost btn-sm" data-act="login">J\'ai déjà un compte</button></div>' +
+        '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p>';
+    }
+    var who = '<p class="acct-p">Connecté : <b>' + esc(A.user.email || '') + '</b></p>', etat = '', btns = [];
+    if (C.premium) {
+      etat = '<p class="acct-p"><span class="pos">MatchUp Premium ✓</span> · Bankroll Manager inclus</p>' +
+        '<p class="hint">Paris illimités ' + (S.mode === 'cloud' ? 'et synchronisés sur tous tes appareils' : '(synchro entre appareils pas encore activée : tes paris restent sur cet appareil, exporte-les pour en changer)') +
+        ', programme MatchUp avec cotes et analyse, règlement automatique.</p>';
+      if (ab.actif) {
+        etat += '<div class="alert">Tu paies aussi l\'abonnement Bankroll à ' + esc(prix()) + ' : il ne te sert à rien avec Premium. ' +
+          '<button class="lnk" data-act="portail">Le résilier</button></div>';
+      }
+    } else if (ab.actif) {
+      var fin = jour(ab.fin);
+      etat = '<p class="acct-p"><span class="pos">Abonnement Bankroll Manager ✓</span> · ' + esc(prix()) + '</p>' +
+        '<p class="hint">' + (ab.resilie ? 'Résilié : ton accès continue jusqu\'au ' + esc(fin) + '.'
+          : ab.statut === 'past_due' ? 'Le dernier prélèvement n\'est pas passé : mets ta carte à jour pour garder l\'accès.'
+            : fin ? 'Prochain prélèvement le ' + esc(fin) + '.' : '') + ' Paris illimités, synchronisés sur tous tes appareils.</p>';
+      btns.push('<button class="btn btn-ghost btn-sm" data-act="portail">' + (ab.resilie ? 'Reprendre mon abonnement' : ab.statut === 'past_due' ? 'Mettre ma carte à jour' : 'Gérer ou résilier') + '</button>');
+      etat += '<p class="hint">Le programme tennis, les cotes et l\'analyse MatchUp ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>';
+    } else if (!ac.connu) {
+      etat = '<p class="hint">' + (S.reason === 'unavailable' ? 'Compte connecté : l\'abonnement n\'est pas encore disponible sur ce site.' : '<span class="spin"></span> Vérification de ton abonnement…') + '</p>' + essaiTxt;
+    } else {
+      // incomplete : premier paiement pas abouti (3D Secure, carte refusée) ;
+      // tout autre statut sans accès : abonnement fini.
+      var fini = !!ab.statut && ab.statut !== 'incomplete';
+      etat = '<p class="acct-p">' + (ab.statut === 'incomplete' ? 'Ton paiement n\'a pas abouti : tu peux réessayer.' : fini ? 'Ton abonnement est terminé.' : 'Compte sans abonnement.') + '</p>' + essaiTxt + OFFRE;
+      btns.push('<button class="btn btn-primary btn-sm" data-act="subscribe">' + (fini ? 'Me réabonner' : 'S\'abonner') + ' · ' + esc(prix()) + '</button>');
+      if (ab.client) btns.push('<button class="btn btn-ghost btn-sm" data-act="abo-refresh">J\'ai payé : actualiser</button>');
+    }
+    var offre = '';
+    if (S.mode === 'device' && S.offers.copy) offre = '<p class="hint">Ton compte contient ' + S.offers.copy.n + ' pari(s) d\'une période d\'abonnement. <button class="lnk" data-act="copy">Les copier sur cet appareil</button></p>';
+    if (S.mode === 'cloud' && S.offers.merge) offre = '<p class="hint">' + S.offers.merge + ' pari(s) de cet appareil ne sont pas sur ton compte. <button class="lnk" data-act="merge">Les ajouter</button></p>';
+    btns.push('<button class="btn btn-ghost btn-sm" data-act="logout">Se déconnecter</button>');
+    return who + etat + offre + '<div class="row-btns">' + btns.join('') + '</div>';
+  }
+
+  var CHAMPS = function (nouveau) {
+    return '<label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" inputmode="email" required></label>' +
+      '<label class="f"><span>Mot de passe' + (nouveau ? ' (6 caractères minimum)' : '') + '</span><input name="password" type="password" autocomplete="' + (nouveau ? 'new-password' : 'current-password') + '" required' + (nouveau ? ' minlength="6"' : '') + '></label>';
+  };
+
+  /** suite = 'abonnement' : connexion demandée depuis l'offre (on y revient). */
+  function loginModal(msg, suite) {
+    modal('Connexion', '<form class="bk-form" data-form="login"' + (suite ? ' data-suite="' + esc(suite) + '"' : '') + ' autocomplete="on">' +
+      '<p class="hint">Ton compte MatchUp Tennis ou Bankroll Manager : le même pour les deux sites. Ta session ici est indépendante : te déconnecter d\'un site ne déconnecte pas l\'autre.</p>' +
+      CHAMPS(false) +
       '<div data-z="loginmsg" class="loginmsg">' + (msg ? esc(msg) : '') + '</div>' +
       '<div class="form-end"><button class="btn btn-primary" type="submit">Se connecter</button>' +
       '<button type="button" class="lnk" data-act="forgot">Mot de passe oublié ?</button></div>' +
-      '<p class="acct-p">Avec MatchUp Premium :</p>' + PERKS +
-      '<p class="hint">Pas encore de compte ? <a href="' + esc(L.signup) + '" target="_blank" rel="noopener">Crée-le sur matchup-tennis.fr</a> (gratuit), puis reviens te connecter ici.</p>' +
+      '<p class="hint">Pas encore de compte ? <button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prix()) + ')</button> : ton compte se crée en même temps.</p>' +
       '</form>');
-    setTimeout(function () { var i = document.querySelector('#bk-modal input[name=email]'); if (i) i.focus(); }, 30);
+    // Curseur dans l'e-mail, sauf si un champ de la fenêtre l'a déjà (saisie ou
+    // gestionnaire de mots de passe plus rapide) : sinon la suite de la saisie
+    // partirait dans l'e-mail.
+    setTimeout(function () {
+      var m = $('bk-modal'), i = m && m.querySelector('input[name=email]');
+      if (i && !m.contains(document.activeElement)) i.focus();
+    }, 30);
   }
   function accountModal() {
     if (!(BK.Auth && BK.Auth.user)) return loginModal();
-    modal('Compte MatchUp Tennis', '<div class="acct-box">' + accountHTML() + '</div>');
+    modal('Compte et abonnement', '<div class="acct-box">' + accountHTML() + '</div>');
+  }
+
+  /** L'offre : 5 €/mois. raison 'essai' = essai terminé. Crée le compte si
+   *  besoin, puis la page de paiement Stripe (app.js, formulaire « paywall »). */
+  function paywall(raison) {
+    var A = BK.Auth || {}, S = BK.Store, L = LINKS(), e = S.essai();
+    if (caps().acces) { toast('Ton compte a déjà l\'accès illimité ✓', 'ok'); return; }
+    var intro = raison === 'essai' && e
+      ? '<p class="acct-p">Tes ' + e.utilises + ' paris enregistrés restent là : tu peux les consulter, les régler, les exporter. Pour ajouter les suivants :</p>'
+      : '<p class="acct-p">Garde un suivi complet de tes paris, pour ' + esc(prix()) + ' :</p>';
+    var cgv = '<label class="cgv"><input type="checkbox" name="cgv"> <span>J\'accepte les <a href="' + esc(L.cgv) + '" target="_blank" rel="noopener">conditions générales de vente</a> ' +
+      'et je demande que l\'abonnement commence tout de suite. Je garde 14 jours pour changer d\'avis et être remboursé.</span></label>';
+    var form = A.user
+      ? '<form class="bk-form" data-form="paywall" data-step="checkout"><p class="hint">Compte : <b>' + esc(A.user.email || '') + '</b></p>' + cgv
+      : '<form class="bk-form" data-form="paywall" data-step="signup" autocomplete="on"><p class="hint">Crée ton compte pour t\'abonner, ou <button type="button" class="lnk" data-act="paywall-login">connecte-toi</button> si tu en as déjà un (MatchUp Tennis compris).</p>' +
+        CHAMPS(true) + cgv;
+    form += '<div data-z="pwmsg" class="loginmsg"></div>' +
+      '<div class="form-end"><button class="btn btn-primary btn-cta" type="submit"><span>' + (A.user ? 'S\'abonner' : 'Créer mon compte et m\'abonner') + '</span>' +
+      '<span class="cta-sep">·</span><span class="cta-prix">' + esc(prix()) + '</span></button></div>' +
+      '<p class="hint">Paiement sécurisé par Stripe : tu vois le montant exact avant de payer. Sans engagement.</p></form>';
+    var premium = '<div class="pw-prem"><p class="acct-p"><b>Abonné à MatchUp Premium ?</b> Le Bankroll Manager y est inclus, avec en plus :</p>' + PREMIUM_PLUS +
+      '<div class="row-btns">' + (A.user ? '' : '<button class="btn btn-ghost btn-sm" data-act="paywall-login">Me connecter avec mon compte Premium</button>') +
+      '<a class="btn btn-ghost btn-sm" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></div></div>';
+    modal(raison === 'essai' ? 'Ton essai gratuit est terminé' : 'Bankroll Manager · ' + prix(), '<div class="paywall">' + intro + OFFRE + form + premium + '</div>');
   }
 
   /* ── Réglages ─────────────────────────────────────────────────────────── */
@@ -504,7 +601,7 @@
     var S = BK.Store, s = S.state.settings, w = writable(), dis = w ? '' : ' disabled';
     var v = function (x) { return x == null || x === 0 && !s.initialized ? '' : esc(String(x).replace('.', ',')); };
     var donnees = S.mode === 'cloud'
-      ? 'Tes paris sont enregistrés sur ton compte MatchUp : tu les retrouves sur tous tes appareils, visibles de toi seul.'
+      ? 'Tes paris sont enregistrés sur ton compte : tu les retrouves sur tous tes appareils, visibles de toi seul.'
       : S.mode === 'demo' ? 'Exemple : rien n\'est enregistré.'
         : 'Tes paris sont enregistrés dans ce navigateur, sur cet appareil. Exporte-les de temps en temps : vider les données du navigateur les efface.';
     z.innerHTML =
@@ -520,7 +617,7 @@
       '<label class="f"><span>Limite de perte par mois</span><input name="monthlyLossLimit" inputmode="decimal" value="' + v(s.monthlyLossLimit) + '" placeholder="aucune"' + dis + '></label>' +
       '<label class="f"><span>Alerte après X pertes d\'affilée</span><input name="lossStreakAlert" inputmode="numeric" value="' + v(s.lossStreakAlert) + '"' + dis + '></label>' +
       '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
-      '<div class="card"><div class="card-h"><h3>🎾 Compte MatchUp</h3><span class="hint">facultatif</span></div><div class="acct-box">' + accountHTML() + '</div></div>' +
+      '<div class="card" id="bk-abo"><div class="card-h"><h3>👤 Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
       '<div class="card"><div class="card-h"><h3>💾 Tes données</h3></div>' +
       '<p class="hint">' + esc(donnees) + '</p>' +
       '<div class="row-btns">' +
@@ -555,7 +652,7 @@
   BK.UI = {
     toast: toast, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
-    settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal,
+    settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart
   };
 })(window.BK = window.BK || {});

@@ -1,0 +1,637 @@
+#!/usr/bin/env node
+/* ══════════════════════════════════════════════════════════════════════════
+   Essais du site dans un vrai navigateur (Chromium via Playwright), avec les
+   services simulés de tests/simulation.js (rien ne sort sur le réseau).
+
+     node tests/navigateur.js              tous les scénarios
+     node tests/navigateur.js essai        ceux dont le nom contient « essai »
+     MOBILE=1 node tests/navigateur.js     sur un téléphone (iPhone 13)
+     CAPTURES=/un/dossier node tests/navigateur.js
+                                           + captures d'écran des écrans clés
+
+   Demande Playwright (npm install, puis npx playwright install chromium).
+   Une capture de chaque échec part dans le dossier temporaire
+   (bankroll-essais).
+   ══════════════════════════════════════════════════════════════════════════ */
+'use strict';
+const { chromium, devices } = require('playwright');
+const assert = require('assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const sim = require('./simulation');
+const { SITE } = sim;
+
+const T = 10000;
+const MOBILE = !!process.env.MOBILE;
+const CAPTURES = process.env.CAPTURES || '';
+const ECHECS = path.join(os.tmpdir(), 'bankroll-essais');
+const scenarios = [];
+function scenario(nom, fn) { scenarios.push({ nom, fn }); }
+
+/* ── Outils ──────────────────────────────────────────────────────────────── */
+async function ouvrir(page, suite) {
+  await page.goto(SITE + (suite || ''), { waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'démarrage du site');
+}
+async function attendre(page, fn, arg, quoi) {
+  try { await page.waitForFunction(fn, arg, { timeout: T }); }
+  catch (e) { throw new Error('Attendu en vain : ' + quoi); }
+}
+/** Attend qu'un texte soit affiché (dans un élément, si donné). */
+async function voir(page, texte, dans) {
+  const loc = (dans ? page.locator(dans) : page).getByText(texte).first();
+  try { await loc.waitFor({ state: 'visible', timeout: T }); }
+  catch (e) { throw new Error('Jamais affiché' + (dans ? ' dans ' + dans : '') + ' : « ' + texte + ' »'); }
+  return loc;
+}
+async function texte(page, sel) { return (await page.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim(); }
+async function onglet(page, vue) { await page.click('.bk-tabs [data-view=' + vue + ']'); }
+/** n paris ajoutés par le magasin (comme le formulaire, en plus rapide). */
+async function ajouterParis(page, n) {
+  await page.evaluate(n => {
+    for (let i = 0; i < n; i++) BK.Store.addBet({ selections: [{ event: 'Match ' + i, pick: 'Équipe ' + i, odds: 1.9 }], stake: 10, bookmaker: 'Winamax' });
+  }, n);
+}
+async function bankrollDeDepart(page, v) {
+  await page.fill('form[data-form=onboard] input[name=initialBankroll]', String(v));
+  await page.click('form[data-form=onboard] button[type=submit]');
+}
+async function seConnecter(page, email, mdp) {
+  await page.click('#bk-acct');
+  await page.fill('#bk-modal form[data-form=login] input[name=email]', email);
+  await page.fill('#bk-modal form[data-form=login] input[name=password]', mdp);
+  await page.click('#bk-modal form[data-form=login] button[type=submit]');
+}
+/** Capture d'écran (avec CAPTURES=dossier) : cible = sélecteur amené en haut
+ *  de l'écran, ou capturé seul si seul=true (fenêtre de l'offre). Les
+ *  messages éphémères sont masqués. */
+async function capture(page, nom, cible, seul) {
+  if (!CAPTURES) return;
+  const fichier = path.join(CAPTURES, nom + '.png');
+  const style = await page.addStyleTag({ content: '#bk-toasts{visibility:hidden!important}' });
+  if (cible && !seul) {
+    await page.locator(cible).first().evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 96));
+  } else if (!cible) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  await page.waitForTimeout(400);
+  if (seul) {
+    // Fenêtre plus haute que l'écran : on agrandit l'écran le temps de la
+    // capture, sinon le fond (fixe) s'arrête au bas de l'écran.
+    const loc = page.locator(cible).first(), vp = page.viewportSize();
+    const h = await loc.evaluate(el => el.getBoundingClientRect().height);
+    const grand = h + 60 > vp.height;
+    if (grand) { await page.setViewportSize({ width: vp.width, height: Math.ceil(h / 0.96) + 60 }); await page.waitForTimeout(200); }
+    await loc.screenshot({ path: fichier });
+    if (grand) await page.setViewportSize(vp);
+  } else await page.screenshot({ path: fichier });
+  await style.evaluate(el => el.remove());
+}
+/** Ce qui déborde, exécuté dans la page : la page plus large que l'écran, ou
+ *  un bouton, champ, lien, texte… qui sort du cadre intérieur (marges
+ *  comprises) d'un de ses parents. Les zones tronquées exprès (…) et les
+ *  éléments positionnés en absolu sont laissés de côté. */
+function debordements() {
+  const out = [], de = document.documentElement;
+  if (de.scrollWidth > de.clientWidth + 1) out.push('la page fait ' + de.scrollWidth + ' px de large pour ' + de.clientWidth);
+  const nom = el => {
+    const t = (el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '') + (t ? ' « ' + t + ' »' : '');
+  };
+  for (const el of document.querySelectorAll('button, a, input, select, textarea, img, canvas, label, p, h1, h2, h3, h4, li, b, strong, span')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    const pos = getComputedStyle(el).position;
+    if (pos === 'absolute' || pos === 'fixed') continue;
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.display === 'inline' || cs.display === 'contents') continue;
+      const coupe = cs.overflowX !== 'visible';
+      if (!(coupe && cs.textOverflow === 'ellipsis')) {
+        const ar = a.getBoundingClientRect();
+        const g = ar.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+        const d = ar.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+        const ecart = Math.max(r.right - d, g - r.left);
+        if (ecart > 1) { out.push(nom(el) + ' sort de ' + nom(a).slice(0, 60) + ' de ' + Math.round(ecart) + ' px'); break; }
+      }
+      if (coupe || cs.position === 'fixed') break;
+    }
+  }
+  return [...new Set(out)];
+}
+const PAYWALL = '#bk-modal form[data-form=paywall]';
+const paiements = m => m.requetes.filter(r => r.svc === 'bankroll' && r.corps && r.corps.op === 'checkout');
+
+/* ── Scénarios ───────────────────────────────────────────────────────────── */
+scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu de MatchUp', async ({ page, monde }) => {
+  await ouvrir(page);
+  await voir(page, 'Essai gratuit : 0/20 paris', '#bk-sync');
+  await voir(page, 'Tes 20 premiers paris sont offerts, sans inscription.', '#v-dash');
+  await capture(page, '01-accueil-visiteur');
+  await bankrollDeDepart(page, 500);
+  await onglet(page, 'add');
+  // La vue s'ouvre sur la saisie à la main ; le programme est verrouillé.
+  assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=manual]', 'aria-selected'), 'true');
+  assert.match(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /🔒/);
+  await page.click('#v-add .modes [data-mode=prog]');
+  await voir(page, 'Le programme tennis du jour, avec MatchUp Premium', '#v-add');
+  await capture(page, '02-programme-verrouille', '#v-add .modes');
+  await page.click('#v-add .lockcard [data-mode=manual]');
+  await voir(page, 'Saisie à la main', '#v-add');
+  assert.equal(await page.locator('#v-add [data-act=add-linked]').count(), 0, 'pas de « ＋ Match MatchUp » sans Premium');
+  assert.equal(await page.locator('#v-add [data-act=leg-link]').count(), 0, 'pas de « Relier » sans Premium');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  assert.equal(await page.isVisible('#v-add [data-z=ocrmu]'), false, 'pas de liaison des captures au programme');
+  await page.click('#v-add .modes [data-mode=manual]');
+
+  await ajouterParis(page, 19);
+  await voir(page, 'Essai gratuit : 19/20 paris', '#bk-sync');
+  await voir(page, 'Plus que 1 pari', '#bk-gate');
+  // Le 20e, par le formulaire.
+  const f = '#v-add [data-pane=manual] form';
+  await page.fill(f + ' [data-f=event]', 'Lyon - Lens');
+  await page.fill(f + ' [data-f=pick]', 'Lyon');
+  await page.fill(f + ' [data-f=odds]', '1,75');
+  await page.fill(f + ' input[name=stake]', '20');
+  await page.selectOption(f + ' select[name=bookmaker]', 'Winamax');
+  await page.click(f + ' button[type=submit]');
+  await voir(page, 'Ton essai gratuit est terminé', '#v-add');
+  await voir(page, 'Essai gratuit terminé · 20 paris enregistrés', '#bk-sync');
+  await voir(page, 'Essai gratuit terminé : tes 20 paris sont enregistrés.', '#bk-gate');
+  await capture(page, '03-essai-termine');
+  // Le 21e est refusé par le magasin lui-même, pas seulement par l'écran.
+  const refus = await page.evaluate(() => {
+    try { BK.Store.addBet({ selections: [{ event: 'X', pick: 'Y', odds: 2 }], stake: 5, bookmaker: 'Winamax' }); return null; } catch (e) { return e.code; }
+  });
+  assert.equal(refus, 'essai');
+  assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 20);
+  // Les paris de l'essai restent réglables.
+  await onglet(page, 'hist');
+  await page.locator('#v-hist [data-act=settle][data-st=won]').first().click();
+  await attendre(page, () => BK.Store.state.bets.some(b => b.status === 'won'), null, 'pari réglé');
+  // Un rechargement ne remet pas le compteur à zéro.
+  await page.reload({ waitUntil: 'load' });
+  await voir(page, 'Essai gratuit terminé · 20 paris enregistrés', '#bk-sync');
+  assert.deepEqual(monde.data, [], 'aucune lecture de données MatchUp');
+  assert.equal(monde.requetes.filter(r => r.svc === 'bankroll').length, 0, 'aucun appel au compte');
+});
+
+scenario('abonnement : inscription, paiement Stripe, retour, activation, paris de l\'essai versés au compte', async ({ page, monde }) => {
+  await ouvrir(page);
+  await bankrollDeDepart(page, 800);
+  await ajouterParis(page, 20);
+  await onglet(page, 'add');
+  await page.click('#v-add .paycard [data-act=subscribe]');
+  await voir(page, 'Ton essai gratuit est terminé', '#bk-modal [data-z=mtitle]');
+  await voir(page, 'Tes 20 paris enregistrés restent là', '#bk-modal');
+  await capture(page, '04-offre', '#bk-modal .bk-mbox', true);
+  assert.equal(await page.getAttribute(PAYWALL, 'data-step'), 'signup');
+  await page.fill(PAYWALL + ' input[name=email]', 'nouveau@exemple.fr');
+  await page.fill(PAYWALL + ' input[name=password]', 'motdepasse1');
+  await page.click(PAYWALL + ' button[type=submit]');
+  await voir(page, 'Coche la case', PAYWALL);
+  assert.equal(monde.comptes.length, 0, 'rien de créé sans la case');
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await Promise.all([page.waitForURL(/checkout\.stripe\.com/, { timeout: T }), page.click(PAYWALL + ' button[type=submit]')]);
+
+  const c = monde.trouver('nouveau@exemple.fr');
+  assert.ok(c, 'compte créé');
+  assert.equal(c.meta.origine, 'bankroll');
+  assert.equal(monde.profilsEcrits.length, 1);
+  assert.equal(monde.profilsEcrits[0].is_premium, false);
+  assert.equal(monde.profilsEcrits[0].subscription_status, 'free');
+  assert.equal(monde.checkouts.length, 1);
+  assert.equal(monde.checkouts[0].cgv, '2026-12-20');
+  assert.equal(monde.checkouts[0].acces_immediat, true);
+  assert.equal(monde.checkouts[0].retour, SITE);
+
+  // Stripe ne confirme qu'à la deuxième relecture (webhook en retard).
+  monde.surVerifier = (compte, n) => { if (n >= 2) compte.abonnement = { statut: 'active', fin: sim.dans(30), resilie: false, client: true }; };
+  await page.click('#payer');
+  await page.waitForURL(u => u.href.startsWith(SITE), { timeout: T });
+  await voir(page, 'Paiement reçu : activation de ton abonnement', '#bk-gate');
+  assert.equal(await page.locator('#bk-gate [data-act=subscribe]').count(), 0, 'pas de « S\'abonner » pendant l\'activation');
+  assert.doesNotMatch(await texte(page, '#bk-sync'), /Essai gratuit/, 'pas d\'« essai terminé » pendant l\'activation');
+  await capture(page, '05-activation');
+  await voir(page, 'Abonnement actif ✓');
+  assert.ok(!page.url().includes('abonnement='), 'adresse nettoyée');
+  await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro active');
+  await voir(page, 'Synchronisé avec ton compte', '#bk-sync');
+  await voir(page, '20 paris enregistrés sur cet appareil', '#bk-gate');
+  await page.click('#bk-gate [data-act=merge]');
+  await voir(page, '20 paris ajoutés à ton compte');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoi des paris');
+  assert.equal(c.paris.size, 20, 'les 20 paris de l\'essai sont sur le compte');
+  assert.equal(c.reglages && c.reglages.initialBankroll, 800, 'réglages repris de l\'appareil');
+
+  // Plus de limite.
+  assert.equal(await page.evaluate(() => BK.Store.essai()), null);
+  await onglet(page, 'add');
+  assert.equal(await page.locator('#v-add .paycard').count(), 0);
+  await ajouterParis(page, 1);
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoi du 21e pari');
+  assert.equal(c.paris.size, 21);
+
+  await onglet(page, 'set');
+  await voir(page, 'Abonnement Bankroll Manager ✓', '#bk-abo');
+  await voir(page, 'Prochain prélèvement le', '#bk-abo');
+  assert.match(await texte(page, '#bk-abo'), /Prochain prélèvement le \d{1,2} [a-zéû]+ \d{4}\. /, 'date en toutes lettres');
+  assert.match(await texte(page, '#bk-acct'), /abonné/i);
+  await capture(page, '06-compte-abonne', '#bk-abo');
+  await Promise.all([page.waitForURL(/billing\.stripe\.com/, { timeout: T }), page.click('#bk-abo [data-act=portail]')]);
+  assert.equal(monde.portails.length, 1);
+  assert.equal(monde.portails[0].retour, SITE);
+  assert.deepEqual(monde.data, [], 'abonné Bankroll : aucune donnée MatchUp');
+});
+
+scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus, offre inutile', async ({ page, monde }) => {
+  const c = monde.compte({ email: 'premium@exemple.fr', premium: true, reglages: { initialBankroll: 1000, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  assert.deepEqual(monde.data, [], 'rien lu avant la connexion');
+  await seConnecter(page, 'premium@exemple.fr', 'secret12');
+  await voir(page, 'Connecté · MatchUp Premium ✓ (Bankroll inclus)');
+  await attendre(page, () => BK.Caps.mu && BK.Store.mode === 'cloud', null, 'compte Premium branché');
+  await onglet(page, 'add');
+  assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=prog]', 'aria-selected'), 'true');
+  assert.doesNotMatch(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /🔒/);
+  await page.click('#v-add [data-act=day][data-day=all]');
+  await voir(page, 'Lucas Martin', '#v-add');
+  await voir(page, 'Anna Keller', '#v-add');
+  await capture(page, '07-premium-programme', '#v-add .modes');
+  const lus = monde.data.map(d => d.fichier);
+  assert.ok(lus.includes('matches') && lus.includes('matches_wta'), 'programme ATP et WTA lus');
+  assert.ok(monde.data.every(d => d.jeton), 'lus avec le jeton du compte');
+  // Un pari depuis le programme, relié au match.
+  await page.click('#v-add [data-act=pick][data-key="atp:A1"][data-side=A]');
+  await page.fill('#bk-slip input[name=stake]', '25');
+  await page.selectOption('#bk-slip select[name=bookmaker]', 'Winamax');
+  await page.click('#bk-slip button[type=submit]');
+  await voir(page, 'il se règlera tout seul après le match');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoi du pari');
+  const p = Array.from(c.paris.values())[0];
+  assert.ok(p && p.selections[0].mu && p.selections[0].mu.id === 'A1', 'pari relié au match A1');
+  assert.equal(p.source, 'matchup');
+  await onglet(page, 'set');
+  await voir(page, 'MatchUp Premium ✓', '#bk-abo');
+  assert.equal(await page.locator('#bk-abo [data-act=subscribe]').count(), 0);
+  assert.match(await texte(page, '#bk-acct'), /premium/i);
+  await page.evaluate(() => BK.UI.paywall());
+  await voir(page, 'Ton compte a déjà l\'accès illimité ✓');
+});
+
+scenario('compte et abonnement : Premium qui paie aussi, résilié, prélèvement en échec, déconnexion', async ({ page, monde }) => {
+  monde.compte({ email: 'double@exemple.fr', premium: true, abonnement: { statut: 'active', fin: sim.dans(20), resilie: false, client: true } });
+  monde.compte({ email: 'resilie@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(12), resilie: true, client: true } });
+  monde.compte({ email: 'impaye@exemple.fr', abonnement: { statut: 'past_due', fin: sim.dans(-1), resilie: false, client: true } });
+  await ouvrir(page);
+  await onglet(page, 'set');
+  const cas = [
+    ['double@exemple.fr', ['MatchUp Premium ✓', 'Tu paies aussi l\'abonnement Bankroll'], 'Le résilier', 'Premium'],
+    ['resilie@exemple.fr', ['Résilié : ton accès continue jusqu\'au'], 'Reprendre mon abonnement', 'Abonné'],
+    ['impaye@exemple.fr', ['Le dernier prélèvement n\'est pas passé'], 'Mettre ma carte à jour', 'Abonné']
+  ];
+  for (const [email, attendus, bouton, etiquette] of cas) {
+    await seConnecter(page, email, 'secret12');
+    await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro de ' + email);
+    for (const t of attendus) await voir(page, t, '#bk-abo');
+    await voir(page, bouton, '#bk-abo');
+    assert.match(await texte(page, '#bk-acct'), new RegExp(etiquette, 'i'));
+    if (email === 'resilie@exemple.fr') await capture(page, '08-compte-resilie', '#bk-abo');
+    await page.click('#bk-abo [data-act=logout]');
+    await voir(page, 'Déconnecté.');
+    await attendre(page, () => !BK.Auth.user && BK.Store.mode === 'device', null, 'déconnexion de ' + email);
+  }
+});
+
+scenario('ancien abonné : accès fini, paris du compte copiés sur l\'appareil, réabonnement', async ({ page, monde }) => {
+  const paris = Array.from({ length: 25 }, (_, i) => sim.pari(i));
+  monde.compte({ email: 'ancien@exemple.fr', abonnement: { statut: 'canceled', fin: sim.dans(-10), resilie: false, client: true },
+    paris, reglages: { initialBankroll: 600, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'ancien@exemple.fr', 'secret12');
+  await voir(page, 'Ton compte contient 25 paris', '#bk-gate');
+  assert.equal(await page.evaluate(() => BK.Store.mode + '/' + BK.Store.reason), 'device/free');
+  await page.click('#bk-gate [data-act=copy]');
+  await voir(page, '25 paris copiés sur cet appareil');
+  assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 25);
+  await voir(page, 'Essai gratuit terminé · 25 paris enregistrés', '#bk-sync');
+  await onglet(page, 'set');
+  await voir(page, 'Ton abonnement est terminé.', '#bk-abo');
+  await voir(page, 'J\'ai payé : actualiser', '#bk-abo');
+  await page.click('#bk-abo [data-act=subscribe]');
+  assert.equal(await page.getAttribute(PAYWALL, 'data-step'), 'checkout', 'compte connu : paiement direct');
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await Promise.all([page.waitForURL(/checkout\.stripe\.com/, { timeout: T }), page.click(PAYWALL + ' button[type=submit]')]);
+  assert.equal(monde.checkouts.length, 1);
+});
+
+scenario('accès coupé pendant la session : rien de perdu, essai rétabli, réabonnement proposé', async ({ page, monde }) => {
+  const c = monde.compte({ email: 'abonne@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(5), resilie: false, client: true },
+    paris: [sim.pari(1), sim.pari(2)], reglages: { initialBankroll: 300, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'abonne@exemple.fr', 'secret12');
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 2, null, 'synchro');
+  // Fin de l'abonnement côté serveur (webhook) pendant que la page est ouverte.
+  c.abonnement = { statut: 'canceled', fin: sim.dans(-5), resilie: false, client: true };
+  await ajouterParis(page, 1);
+  await voir(page, 'Ton abonnement n\'est plus actif', '#bk-gate');
+  await voir(page, 'Me réabonner', '#bk-gate');
+  assert.equal(await page.evaluate(() => BK.Store.mode + '/' + BK.Store.reason), 'device/lapsed');
+  assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 3, 'même le pari pas encore envoyé est gardé');
+  await voir(page, 'Essai gratuit : 3/20 paris', '#bk-sync');
+  assert.equal(await page.evaluate(() => BK.Caps.acces), false);
+});
+
+scenario('retour de Stripe sans payer : message, adresse nettoyée', async ({ page }) => {
+  await ouvrir(page, '?abonnement=annule');
+  await voir(page, 'Paiement annulé : rien n\'a été prélevé.');
+  assert.equal(page.url(), SITE);
+});
+
+scenario('retour de paiement sans session : connexion demandée, puis activation', async ({ page, monde }) => {
+  monde.compte({ email: 'paye@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true } });
+  await ouvrir(page, '?abonnement=ok');
+  await voir(page, 'Connecte-toi avec le compte qui a payé');
+  await page.fill('#bk-modal form[data-form=login] input[name=email]', 'paye@exemple.fr');
+  await page.fill('#bk-modal form[data-form=login] input[name=password]', 'secret12');
+  await page.click('#bk-modal form[data-form=login] button[type=submit]');
+  await voir(page, 'Connecté · abonnement actif ✓');
+  await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro');
+});
+
+scenario('compte existant sans accès : connexion depuis l\'offre, retour à l\'offre, paiement', async ({ page, monde }) => {
+  monde.compte({ email: 'gratuit@exemple.fr' });
+  await ouvrir(page);
+  await page.click('#bk-acct');
+  await page.click('#bk-modal form[data-form=login] [data-act=subscribe]');
+  await voir(page, 'Bankroll Manager · 5 €/mois', '#bk-modal [data-z=mtitle]');
+  await page.click(PAYWALL + ' [data-act=paywall-login]');
+  await page.fill('#bk-modal form[data-form=login] input[name=email]', 'gratuit@exemple.fr');
+  await page.fill('#bk-modal form[data-form=login] input[name=password]', 'secret12');
+  await page.click('#bk-modal form[data-form=login] button[type=submit]');
+  await attendre(page, () => !!document.querySelector('#bk-modal form[data-form=paywall][data-step=checkout]'), null, 'offre rouverte après connexion');
+  await voir(page, 'gratuit@exemple.fr', '#bk-modal');
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await Promise.all([page.waitForURL(/checkout\.stripe\.com/, { timeout: T }), page.click(PAYWALL + ' button[type=submit]')]);
+  assert.equal(monde.checkouts.length, 1);
+  assert.equal(monde.comptes.length, 1, 'aucun compte en double');
+});
+
+scenario('inscription : e-mail déjà inscrit avec un autre mot de passe', async ({ page, monde }) => {
+  monde.compte({ email: 'pris@exemple.fr', password: 'autrechose' });
+  await ouvrir(page);
+  await page.evaluate(() => BK.UI.paywall());
+  await page.fill(PAYWALL + ' input[name=email]', 'pris@exemple.fr');
+  await page.fill(PAYWALL + ' input[name=password]', 'mauvais12');
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await page.click(PAYWALL + ' button[type=submit]');
+  await voir(page, 'Un compte existe déjà avec cet e-mail', PAYWALL);
+  assert.equal(paiements(monde).length, 0);
+  assert.equal(await page.evaluate(() => !!BK.Auth.user), false);
+  assert.ok(await page.isEnabled(PAYWALL + ' button[type=submit]'), 'bouton réutilisable');
+});
+
+scenario('paiement pas encore ouvert : message clair, le compte créé reste connecté', async ({ page, monde }) => {
+  monde.paiementOuvert = false;
+  await ouvrir(page);
+  await page.evaluate(() => BK.UI.paywall());
+  await page.fill(PAYWALL + ' input[name=email]', 'tot@exemple.fr');
+  await page.fill(PAYWALL + ' input[name=password]', 'motdepasse1');
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await page.click(PAYWALL + ' button[type=submit]');
+  await voir(page, 'L\'abonnement n\'est pas encore ouvert. Réessaie bientôt.', PAYWALL);
+  assert.equal(await page.getAttribute(PAYWALL, 'data-step'), 'checkout', 'le formulaire suit le compte créé');
+  assert.ok(page.url().startsWith(SITE));
+  assert.equal(await page.evaluate(() => BK.Store.mode + '/' + !!BK.Auth.user), 'device/true');
+});
+
+scenario('essai fini puis « J\'ai déjà un compte » : connexion, l\'offre revient si le compte n\'a pas d\'abonnement', async ({ page, monde }) => {
+  monde.compte({ email: 'sansabo@exemple.fr' });
+  await ouvrir(page);
+  await bankrollDeDepart(page, 100);
+  await ajouterParis(page, 20);
+  await onglet(page, 'add');
+  await page.click('#v-add .paycard [data-act=paywall-login]');
+  assert.equal(await page.getAttribute('#bk-modal form[data-form=login]', 'data-suite'), 'abonnement');
+  await page.fill('#bk-modal form[data-form=login] input[name=email]', 'sansabo@exemple.fr');
+  await page.fill('#bk-modal form[data-form=login] input[name=password]', 'secret12');
+  await page.click('#bk-modal form[data-form=login] button[type=submit]');
+  await attendre(page, () => !!document.querySelector('#bk-modal form[data-form=paywall][data-step=checkout]'), null, 'offre rouverte après connexion');
+  await voir(page, 'sansabo@exemple.fr', '#bk-modal');
+});
+
+scenario('abonnement pris entre-temps sur un autre appareil : pas de second paiement', async ({ page, monde }) => {
+  const c = monde.compte({ email: 'ailleurs@exemple.fr' });
+  await ouvrir(page);
+  await seConnecter(page, 'ailleurs@exemple.fr', 'secret12');
+  await attendre(page, () => BK.Store.access.connu, null, 'réponse du serveur');
+  c.abonnement = { statut: 'active', fin: sim.dans(30), resilie: false, client: true };
+  await page.evaluate(() => BK.UI.paywall());
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await page.click(PAYWALL + ' button[type=submit]');
+  await voir(page, 'Ton abonnement est déjà actif.', PAYWALL);
+  await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro après relecture');
+  assert.equal(monde.checkouts.length, 0);
+});
+
+scenario('« J\'ai payé : actualiser » et paiement pas abouti', async ({ page, monde }) => {
+  const c = monde.compte({ email: 'attente@exemple.fr', abonnement: { statut: 'incomplete', fin: null, resilie: false, client: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'attente@exemple.fr', 'secret12');
+  await onglet(page, 'set');
+  await voir(page, 'Ton paiement n\'a pas abouti : tu peux réessayer.', '#bk-abo');
+  await voir(page, 'S\'abonner · 5 €/mois', '#bk-abo');
+  c.abonnement = { statut: 'active', fin: sim.dans(30), resilie: false, client: true };
+  await page.click('#bk-abo [data-act=abo-refresh]');
+  await voir(page, 'Abonnement actif ✓');
+  await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro');
+  await voir(page, 'Abonnement Bankroll Manager ✓', '#bk-abo');
+});
+
+scenario('abonné Bankroll : programme toujours réservé à Premium, copie locale au rechargement', async ({ page, monde }) => {
+  monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true },
+    paris: [sim.pari(1), sim.pari(2), sim.pari(3)], reglages: { initialBankroll: 400, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'abo@exemple.fr', 'secret12');
+  await voir(page, 'Connecté · abonnement actif ✓');
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 3, null, 'synchro');
+  await onglet(page, 'add');
+  assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=manual]', 'aria-selected'), 'true');
+  await page.click('#v-add .modes [data-mode=prog]');
+  await voir(page, 'Ton abonnement Bankroll Manager ne comprend pas les données MatchUp.', '#v-add');
+  assert.deepEqual(monde.data, [], 'aucune donnée MatchUp');
+  // Rechargement : les paris s'affichent avant la réponse du serveur.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await attendre(page, () => window.BK && BK.Store && BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 3, null, 'copie locale affichée');
+  await attendre(page, () => BK.Store.sync.status === 'synced', null, 'synchro après rechargement');
+});
+
+scenario('visiteur : photo de ticket lue sur l\'appareil, sans programme MatchUp', async ({ page, ctx, monde }) => {
+  // Ticket fabriqué : une page HTML photographiée.
+  const t = await ctx.newPage();
+  await t.setViewportSize({ width: 520, height: 420 });
+  await t.setContent('<body style="margin:0;background:#fff;font:26px Arial;color:#111;padding:26px;line-height:1.6">' +
+    '<b style="font-size:32px">Betclic</b><br>Pari simple<br>Lyon - Lens<br>Résultat du match<br>Lyon 1,85<br>Mise 10,00 €<br>Gains potentiels 18,50 €</body>');
+  const image = await t.screenshot();
+  await t.close();
+  await ouvrir(page);
+  await bankrollDeDepart(page, 200);
+  await onglet(page, 'add');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  await page.setInputFiles('#v-add [data-z=file]', { name: 'ticket.png', mimeType: 'image/png', buffer: image });
+  const carte = page.locator('#v-add .card.detected');
+  await carte.waitFor({ state: 'visible', timeout: 60000 });
+  const f = '#v-add .card.detected form';
+  assert.equal(await page.inputValue(f + ' input[name=stake]'), '10');
+  assert.equal(await page.inputValue(f + ' select[name=bookmaker]'), 'Betclic');
+  assert.equal(await page.inputValue(f + ' [data-f=odds]'), '1,85');
+  assert.equal(await page.locator(f + ' [data-act=leg-link]').count(), 0, 'pas de liaison au programme');
+  assert.doesNotMatch(await texte(page, '#v-add .card.detected .hint'), /programme/);
+  await page.click(f + ' button[type=submit]');
+  await voir(page, 'Pari enregistré', '#v-add');
+  await voir(page, 'Essai gratuit : 1/20 paris', '#bk-sync');
+  assert.deepEqual(monde.data, [], 'aucune donnée MatchUp');
+});
+
+scenario('conditions générales : page servie, même version que celle envoyée au paiement, lisible sur téléphone', async ({ page }) => {
+  await ouvrir(page);
+  const version = await page.evaluate(() => BK.CONF.CGV);
+  assert.equal(await page.getAttribute('.bk-foot a[href="cgv.html"]', 'href'), 'cgv.html');
+  await page.evaluate(() => BK.UI.paywall());
+  const lien = await page.getAttribute(PAYWALL + ' .cgv a', 'href');
+  assert.equal(lien, 'cgv.html');
+  await page.goto(SITE + lien, { waitUntil: 'load' });
+  await voir(page, 'Conditions générales de vente et mentions légales', 'h1');
+  const [a, m, j] = version.split('-');
+  const mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][+m - 1];
+  await voir(page, 'version du ' + (+j) + ' ' + mois + ' ' + a, '.maj');
+  await voir(page, 'Tu as 14 jours', '#retractation + p');
+  assert.ok(await page.locator('a[href="https://matchup-tennis.fr/mentions-legales"]').count() > 0, 'lien vers l\'éditeur');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'débordement horizontal');
+  await capture(page, '09-cgv');
+});
+
+scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai, offre, connexion, chaque état du compte)', async ({ page, monde }) => {
+  const base = page.viewportSize();
+  const largeurs = [...new Set([base.width, 360, 320])];
+  const releves = new Map(); // défaut → écrans où il apparaît
+  /** Vérifie l'écran tel qu'il est, à chaque largeur ; tout est relevé avant d'échouer. */
+  const verifier = async quoi => {
+    for (const w of largeurs) {
+      await page.setViewportSize({ width: w, height: base.height });
+      // Les graphiques se recalent au redimensionnement (un instant après) ;
+      // celui qui ne le fait jamais reste relevé.
+      await page.waitForFunction(() => [...document.querySelectorAll('canvas')].every(c =>
+        !c.offsetParent || c.getBoundingClientRect().width <= c.parentElement.getBoundingClientRect().width + 1), null, { timeout: 3000 }).catch(() => {});
+      for (const d of await page.evaluate(debordements)) {
+        const k = w + ' px : ' + d;
+        if (!releves.has(k)) releves.set(k, []);
+        releves.get(k).push(quoi);
+      }
+    }
+    await page.setViewportSize(base);
+  };
+  const vues = async quoi => { for (const v of ['dash', 'add', 'hist', 'ana', 'set']) { await onglet(page, v); await verifier(quoi + ', onglet ' + v); } };
+  const fermer = async () => { await page.click('#bk-modal [data-act=mclose]'); await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fermeture'); };
+  const abo = (statut, jours, o) => Object.assign({ statut, fin: sim.dans(jours), resilie: false, client: true }, o);
+  const comptes = [
+    ['jean-baptiste.dupont-delacroix@exemple-de-domaine.fr', {}],
+    ['abonne@exemple.fr', { abonnement: abo('active', 20) }],
+    ['resilie@exemple.fr', { abonnement: abo('active', 12, { resilie: true }) }],
+    ['impaye@exemple.fr', { abonnement: abo('past_due', -1) }],
+    ['ancien@exemple.fr', { abonnement: abo('canceled', -10) }],
+    ['incomplet@exemple.fr', { abonnement: abo('incomplete', -1, { client: false }) }],
+    ['double@exemple.fr', { premium: true, abonnement: abo('active', 20) }],
+    ['premium@exemple.fr', { premium: true }]
+  ];
+  for (const [email, o] of comptes) monde.compte(Object.assign({ email, paris: [sim.pari(1), sim.pari(2, { status: 'won' })] }, o));
+
+  await ouvrir(page);
+  await verifier('visiteur, accueil');
+  await bankrollDeDepart(page, 500);
+  await vues('visiteur');
+  await onglet(page, 'add');
+  await page.click('#v-add [data-act=mode][data-mode=prog]');
+  await voir(page, 'Le programme tennis du jour, avec MatchUp Premium', '#v-add');
+  await verifier('programme verrouillé');
+  await page.click('#bk-acct');
+  await verifier('connexion');
+  await fermer();
+  await page.evaluate(() => BK.UI.paywall());
+  await verifier('offre');
+  await fermer();
+  await ajouterParis(page, 20);
+  await vues('essai terminé');
+  await page.evaluate(() => BK.UI.paywall('essai'));
+  await verifier('offre, essai terminé');
+  await fermer();
+  for (const [email] of comptes) {
+    await seConnecter(page, email, 'secret12');
+    await attendre(page, () => BK.Auth.user && BK.Caps && BK.Store.access && BK.Store.access.connu, null, 'connexion de ' + email);
+    await page.waitForTimeout(300);
+    await onglet(page, 'set');
+    await voir(page, email, '#bk-abo');
+    await verifier(email + ', réglages');
+    await onglet(page, 'add');
+    await verifier(email + ', ajout');
+    await page.click('#bk-acct');
+    await verifier(email + ', fenêtre du compte');
+    await fermer();
+    if (!(await page.evaluate(() => BK.Caps.acces))) {
+      await page.evaluate(() => BK.UI.paywall());
+      await verifier(email + ', offre');
+      await fermer();
+    }
+    await onglet(page, 'set');
+    await page.click('#bk-abo [data-act=logout]');
+    await attendre(page, () => !BK.Auth.user && BK.Store.mode === 'device', null, 'déconnexion de ' + email);
+  }
+  if (releves.size) {
+    throw new Error(releves.size + ' débordement(s) :\n' + [...releves].map(([k, ou]) =>
+      '  · ' + k + '\n      (' + ou.length + ' écran(s), dont : ' + ou.slice(0, 3).join(' ; ') + ')').join('\n'));
+  }
+});
+
+/* ── Lancement ───────────────────────────────────────────────────────────── */
+(async () => {
+  const filtre = process.argv[2] || '';
+  const liste = scenarios.filter(s => s.nom.includes(filtre));
+  if (CAPTURES) fs.mkdirSync(CAPTURES, { recursive: true });
+  fs.mkdirSync(ECHECS, { recursive: true });
+  const browser = await chromium.launch();
+  const reglage = MOBILE ? Object.assign({}, devices['iPhone 13']) : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURES ? 2 : 1 };
+  let ok = 0;
+  const ko = [];
+  for (const s of liste) {
+    const ctx = await browser.newContext(Object.assign(reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris' }));
+    const monde = sim.creerMonde();
+    await sim.brancher(ctx, monde);
+    const page = await ctx.newPage();
+    const erreurs = [];
+    page.on('pageerror', e => erreurs.push('erreur JS : ' + e.message));
+    page.on('console', m => {
+      // Les réponses 4xx/5xx simulées (401, 403, 422, 503) sont voulues.
+      if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) erreurs.push('console : ' + m.text());
+    });
+    page.on('dialog', d => d.accept());
+    const t0 = Date.now();
+    try {
+      await s.fn({ page, ctx, monde });
+      assert.deepEqual(erreurs, [], 'erreurs dans la page');
+      assert.deepEqual(monde.bloquees, [], 'adresses non simulées');
+      ok++;
+      console.log('✓ ' + s.nom + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+    } catch (e) {
+      const img = path.join(ECHECS, 'echec-' + (ko.length + 1) + '.png');
+      await page.screenshot({ path: img, fullPage: true }).catch(() => {});
+      ko.push(s.nom);
+      console.log('✗ ' + s.nom + '\n    ' + String(e.message).split('\n').join('\n    ') +
+        (erreurs.length ? '\n    ' + erreurs.join('\n    ') : '') + '\n    capture : ' + img);
+    }
+    await ctx.close();
+  }
+  await browser.close();
+  console.log('\n' + ok + ' réussi(s), ' + ko.length + ' échec(s)' + (MOBILE ? ' — téléphone' : ''));
+  process.exit(ko.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

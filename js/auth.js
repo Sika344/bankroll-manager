@@ -1,16 +1,23 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Bankroll Manager — compte MatchUp, FACULTATIF (BK.Auth)
+   Bankroll Manager — compte (BK.Auth)
 
-   Le site marche entièrement sans compte. Un abonné MatchUp qui connecte son
-   compte récupère en plus : cotes et analyse du programme, règlement
-   automatique, synchro de ses paris entre appareils.
+   Le compte est celui de MatchUp Tennis (même projet Supabase, mêmes
+   identifiants sur les deux sites). Sans compte : l'essai gratuit sur
+   l'appareil. Un compte sert à s'abonner au Bankroll (5 €/mois : paris
+   illimités et synchronisés), ou à y retrouver MatchUp Premium (inclus, avec
+   en plus le programme, les cotes, l'analyse et le règlement automatique).
 
    - Connexion par e-mail + mot de passe : le seul mode du site MatchUp, et le
      seul qui ne demande aucun réglage de redirection chez Supabase.
    - Session PROPRE à ce site (sa propre clé de stockage) : se connecter ici ne
      touche pas à la session de matchup-tennis.fr, et inversement.
-   - Création de compte et mot de passe oublié : sur matchup-tennis.fr, qui
-     crée aussi le profil (ce site n'écrit jamais dans la table profiles).
+   - Création de compte ICI (20/12/2026, pour s'abonner sans passer par
+     matchup-tennis.fr), comme le fait matchup-tennis.fr : compte Supabase
+     (métadonnée origine = « bankroll »), puis SA ligne de profiles en
+     compte gratuit (la base force les colonnes d'accès, cf.
+     sql/securite_2026-11-28_2_corriger.sql côté MatchUp). Pas d'inscription
+     à la liste d'e-mails de MatchUp : rien n'a été accepté pour ça.
+   - Mot de passe oublié : le lien de l'e-mail ouvre matchup-tennis.fr.
    - Statut Premium : même règle que le serveur de données de MatchUp
      (api/data : is_premium ET bêta non expirée), qui décide de toute façon de
      ce qu'il renvoie.
@@ -42,6 +49,10 @@
     if (/rate limit|only request this after|too many/i.test(m)) return 'Trop de tentatives : réessaie dans une minute.';
     if (/failed to fetch|network|load failed/i.test(m)) return 'Pas de connexion : réessaie quand le réseau revient.';
     if (/user not found/i.test(m)) return 'Aucun compte avec cette adresse.';
+    if (/already (registered|exists)/i.test(m)) return 'Un compte existe déjà avec cet e-mail : connecte-toi.';
+    if (/password/i.test(m) && /(at least|short|characters|6)/i.test(m)) return 'Mot de passe trop court : 6 caractères minimum.';
+    if (/invalid.*email|email.*invalid|unable to validate email/i.test(m)) return 'Cet e-mail n\'est pas valide.';
+    if (/signups? not allowed|signup.*disabled/i.test(m)) return 'Les inscriptions sont fermées pour le moment.';
     return m || 'Connexion impossible.';
   }
 
@@ -99,6 +110,47 @@
     return A;
   }
 
+  /**
+   * Crée un compte (puis connecte). E-mail déjà inscrit : on essaie de se
+   * connecter avec ce qui vient d'être tapé (comme matchup-tennis.fr) ; autre
+   * mot de passe → message clair. Confirmation d'e-mail exigée par Supabase
+   * (coupée aujourd'hui) → erreur code « confirmer ».
+   */
+  async function signUp(email, password) {
+    var sb = client();
+    if (!sb) throw new Error('Inscription indisponible pour le moment.');
+    var mail = String(email || '').trim(), mdp = String(password || '');
+    if (!/.+@.+\..+/.test(mail)) throw new Error('Cet e-mail n\'est pas valide.');
+    if (mdp.length < 6) throw new Error('Mot de passe trop court : 6 caractères minimum.');
+    var r;
+    try { r = await sb.auth.signUp({ email: mail, password: mdp, options: { data: { origine: 'bankroll' } } }); }
+    catch (e) { throw new Error(fr(e && e.message)); }
+    var d = (r && r.data) || {};
+    // E-mail déjà pris : erreur 422, ou (confirmation active) un compte sans identité.
+    var deja = (r && r.error && /already (registered|exists)/i.test(r.error.message || '')) ||
+      (d.user && Array.isArray(d.user.identities) && d.user.identities.length === 0);
+    if (deja) {
+      try { return await signIn(mail, mdp); }
+      catch (e2) {
+        var x = new Error('Un compte existe déjà avec cet e-mail (MatchUp Tennis ou Bankroll), avec un autre mot de passe : connecte-toi, ou « Mot de passe oublié ».');
+        x.code = 'existe'; throw x;
+      }
+    }
+    if (r && r.error) throw new Error(fr(r.error.message));
+    if (!d.session || !d.user) {
+      var c = new Error('Compte créé : confirme ton e-mail (lien reçu), puis connecte-toi ici.');
+      c.code = 'confirmer'; throw c;
+    }
+    try {
+      var t = new Date().toISOString();
+      await sb.from('profiles').upsert({ id: d.user.id, email: mail, is_premium: false, subscription_status: 'free', created_at: t, updated_at: t }, { onConflict: 'id' });
+    } catch (_) { /* ligne créée plus tard par MatchUp si besoin : jamais bloquant */ }
+    A.user = d.user;
+    await loadProfile();
+    emit();
+    return A;
+  }
+
   /** scope 'local' : ne déconnecte QUE ce site sur cet appareil (le défaut de
    *  Supabase révoquerait aussi les sessions de matchup-tennis.fr). */
   async function signOut() {
@@ -143,5 +195,5 @@
     return A;
   }
 
-  BK.Auth = Object.assign(A, { init: init, on: on, signIn: signIn, signOut: signOut, resetPassword: resetPassword, token: token, refresh: refresh, _fr: fr });
+  BK.Auth = Object.assign(A, { init: init, on: on, signIn: signIn, signUp: signUp, signOut: signOut, resetPassword: resetPassword, token: token, refresh: refresh, _fr: fr });
 })(window.BK = window.BK || {});

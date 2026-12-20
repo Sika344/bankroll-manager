@@ -2,15 +2,32 @@
    Bankroll Manager — orchestration (BK.App)
 
    Ordre de démarrage : l'appareil d'abord (affichage immédiat, avec reprise
-   du Bankroll Manager de juillet), puis le compte MatchUp s'il y en a un.
-   BK.Caps dit ce que le compte permet ; tout le reste du site le lit là.
+   du Bankroll Manager de juillet), puis le compte s'il y en a un.
+   BK.Caps dit ce que le compte permet ; tout le reste du site le lit là :
+     premium    — MatchUp Premium (profil, ou réponse du serveur)
+     mu         — données MatchUp : programme, cotes, analyse, liaison des
+                  captures, règlement automatique. Premium SEULEMENT.
+     acces      — paris illimités et synchro : abonné Bankroll ou Premium
+     abonne     — abonnement Bankroll (5 €/mois) actif
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, esc = U.esc;
   var VIEWS = ['dash', 'add', 'hist', 'ana', 'set'];
-  var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null };
-  BK.Caps = { account: false, premium: false, autoSettle: false };
+  var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, connexion: Promise.resolve(), retour: null };
+  BK.Caps = { account: false, premium: false, mu: false, autoSettle: false, acces: false, abonne: false };
+
+  /** BK.Caps d'après le compte (profil) et la réponse du serveur (S.access). */
+  function majCaps() {
+    var A = BK.Auth || {}, ac = S.access || {};
+    var premium = !!(A.user && (A.premium || (ac.connu && ac.premium)));
+    BK.Caps = {
+      account: !!A.user, premium: premium, mu: premium, autoSettle: premium,
+      acces: premium || !!ac.acces || S.mode === 'cloud',
+      abonne: !!(ac.abonnement && ac.abonnement.actif)
+    };
+    return BK.Caps;
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -47,20 +64,81 @@
     UI.acct();
     if (key === app.key) return;            // rappelé à chaque rafraîchissement de jeton
     app.key = key;
-    BK.Caps = { account: !!user, premium: premium, autoSettle: premium };
-    BK.MU.invalidate();                     // cartes réduites ↔ entières
+    majCaps();
+    BK.MU.invalidate();                     // Premium ↔ rien de MatchUp
     clearTimeout(app.retry);
-    S.connect(user ? user.id : null, premium).then(function () {
+    app.connexion = S.connect(user ? user.id : null).then(function () {
+      majCaps();
       renderAll();
       if (S.mode === 'device' && S.reason === 'pending') app.retry = setTimeout(function () { app.key = null; onAuth(BK.Auth); }, 60e3);
-      if (premium) autoSettle(true);
-    });
+      if (BK.Caps.mu) { BK.MU.load().catch(function () { /* affiché dans la vue */ }); autoSettle(true); }
+      if (A && A.ready) apresRetour();
+    }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
+  }
+
+  /* ── Abonnement ───────────────────────────────────────────────────────── */
+  /** Message lisible pour une erreur de paiement / portail. */
+  function messageAbo(err) {
+    var b = (err && err.body) || {};
+    if (err && err.status === 409 && b.error === 'deja_premium') return 'Le Bankroll Manager est déjà inclus dans ton abonnement MatchUp Premium.';
+    if (err && err.status === 409) return 'Ton abonnement est déjà actif.';
+    if (err && err.status === 403) return 'L\'abonnement ouvre très bientôt : réessaie dans quelques jours.';
+    if (err && err.status === 401) return 'Session expirée : reconnecte-toi.';
+    if (err && err.status === 0) return 'Pas de connexion : réessaie quand le réseau revient.';
+    if (err && err.status >= 500 && b.message) return b.message;
+    if (err && err.status >= 500) return 'Paiement indisponible pour le moment : réessaie dans un instant.';
+    return (err && err.message) || 'Action impossible.';
+  }
+
+  /** Après un paiement réussi : l'accès s'ouvre dès que Stripe a confirmé
+   *  (webhook ou relecture « verifier »), quelques secondes en général. */
+  async function activer() {
+    S.notice = { type: 'info', text: 'Paiement reçu : activation de ton abonnement…', busy: true };
+    renderAll();
+    for (var i = 0; i < 15; i++) {
+      try {
+        await S.verifier();
+        if (S.access.acces) {
+          S.notice = null; majCaps(); renderAll();
+          UI.toast('Abonnement actif ✓ Paris illimités, synchronisés sur tous tes appareils.', 'ok');
+          return true;
+        }
+      } catch (e) {
+        if (e && (e.status === 401 || e.status === 403)) break;
+      }
+      await new Promise(function (r) { setTimeout(r, 2000); });
+    }
+    S.notice = { type: 'warn', text: 'Ton paiement est enregistré par Stripe, mais l\'activation tarde. Recharge la page dans une minute ; si rien ne change, écris à contact@matchup-tennis.fr.' };
+    renderAll();
+    return false;
+  }
+
+  /** Retour de la page Stripe (?abonnement=ok|annule), une fois le compte branché. */
+  function apresRetour() {
+    var r = app.retour;
+    if (!r) return;
+    app.retour = null;
+    if (r === 'annule') { UI.toast('Paiement annulé : rien n\'a été prélevé.', 'info'); return; }
+    if (!BK.Auth.user) { UI.toast('Connecte-toi avec le compte qui a payé pour activer ton abonnement.', 'warn'); UI.loginModal(); return; }
+    if (BK.Caps.acces) { UI.toast('Abonnement actif ✓', 'ok'); return; }
+    activer();
+  }
+
+  async function allerAuPaiement(msg) {
+    if (msg) msg.textContent = 'Ouverture de la page de paiement…';
+    var url = await S.checkout();
+    location.assign(url);
+  }
+
+  function ouvrirPortail() {
+    S.portail().then(function (url) { location.assign(url); }, function (err) { UI.toast(messageAbo(err), 'err'); });
   }
 
   /* ── Règlement automatique + horaires / clôtures depuis le programme ──── */
   async function autoSettle(force) {
-    if (!S.canWrite()) return;
+    // Programme et résultats MatchUp : Premium seulement (rien à lire sinon).
+    if (!BK.Caps.mu || !S.canWrite()) return;
     if (!force && Date.now() - app.lastSettle < 4 * 60e3) return;
     app.lastSettle = Date.now();
     try {
@@ -122,7 +200,7 @@
     if (!b) return;
     UI.modal('Modifier le pari', function (body) {
       BK.Form.mount(body, b, {
-        full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Add.linkPicker, toast: UI.toast,
+        full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Caps.mu ? BK.Add.linkPicker : null, toast: UI.toast,
         onCancel: UI.closeModal,
         onSave: function (raw) { S.updateBet(id, raw, { manual: true }); UI.closeModal(); UI.toast('Pari modifié ✓', 'ok'); }
       });
@@ -135,8 +213,9 @@
     if (reste && !confirm(reste + ' modification' + (reste > 1 ? 's ne sont' : ' n\'est') + ' pas encore envoyée' + (reste > 1 ? 's' : '') +
       ' à ton compte (pas de connexion ?). Elles partiront à ta prochaine connexion sur cet appareil. Se déconnecter quand même ?')) return;
     UI.closeModal();
+    var avait = S.mode === 'cloud';
     await BK.Auth.signOut();
-    UI.toast('Déconnecté. Tes paris synchronisés t\'attendent sur ton compte.', 'info');
+    UI.toast(avait ? 'Déconnecté. Tes paris synchronisés t\'attendent sur ton compte.' : 'Déconnecté.', 'info');
   }
 
   function onClick(e) {
@@ -166,11 +245,14 @@
           }, function (err) { if (msg) msg.textContent = err.message; });
           break;
         }
-        case 'refresh-premium':
-          BK.Auth.refresh(true).then(function (A) {
-            UI.toast(A.premium ? 'Premium actif ✓' : 'Pas encore d\'abonnement actif sur ce compte. Il peut falloir une minute après le paiement.', A.premium ? 'ok' : 'info');
-            if (!A.premium) UI.settings();
-          });
+        case 'subscribe': UI.paywall(b.dataset.raison || ''); break;
+        case 'paywall-login': UI.loginModal(null, 'abonnement'); break;
+        case 'portail': ouvrirPortail(); break;
+        case 'abo-refresh':
+          S.verifier().then(function () {
+            majCaps(); renderAll();
+            UI.toast(BK.Caps.acces ? 'Abonnement actif ✓' : 'Pas encore d\'abonnement actif sur ce compte. Il peut falloir une minute après le paiement.', BK.Caps.acces ? 'ok' : 'info');
+          }, function (err) { UI.toast(messageAbo(err), 'err'); });
           break;
         case 'merge': { var n = S.mergeDevice(); UI.toast(n + ' pari' + (n > 1 ? 's ajoutés' : ' ajouté') + ' à ton compte ✓', 'ok'); break; }
         case 'merge-later': S.mergeLater(); renderAll(); break;
@@ -218,12 +300,42 @@
         var btn = f.querySelector('button[type=submit]'), msg = f.querySelector('[data-z=loginmsg]');
         if (btn) btn.disabled = true;
         if (msg) msg.textContent = 'Connexion…';
-        BK.Auth.signIn(val('email'), val('password')).then(function (A) {
+        var suite = f.dataset.suite;
+        BK.Auth.signIn(val('email'), val('password')).then(function () {
           UI.closeModal();
-          UI.toast(A.premium ? 'Connecté · Premium ✓' : 'Connecté (compte gratuit)', 'ok');
+          return app.connexion.then(function () {
+            var C = majCaps();
+            UI.toast(C.premium ? 'Connecté · MatchUp Premium ✓ (Bankroll inclus)' : C.acces ? 'Connecté · abonnement actif ✓' : 'Connecté', 'ok');
+            if (suite === 'abonnement' && !C.acces) UI.paywall();
+          });
         }, function (err) {
           if (msg) msg.textContent = err.message;
           if (btn) btn.disabled = false;
+        });
+        return;
+      }
+      if (f.dataset.form === 'paywall') {
+        var pmsg = f.querySelector('[data-z=pwmsg]'), pbtn = f.querySelector('button[type=submit]');
+        var cg = f.querySelector('[name=cgv]');
+        if (!cg || !cg.checked) { if (pmsg) pmsg.textContent = 'Coche la case pour accepter les conditions et commencer tout de suite.'; return; }
+        if (pbtn) pbtn.disabled = true;
+        var etape = f.dataset.step === 'signup'
+          ? (pmsg.textContent = 'Création de ton compte…', BK.Auth.signUp(val('email'), val('password')).then(function () { return app.connexion; }))
+          : Promise.resolve();
+        etape.then(function () {
+          var C = majCaps();
+          if (C.acces) {
+            UI.closeModal();
+            UI.toast(C.premium ? 'Ton compte est MatchUp Premium : le Bankroll Manager est inclus ✓' : 'Ton abonnement est déjà actif ✓', 'ok');
+            return;
+          }
+          return allerAuPaiement(pmsg);
+        }).catch(function (err) {
+          if (pmsg) pmsg.textContent = messageAbo(err);
+          if (pbtn) pbtn.disabled = false;
+          if (err && err.status === 409) S.verifier().then(function () { majCaps(); renderAll(); }, function () {});
+          // Compte créé ou connecté, paiement pas ouvert : l'offre suit le compte.
+          if (BK.Auth.user && f.dataset.step === 'signup') f.dataset.step = 'checkout';
         });
         return;
       }
@@ -301,20 +413,27 @@
 
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }
+      majCaps();
       renderAll();
     });
+    // Retour de la page de paiement Stripe : lu tout de suite, traité une
+    // fois le compte branché (apresRetour).
+    var m = /[?&]abonnement=(ok|annule)\b/.exec(location.search);
+    if (m) {
+      app.retour = m[1];
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) { /* rien */ }
+    }
 
     var repris = S.boot(indiceCompte());
     go(location.hash.slice(1) || 'dash', false);
     renderAll();
     if (repris) UI.toast(repris + ' pari' + (repris > 1 ? 's' : '') + ' de l\'ancienne version repris ✓', 'ok');
-    // Le programme se charge tôt : la vue Ajouter s'ouvre sans attente.
-    BK.MU.load().catch(function () { /* affiché dans la vue */ });
+    // Programme MatchUp : chargé à la connexion d'un compte Premium (onAuth),
+    // jamais avant (rien de MatchUp pour les autres).
     BK.Auth.on(onAuth);
     BK.Auth.init();
-    autoSettle(true);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  BK.App = { go: go, autoSettle: autoSettle, app: app, exportCSV: exportCSV };
+  BK.App = { go: go, autoSettle: autoSettle, app: app, exportCSV: exportCSV, majCaps: majCaps, messageAbo: messageAbo };
 })(window.BK = window.BK || {});

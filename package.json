@@ -1,0 +1,13 @@
+{
+  "name": "bankroll-manager",
+  "private": true,
+  "description": "Site statique (GitHub Pages), sans étape de build : ce fichier ne sert qu'aux essais.",
+  "scripts": {
+    "test": "node tests/unitaires.js && node tests/navigateur.js",
+    "test:unitaires": "node tests/unitaires.js",
+    "test:navigateur": "node tests/navigateur.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

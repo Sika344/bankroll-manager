@@ -2,16 +2,19 @@
    Bankroll Manager — réglages du site (BK.CONF)
 
    Le site est À PART de MatchUp Tennis (dépôt Sika344/bankroll-manager,
-   GitHub Pages). Il n'en lit que ce que MatchUp sert déjà à ses propres pages,
-   avec les MÊMES règles d'accès :
-     - le programme du jour (matches, matches_wta) : public, cartes réduites
-       (joueurs, tournoi, horaire, surface) sans compte, entier pour un abonné ;
-     - les résultats (recentHistory_*) : abonnés seulement, pour le règlement
-       automatique ;
-     - la synchro des paris (api/bankroll) : abonnés seulement.
+   GitHub Pages). Depuis le 20/12/2026 il est vendu 5 € par mois, et inclus
+   dans MatchUp Premium (comptes communs : même projet Supabase) :
+     - sans abonnement : ESSAI paris gratuits sur l'appareil, sans compte ;
+     - abonné Bankroll (5 €/mois) : paris illimités, synchronisés entre
+       appareils (api/bankroll). AUCUNE donnée MatchUp ;
+     - MatchUp Premium : tout ça, plus le programme du jour, les cotes et
+       l'analyse (api/data : matches, matches_wta) et le règlement
+       automatique (recentHistory_*). Le site ne lit RIEN de MatchUp pour un
+       compte qui n'est pas Premium.
    Côté MatchUp, ce site est autorisé (CORS) dans api/data/[file].js et
-   api/bankroll.js. ⚠️ Un domaine personnalisé un jour = l'ajouter LÀ-BAS
-   aussi, sinon le navigateur bloque toutes les lectures.
+   api/bankroll.js, et ses pages de retour de paiement dans api/bankroll.js.
+   ⚠️ Un domaine personnalisé = l'ajouter LÀ-BAS aussi (les deux fichiers),
+   sinon le navigateur bloque toutes les lectures et Stripe ne revient pas.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -28,7 +31,14 @@
     // Session gardée sous SA clé : jamais partagée avec matchup-tennis.fr (deux
     // sites qui rafraîchiraient le même jeton feraient révoquer la session).
     SESSION_KEY: 'bk-matchup-session',
+    // Essai gratuit : paris enregistrables sur l'appareil sans abonnement.
+    ESSAI: 20,
+    PRIX: '5\u00a0€/mois', // espace insécable : « 5 » et « € » jamais séparés
+    // Version des CGV (cgv.html) : envoyée au paiement quand la case est
+    // cochée, gardée par le serveur. À changer avec le texte des CGV.
+    CGV: '2026-12-20',
     LINKS: {
+      cgv: 'cgv.html',
       home: MU + '/',
       premium: MU + '/#pricing',
       signup: MU + '/compte?signup=1',

@@ -1,0 +1,305 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Faux serveurs pour les essais du site dans le navigateur (Playwright).
+
+   Tout passe par context.route : rien ne sort sur le réseau. Le site est
+   servi depuis ce dépôt sous son adresse réelle
+   (https://sika344.github.io/bankroll-manager/), et chaque service extérieur
+   est simulé ici :
+     - matchup-tennis.fr/horaire.js et drapeaux.js : versions minimales
+       écrites ici (ce dépôt public ne lit rien des fichiers de MatchUp) ;
+     - matchup-tennis.fr/api/bankroll : accès, abonnement, paris, avec la
+       même forme de réponse que le vrai serveur (api/bankroll.js) ;
+     - matchup-tennis.fr/api/data/* : programme fictif. Chaque lecture est
+       notée : sans Premium, il ne doit y en avoir AUCUNE ;
+     - Supabase (connexion, inscription, table profiles) ;
+     - pages Stripe (paiement, portail) : une page avec les liens de retour.
+   Toute autre adresse est bloquée et notée (monde.bloquees).
+   ══════════════════════════════════════════════════════════════════════════ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const RACINE = path.resolve(__dirname, '..');
+const SITE = 'https://sika344.github.io/bankroll-manager/';
+const SB_HOTE = 'jnthxdjcykkmgjjjivad.supabase.co';
+const STATUTS_ACTIFS = ['active', 'trialing', 'past_due'];
+const MARGE_MS = 3 * 24 * 3600e3;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml'
+};
+
+/* ── Jetons : format JWT lisible (signature factice) ─────────────────────── */
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+function jeton(c, duree) {
+  const exp = Math.floor(Date.now() / 1000) + duree;
+  return b64({ alg: 'HS256', typ: 'JWT' }) + '.' +
+    b64({ sub: c.id, email: c.email, role: 'authenticated', aud: 'authenticated', exp, iat: exp - duree }) + '.c2lnbmF0dXJl';
+}
+function lireJeton(entete) {
+  const t = String(entete || '').replace(/^Bearer\s+/i, '');
+  try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString('utf8')); } catch (_) { return null; }
+}
+
+/* ── Abonnement (mêmes règles que api/_bankroll-abonnement.js) ───────────── */
+function actif(ab) {
+  if (!ab || STATUTS_ACTIFS.indexOf(ab.statut) === -1) return false;
+  const fin = Date.parse(ab.fin || '');
+  return isFinite(fin) && fin > Date.now() - MARGE_MS;
+}
+function resume(ab) {
+  return { actif: actif(ab), statut: (ab && ab.statut) || null, fin: (ab && ab.fin) || null,
+    resilie: !!(ab && ab.resilie), client: !!(ab && ab.client) };
+}
+/** Date ISO dans n jours (négatif = passé). */
+function dans(jours) { return new Date(Date.now() + jours * 24 * 3600e3).toISOString(); }
+
+/* ── Le « monde » : comptes et journal des requêtes ──────────────────────── */
+function creerMonde() {
+  const m = {
+    comptes: [],
+    requetes: [],          // api/bankroll et Supabase : {svc, methode, chemin, corps, uid}
+    data: [],              // lectures api/data : {fichier, jeton}
+    checkouts: [],         // corps des demandes de paiement
+    portails: [],          // corps des demandes de portail
+    profilsEcrits: [],     // lignes profiles écrites par le navigateur
+    bloquees: [],          // adresses non simulées
+    paiementOuvert: true,  // false : Stripe pas encore configuré (503)
+    surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
+    nVerifier: 0,
+    retour: null,          // dernière adresse de retour reçue
+    dureeJeton: 3600,
+    /** Crée un compte. o : {email, password, premium, beta_until, abonnement, paris:[…], reglages, profil} */
+    compte(o) {
+      const c = Object.assign({ id: crypto.randomUUID(), password: 'secret12', premium: false, beta_until: null,
+        abonnement: null, reglages: null, meta: {}, profil: true }, o);
+      c.email = String(c.email).toLowerCase();
+      c.paris = new Map((o.paris || []).map(p => [p.id, p]));
+      m.comptes.push(c);
+      return c;
+    },
+    trouver(email) { return m.comptes.find(c => c.email === String(email || '').toLowerCase().trim()) || null; },
+    parId(id) { return m.comptes.find(c => c.id === id) || null; },
+    /** Requêtes api/bankroll POST d'une op donnée. */
+    ops(op) { return m.requetes.filter(r => r.svc === 'bankroll' && r.corps && r.corps.op === op); }
+  };
+  return m;
+}
+
+/* ── Utilisateur et session Supabase ─────────────────────────────────────── */
+function utilisateur(c) {
+  const t = new Date().toISOString();
+  return { id: c.id, aud: 'authenticated', role: 'authenticated', email: c.email, email_confirmed_at: t,
+    app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: c.meta || {},
+    identities: [{ id: c.id, user_id: c.id, identity_id: c.id, provider: 'email', identity_data: { email: c.email, sub: c.id } }],
+    created_at: t, updated_at: t };
+}
+let nRafraichi = 0;
+function session(c, duree) {
+  return { access_token: jeton(c, duree), token_type: 'bearer', expires_in: duree,
+    expires_at: Math.floor(Date.now() / 1000) + duree, refresh_token: 'rt-' + c.id + '-' + (++nRafraichi), user: utilisateur(c) };
+}
+
+/* ── Programme fictif (forme des fichiers matches / matches_wta) ─────────── */
+function programme(fichier) {
+  const h = n => new Date(Date.now() + n * 3600e3).toISOString();
+  if (fichier === 'matches') {
+    return [
+      { id: 'A1', pa: 'Lucas Martin', pb: 'Paolo Rossi', tournament: 'Paris Indoor', country: 'France', surface: 'Hard', indoor: true,
+        level: 'ATP', tierCode: '250', round: 'Quarterfinals', commence: h(2), oa: 1.85, ob: 1.95, marketOa: 1.9, marketOb: 1.92,
+        rankA: 31, rankB: 44, prediction: { probA: 0.56, probB: 0.44, marketProbA: 0.51, marketProbB: 0.49, signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.05, eloProbA: 0.55 } },
+      { id: 'A2', pa: 'Jonas Berg', pb: 'Tomas Novak', tournament: 'Challenger Lyon', country: 'France', surface: 'Clay', indoor: false,
+        level: 'CH', tierCode: 'C', round: 'Semi-finals', commence: h(5), oa: 1.6, ob: 2.3, rankA: 120, rankB: 151,
+        prediction: { probA: 0.6, probB: 0.4, marketProbA: 0.6, marketProbB: 0.4 } }
+    ];
+  }
+  if (fichier === 'matches_wta') {
+    return [
+      { id: 'W1', pa: 'Anna Keller', pb: 'Mia Dubois', tournament: 'WTA Linz', country: 'Austria', surface: 'Hard', indoor: true,
+        catTier: 'WTA', round: 'R16', commence: h(3), oa: 1.7, ob: 2.1, prediction: { probA: 0.58, probB: 0.42 } }
+    ];
+  }
+  return [];
+}
+
+/* ── Scripts de MatchUp, réécrits au minimum ─────────────────────────────── */
+const HORAIRE = `window.MU_HORAIRE = (function () {
+  var F = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function parts(ms) { var o = {}; F.formatToParts(new Date(ms)).forEach(function (p) { o[p.type] = p.value; }); return o; }
+  function instant(c) { var t = Date.parse(c || ''); return isFinite(t) ? t : null; }
+  function jourParis(ms) { var p = parts(ms); return p.year + '-' + p.month + '-' + p.day; }
+  function paris(c) {
+    var t = instant(c);
+    if (t == null) { var j = /(\\d{4})-(\\d{2})-(\\d{2})/.exec(String(c || '')); return j ? { jour: j[1] + '-' + j[2] + '-' + j[3], date: j[3] + '/' + j[2], heure: '', ms: null } : null; }
+    var p = parts(t);
+    return { jour: p.year + '-' + p.month + '-' + p.day, date: p.day + '/' + p.month, heure: p.hour + ':' + p.minute, ms: t };
+  }
+  return { instant: instant, paris: paris, jourParis: jourParis };
+})();`;
+const DRAPEAUX = 'window.tFlag = function () { return "🎾"; };';
+
+/* ── Gestionnaires ───────────────────────────────────────────────────────── */
+function corpsDe(req) { try { return JSON.parse(req.postData() || 'null'); } catch (_) { return null; } }
+
+function site(route) {
+  const u = new URL(route.request().url());
+  let p = decodeURIComponent(u.pathname.replace(/^\/bankroll-manager\/?/, ''));
+  if (!p || p.endsWith('/')) p += 'index.html';
+  const f = path.join(RACINE, p);
+  if (!f.startsWith(RACINE + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+    return route.fulfill({ status: 404, body: 'introuvable' });
+  }
+  return route.fulfill({ status: 200, body: fs.readFileSync(f), headers: { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' } });
+}
+
+function cors(req) {
+  return { 'access-control-allow-origin': req.headers().origin || 'https://sika344.github.io', 'access-control-allow-headers': 'Content-Type, Authorization',
+    'access-control-allow-methods': 'GET, POST, OPTIONS', 'content-type': 'application/json', vary: 'Origin, Authorization' };
+}
+
+async function apiBankroll(route, m) {
+  const req = route.request(), h = cors(req);
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: h, body: '' });
+  const rep = (status, obj) => route.fulfill({ status, headers: h, body: JSON.stringify(obj) });
+  const cl = lireJeton(req.headers().authorization);
+  const c = cl && m.parId(cl.sub);
+  const corps = corpsDe(req);
+  m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id });
+  if (!c || cl.exp * 1000 < Date.now()) return rep(401, { error: 'invalid_token' });
+  const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
+  const acces = () => premium || actif(c.abonnement);
+  const etat = () => ({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert });
+
+  if (req.method() === 'GET') {
+    const bets = Array.from(c.paris.values()).map(d => ({ id: d.id, data: d, updated_at: d.updatedAt || null }));
+    return rep(200, Object.assign(etat(), { bets, settings: c.reglages, total: bets.length, server_time: new Date().toISOString() }));
+  }
+  const op = String((corps && corps.op) || '');
+  if (op === 'checkout' || op === 'portail' || op === 'verifier') {
+    if (!m.paiementOuvert) return rep(503, { error: 'paiement_indisponible', message: 'L\'abonnement n\'est pas encore ouvert. Réessaie bientôt.' });
+    if (op === 'verifier') {
+      m.nVerifier++;
+      if (m.surVerifier) m.surVerifier(c, m.nVerifier);
+      return rep(200, etat());
+    }
+    if (op === 'portail') {
+      if (!(c.abonnement && c.abonnement.client)) return rep(404, { error: 'aucun_abonnement' });
+      m.portails.push(corps); m.retour = corps.retour;
+      return rep(200, { url: 'https://billing.stripe.com/p/session/test_' + m.portails.length });
+    }
+    if (premium) return rep(409, Object.assign({ error: 'deja_premium' }, etat()));
+    if (acces()) return rep(409, Object.assign({ error: 'deja_abonne' }, etat()));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(corps.cgv || '')) || corps.acces_immediat !== true) {
+      return rep(400, { error: 'cgv_requises', message: 'Accepte les conditions générales de vente pour t\'abonner.' });
+    }
+    m.checkouts.push(Object.assign({ uid: c.id }, corps)); m.retour = corps.retour;
+    c.abonnement = Object.assign({ statut: null, fin: null, resilie: false }, c.abonnement, { client: true });
+    return rep(200, { url: 'https://checkout.stripe.com/c/pay/cs_test_' + m.checkouts.length });
+  }
+  if (!acces()) return rep(403, { error: 'acces_requis' });
+  if (op === 'upsert') { corps.bets.forEach(p => c.paris.set(p.id, p.data)); return rep(200, { ok: true, saved: corps.bets.length }); }
+  if (op === 'delete') { corps.ids.forEach(id => c.paris.delete(id)); return rep(200, { ok: true, deleted: corps.ids.length }); }
+  if (op === 'settings') { c.reglages = corps.settings; return rep(200, { ok: true }); }
+  if (op === 'reset') { c.paris.clear(); c.reglages = null; return rep(200, { ok: true }); }
+  return rep(400, { error: 'op_inconnue' });
+}
+
+async function apiData(route, m) {
+  const req = route.request(), u = new URL(req.url()), h = cors(req);
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: h, body: '' });
+  const fichier = u.pathname.split('/').pop();
+  const cl = lireJeton(req.headers().authorization);
+  m.data.push({ fichier, jeton: !!(cl && cl.sub) });
+  return route.fulfill({ status: 200, headers: h, body: JSON.stringify(programme(fichier)) });
+}
+
+async function supabase(route, m) {
+  const req = route.request(), u = new URL(req.url());
+  const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS', 'content-type': 'application/json' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: h, body: '' });
+  const rep = (status, obj) => route.fulfill({ status, headers: h, body: obj == null ? '' : JSON.stringify(obj) });
+  const corps = corpsDe(req), p = u.pathname;
+  const cl = lireJeton(req.headers().authorization), moi = cl && cl.sub ? m.parId(cl.sub) : null;
+  m.requetes.push({ svc: 'supabase', methode: req.method(), chemin: p + u.search, corps, uid: moi && moi.id });
+
+  if (p === '/auth/v1/signup') {
+    if (m.inscriptionsFermees) return rep(422, { code: 422, error_code: 'signup_disabled', msg: 'Signups not allowed for this instance' });
+    if (m.trouver(corps.email)) return rep(422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' });
+    const c = m.compte({ email: corps.email, password: corps.password, meta: corps.data || {}, profil: false });
+    return rep(200, session(c, m.dureeJeton));
+  }
+  if (p === '/auth/v1/token') {
+    const gt = u.searchParams.get('grant_type');
+    if (gt === 'password') {
+      const c = m.trouver(corps.email);
+      if (!c || c.password !== corps.password) return rep(400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+      return rep(200, session(c, m.dureeJeton));
+    }
+    if (gt === 'refresh_token') {
+      const x = /^rt-(.+)-\d+$/.exec(String(corps.refresh_token || ''));
+      const c = x && m.parId(x[1]);
+      if (!c) return rep(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' });
+      return rep(200, session(c, m.dureeJeton));
+    }
+  }
+  if (p === '/auth/v1/logout') return rep(204, null);
+  if (p === '/auth/v1/user') return moi ? rep(200, utilisateur(moi)) : rep(401, { code: 401, msg: 'invalid JWT' });
+  if (p === '/rest/v1/profiles') {
+    if (req.method() === 'GET') {
+      const id = String(u.searchParams.get('id') || '').replace(/^eq\./, '');
+      // Règles de la base : chacun ne lit que SA ligne.
+      if (!moi || moi.id !== id || !moi.profil) return rep(200, []);
+      return rep(200, [{ is_premium: !!moi.premium, beta_until: moi.beta_until || null }]);
+    }
+    if (req.method() === 'POST') {
+      m.profilsEcrits.push(corps);
+      if (moi && corps && corps.id === moi.id) moi.profil = true;
+      return rep(201, null);
+    }
+  }
+  return rep(404, { message: 'route simulée absente : ' + req.method() + ' ' + p });
+}
+
+function pageStripe(route, m) {
+  const u = new URL(route.request().url());
+  const retour = m.retour || SITE;
+  const html = u.host === 'checkout.stripe.com'
+    ? '<!DOCTYPE html><meta charset="utf-8"><title>Stripe (simulé)</title><h1>Paiement Stripe (simulé)</h1>' +
+      '<a id="payer" href="' + retour + '?abonnement=ok">Payer</a> <a id="annuler" href="' + retour + '?abonnement=annule">Retour</a>'
+    : '<!DOCTYPE html><meta charset="utf-8"><title>Portail Stripe (simulé)</title><h1>Portail client Stripe (simulé)</h1>' +
+      '<a id="retour" href="' + retour + '">Retour au site</a>';
+  return route.fulfill({ status: 200, body: html, headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
+
+/** Branche toutes les routes simulées sur un contexte Playwright. */
+async function brancher(ctx, m) {
+  await ctx.route('**/*', route => {
+    const u = new URL(route.request().url());
+    if (u.host === 'sika344.github.io' && /^\/bankroll-manager(\/|$)/.test(u.pathname)) return site(route);
+    if (u.host === 'matchup-tennis.fr') {
+      if (u.pathname === '/horaire.js') return route.fulfill({ status: 200, body: HORAIRE, headers: { 'content-type': 'application/javascript' } });
+      if (u.pathname === '/drapeaux.js') return route.fulfill({ status: 200, body: DRAPEAUX, headers: { 'content-type': 'application/javascript' } });
+      if (u.pathname === '/api/bankroll') return apiBankroll(route, m);
+      if (u.pathname.startsWith('/api/data/')) return apiData(route, m);
+    }
+    if (u.host === SB_HOTE) return supabase(route, m);
+    if (u.host === 'checkout.stripe.com' || u.host === 'billing.stripe.com') return pageStripe(route, m);
+    if (/(^|\.)fontshare\.com$/.test(u.host)) return route.fulfill({ status: 200, body: '', headers: { 'content-type': 'text/css' } });
+    m.bloquees.push(u.host + u.pathname);
+    return route.abort();
+  });
+}
+
+/** Pari complet (forme enregistrée par le site), pour garnir un compte. */
+function pari(i, o) {
+  const t = new Date(Date.now() - (40 - i) * 3600e3).toISOString();
+  return Object.assign({ v: 2, id: 'srv' + String(i).padStart(5, '0'), createdAt: t, updatedAt: t, betDate: t.slice(0, 10), eventDate: t.slice(0, 10),
+    sport: 'Football', competition: 'Ligue 1', bookmaker: 'Winamax', betType: 'simple',
+    selections: [{ event: 'Équipe ' + i + ' - Équipe ' + (i + 1), market: '1N2', pick: 'Équipe ' + i, odds: 1.9, result: 'pending', mk: null, mu: null, settle: null, review: null }],
+    totalOdds: 1.9, settledOdds: null, stake: 10, stakePercent: 1, bankrollBefore: 1000, isLive: false, isFreebet: false, isBoost: false,
+    baseOdds: null, status: i % 2 ? 'won' : 'lost', cashoutAmount: null, closingOdds: null, tipster: 'Perso', confidence: null,
+    estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
+}
+
+module.exports = { SITE, creerMonde, brancher, pari, dans, actif, resume, lireJeton, programme };

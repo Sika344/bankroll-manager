@@ -8,21 +8,28 @@
       Au premier passage, les paris du Bankroll Manager de juillet
       (bkm_state_v1, même adresse) sont repris tels quels.
 
-   2. LE COMPTE MatchUp (mode « cloud ») — abonné Premium connecté ET synchro
-      activée côté MatchUp (sql/bankroll.sql). Le serveur fait foi ; le
+   2. LE COMPTE (mode « cloud ») — compte qui a l'ACCÈS : abonné Bankroll à
+      5 €/mois, ou MatchUp Premium (inclus). C'est le serveur qui le dit
+      (api/bankroll de MatchUp : réponse « acces »). Le serveur fait foi ; le
       navigateur garde une copie (affichage instantané, hors connexion) et une
       FILE d'écritures non encore confirmées. Une écriture ne sort de la file
       que sur réponse OK : rien ne se perd si le réseau tombe ou si le jeton
       expire.
 
+   ESSAI GRATUIT (20/12/2026) : sans accès, BK.CONF.ESSAI paris (20) sur
+   l'appareil. Au-delà, addBet refuse (erreur code « essai », le site ouvre
+   l'offre). Les paris déjà là restent lisibles, réglables, modifiables,
+   exportables ; l'import (restauration d'une sauvegarde) et la recopie d'un
+   ancien compte ne sont pas bornés : on ne prend pas les données en otage.
+
    Passages de l'un à l'autre, toujours sans perte :
      - abonné qui se connecte avec des paris sur l'appareil → proposition de
        les ajouter à son compte (jamais en silence : l'appareil peut être
        partagé) ;
-     - compte sans abonnement qui a des paris sur le serveur (ancien abonné) →
+     - compte sans accès qui a des paris sur le serveur (ancien abonné) →
        proposition de les copier sur l'appareil ;
-     - abonnement qui s'arrête pendant la session (403) → les paris passent
-       sur l'appareil automatiquement, la synchro s'arrête ;
+     - accès qui s'arrête pendant la session (403) → les paris passent sur
+       l'appareil automatiquement, la synchro s'arrête ;
      - synchro pas encore activée (table absente) → appareil, sans bruit.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
@@ -60,11 +67,15 @@
     account: null,       // compte connecté, synchronisé ou non
     sync: { status: 'device', pending: 0, error: null, lastOk: null },
     offers: { merge: 0, copy: null },
+    // Ce que le serveur dit du compte connecté (api/bankroll) : connu = une
+    // réponse reçue depuis la connexion.
+    access: noAccess(),
     notice: null,
     _before: null,
     _listeners: []
   };
 
+  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false }; }
   function on(fn) { S._listeners.push(fn); }
   function emit(reason) { S._listeners.forEach(function (fn) { try { fn(reason); } catch (e) { console.error('[bk/store]', e); } }); }
 
@@ -365,11 +376,18 @@
     }
     useDevice(reason);
     if (copie && (reason === 'free' || reason === 'lapsed')) {
-      S.notice = { type: 'warn', text: 'Ton abonnement Premium n\'est plus actif : la synchro est coupée, tes paris continuent sur cet appareil.' };
+      S.notice = { type: 'warn', text: 'Ton abonnement n\'est plus actif : la synchro est coupée. Tes paris restent sur cet appareil, lisibles et exportables ; pour en ajouter au-delà de l\'essai gratuit, réabonne-toi.' };
       emit('notice');
     }
   }
-  function lapse() { toDevice('lapsed'); }
+  /** Le serveur refuse l'écriture (403) : l'accès s'est arrêté. On le note
+   *  aussi dans S.access, sinon illimite() le croirait encore ouvert. */
+  function lapse() {
+    var ab = S.access.abonnement;
+    S.access = Object.assign({}, S.access, { connu: true, premium: false, acces: false,
+      abonnement: ab ? Object.assign({}, ab, { actif: false }) : null });
+    toDevice('lapsed');
+  }
 
   async function flush() {
     if (S.mode !== 'cloud') return;
@@ -441,14 +459,15 @@
   }
 
   /**
-   * Branche le compte connecté. Abonné → synchro (si active côté MatchUp) ;
-   * sinon → appareil, et on regarde si le compte garde des paris d'une époque
-   * Premium (proposition de copie).
+   * Branche le compte connecté. C'est le SERVEUR qui dit s'il a l'accès
+   * (abonnement Bankroll ou Premium) : toujours un aller-retour (pull). Avec
+   * accès → synchro ; sans → appareil, et on regarde si le compte garde des
+   * paris d'une époque abonnée (proposition de copie).
    */
-  async function connect(uid, premium) {
+  async function connect(uid) {
     if (!uid) { await disconnect(); return 'anon'; }
+    if (S.account !== uid) S.access = noAccess();
     S.account = uid;
-    if (!premium) { toDevice('free'); peek(uid); return 'free'; }
     if (S.mode === 'cloud' && S.uid === uid) { await pull(); return S.mode; }
     S.uid = uid;
     S.offers.copy = null;
@@ -484,8 +503,9 @@
     }
     if (S.uid !== uid) return false;
     var avant = S.mode === 'cloud' ? S.state.settings : null;
-    if (!r.premium) {
-      // Le serveur ne voit pas d'abonnement actif : pas de synchro.
+    setAccess(r);
+    if (!S.access.acces) {
+      // Le serveur ne voit ni abonnement ni Premium : pas de synchro.
       if (S.mode === 'cloud') toDevice('free'); else useDevice('free');
       offerCopy(uid, rowsToBets(r.bets), r.settings);
       return false;
@@ -509,13 +529,20 @@
     return true;
   }
 
-  /** Compte gratuit : paris gardés sur le serveur du temps de l'abonnement. */
-  async function peek(uid) {
-    var r = null;
-    try { r = await api('GET'); } catch (_) { r = null; /* synchro absente : seule la copie locale compte */ }
-    if (S.mode !== 'device' || S.reason !== 'free' || S.account !== uid) return;
-    offerCopy(uid, r ? rowsToBets(r.bets) : [], r ? r.settings : null);
+  /** Réponse du serveur → S.access. Un serveur d'avant l'abonnement (sans
+   *  « acces ») : l'accès est Premium, comme alors. */
+  function setAccess(r) {
+    r = r || {};
+    S.access = {
+      connu: true,
+      premium: !!r.premium,
+      acces: r.acces != null ? !!r.acces : !!r.premium,
+      abonnement: r.abonnement && typeof r.abonnement === 'object' ? r.abonnement : null,
+      paiement: r.paiement !== false
+    };
+    emit('access');
   }
+
   function offerCopy(uid, serverBets, serverSettings) {
     var local = cachedAccount(uid);
     var bets = union(serverBets || [], local ? local.bets : []);
@@ -578,10 +605,52 @@
     }
     S.offers.copy = null;
     S.account = null;
+    S.access = noAccess();
     useDevice('anon');
     return reste;
   }
   function pendingWrites() { return S.mode === 'cloud' ? queue().length : 0; }
+
+  /* ── Abonnement (5 €/mois ; inclus dans MatchUp Premium) ───────────────── */
+  /** Paris illimités : synchro active, ou accès connu (abonné, Premium) même
+   *  quand la synchro est indisponible. */
+  function illimite() {
+    return S.mode === 'cloud' || !!S.access.acces || !!(BK.Caps && BK.Caps.premium);
+  }
+  /** Essai gratuit : { limite, utilises, restants, plein }, ou null (illimité). */
+  function essai() {
+    if (illimite()) return null;
+    var lim = (BK.CONF && BK.CONF.ESSAI) || 20;
+    var n = S.device ? S.device.bets.length : 0;
+    return { limite: lim, utilises: n, restants: Math.max(0, lim - n), plein: n >= lim };
+  }
+  function retour() {
+    try { return location.origin + location.pathname; } catch (_) { return ''; }
+  }
+  /** Ouvre la page de paiement Stripe (renvoie son adresse). */
+  async function checkout() {
+    var r = await api('POST', { op: 'checkout', cgv: BK.CONF.CGV, acces_immediat: true, retour: retour() });
+    if (!r.url) throw new Error('Page de paiement indisponible : réessaie dans un instant.');
+    return r.url;
+  }
+  /** Portail Stripe : factures, carte, résiliation (renvoie son adresse). */
+  async function portail() {
+    var r = await api('POST', { op: 'portail', retour: retour() });
+    if (!r.url) throw new Error('Gestion de l\'abonnement indisponible pour l\'instant.');
+    return r.url;
+  }
+  /** Relit l'abonnement chez Stripe (retour de paiement) ; passe en synchro
+   *  si l'accès vient de s'ouvrir. Renvoie S.access. */
+  async function verifier() {
+    var r = await api('POST', { op: 'verifier' });
+    var avant = S.access.acces;
+    setAccess(r);
+    if (S.access.acces && (S.mode !== 'cloud' || !avant)) {
+      if (S.account && S.mode !== 'cloud') S.uid = S.account;
+      await pull();
+    }
+    return S.access;
+  }
 
   /* ── Démo ─────────────────────────────────────────────────────────────── */
   function startDemo(data) {
@@ -622,6 +691,12 @@
 
   function addBet(raw) {
     guard();
+    var e = essai();
+    if (S.mode === 'device' && e && e.plein) {
+      var x = new Error('Ton essai gratuit est terminé (' + e.limite + ' paris). Abonne-toi pour ajouter tes prochains paris.');
+      x.code = 'essai';
+      throw x;
+    }
     var bet = normalizeBet(raw);
     while (S.state.bets.some(function (b) { return b.id === bet.id; })) bet.id = U.uid();
     if (bet.bankrollBefore == null) {
@@ -732,6 +807,7 @@
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,
     addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, deleteBet: deleteBet,
     saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData,
+    illimite: illimite, essai: essai, checkout: checkout, portail: portail, verifier: verifier,
     _queue: queue, _indisponible: indisponible, _union: union
   });
 })(window.BK = window.BK || {});

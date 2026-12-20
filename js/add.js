@@ -1,12 +1,19 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Bankroll Manager — vue « Ajouter » (BK.Add)
-   Trois entrées : le programme MatchUp (par défaut), une capture d'écran,
-   la saisie à la main. Les trois aboutissent au même formulaire (BK.Form).
+   Trois entrées : le programme MatchUp, une capture d'écran, la saisie à la
+   main. Les trois aboutissent au même formulaire (BK.Form).
+   Programme, liaison des captures et « ＋ Match MatchUp » : MatchUp Premium
+   seulement (BK.Caps.mu). Sans Premium, l'onglet du programme présente
+   l'offre et la vue s'ouvre sur la saisie à la main.
+   Essai gratuit terminé (BK.Store.essai().plein) : l'offre remplace les
+   formulaires.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, esc = U.esc;
-  var A = { mode: 'prog', day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false };
+  var A = { mode: null, modeAuto: true, day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false };
+  function mu() { return !!(BK.Caps && BK.Caps.mu); }
+  function lien() { return mu() ? BK.Add.linkPicker : null; }
 
   function $(id) { return document.getElementById(id); }
   function z() { return $('v-add'); }
@@ -15,10 +22,10 @@
     var el = z();
     el.innerHTML =
       '<div class="modes" role="tablist">' +
-      '<button data-act="mode" data-mode="prog" role="tab">🎾 Programme MatchUp</button>' +
+      '<button data-act="mode" data-mode="prog" role="tab">🎾 Programme MatchUp<span data-z="lock"></span></button>' +
       '<button data-act="mode" data-mode="ocr" role="tab">📸 Capture d\'écran</button>' +
       '<button data-act="mode" data-mode="manual" role="tab">✍️ À la main</button></div>' +
-      '<div data-pane="prog"><div class="addgrid">' +
+      '<div data-pane="prog"><div data-z="proglock" hidden></div><div class="addgrid" data-z="addgrid">' +
       '<div class="prog"><div class="pfilters">' +
       '<div class="chips" data-z="days">' +
       '<button class="chip-b" data-act="day" data-day="today">Aujourd\'hui</button>' +
@@ -29,7 +36,7 @@
       }).join('') + '</div>' +
       '<input class="fin" data-z="q" placeholder="Joueur ou tournoi…" autocomplete="off">' +
       '<button class="btn btn-ghost btn-sm" data-act="reload" title="Recharger le programme">↻</button>' +
-      '</div><div data-z="upsell"></div><div data-z="plist" class="plist"></div></div>' +
+      '</div><div data-z="plist" class="plist"></div></div>' +
       '<aside class="slip" id="bk-slip"><div class="card"><div class="card-h"><h3>🎫 Ton ticket</h3>' +
       '<button class="lnk muted" data-act="slip-clear">Vider</button></div>' +
       '<p class="hint" data-z="sliphint">Touche un joueur dans le programme pour l\'ajouter. Plusieurs lignes = combiné.</p>' +
@@ -38,14 +45,15 @@
       '<div data-pane="ocr" hidden><div class="card">' +
       '<div class="ocr-top"><label class="f"><span>🎯 Bookmaker du ticket</span><select data-z="ocrbook"><option value="">🔍 Détecter automatiquement</option>' +
       U.books(BK.Store.state.settings).map(function (b) { return '<option>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
-      '<p class="hint">La lecture se fait dans ton navigateur : la capture ne quitte pas ton téléphone. Les matchs du programme MatchUp sont reconnus et reliés tout seuls.</p></div>' +
+      '<p class="hint">La lecture se fait dans ton navigateur : la capture ne quitte pas ton téléphone.<span data-z="ocrmu"> Les matchs du programme MatchUp sont reconnus et reliés tout seuls.</span></p></div>' +
       '<div class="dropzone" data-z="drop" tabindex="0" role="button" aria-label="Choisir une capture">' +
       '<div class="dz-ico">📸</div><div class="dz-main">Glisse ta capture ici</div>' +
       '<div class="dz-sub">ou touche pour la choisir · ou colle-la avec Ctrl+V · plusieurs tickets acceptés</div>' +
       '<input type="file" accept="image/*" multiple hidden data-z="file"></div>' +
       '<div data-z="ocrstatus" class="ocrstatus"></div></div><div data-z="ocrres"></div></div>' +
       '<div data-pane="manual" hidden><div class="card"><div class="card-h"><h3>Saisie à la main</h3>' +
-      '<span class="hint">pour un pari hors programme (autre sport, match passé…)</span></div><div data-z="manual"></div></div></div>';
+      '<span class="hint" data-z="manhint"></span></div><div data-z="manual"></div></div></div>' +
+      '<div data-z="essai" hidden></div>';
     el.dataset.ready = '1';
     bindDrop();
   }
@@ -54,8 +62,22 @@
     if (!z()) return;
     if (!z().dataset.ready) skeleton();
     var el = z();
+    // Mode par défaut : le programme pour un Premium, la main sinon (tant
+    // que l'utilisateur n'a pas choisi lui-même).
+    if (!A.mode || A.modeAuto) A.mode = mu() ? 'prog' : 'manual';
+    el.querySelector('[data-z=lock]').textContent = mu() ? '' : ' 🔒';
+    el.querySelector('[data-z=ocrmu]').hidden = !mu();
+    el.querySelector('[data-z=manhint]').textContent = mu() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
     el.querySelectorAll('[data-act=mode]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === A.mode)); });
     el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== A.mode; });
+    var ess = BK.Store.mode === 'device' ? BK.Store.essai() : null, ze = el.querySelector('[data-z=essai]');
+    if (ess && ess.plein && BK.Store.canWrite()) {
+      el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = true; });
+      ze.hidden = false;
+      ze.innerHTML = essaiFini(ess);
+      return;
+    }
+    ze.hidden = true; ze.innerHTML = '';
     if (!BK.Store.canWrite()) {
       el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = true; });
       var ro = el.querySelector('[data-z=ro]');
@@ -68,21 +90,41 @@
     if (A.mode === 'manual' && !A.manual) manual();
   }
 
+  /** Essai gratuit terminé : l'offre à la place des formulaires. */
+  function essaiFini(e) {
+    var P = esc(BK.CONF.PRIX || '5\u00a0€/mois'), user = BK.Auth && BK.Auth.user;
+    return '<div class="card paycard"><h3>Ton essai gratuit est terminé</h3>' +
+      '<p>Tes ' + e.utilises + ' paris restent là : consulte-les, règle-les, exporte-les. Pour ajouter les suivants, abonne-toi : ' +
+      'paris illimités, synchronisés sur tous tes appareils, ' + P + ' sans engagement.</p>' +
+      '<div class="row-btns"><button class="btn btn-primary" data-act="subscribe" data-raison="essai">S\'abonner · ' + P + '</button>' +
+      (user ? '' : '<button class="btn btn-ghost" data-act="paywall-login">J\'ai déjà un compte</button>') + '</div>' +
+      '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p></div>';
+  }
+
   /* ── Programme ────────────────────────────────────────────────────────── */
-  /** Une ligne, pas un mur : ce qu'apporte un abonnement, là où ça se voit. */
-  function upsell() {
-    var box = z().querySelector('[data-z=upsell]');
-    if (!box) return;
-    var A = BK.Auth || {};
-    if (A.user && A.premium) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="upsell">🔒 Cotes et analyse MatchUp réservées aux abonnés : touche un joueur, puis tape ta cote.' +
-      '<div class="upsell-cta">' + (A.user ? '' : '<button class="lnk" data-act="login">Connecter mon compte</button> · ') +
-      '<a class="lnk" href="' + esc(BK.CONF.LINKS.premium) + '" target="_blank" rel="noopener">Découvrir Premium ↗</a></div></div>';
+  /** Sans Premium : l'onglet présente le programme et l'offre, sans rien
+   *  charger de MatchUp. */
+  function progLock() {
+    var C = BK.Caps || {}, L = BK.CONF.LINKS, user = BK.Auth && BK.Auth.user;
+    return '<div class="card lockcard"><h3>🎾 Le programme tennis du jour, avec MatchUp Premium</h3>' +
+      '<p>ATP, Challenger, WTA et ITF : touche un joueur et ton pari est pré-rempli (joueurs, tournoi, horaire, cote), avec l\'analyse MatchUp ' +
+      'au moment du pari, puis réglé tout seul après le match.</p>' +
+      (C.abonne ? '<p class="hint">Ton abonnement Bankroll Manager ne comprend pas les données MatchUp. MatchUp Premium les donne, et inclut le Bankroll Manager.</p>'
+        : '<p class="hint">Le Bankroll Manager est inclus dans MatchUp Premium.</p>') +
+      '<div class="row-btns"><a class="btn btn-primary" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a>' +
+      (user ? '' : '<button class="btn btn-ghost" data-act="login">J\'ai Premium : me connecter</button>') +
+      '<button class="btn btn-ghost" data-act="mode" data-mode="manual">Ajouter à la main</button></div></div>';
   }
 
   function prog() {
     var el = z(), st = BK.MU.state;
-    upsell();
+    var lock = el.querySelector('[data-z=proglock]'), grid = el.querySelector('[data-z=addgrid]');
+    if (!mu()) {
+      lock.hidden = false; grid.hidden = true; lock.innerHTML = progLock();
+      var bar = el.querySelector('[data-z=slipbar]'); if (bar) bar.hidden = true;
+      return;
+    }
+    lock.hidden = true; lock.innerHTML = ''; grid.hidden = false;
     el.querySelectorAll('[data-act=day]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.day === A.day)); });
     el.querySelectorAll('[data-act=circ]').forEach(function (b) { b.setAttribute('aria-pressed', String(!!A.circ[b.dataset.c])); });
     var list = el.querySelector('[data-z=plist]');
@@ -150,12 +192,9 @@
 
   function matchRow(m, now) {
     var started = BK.MU.started(m, now);
-    // Le match offert du jour arrive entier même sans abonnement : on le dit.
-    var offert = m.full && !BK.MU.state.full;
     return '<div class="mrow' + (started ? ' started' : '') + '">' +
       '<div class="mtime mono">' + (m.time || '—') + '<small>' + esc(started ? 'commencé' : (m.round || '')) + '</small></div>' +
-      '<div class="mbtns">' + oddsBtn(m, 'A') + oddsBtn(m, 'B') + '</div>' +
-      (offert ? '<div class="tmeta offert">🎁 Analyse offerte par MatchUp aujourd\'hui</div>' : '') + '</div>';
+      '<div class="mbtns">' + oddsBtn(m, 'A') + oddsBtn(m, 'B') + '</div></div>';
   }
 
   /* ── Ticket ───────────────────────────────────────────────────────────── */
@@ -165,7 +204,7 @@
       A.slip = BK.Form.mount(mount, { selections: [], source: 'matchup' }, {
         allowEmpty: true,
         saveLabel: 'Enregistrer le pari',
-        linkPicker: BK.Add.linkPicker,
+        linkPicker: lien(),
         toast: BK.UI.toast,
         onSave: function (raw) {
           raw.source = 'matchup';
@@ -232,7 +271,7 @@
     status.innerHTML = '<span class="spin"></span> <span data-z="ocrmsg">Lecture…</span>';
     try {
       var r = await BK.Ocr.analyze(imgs, function (m) { var x = status.querySelector('[data-z=ocrmsg]'); if (x) x.textContent = m; }, { forcedBook: book });
-      await BK.MU.load();
+      if (mu()) await BK.MU.load();
       status.innerHTML = '';
       res.innerHTML = '';
       r.bets.forEach(function (d, i) { detected(res, d, r.previews[i], i, r.bets.length); });
@@ -246,7 +285,7 @@
   function detected(root, d, preview, i, n) {
     var linked = 0;
     var sels = (d.selections && d.selections.length ? d.selections : [{}]).map(function (s) {
-      var hit = BK.MU.matchText(s.event, s.pick);
+      var hit = mu() ? BK.MU.matchText(s.event, s.pick) : null;
       if (!hit) return { event: s.event || '', market: s.market || '', pick: s.pick || '', odds: s.odds };
       linked++;
       var c = hit.card, mk = BK.Markets.parse(s.market, s.pick, c.pa, c.pb) || { type: 'other' };
@@ -257,8 +296,9 @@
     box.innerHTML = '<div class="det-h">' + (preview ? '<img src="' + preview + '" alt="Capture ' + (i + 1) + '">' : '') +
       '<div><b>Ticket ' + (n > 1 ? (i + 1) + '/' + n : 'lu') + '</b>' +
       (d._empty ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
-      '<div class="hint">' + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + ' au programme MatchUp' : 'Aucun match du programme reconnu : tu peux en relier un à la main.') +
-      ' Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div>';
+      '<div class="hint">' + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + ' au programme MatchUp. '
+        : mu() ? 'Aucun match du programme reconnu : tu peux en relier un à la main. ' : '') +
+      'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div>';
     root.appendChild(box);
     BK.Form.mount(box.querySelector('[data-z=f]'), {
       selections: sels, bookmaker: d.bookmaker || '', stake: d.stake, totalOdds: d.totalOdds,
@@ -267,7 +307,7 @@
       cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || '', sport: d.sport || (linked ? 'Tennis' : ''),
       competition: d.competition || '', source: 'ocr'
     }, {
-      full: true, saveLabel: 'Enregistrer ce pari', linkPicker: BK.Add.linkPicker, toast: BK.UI.toast,
+      full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), toast: BK.UI.toast,
       onSave: function (raw) {
         raw.source = 'ocr';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
@@ -282,7 +322,7 @@
   function manual() {
     var mount = z().querySelector('[data-z=manual]');
     A.manual = BK.Form.mount(mount, { selections: [{}], source: 'manual' }, {
-      full: true, saveLabel: 'Enregistrer le pari', linkPicker: BK.Add.linkPicker, toast: BK.UI.toast,
+      full: true, saveLabel: 'Enregistrer le pari', linkPicker: lien(), toast: BK.UI.toast,
       onSave: function (raw) {
         raw.source = 'manual';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
@@ -329,7 +369,7 @@
     var b = e.target.closest('[data-act]');
     if (!b || !z() || !z().contains(b)) return false;
     var act = b.dataset.act;
-    if (act === 'mode') { A.mode = b.dataset.mode; render(); return true; }
+    if (act === 'mode') { A.mode = b.dataset.mode; A.modeAuto = false; render(); return true; }
     if (act === 'day') { A.day = b.dataset.day; prog(); return true; }
     if (act === 'circ') {
       A.circ[b.dataset.c] = !A.circ[b.dataset.c];

@@ -81,7 +81,8 @@
         : '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
   }
 
-  function legHTML(sel, i) {
+  /** lier : le choix d'un match MatchUp est proposé (MatchUp Premium). */
+  function legHTML(sel, i, lier) {
     if (!sel.mu) {
       return '<div class="leg free" data-i="' + i + '">' +
         '<div class="leg-grid">' +
@@ -91,7 +92,7 @@
         '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
         '</div>' +
         '<div class="leg-actions">' +
-        '<button type="button" class="lnk" data-act="leg-link">🎾 Relier à un match MatchUp</button>' +
+        (lier ? '<button type="button" class="lnk" data-act="leg-link">🎾 Relier à un match MatchUp</button>' : '') +
         '<button type="button" class="lnk muted" data-act="leg-del">Retirer la ligne</button>' +
         '</div></div>';
     }
@@ -150,7 +151,7 @@
       var full = !!opts.full;
       var st = d.status || 'pending';
       el.innerHTML = '<form class="bk-form" id="' + fid + '" novalidate autocomplete="off">' +
-        '<div class="legs">' + d.selections.map(legHTML).join('') + '</div>' +
+        '<div class="legs">' + d.selections.map(function (s, i) { return legHTML(s, i, !!opts.linkPicker); }).join('') + '</div>' +
         '<div class="legs-add">' +
         (opts.linkPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-linked">＋ Match MatchUp</button>' : '') +
         '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">＋ Ligne libre</button>' +
@@ -271,7 +272,7 @@
           if (s.mk.type === 'tiebreak') s.mk.yes = true;
           if ((M.NEEDS[s.mk.type] || []).indexOf('ou') !== -1) s.mk.ou = 'over';
           if (s.mk.type === 'set_score') s.mk.score = '2-0';
-          row.outerHTML = legHTML(s, i);
+          row.outerHTML = legHTML(s, i, !!opts.linkPicker);
         }
       }
       if (e.target.name === 'status') {
@@ -315,7 +316,9 @@
       if (err) { if (opts.toast) opts.toast(err, 'err'); return; }
       var btn = el.querySelector('button[type=submit]');
       if (btn) btn.disabled = true;
-      Promise.resolve(opts.onSave ? opts.onSave(raw) : true).catch(function (x) {
+      // Une erreur levée DANS onSave (essai gratuit plein…) passe aussi par ici.
+      Promise.resolve().then(function () { return opts.onSave ? opts.onSave(raw) : true; }).catch(function (x) {
+        if (x && x.code === 'essai' && BK.UI && BK.UI.paywall) { BK.UI.paywall('essai'); return; }
         if (opts.toast) opts.toast(x && x.message || 'Enregistrement impossible', 'err');
       }).then(function () { if (btn && btn.isConnected) btn.disabled = false; });
     });

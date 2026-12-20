@@ -1,40 +1,61 @@
 # 💰 Bankroll Manager
 
-Suivi de bankroll paris sportifs — site statique sur GitHub Pages, charte MatchUp Tennis, **à part de MatchUp** mais branché sur son programme.
+Suivi de bankroll paris sportifs — site statique sur GitHub Pages, charte MatchUp Tennis, **à part de MatchUp**.
+**20 paris offerts sans inscription, puis 5 €/mois sans engagement. Inclus dans MatchUp Premium**, qui y ajoute le programme tennis du jour.
 
 **En ligne : https://sika344.github.io/bankroll-manager/**
 
 ## Ce que ça fait
 
-- **Ajout depuis le programme tennis du jour** (ATP, Challenger, WTA, ITF), lu sur l'API de [MatchUp Tennis](https://matchup-tennis.fr) : on touche un joueur, le match, le tournoi, la surface et l'horaire sont remplis ; plusieurs lignes = combiné. Marchés tennis structurés : vainqueur, 1er set, total et handicap de jeux, sets, score exact, tie-break…
-- **Ajout par capture d'écran**, lue dans le navigateur (Tesseract.js embarqué) : la capture ne quitte pas le téléphone. Les matchs du programme sont reconnus et reliés tout seuls.
-- **Saisie à la main** pour tout le reste (autres sports, matchs passés).
-- **Tableau de bord, historique, analyse** : bankroll, courbe, yield, réussite, drawdown, séries, CLV, découpages par bookmaker, cote, marché, surface, circuit, tour… Garde-fous d'échantillon : pas de pourcentage sous 5 paris, chiffre grisé sous 20.
+- **Ajout par capture d'écran**, lue dans le navigateur (Tesseract.js embarqué) : la capture ne quitte pas le téléphone.
+- **Saisie à la main**, tous sports.
+- **Tableau de bord, historique, analyse** : bankroll, courbe, yield, réussite, drawdown, séries, CLV, découpages par bookmaker, cote, marché, mois… Garde-fous d'échantillon : pas de pourcentage sous 5 paris, chiffre grisé sous 20.
 - **Garde-fous de jeu responsable** : mise max en % de la bankroll, limite de perte du mois, alerte de série de pertes — des alertes, jamais des blocages.
 - **Export** JSON (sauvegarde) et CSV (Excel), **import** des sauvegardes (ancienne version comprise).
+- **Avec MatchUp Premium** : ajout depuis le programme tennis du jour (ATP, Challenger, WTA, ITF), photo du match au moment du pari (cotes, value, styles), captures reliées toutes seules au programme, paris tennis réglés automatiquement, découpages surface / circuit / tour.
 
-## Sans compte / avec un compte MatchUp
+## Trois niveaux
 
-| | Sans compte | Compte MatchUp Premium connecté |
-|---|---|---|
-| Programme du jour | joueurs, tournoi, horaire, surface (+ le match offert du jour en entier) | entier : cotes et analyse |
-| Photo du match au moment du pari | — | cotes, proba du marché, value MatchUp, styles |
-| Règlement | d'un geste après le match | automatique à partir des scores MatchUp |
-| Cote de clôture (CLV) | à la main | relevée toute seule |
-| Où vivent les paris | sur l'appareil | sur le compte, tous les appareils |
+| | Sans compte (essai) | Abonné Bankroll · 5 €/mois | MatchUp Premium |
+|---|---|---|---|
+| Paris | 20, sur l'appareil | illimités | illimités |
+| Où vivent les paris | dans le navigateur | sur le compte, tous les appareils | sur le compte, tous les appareils |
+| Capture, saisie, stats, export | ✓ | ✓ | ✓ |
+| Programme, cotes, analyse MatchUp | — | — | ✓ |
+| Règlement automatique, CLV relevée | — | — | ✓ |
 
-La connexion se fait avec les identifiants de matchup-tennis.fr (e-mail + mot de passe) ; la session de ce site est indépendante de celle de MatchUp. Création de compte et mot de passe oublié : sur matchup-tennis.fr.
+- **Essai** : `BK.CONF.ESSAI` paris (20) enregistrés sur l'appareil. Au-delà, l'ajout ouvre l'offre ; les paris déjà là restent lisibles, réglables, modifiables, exportables. L'import et la recopie d'un ancien compte ne sont jamais bornés.
+- **Le site ne lit RIEN de MatchUp sans Premium** : aucune requête à `api/data` (programme, résultats). Seuls `horaire.js` et `drapeaux.js` (heure d'un match, drapeau d'un tournoi : du code, pas des données) sont chargés pour tout le monde.
+- **Compte** = compte MatchUp Tennis (même projet Supabase, mêmes identifiants). Il se crée ici au moment de s'abonner (compte gratuit MatchUp, origine « bankroll », sans inscription à la liste d'e-mails), ou sur matchup-tennis.fr. Session propre à ce site. Mot de passe oublié : le lien de l'e-mail ouvre matchup-tennis.fr.
+- **Abonnement** : page de paiement Stripe (compte Stripe dédié au Bankroll), case « CGV + début immédiat » obligatoire (version `BK.CONF.CGV`, gardée par le serveur), retour sur `?abonnement=ok|annule`, activation dès que Stripe confirme. Gestion, factures et résiliation : portail Stripe, depuis Réglages → Compte et abonnement.
+- Conditions : [`cgv.html`](cgv.html) (rétractation 14 jours avec remboursement intégral ; identité de l'éditeur = celle de MatchUp Tennis, renvoi à ses mentions légales).
 
 ## Côté MatchUp (dépôt `Sika344/-aceedge-data`)
 
-- `api/data/[file].js` et `api/bankroll.js` autorisent l'origine `https://sika344.github.io` (CORS). **Un domaine personnalisé un jour = l'ajouter dans ces deux fichiers.**
-- La synchro des paris entre appareils demande les tables de `sql/bankroll.sql` (à exécuter une fois dans Supabase). Sans elles, le site garde les paris sur l'appareil.
-- `horaire.js` et `drapeaux.js` sont chargés depuis matchup-tennis.fr : une seule définition de l'heure d'un match et du drapeau d'un tournoi.
+- `api/bankroll.js` : accès (`premium`, `acces`, `abonnement`), synchro des paris, et les opérations `checkout`, `portail`, `verifier`. `api/bankroll-stripe.js` : webhook Stripe du compte Bankroll. `api/_bankroll-abonnement.js` : règles communes. `sql/bankroll.sql` : les trois tables (paris, réglages, abonnements).
+- Variables Vercel : `STRIPE_BANKROLL_SECRET_KEY`, `STRIPE_BANKROLL_WEBHOOK_SECRET`. Sans elles, l'abonnement répond « pas encore ouvert » ; le reste marche.
+- `api/data/[file].js` et `api/bankroll.js` autorisent l'origine `https://sika344.github.io` (CORS) ; `api/bankroll.js` n'accepte que les pages de retour de paiement de ce site. **Un domaine personnalisé un jour = l'ajouter dans ces deux fichiers** (origines ET pages de retour), sinon le navigateur bloque tout et Stripe ne revient pas.
+- Mode d'emploi complet (Stripe, webhook, SQL, ordre de mise en ligne) : CLAUDE.md de MatchUp, §19undecies.
 
 ## Données
 
-Rien n'est envoyé ailleurs que sur matchup-tennis.fr (programme, et compte si connecté). Sans compte, tout reste dans le navigateur (`localStorage`, clé `bk_device_v2`). Les paris de la première version (clé `bkm_state_v1`) sont repris automatiquement au premier passage ; la clé API et le jeton GitHub qu'elle pouvait contenir sont retirés de l'appareil.
+Sans compte, tout reste dans le navigateur (`localStorage`, clé `bk_device_v2`). Avec l'accès, les paris vivent sur le compte (copie locale `bk_cloud_v2:<compte>` et file d'écritures `bk_queue_v2:<compte>` : rien ne se perd hors connexion). Les paris de la première version (clé `bkm_state_v1`) sont repris automatiquement au premier passage ; la clé API et le jeton GitHub qu'elle pouvait contenir sont retirés de l'appareil.
+
+## Essais
+
+```bash
+npm install && npx playwright install chromium   # une fois
+npm test                                         # tout
+
+node tests/unitaires.js          # magasin : essai, accès, coupure d'accès, paiement (sans dépendance)
+node tests/navigateur.js         # parcours complets dans Chromium (Playwright)
+node tests/navigateur.js essai   # seulement les scénarios dont le nom contient « essai »
+MOBILE=1 node tests/navigateur.js            # sur téléphone (iPhone 13)
+CAPTURES=/un/dossier node tests/navigateur.js # + captures des écrans clés
+```
+
+Tout y est simulé par `tests/simulation.js` (api/bankroll, api/data, Supabase, pages Stripe, horaire.js et drapeaux.js réécrits au minimum) : rien ne sort sur le réseau, et chaque lecture de données MatchUp est comptée. Le scénario « mise en page » vérifie aussi, de 320 px à l'écran du test, qu'aucun bouton, champ ou texte ne sort de son cadre (essai, offre, connexion, chaque état du compte).
 
 ## Code
 
-HTML/CSS/JS sans étape de build. `js/` : `config` (adresses), `core`, `markets` (marchés structurés), `settle` (règlement automatique), `stats`, `mu` (programme MatchUp + photo du match), `auth` (compte MatchUp, facultatif), `store` (appareil / compte), `form` (ticket), `ui`, `add`, `demo` (exemple fictif), `ocr` (lecture de capture), `app`. Bibliothèques embarquées dans `vendor/` (Supabase JS, Chart.js, Tesseract.js 5.1.1), police Inter Tight dans `fonts/` (OFL).
+HTML/CSS/JS sans étape de build. `js/` : `config` (adresses, prix, essai, version des CGV), `core`, `markets` (marchés structurés), `settle` (règlement automatique), `stats`, `mu` (programme MatchUp, Premium seulement), `auth` (compte MatchUp, inscription), `store` (appareil / compte, essai, abonnement), `form` (ticket), `ui`, `add`, `demo` (exemple fictif), `ocr` (lecture de capture), `app`. Bibliothèques embarquées dans `vendor/` (Supabase JS, Chart.js, Tesseract.js 5.1.1), police Inter Tight dans `fonts/` (OFL).

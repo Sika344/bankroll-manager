@@ -2,12 +2,10 @@
    Bankroll Manager — lien avec le programme MatchUp Tennis (BK.MU)
 
    Lit le programme du jour sur l'API de MatchUp (matches = ATP + Challenger,
-   matches_wta = WTA + ITF), avec les règles de MatchUp :
-     - sans compte, ou compte gratuit : cartes RÉDUITES (joueurs, tournoi,
-       horaire, tour, surface), plus le match offert du jour en entier ;
-     - abonné connecté : cartes entières (cotes, analyse du match).
-   Le jeton n'est envoyé que pour un abonné : pour les autres la réponse est
-   la même, autant épargner au serveur une vérification de jeton.
+   matches_wta = WTA + ITF), cartes entières (cotes, analyse du match), pour
+   un compte MatchUp PREMIUM SEULEMENT (20/12/2026 : le Bankroll à 5 €/mois
+   ne donne aucune donnée MatchUp). Pour tout autre visiteur, load() ne fait
+   aucune requête et rend un programme vide (state.locked).
 
    Quand un pari est relié à un match, on enregistre une PHOTO du match au
    moment du pari (sel.mu) : cotes, proba du marché, signal value, styles.
@@ -136,7 +134,7 @@
   }
 
   /* ── Chargement du programme ──────────────────────────────────────────── */
-  var state = { cards: [], at: 0, errors: [], loading: null, full: false };
+  var state = { cards: [], at: 0, errors: [], loading: null, full: false, locked: false };
   var TTL = 5 * 60e3;
 
   async function lire(file, src, auth) {
@@ -151,6 +149,13 @@
 
   async function load(force) {
     var p = premium();
+    // Rien de MatchUp sans Premium (20/12/2026 : l'abonnement Bankroll à
+    // 5 € n'en donne aucune donnée) : pas une seule requête, programme vide.
+    if (!p) {
+      state.cards = []; state.full = false; state.errors = []; state.at = Date.now(); state.locked = true;
+      return state;
+    }
+    state.locked = false;
     // Un programme chargé sans jeton ne doit pas servir à un abonné (ni
     // l'inverse) : le statut fait partie de la clé du cache.
     if (!force && state.cards.length && state.full === p && Date.now() - state.at < TTL) return state;
