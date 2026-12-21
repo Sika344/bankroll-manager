@@ -275,6 +275,7 @@
           break;
         case 'more': UI.H.limit += 100; UI.hist(); break;
         case 'anatab': UI.setAnaTab(b.dataset.tab); break;
+        case 'cal': UI.calGo(b.dataset.ym); break;
         case 'export-json': download('bankroll-' + U.today() + '.json', JSON.stringify(S.exportData(), null, 2), 'application/json'); break;
         case 'export-csv': exportCSV(); break;
         case 'import': { var f = document.querySelector('[data-z=import]'); if (f) f.click(); break; }

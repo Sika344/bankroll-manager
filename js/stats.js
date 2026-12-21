@@ -171,6 +171,9 @@
     switch (dim) {
       case 'bookmaker': return b.bookmaker || 'Autre';
       case 'sport': return b.sport || 'Autre';
+      case 'competition':
+        if (b.competition) return b.competition;
+        return b.selections && b.selections.length > 1 ? 'Combinés sur plusieurs compétitions' : 'Compétition non précisée';
       case 'tipster': return b.tipster || 'Perso';
       case 'betType': return { simple: 'Simple', combine: 'Combiné', systeme: 'Système' }[b.betType] || 'Simple';
       case 'oddsRange': return oddsRange(oddsOf(b));
@@ -178,7 +181,11 @@
       case 'confidence': return b.confidence ? '★'.repeat(b.confidence) : 'Non notée';
       case 'month': return sortKey(b).slice(0, 7);
       case 'weekday': return WEEKDAYS[new Date(sortKey(b).slice(0, 10) + 'T12:00:00Z').getUTCDay()] || '—';
-      case 'market': return b.selections && b.selections.length > 1 ? 'Combiné' : (s0.mk ? BK.Markets.LABEL[s0.mk.type] : (s0.market || 'Autre'));
+      case 'market':
+        if (b.selections && b.selections.length > 1) return 'Combiné';
+        // Libellé du sport (« Nombre de buts », « Total de points »…) ; marché libre : son texte.
+        if (s0.mk && s0.mk.type !== 'other') return BK.Markets.label(s0.mk.type, s0.mu ? 'Tennis' : BK.Sports.ofSel(s0, b));
+        return s0.market || 'Autre';
       case 'source': return { matchup: 'Programme MatchUp', ocr: 'Capture d\'écran', manual: 'Saisie manuelle', import: 'Import' }[b.source] || 'Saisie manuelle';
       default: return 'Autre';
     }
@@ -212,6 +219,32 @@
     else if (dim === 'muRound') arr.sort(function (a, b) { return ROUND_ORDER.indexOf(a.key) - ROUND_ORDER.indexOf(b.key); });
     else arr.sort(function (a, b) { return b.n - a.n || b.profit - a.profit; });
     return arr;
+  }
+
+  /* ── Calendrier des gains ─────────────────────────────────────────────── */
+  /** Jour d'un pari pour le calendrier : celui du match (sinon du règlement). */
+  function jourDe(b) { return String(b.eventDate || sortKey(b)).slice(0, 10); }
+  /** Mois (« 2026-12 ») qui ont des paris réglés, du plus ancien au plus récent. */
+  function calMonths(state) {
+    var m = {};
+    state.bets.filter(isSettled).forEach(function (b) { var d = jourDe(b); if (/^\d{4}-\d{2}/.test(d)) m[d.slice(0, 7)] = true; });
+    return Object.keys(m).sort();
+  }
+  /** Un mois jour par jour : {jours: {aaaa-mm-jj: {n, profit, staked}}, profit, n, gagnants, perdants}. */
+  function calendar(state, ym) {
+    var out = { ym: ym, jours: {}, profit: 0, staked: 0, n: 0, gagnants: 0, perdants: 0 };
+    state.bets.filter(isSettled).forEach(function (b) {
+      var d = jourDe(b);
+      if (d.slice(0, 7) !== ym) return;
+      var x = out.jours[d] || (out.jours[d] = { day: d, n: 0, profit: 0, staked: 0 });
+      x.n++; x.profit += betProfit(b); x.staked += realStake(b);
+      out.n++; out.profit += betProfit(b); out.staked += realStake(b);
+    });
+    Object.keys(out.jours).forEach(function (d) {
+      var p = +out.jours[d].profit.toFixed(2);
+      if (p > 0) out.gagnants++; else if (p < 0) out.perdants++;
+    });
+    return out;
   }
 
   /* ── Vue d'ensemble ───────────────────────────────────────────────────── */
@@ -273,6 +306,7 @@
     MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE,
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks,
-    follows: follows, side: side, clvOf: clvOf, key: key, split: split, global: global, oddsRange: oddsRange
+    follows: follows, side: side, clvOf: clvOf, key: key, split: split, global: global, oddsRange: oddsRange,
+    calMonths: calMonths, calendar: calendar, jourDe: jourDe
   };
 })(window.BK = window.BK || {});

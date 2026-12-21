@@ -333,6 +333,31 @@ essai('magasin, tous sports : textes du marché recalculés, sport et compétiti
   assert.equal(v.selections[0].pick, 'Équipe 1');
 });
 
+essai('statistiques : calendrier par jour de match, découpages par compétition et par marché du sport', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const foot = [{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 2 }];
+  const add = (day, status, sels) => BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', eventDate: day, betDate: day, status,
+    settledAt: day + 'T21:00:00.000Z', selections: sels || foot });
+  add('2026-11-30', 'won');
+  add('2026-12-01', 'lost');
+  add('2026-12-01', 'won');
+  add('2026-12-03', 'lost', [{ sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'total', ou: 'over', line: 220.5 }, odds: 1.9 }]);
+  add('2026-12-04', 'pending');
+  const c = BK.Stats.calendar(BK.Store.state, '2026-12');
+  assert.equal(c.n, 3);
+  assert.equal(c.profit, -10);
+  assert.equal(c.jours['2026-12-01'].n, 2);
+  assert.equal(c.jours['2026-12-01'].profit, 0);
+  assert.equal(c.jours['2026-12-03'].profit, -10);
+  assert.equal(c.jours['2026-12-04'], undefined, 'un pari en attente ne compte pas');
+  assert.equal(c.gagnants, 0);
+  assert.equal(c.perdants, 1);
+  assert.deepEqual(brut(BK.Stats.calMonths(BK.Store.state)), ['2026-11', '2026-12']);
+  assert.deepEqual(brut(BK.Stats.split(BK.Store.state, 'competition').map(r => [r.key, r.n])), [['Ligue 1', 3], ['NBA', 1]]);
+  assert.deepEqual(brut(BK.Stats.split(BK.Store.state, 'market').map(r => r.key)).sort(), ['Résultat (1N2)', 'Total de points']);
+});
+
 /* ── Lancement ───────────────────────────────────────────────────────────── */
 (async () => {
   let ok = 0;

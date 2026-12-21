@@ -408,9 +408,55 @@
     ['muArch', 'Style du joueur joué', '', true]
   ];
   var HORS = ['Hors programme MatchUp', 'Combinés'];
-  var CLASSIC = [['bookmaker', 'Bookmaker'], ['sport', 'Sport'], ['oddsRange', 'Tranche de cotes'], ['betType', 'Type'],
+  var CLASSIC = [['bookmaker', 'Bookmaker'], ['sport', 'Sport'], ['competition', 'Compétition'], ['oddsRange', 'Tranche de cotes'], ['betType', 'Type'],
     ['market', 'Marché'], ['live', 'Live'], ['confidence', 'Confiance'], ['tipster', 'Source'], ['source', 'Ajout'], ['month', 'Mois'], ['weekday', 'Jour']];
   var anaTab = 'bookmaker';
+
+  /* Calendrier des gains : un mois, jour par jour (jour du match). */
+  var cal = { ym: null };
+  var MOIS_L = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function calHTML(S) {
+    var mois = ST.calMonths(S);
+    if (!mois.length) return '';
+    if (!cal.ym || (mois.indexOf(cal.ym) === -1 && cal.ym > mois[mois.length - 1])) cal.ym = mois[mois.length - 1];
+    var c = ST.calendar(S, cal.ym), y = +cal.ym.slice(0, 4), m = +cal.ym.slice(5, 7);
+    var premier = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), nb = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    var decal = (premier + 6) % 7; // semaine qui commence le lundi
+    var max = Math.max.apply(null, Object.keys(c.jours).map(function (d) { return Math.abs(c.jours[d].profit); }).concat([1]));
+    var today = U.today(), cells = '';
+    for (var i = 0; i < decal; i++) cells += '<div class="cal-d vide"></div>';
+    for (var j = 1; j <= nb; j++) {
+      var d = cal.ym + '-' + (j < 10 ? '0' : '') + j, x = c.jours[d];
+      var p = x ? +x.profit.toFixed(2) : 0, a = x ? (0.16 + 0.6 * Math.min(1, Math.abs(p) / max)).toFixed(2) : 0;
+      var fond = x && p !== 0 ? ' style="background:rgba(' + (p > 0 ? '74,222,128,' : '239,68,68,') + a + ')"' : '';
+      cells += '<div class="cal-d' + (x ? ' on' : '') + (d === today ? ' auj' : '') + (x && p > 0 ? ' gain' : x && p < 0 ? ' perte' : '') + '"' + fond +
+        (x ? ' title="' + esc(U.fdate(d) + ' : ' + x.n + ' pari' + (x.n > 1 ? 's' : '') + ', ' + smoney(p)) + '"' : '') + '>' +
+        '<span class="cal-n">' + j + '</span>' + (x ? '<span class="cal-p mono">' + compact(p) + '</span>' : '') + '</div>';
+    }
+    var k = mois.indexOf(cal.ym), avant = k > 0 ? mois[k - 1] : (k === -1 ? mois.filter(function (x) { return x < cal.ym; }).pop() : null);
+    var apres = k !== -1 && k < mois.length - 1 ? mois[k + 1] : (k === -1 ? mois.filter(function (x) { return x > cal.ym; })[0] : null);
+    return '<div class="card cal"><div class="card-h"><h3>Calendrier des gains</h3>' +
+      '<div class="cal-nav"><button class="q" data-act="cal" data-ym="' + esc(avant || '') + '"' + (avant ? '' : ' disabled') + ' aria-label="Mois précédent">‹</button>' +
+      '<b>' + MOIS_L[m - 1] + ' ' + y + '</b>' +
+      '<button class="q" data-act="cal" data-ym="' + esc(apres || '') + '"' + (apres ? '' : ' disabled') + ' aria-label="Mois suivant">›</button></div></div>' +
+      '<div class="cal-sum"><span>Mois <b class="mono ' + U.cls(c.profit) + '">' + smoney(c.profit) + '</b></span>' +
+      '<span>' + c.n + ' pari' + (c.n > 1 ? 's' : '') + '</span>' +
+      '<span><b class="pos">' + c.gagnants + '</b> jour' + (c.gagnants > 1 ? 's' : '') + ' gagnant' + (c.gagnants > 1 ? 's' : '') + ' · <b class="neg">' + c.perdants + '</b> perdant' + (c.perdants > 1 ? 's' : '') + '</span></div>' +
+      '<div class="cal-g">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(function (x) { return '<div class="cal-h">' + x + '</div>'; }).join('') + cells + '</div>' +
+      '<p class="hint">Par jour de match. Plus la case est vive, plus le gain (ou la perte) du jour est grand.</p></div>';
+  }
+  /** « +125 », « −1,2k » : tient dans une case de téléphone (le détail est au survol). */
+  function compact(v) {
+    var r = Math.round(v), a = Math.abs(r);
+    var t = a >= 10000 ? Math.round(a / 1000) + 'k' : a >= 1000 ? U.fr(a / 1000, 1) + 'k' : String(a);
+    return (r > 0 ? '+' : r < 0 ? '−' : '') + t;
+  }
+  function calGo(ym) {
+    if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) return;
+    cal.ym = ym;
+    var box = document.querySelector('#v-ana .card.cal');
+    if (box) box.outerHTML = calHTML(BK.Store.state);
+  }
 
   function splitRows(rows) {
     if (!rows.length) return '<div class="emptyline">Pas encore de pari réglé ici.</div>';
@@ -469,8 +515,9 @@
       kpi('Mise moyenne', money(g.avgStake), g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', '') +
       kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', 'pos') +
       kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', 'neg') +
-      kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
+      kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
       '</div>' +
+      calHTML(S) +
       muCard(S) +
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>Profit par mois</h3></div><div class="chart-box sm"><canvas id="ch-month"></canvas></div></div>' +
@@ -674,6 +721,6 @@
     toast: toast, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
-    modal: modal, closeModal: closeModal, chart: chart
+    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo
   };
 })(window.BK = window.BK || {});

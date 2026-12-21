@@ -602,6 +602,14 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   await page.selectOption('#v-hist [data-h=sport]', 'Basketball');
   assert.match(await texte(page, '#v-hist [data-z=count]'), /^1 pari · \+26,10 €$/);
   await capture(page, '22-historique-sport');
+  // Analyse : calendrier des gains du mois, découpage par compétition.
+  await onglet(page, 'ana');
+  await voir(page, 'Calendrier des gains', '#v-ana');
+  assert.match(await texte(page, '#v-ana .cal-sum'), /^Mois \+92,10 € 5 paris 1 jour gagnant · 0 perdant$/);
+  assert.equal(await page.locator('#v-ana .cal-d.gain').count(), 1);
+  await page.click('#v-ana [data-act=anatab][data-tab=competition]');
+  assert.match(await texte(page, '#v-ana [data-z=classic]'), /NHL 2/);
+  await capture(page, '23-calendrier', '#v-ana .card.cal');
 });
 
 scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai, offre, connexion, chaque état du compte)', async ({ page, monde }) => {
@@ -663,6 +671,9 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   await page.locator('#bk-modal .sc-m', { hasText: 'Davidovich' }).locator('[data-f=sets]').fill('7-6(5) 4-6 6-7(11) 7-5 7-6(8)');
   await verifier('saisie des scores');
   await fermer();
+  // Réglés : calendrier et découpages à 320 px.
+  await page.evaluate(() => BK.Store.state.bets.forEach((b, i) => BK.Store.updateBet(b.id, { status: i % 2 ? 'won' : 'lost' }, { manual: true })));
+  await vues('paris tous sports réglés');
   await page.evaluate(() => BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id)));
   await onglet(page, 'add');
   await page.click('#v-add [data-act=mode][data-mode=prog]');
