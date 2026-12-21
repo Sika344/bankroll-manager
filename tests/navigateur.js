@@ -792,6 +792,89 @@ scenario('visiteur : photo de ticket lue sur l\'appareil, sans programme MatchUp
   assert.deepEqual(monde.data, [], 'aucune donnée MatchUp');
 });
 
+scenario('abonné : photo de ticket reliée toute seule au programme tous sports, réglée au score final', async ({ page, ctx, monde }) => {
+  // Ticket Winamax « à l'envers » du programme (Marseille reçoit sur le ticket) ; Paris SG gagne.
+  const t = await ctx.newPage();
+  await t.setViewportSize({ width: 520, height: 460 });
+  await t.setContent('<body style="margin:0;background:#fff;font:26px Arial;color:#111;padding:26px;line-height:1.6">' +
+    '<b style="font-size:32px">Winamax</b><br>Pari simple<br>Olympique de Marseille - Paris SG<br>Résultat du match<br>Paris SG 1,52<br>Mise 30,00 €<br>Gains potentiels 45,60 €</body>');
+  const image = await t.screenshot();
+  await t.close();
+  const c = await abonneProgramme(page, monde, 'photo@exemple.fr');
+  await attendre(page, () => BK.Prog.state.at > 0 && BK.Prog.state.events.length > 0, null, 'programme lu');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  await page.setInputFiles('#v-add [data-z=file]', { name: 'ticket.png', mimeType: 'image/png', buffer: image });
+  const carte = page.locator('#v-add .card.detected');
+  await carte.waitFor({ state: 'visible', timeout: 60000 });
+  await voir(page, '1 ligne reliée au programme tous sports', '#v-add .card.detected');
+  const f = '#v-add .card.detected form';
+  assert.equal(await page.locator(f + ' .leg.ev').count(), 1, 'ligne du programme');
+  assert.match(await texte(page, f + ' .leg.ev .leg-title'), /Paris SG – Marseille/);
+  assert.equal(await page.inputValue(f + ' .leg.ev [data-f=odds]'), '1,52', 'la cote du ticket, pas la moyenne');
+  assert.equal(await page.inputValue(f + ' .leg.ev [data-f=type]'), 'res');
+  assert.equal(await page.inputValue(f + ' .leg.ev [data-f=side]'), 'A', 'Paris SG : camp A du programme');
+  assert.equal(await page.inputValue(f + ' select[name=bookmaker]'), 'Winamax');
+  await capture(page, '35-capture-reliee-au-programme', '#v-add .card.detected');
+  await page.click(f + ' button[type=submit]');
+  await voir(page, 'il se règlera tout seul au score final');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoi du pari');
+  const p = Array.from(c.paris.values())[0];
+  assert.deepEqual([p.source, p.selections[0].ev.id, p.selections[0].mk, p.selections[0].odds, p.stake], ['ocr', 'oa:l1-psg-om', { type: 'res', side: 'A' }, 1.52, 30]);
+  // Le match se joue : 2-0.
+  monde.programme = programmeAvec('oa:l1-psg-om', { start: new Date(Date.now() - 3 * 3600e3).toISOString(), done: true, score: [2, 0] });
+  await page.evaluate(() => { BK.Prog.invalidate(); return BK.App.autoSettle(true); });
+  await attendre(page, () => BK.Store.state.bets[0].status === 'won', null, 'ticket réglé au score final');
+});
+
+scenario('abonné : capture de « Mes paris » — un pari par ticket, ticket coupé en bas, déjà enregistré, ignorer', async ({ page, ctx, monde }) => {
+  // Page d'historique fabriquée : trois tickets entiers (simple, simple, combiné) et un coupé en bas.
+  const carte = l => '<div style="background:#f1f1f1;border-radius:12px;padding:10px 18px;margin:0 0 18px">' + l.join('<br>') + '</div>';
+  const t = await ctx.newPage();
+  await t.setViewportSize({ width: 560, height: 400 });
+  await t.setContent('<body style="margin:0;background:#fff;font:26px Arial;color:#111;padding:20px 26px;line-height:1.6">' +
+    '<b style="font-size:32px">Winamax</b><br>Mes paris<br>' +
+    carte(['Pari simple', 'Olympique de Marseille - Paris SG', 'Résultat du match', 'Paris SG 1,52', 'Mise 30,00 €', 'Gains potentiels 45,60 €']) +
+    carte(['Pari simple', 'Lakers - Celtics', 'Vainqueur', 'Celtics 1,75', 'Mise 10,00 €', 'Gains potentiels 17,50 €']) +
+    carte(['Combiné', 'Arsenal - Chelsea', 'Résultat du match', 'Arsenal 1,90', 'Real Madrid - Bayern Munich', 'Résultat du match', 'Real Madrid 2,05',
+      'Mise 5,00 €', 'Gains potentiels 19,48 €']) +
+    carte(['Pari simple', 'Lyon - Lille']) + '</body>');
+  const image = await t.screenshot({ fullPage: true });
+  await t.close();
+  await abonneProgramme(page, monde, 'mesparis@exemple.fr');
+  await attendre(page, () => BK.Prog.state.at > 0 && BK.Prog.state.events.length > 0, null, 'programme lu');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  const lire = async () => {
+    await page.evaluate(() => { document.querySelector('#v-add [data-z=ocrres]').innerHTML = ''; });
+    await page.setInputFiles('#v-add [data-z=file]', { name: 'mes-paris.png', mimeType: 'image/png', buffer: image });
+    await page.locator('#v-add .card.detected').first().waitFor({ state: 'visible', timeout: 90000 });
+    return page.evaluate(() => Array.from(document.querySelectorAll('#v-add .card.detected')).map(c => ({
+      titre: c.querySelector('.det-t b').textContent,
+      badges: Array.from(c.querySelectorAll('.det-t .badge')).map(b => b.textContent),
+      mise: c.querySelector('input[name=stake]').value,
+      lignes: c.querySelectorAll('form .leg').length, relies: c.querySelectorAll('form .leg.ev').length,
+      book: c.querySelector('select[name=bookmaker]').value
+    })));
+  };
+  let lu = await lire();
+  assert.deepEqual(lu.map(x => [x.titre, x.mise, x.lignes, x.relies, x.book]), [
+    ['Ticket 1/4', '30', 1, 1, 'Winamax'], ['Ticket 2/4', '10', 1, 1, 'Winamax'], ['Ticket 3/4', '5', 2, 2, 'Winamax'], ['Ticket 4/4', '', 1, 1, 'Winamax']
+  ], 'un pari par ticket, chaque ligne reliée au programme');
+  assert.deepEqual(lu.map(x => x.badges), [[], [], [], ['Ticket coupé']]);
+  await voir(page, 'complète la mise, ou ignore ce ticket', '#v-add .card.detected:nth-child(4)');
+  await capture(page, '36-mes-paris-ticket-coupe', '#v-add .card.detected:nth-child(4)');
+  // Le premier est enregistré, le coupé ignoré.
+  await page.click('#v-add .card.detected:nth-child(1) form button[type=submit]');
+  await voir(page, 'Pari enregistré', '#v-add .card.detected:nth-child(1)');
+  await page.click('#v-add .card.detected:nth-child(4) form [data-act=cancel]');
+  assert.equal(await page.locator('#v-add .card.detected').count(), 3, 'ticket ignoré');
+  assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 1);
+  // Même capture relue le lendemain : le ticket déjà enregistré est signalé, pas les autres.
+  lu = await lire();
+  assert.deepEqual(lu.map(x => x.badges), [['Déjà enregistré ?'], [], [], ['Ticket coupé']]);
+  await voir(page, 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste', '#v-add .card.detected:nth-child(1)');
+  await capture(page, '37-mes-paris-deja-enregistre', '#v-add .card.detected:nth-child(1) .det-h');
+});
+
 scenario('conditions générales : page servie, même version que celle envoyée au paiement, lisible sur téléphone', async ({ page }) => {
   await ouvrir(page);
   const version = await page.evaluate(() => BK.CONF.CGV);

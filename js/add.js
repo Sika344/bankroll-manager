@@ -408,25 +408,58 @@
     try {
       var r = await BK.Ocr.analyze(imgs, function (m) { var x = status.querySelector('[data-z=ocrmsg]'); if (x) x.textContent = m; }, { forcedBook: book });
       if (mu()) await BK.MU.load();
-      status.innerHTML = '';
+      if (progOk()) { try { await BK.Prog.load(); } catch (_) { /* tickets lus sans le programme */ } }
+      status.innerHTML = !r.coupes ? '' : '<div class="hint">' + (r.coupes > 1
+        ? r.coupes + ' tickets coupés en haut des captures : leurs matchs ne sont pas visibles, ils n\'ont pas été lus. Fais des captures où ils sont en entier.'
+        : 'Un ticket coupé en haut de la capture : son match n\'est pas visible, il n\'a pas été lu. Fais une capture où il est en entier.') + '</div>';
       res.innerHTML = '';
-      r.bets.forEach(function (d, i) { detected(res, d, r.previews[i], i, r.bets.length); });
+      r.bets.forEach(function (d, i) { detected(res, d, r.previews[d._img != null ? d._img : i], i, r.bets.length); });
       res.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       status.innerHTML = '<div class="warnline">' + esc(e.message || 'Lecture impossible') + '</div>';
     } finally { A.ocrBusy = false; }
   }
 
+  /**
+   * Ticket lu déjà dans la liste ? Même mise, même cote, même nombre de
+   * lignes, même match (dans un sens ou dans l'autre), même jour s'il est
+   * lu : les captures de « Mes paris » se chevauchent d'une fois sur l'autre.
+   */
+  function dejaLa(d) {
+    var s0 = d.selections && d.selections[0], c = s0 && BK.Sports.sides(s0.event);
+    if (!c || !(d.stake > 0) || !BK.Prog || !BK.Prog.memeCamp) return null;
+    var m = BK.Prog.memeCamp, cote = d.totalOdds || s0.odds;
+    return BK.Store.state.bets.find(function (b) {
+      if (Math.abs(b.stake - d.stake) > 0.005 || b.selections.length !== d.selections.length) return false;
+      if (cote && b.totalOdds && Math.abs(b.totalOdds - cote) > Math.max(0.011, cote * 0.005)) return false;
+      if (d.eventDate && b.eventDate && d.eventDate !== b.eventDate) return false;
+      var x = BK.Sports.sides(b.selections[0].event);
+      return !!x && ((m(c[0], x[0]) && m(c[1], x[1])) || (m(c[0], x[1]) && m(c[1], x[0])));
+    }) || null;
+  }
+
   /** Ticket lu → brouillon : chaque ligne est cherchée dans le programme. */
   function detected(root, d, preview, i, n) {
-    var linked = 0;
+    var linked = 0, linkedP = 0;
+    var fini = ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1;
     var sels = (d.selections && d.selections.length ? d.selections : [{}]).map(function (s) {
       var hit = mu() ? BK.MU.matchText(s.event, s.pick) : null;
       if (!hit) {
+        var camps = BK.Sports.sides(s.event), mk = null;
+        // Programme tous sports : le match reconnu, la ligne se règle au score final.
+        var p = progOk() && camps && !BK.Prog.state.absent ? BK.Prog.matchText(s.event, { sport: d.sport, day: d.eventDate, fini: fini }) : null;
+        if (p) {
+          linkedP++;
+          mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], p.e.sport);
+          if (mk && p.swapped) mk = BK.Markets.flip(mk);
+          var leg = BK.Prog.legFromEvent(p.e, mk || { type: 'other' });
+          leg.odds = s.odds != null ? s.odds : null;            // la cote du ticket, pas la moyenne
+          if (!mk) leg.market = [s.market, s.pick].filter(Boolean).join(' : ');
+          return leg;
+        }
         // Hors programme : sport lu sur le ticket, marché structuré si le
         // libellé est reconnu sans ambiguïté (sinon texte, réglé à la main).
         var sport = BK.Sports.canon(d.sport) || BK.Form.lastSport() || null;
-        var camps = BK.Sports.sides(s.event), mk = null;
         if (sport && camps) mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], sport);
         return { sport: sport, comp: d.competition || '', event: s.event || '', market: s.market || '', pick: s.pick || '', odds: s.odds, mk: mk || (s.market || s.pick ? { type: 'other' } : null) };
       }
@@ -434,29 +467,39 @@
       var c = hit.card, mk = BK.Markets.parse(s.market, s.pick, c.pa, c.pb) || { type: 'other' };
       return { mu: BK.MU.snapshot(c), mk: mk, odds: s.odds, market: mk.type === 'other' ? [s.market, s.pick].filter(Boolean).join(' : ') : '' };
     });
+    var deja = dejaLa(d);
     var box = document.createElement('div');
     box.className = 'card detected';
     box.innerHTML = '<div class="det-h">' + (preview ? '<img src="' + preview + '" alt="Capture ' + (i + 1) + '">' : '') +
-      '<div><b>Ticket ' + (n > 1 ? (i + 1) + '/' + n : 'lu') + '</b>' +
+      '<div class="det-t"><b>Ticket ' + (n > 1 ? (i + 1) + '/' + n : 'lu') + '</b>' +
       (d._empty ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
-      '<div class="hint">' + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + ' au programme MatchUp. '
-        : mu() ? 'Aucun match du programme reconnu : tu peux en relier un à la main. ' : '') +
+      (d._partiel ? ' <span class="badge b-amber">Ticket coupé</span>' : '') +
+      (deja ? ' <span class="badge b-amber">Déjà enregistré ?</span>' : '') +
+      '<div class="hint">' +
+      (d._partiel ? 'Le bas du ticket n\'est pas sur la capture : complète la mise, ou ignore ce ticket. ' : '') +
+      (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + ' au programme MatchUp. ' : '') +
+      (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
+      (!linked && !linkedP && (mu() || progOk()) ? 'Aucun match du programme reconnu : tu peux en relier un à la main. ' : '') +
       'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div>';
     root.appendChild(box);
     BK.Form.mount(box.querySelector('[data-z=f]'), {
       selections: sels, bookmaker: d.bookmaker || '', stake: d.stake, totalOdds: d.totalOdds,
       isLive: d.isLive, isFreebet: d.isFreebet, isBoost: d.isBoost, baseOdds: d.baseOdds,
       status: ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1 ? d.status : 'pending',
-      cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || '',
+      cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || (sels[0].ev && sels[0].ev.day) || '',
       competition: d.competition || '', source: 'ocr'
     }, {
       full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), progPicker: choix(), toast: BK.UI.toast,
+      cancelLabel: 'Ignorer ce ticket', onCancel: function () { box.remove(); },
       onSave: function (raw) {
         raw.source = 'ocr';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
-        BK.Store.addBet(raw);
+        var bet = BK.Store.addBet(raw);
         box.innerHTML = '<div class="saved">✓ Pari enregistré</div>';
-        BK.UI.toast('Pari enregistré ✓', 'ok');
+        var auto = bet.status === 'pending' && bet.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); });
+        BK.UI.toast('Pari enregistré ✓' + (auto ? ' — il se règlera tout seul au score final' : ''), 'ok');
+        // Match déjà joué : réglé tout de suite si le score est connu.
+        if (bet.selections.some(function (s) { return s.ev; }) && BK.App) BK.App.autoSettle(true);
       }
     });
   }

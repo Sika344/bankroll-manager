@@ -420,6 +420,98 @@
     return q.split(' ').every(function (w) { return t.indexOf(w) !== -1; });
   }
 
+  /* ── Un ticket lu (capture) → son match dans le programme ──────────────── */
+  // Noms des bookmakers français → noms du programme (The Odds API).
+  var SURNOMS = {
+    psg: 'paris saint germain', om: 'marseille', ol: 'lyon', losc: 'lille', asse: 'saint etienne', ogcn: 'nice', 'ogc nice': 'nice',
+    'stade rennais': 'rennes', 'stade toulousain': 'toulouse', 'stade rochelais': 'la rochelle', 'section paloise': 'pau',
+    'aviron bayonnais': 'bayonne', barca: 'barcelona', 'fc barcelone': 'barcelona', naples: 'napoli', 'ssc naples': 'napoli',
+    rome: 'roma', 'as rome': 'roma', 'lazio rome': 'lazio', juve: 'juventus', inter: 'inter milan', milan: 'ac milan', 'milan ac': 'ac milan',
+    bvb: 'borussia dortmund', dortmund: 'borussia dortmund', wolves: 'wolverhampton wanderers', munich: 'bayern munich',
+    'bayern munchen': 'bayern munich', 'betis seville': 'real betis', 'sporting portugal': 'sporting lisbon', 'sporting cp': 'sporting lisbon',
+    'sporting lisbonne': 'sporting lisbon', 'benfica lisbonne': 'benfica', 'celtic glasgow': 'celtic', 'rangers glasgow': 'rangers',
+    'etoile rouge belgrade': 'crvena zvezda', 'pays bas': 'netherlands', 'pays de galles': 'wales', 'irlande du nord': 'northern ireland',
+    'republique tcheque': 'czech republic', tchequie: 'czech republic', 'etats unis': 'usa', 'coree du sud': 'south korea'
+  };
+  // Mot à mot : abréviations, villes et pays en français.
+  var MOT = { st: 'saint', ste: 'sainte', utd: 'united', man: 'manchester', atl: 'atletico', ny: 'new york', nouvelle: 'new',
+    francfort: 'frankfurt', cologne: 'koln', mayence: 'mainz', fribourg: 'freiburg', hambourg: 'hamburger', breme: 'bremen',
+    turin: 'torino', florence: 'fiorentina', genes: 'genoa', bruges: 'brugge',
+    allemagne: 'germany', angleterre: 'england', espagne: 'spain', italie: 'italy', belgique: 'belgium', croatie: 'croatia',
+    suisse: 'switzerland', autriche: 'austria', pologne: 'poland', danemark: 'denmark', suede: 'sweden', norvege: 'norway',
+    ecosse: 'scotland', irlande: 'ireland', grece: 'greece', turquie: 'turkey', serbie: 'serbia', hongrie: 'hungary',
+    roumanie: 'romania', slovaquie: 'slovakia', slovenie: 'slovenia', islande: 'iceland', finlande: 'finland', georgie: 'georgia',
+    albanie: 'albania', bresil: 'brazil', argentine: 'argentina', maroc: 'morocco', algerie: 'algeria', tunisie: 'tunisia',
+    japon: 'japan', mexique: 'mexico', colombie: 'colombia', cameroun: 'cameroon', egypte: 'egypt' };
+  var VIDES = { fc: 1, cf: 1, sc: 1, afc: 1, cfc: 1, fk: 1, sk: 1, sv: 1, ss: 1, ssc: 1, as: 1, rc: 1, us: 1, cd: 1, ud: 1, sd: 1,
+    de: 1, du: 1, des: 1, le: 1, les: 1, the: 1, club: 1, calcio: 1 };
+  function mots(nom) {
+    var n = U.normName(nom);
+    n = SURNOMS[n] || n;
+    var tous = [];
+    n.split(' ').forEach(function (w) {
+      if (w) (MOT[w] || w).split(' ').forEach(function (x) { if (x.length > 1) tous.push(x); });
+    });
+    return { u: tous.filter(function (x) { return !VIDES[x]; }), t: tous };
+  }
+  /** Deux mots du même nom : égaux, l'un début de l'autre (lyon / lyonnais),
+   *  l'un dans l'autre (gladbach), ou même racine (seville / sevilla). */
+  function memeMot(a, b) {
+    if (a === b) return true;
+    var c = a.length <= b.length ? a : b, l = c === a ? b : a;
+    if (c.length >= 3 && l.indexOf(c) === 0) return true;
+    if (c.length >= 5 && l.indexOf(c) !== -1) return true;
+    var k = 0;
+    while (k < c.length && c[k] === l[k]) k++;
+    return k >= 5 && l.length - k <= 2 && c.length - k <= 2;
+  }
+  /** « sg » = Saint-Germain, « la » = Los Angeles : initiales de mots qui se suivent. */
+  function initiales(t, toks) {
+    if (t.length < 2 || t.length > 4) return false;
+    for (var i = 0; i + t.length <= toks.length; i++) {
+      var s = '';
+      for (var j = 0; j < t.length; j++) s += toks[i + j][0];
+      if (s === t) return true;
+    }
+    return false;
+  }
+  /** Même camp : chaque mot du nom le plus court se retrouve dans l'autre. */
+  function memeCamp(t, n) {
+    var A = mots(t), B = mots(n);
+    if (!A.u.length || !B.u.length) return false;
+    var court = A.u.length <= B.u.length ? A : B, long = court === A ? B : A;
+    // « Paris FC » n'est pas « Paris Saint-Germain » : un nom ramené à un mot
+    // en perdant son « FC », « AS »… ne suffit pas face à un nom de plusieurs
+    // mots qui ne l'a pas.
+    if (court.u.length === 1 && long.u.length >= 2 && court.t.some(function (x) { return VIDES[x] && long.t.indexOf(x) === -1; })) return false;
+    return court.u.every(function (x) { return long.u.some(function (y) { return memeMot(x, y); }) || initiales(x, long.u); });
+  }
+  /**
+   * Le match du programme d'une affiche lue sur un ticket (« PSG - OM »).
+   * o : {sport, day (jour lu sur le ticket), fini (ticket déjà réglé), now}.
+   * Renvoie {e, swapped} ou null : rien de sûr (deux matchs possibles sans
+   * date pour trancher, sport lu différent…) → la ligne reste libre.
+   */
+  function matchText(event, o) {
+    o = o || {};
+    var camps = SP().sides(event);
+    if (!camps) return null;
+    var t = o.now || Date.now(), sp = SP().canon(o.sport), out = [];
+    visibles().forEach(function (e) {
+      // Sport lu sur le ticket : le même (« Tennis » deviné d'après deux noms de personnes peut être un combat).
+      if (sp && sp !== e.sport && !(sp === 'Tennis' && SP().info(e.sport).kind === 'duel')) return;
+      var direct = memeCamp(camps[0], e.a) && memeCamp(camps[1], e.b);
+      var inverse = !direct && memeCamp(camps[0], e.b) && memeCamp(camps[1], e.a);
+      if (!direct && !inverse) return;
+      var note = (o.day && e.day === o.day ? 4 : 0) + (direct ? 2 : 0) + ((o.fini ? e.done : e.start > t) ? 1 : 0);
+      out.push({ e: e, swapped: inverse, note: note, d: Math.abs(e.start - t) });
+    });
+    if (!out.length) return null;
+    out.sort(function (x, y) { return y.note - x.note || x.d - y.d; });
+    if (out.length > 1 && out[1].note === out[0].note) return null;     // deux matchs possibles : on ne choisit pas
+    return { e: out[0].e, swapped: out[0].swapped };
+  }
+
   /* ── Choix d'un match (ticket, saisie à la main, modification) ────────── */
   function picker(cb, sel) {
     var body = BK.UI.modal('Choisir un match du programme', '<input class="fin" data-z="pq" placeholder="Équipe, joueur ou compétition…" autocomplete="off">' +
@@ -547,6 +639,7 @@
     mkH2h: mkH2h, fromBtn: fromBtn, oddsFor: oddsFor, fairFor: fairFor, seed: seed, auto: auto, regleSeul: regleSeul,
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,
     autoLine: autoLine, chips: chips, legHTML: legHTML, rowHTML: rowHTML, groupsHTML: groupsHTML, cherche: cherche,
-    picker: picker, douteux: douteux, refresh: refresh, attend: attend, attente: attente
+    picker: picker, douteux: douteux, refresh: refresh, attend: attend, attente: attente,
+    matchText: matchText, memeCamp: memeCamp
   };
 })(window.BK = window.BK || {});

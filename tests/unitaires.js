@@ -24,7 +24,7 @@ const brut = x => JSON.parse(JSON.stringify(x));
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Charge config, core, sports, markets, settle, stats, store et import. reponses(methode, corps) →
+ * Charge config, core, sports, markets, settle, stats, prog, store, import et ocr. reponses(methode, corps) →
  * {status, data} : le faux serveur. Renvoie {BK, envois, ls}.
  */
 function site(reponses, reglages, o) {
@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import', 'ocr']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -786,6 +786,126 @@ essai('programme : cote de clôture (CLV) — tapée d\'abord, combiné = produi
   assert.equal(BK.Stats.clvOf(live), null, 'pris en live : pas de CLV');
   assert.equal(BK.Stats.clvOf(add([leg({ type: 'res', side: 'A' }, 2.2)], { isBoost: true, baseOdds: 1.9 })), null, 'cote boostée : pas de CLV');
   assert.equal(BK.Stats.clvOf(add([leg({ type: 'total', ou: 'over', line: 3.5 }, 2.4)])), null, 'autre ligne : pas de CLV');
+});
+
+essai('programme : un ticket lu retrouve son match (noms des bookmakers, sens, date) ; sinon rien de deviné', () => {
+  const { BK } = siteProgramme([]);
+  const P = BK.Prog;
+  const memes = [['PSG', 'Paris Saint Germain'], ['Paris SG', 'Paris Saint Germain'], ['Olympique de Marseille', 'Marseille'], ['OM', 'Marseille'],
+    ['Olympique Lyonnais', 'Lyon'], ['Man Utd', 'Manchester United'], ['Man City', 'Manchester City'], ['LA Lakers', 'Los Angeles Lakers'],
+    ['NY Rangers', 'New York Rangers'], ['Séville', 'Sevilla'], ['FC Barcelone', 'Barcelona'], ['Naples', 'Napoli'], ['AS Monaco', 'Monaco'],
+    ['RC Lens', 'Lens'], ['J. Sinner', 'Jannik Sinner'], ["M'gladbach", 'Borussia Monchengladbach'], ['St-Étienne', 'Saint Etienne'],
+    ['Inter', 'Inter Milan'], ['Milan', 'AC Milan'], ['Bayern', 'Bayern Munich'], ['Wolves', 'Wolverhampton Wanderers'], ['Le Havre AC', 'Le Havre'],
+    ['Stade Rennais', 'Rennes'], ['Eintracht Francfort', 'Eintracht Frankfurt'], ['Philadelphie 76ers', 'Philadelphia 76ers'],
+    ['Nouvelle-Orléans Pelicans', 'New Orleans Pelicans'], ['Stade Toulousain', 'Toulouse'], ['Allemagne', 'Germany'], ['Pays-Bas', 'Netherlands'],
+    ['Club Bruges', 'Club Brugge'], ['Paris FC', 'Paris FC']];
+  memes.forEach(([a, b]) => assert.equal(P.memeCamp(a, b), true, a + ' = ' + b));
+  const autres = [['Manchester United', 'Manchester City'], ['AC Milan', 'Inter Milan'], ['Real Madrid', 'Real Sociedad'], ['Paris FC', 'Paris Saint Germain'],
+    ['Lyon', 'Lille'], ['Olympique de Marseille', 'Olympiakos'], ['Atlético Madrid', 'Real Madrid']];
+  autres.forEach(([a, b]) => assert.equal(P.memeCamp(a, b), false, a + ' ≠ ' + b));
+
+  const T = Date.parse('2026-12-20T12:00:00Z');
+  const evs = [
+    evProg(),                                                                                                   // Paris SG - Marseille, 20/12
+    evProg({ id: 'oa:pfc', a: 'Paris FC', b: 'Lens', start: '2026-12-21T18:00:00Z' }),
+    evProg({ id: 'oa:g1', sport: 'Basketball', comp: 'NBA', key: 'basketball_nba', a: 'Boston Celtics', b: 'Miami Heat', start: '2026-12-21T00:30:00Z', odds: { h2h: [1.5, null, 2.6], n: 4, src: 'fr' } }),
+    evProg({ id: 'oa:g2', sport: 'Basketball', comp: 'NBA', key: 'basketball_nba', a: 'Boston Celtics', b: 'Miami Heat', start: '2026-12-23T00:30:00Z', odds: { h2h: [1.5, null, 2.6], n: 4, src: 'fr' } }),
+    evProg({ id: 'oa:ufc', sport: 'MMA', comp: 'MMA', key: 'mma_mixed_martial_arts', a: 'Ciryl Gane', b: 'Tom Aspinall', start: '2026-12-21T03:00:00Z', odds: { h2h: [3.4, null, 1.33], n: 3, src: 'fr' } })
+  ];
+  P.state.events = evs.map(P.norm); P.state.byId = {}; P.state.events.forEach(e => { P.state.byId[e.id] = e; }); P.state.at = T;
+  const m = (txt, o) => { const r = P.matchText(txt, Object.assign({ now: T }, o)); return r && [r.e.id, r.swapped]; };
+  eq(m('PSG - OM'), ['oa:psg-om', false]);
+  eq(m('Marseille - Paris SG'), ['oa:psg-om', true], 'affiche à l\'envers');
+  eq(m('Paris FC - RC Lens'), ['oa:pfc', false]);
+  eq(m('PSG - Lens'), null, 'pas ce match-là');
+  eq(m('PSG - OM', { sport: 'Basketball' }), null, 'sport lu différent');
+  eq(m('Celtics - Heat'), null, 'deux matchs possibles, rien pour trancher');
+  eq(m('Celtics - Heat', { day: '2026-12-23' }), ['oa:g2', false], 'la date du ticket tranche');
+  eq(m('C. Gane - T. Aspinall', { sport: 'Tennis' }), ['oa:ufc', false], '« Tennis » deviné sur deux noms : un combat aussi');
+  eq(m('Lyon'), null);
+  // Le marché lu suit le sens du programme.
+  const M = BK.Markets;
+  eq(M.flip({ type: 'res', side: 'A' }), { type: 'res', side: 'B' });
+  eq(M.flip({ type: 'dc', dc: '1X' }), { type: 'dc', dc: 'X2' });
+  eq(M.flip({ type: 'hcp3', side: 'X', line: -1 }), { type: 'hcp3', side: 'X', line: 1 });
+  eq(M.flip({ type: 'score', score: '2-1' }), { type: 'score', score: '1-2' });
+  eq(M.flip({ type: 'total', ou: 'over', line: 2.5 }), { type: 'total', ou: 'over', line: 2.5 });
+  eq(M.flip({ type: 'hcp', side: 'B', line: 1.5 }), { type: 'hcp', side: 'A', line: 1.5 });
+});
+
+/* ── Capture de « Mes paris » : plusieurs tickets ───────────────────────── */
+// Textes tels que Tesseract les rend (une ligne par ligne de l'écran).
+const MES_PARIS = [
+  'WINAMAX', 'Mes paris', 'En cours Terminés',
+  'Pari simple · Gagné', 'Ligue 1 · 20/12 21:00', 'Paris SG - Olympique de Marseille', 'Résultat du match : Paris SG 1,52',
+  'Mise 30,00 €', 'Gains 45,60 €',
+  'Combiné · Perdu', 'Premier League · 20/12 16:00', 'Arsenal - Chelsea', 'Résultat du match : Arsenal 1,90',
+  'NBA · 21/12 02:00', 'Lakers - Celtics', 'Vainqueur : Celtics 1,75', 'Cote totale 3,33', 'Mise 10,00 €', 'Gains 0,00 €',
+  'Pari simple · Perdu', 'Top 14 · 20/12 21:05', 'Stade Toulousain - La Rochelle', 'Résultat du match : La Rochelle 3,10',
+  'Mise 5,00 €', 'Gains 0,00 €',
+  'Pari simple', 'Ligue 1 · 21/12 17:00', 'Lyon - Lille'
+].join('\n');
+
+essai('capture : une page « Mes paris » donne un pari par ticket ; le ticket coupé en bas est marqué', () => {
+  const { BK } = site();
+  const blocs = BK.Ocr.decouper(MES_PARIS);
+  assert.deepEqual(brut(blocs.map(b => b.partiel)), [false, false, false, true]);
+  assert.equal(blocs.coupes, 0);
+  assert.match(blocs[1].texte, /^Combiné · Perdu\n/, 'l\'en-tête du ticket suivant n\'est pas pris par le pied du précédent');
+  const p = BK.Ocr.parseAll(MES_PARIS, { today: '2026-12-21' });
+  const vue = p.map(d => [d.bookmaker, d.betType, d.stake, d.totalOdds, d.status, d.eventDate, d.selections.map(s => [s.event, s.pick, s.odds]), !!d._partiel]);
+  assert.deepEqual(brut(vue), [
+    ['Winamax', 'simple', 30, 1.52, 'won', '2026-12-20', [['Paris SG - Olympique de Marseille', 'Paris SG', 1.52]], false],
+    ['Winamax', 'combine', 10, 3.33, 'lost', '2026-12-20', [['Arsenal - Chelsea', 'Arsenal', 1.9], ['Lakers - Celtics', 'Celtics', 1.75]], false],
+    ['Winamax', 'simple', 5, 3.1, 'lost', '2026-12-20', [['Stade Toulousain - La Rochelle', 'La Rochelle', 3.1]], false],
+    ['Winamax', 'simple', null, null, 'pending', '2026-12-21', [['Lyon - Lille', null, null]], true]
+  ]);
+  assert.equal(p[2].sport, 'Rugby', 'le sport de chaque ticket est lu sur le sien');
+  assert.equal(p.coupes, 0);
+});
+
+essai('capture : un combiné, un système, un ticket seul restent UN pari', () => {
+  const { BK } = site();
+  const un = t => { const b = BK.Ocr.decouper(t); assert.equal(b.length, 1); assert.equal(b[0].texte, t); return BK.Ocr.parseAll(t, { today: '2026-12-21' }); };
+  // Combiné de trois lignes, une seule mise.
+  let p = un(['Betclic', 'Combiné (3)', 'Lyon - Lens', 'Résultat du match : Lyon 1,85', 'Real Madrid - Barcelone', 'Les deux équipes marquent : Oui 1,60',
+    'Nadal - Djokovic', 'Vainqueur : Djokovic 1,40', 'Cote totale 4,14', 'Mise 10,00 €', 'Gains potentiels 41,44 €'].join('\n'));
+  assert.deepEqual(brut(p.map(d => [d.betType, d.stake, d.totalOdds, d.selections.length])), [['combine', 10, 4.14, 3]]);
+  // Système : mise par combinaison puis mise totale, sans affiche entre elles ; la mise est la totale.
+  p = un(['Unibet', 'Système 2/3', 'Lyon - Lens', 'Résultat du match : Lyon 1,85', 'Nantes - Rennes', 'Résultat du match : Rennes 2,10',
+    'Lille - Monaco', 'Résultat du match : Monaco 2,40', 'Mise/comb. 2,00 €', 'Mise totale 6,00 €', 'Gains potentiels 25,56 €'].join('\n'));
+  assert.deepEqual(brut(p.map(d => [d.betType, d.stake, d.selections.length])), [['systeme', 6, 3]]);
+  // Ticket seul (pied sur deux lignes).
+  p = un(['Winamax', 'Pari simple', 'Paris SG - Olympique de Marseille', 'Résultat du match : Paris SG 1,52', 'Mise', '30,00 €'].join('\n'));
+  assert.deepEqual(brut(p.map(d => [d.stake, d.selections.length])), [[30, 1]]);
+  // Mise en tête de chaque ticket : on ne sait pas où couper, on ne coupe pas.
+  p = un(['Pari simple', 'Mise 30,00 €', 'Paris SG - Olympique de Marseille', 'Résultat du match : Paris SG 1,52',
+    'Pari simple', 'Mise 10,00 €', 'Lakers - Celtics', 'Vainqueur : Celtics 1,75'].join('\n'));
+  assert.equal(p.length, 1);
+});
+
+essai('capture : pied sur deux lignes, ticket coupé en haut écarté, montant après un libellé', () => {
+  const { BK } = site();
+  // « Mise Gains » puis les montants à la ligne (deux colonnes lues ligne par ligne).
+  let p = BK.Ocr.parseAll(['Winamax', 'Paris SG - Olympique de Marseille', 'Résultat du match : Paris SG 1,52', 'Mise Gains', '30,00 € 45,60 €',
+    'Lakers - Celtics', 'Vainqueur : Celtics 1,75', 'Mise Gains', '10,00 € 17,50 €'].join('\n'), { today: '2026-12-21' });
+  assert.deepEqual(brut(p.map(d => [d.bookmaker, d.stake, d.selections[0].event, d.selections[0].odds])),
+    [['Winamax', 30, 'Paris SG - Olympique de Marseille', 1.52], ['Winamax', 10, 'Lakers - Celtics', 1.75]]);
+  // Haut de capture : la fin d'un ticket dont le match n'est pas visible (une cote, puis sa mise).
+  const t = ['Résultat du match : Lens 2,30', 'Mise 20,00 €', 'Gains potentiels', '46,00 €',
+    'Pari simple · En cours', 'Ligue 1 · 21/12 21:00', 'Paris SG - Olympique de Marseille', 'Résultat du match : Paris SG 1,52', 'Mise 30,00 €', 'Gains potentiels 45,60 €',
+    'Pari simple · En cours', 'NBA · 22/12 02:00', 'Lakers - Celtics', 'Vainqueur : Celtics 1,75', 'Mise 10,00 €', 'Gains potentiels 17,50 €'].join('\n');
+  const blocs = BK.Ocr.decouper(t);
+  assert.equal(blocs.coupes, 1);
+  assert.match(blocs[0].texte, /^Pari simple · En cours\n/, 'le libellé et son montant restent au ticket coupé');
+  p = BK.Ocr.parseAll(t, { today: '2026-12-21' });
+  assert.deepEqual(brut(p.map(d => [d.stake, d.selections[0].event, d.eventDate])),
+    [[30, 'Paris SG - Olympique de Marseille', '2026-12-21'], [10, 'Lakers - Celtics', '2026-12-22']]);
+  assert.equal(p.coupes, 1);
+  // Un seul ticket entier sous la fin coupée : rendu seul, sans la mise de l'autre.
+  p = BK.Ocr.parseAll(['1,85', 'Mise 20,00 €', 'Lyon - Lens', 'Résultat du match : Lyon 1,85', 'Mise 10,00 €'].join('\n'), { today: '2026-12-21' });
+  assert.deepEqual(brut(p.map(d => [d.stake, d.selections.length])), [[10, 1]]);
+  assert.equal(p.coupes, 1);
 });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */

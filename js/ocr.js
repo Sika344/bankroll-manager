@@ -14,8 +14,10 @@
 
    Le parseur (parseText) est repris tel quel du Bankroll Manager validé en
    juillet (formats Winamax combiné/compact, Betclic, Unibet freebet, boost,
-   dates relatives, scores rejetés…). Le lien avec le programme MatchUp se
-   fait APRÈS, dans js/add.js (BK.MU.matchText).
+   dates relatives, scores rejetés…). Une capture de « Mes paris » qui
+   empile plusieurs tickets est découpée (parseAll) : un pari par ticket.
+   Le lien avec les programmes (MatchUp, tous sports) se fait APRÈS, dans
+   js/add.js (BK.MU.matchText, BK.Prog.matchText).
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -208,6 +210,30 @@
       .map(m => num(m[1])).filter(v => v >= 1.01 && v <= 150);
   }
 
+  /* nettoyage des fragments : bruit d'icônes OCR, jetons parasites, dates/heure en fin */
+  const cleanFrag = s => {
+    let t = String(s)
+      .replace(/^[^0-9A-Za-zÀ-ÿ(]+/, '')                       /* symboles/icônes en tête (©, ®, ✕…) */
+      .replace(/^([a-zà-ÿ]{1,3})\s+(?=[A-ZÀ-Ý])/, '')          /* jeton minuscule court parasite ("sie", "ee"…) */
+      .replace(/\b(?:auj\.?|aujourd'?hui|demain)\b.*$/i, '')    /* date relative en fin de ligne */
+      .replace(/\s\d{1,2}[:h]\d{2}\b.*$/, '')                  /* heure en fin de ligne */
+      .replace(/[^\wÀ-ÿ).%€!?]+$/, '')                          /* ponctuation orpheline en fin */
+      .trim();
+    return t;
+  };
+
+  /* lignes "affiche" (Équipe A - Équipe B) */
+  const stripOdds = s => s.replace(/(?<!\d)\d{1,3}[.,]\d{2}(?!\d)\s*$/, '').trim();
+  const matchLine = l => {
+    if (/€/.test(l) || MARKET_HINT.test(l) || /[·•]/.test(l)) return null;
+    const m = l.match(/^(.{2,40}?)\s+(?:-|–|—|vs\.?)\s+(.{2,40})$/i);
+    if (!m) return null;
+    if (/^[\d\s.,]+$/.test(m[1]) && /^[\d\s.,]+$/.test(m[2])) return null; /* score */
+    const a = cleanFrag(m[1]), b = cleanFrag(m[2]);
+    if (!a || !b) return null;
+    return (a + ' - ' + b).replace(/\s+/g, ' ').trim();
+  };
+
   function parseText(raw, opts = {}) {
     const today = opts.today ? new Date(opts.today + 'T12:00:00') : new Date();
     const text = raw.replace(/[\u202f\u00a0]/g, ' ');
@@ -223,7 +249,8 @@
     }
 
     /* montants */
-    const mStake = low.match(/mise(?:\s+totale)?[^0-9€]{0,15}(\d[\d\s]*[.,]?\d*)\s*€/i);
+    // Système : « mise par combinaison » puis « mise totale » → la totale.
+    const mStake = low.match(/mise\s+totale[^0-9€]{0,15}(\d[\d\s]*[.,]?\d*)\s*€/i) || low.match(/mise[^0-9€]{0,15}(\d[\d\s]*[.,]?\d*)\s*€/i);
     const stake = mStake ? num(mStake[1]) : null;
     const mGain = low.match(/gains?(?:\s+(?:potentiels?|éventuels?|possibles?|nets?))?[^0-9€]{0,12}(\d[\d\s]*[.,]?\d*)\s*€/i);
     const gains = mGain ? num(mGain[1]) : null;
@@ -284,32 +311,9 @@
       if (m) { competition = m[0].trim().replace(/\b\p{L}/gu, c => c.toUpperCase()); break; }
     }
 
-    /* nettoyage des fragments : bruit d'icônes OCR, jetons parasites, dates/heure en fin */
-    const cleanFrag = s => {
-      let t = String(s)
-        .replace(/^[^0-9A-Za-zÀ-ÿ(]+/, '')                       /* symboles/icônes en tête (©, ®, ✕…) */
-        .replace(/^([a-zà-ÿ]{1,3})\s+(?=[A-ZÀ-Ý])/, '')          /* jeton minuscule court parasite ("sie", "ee"…) */
-        .replace(/\b(?:auj\.?|aujourd'?hui|demain)\b.*$/i, '')    /* date relative en fin de ligne */
-        .replace(/\s\d{1,2}[:h]\d{2}\b.*$/, '')                  /* heure en fin de ligne */
-        .replace(/[^\wÀ-ÿ).%€!?]+$/, '')                          /* ponctuation orpheline en fin */
-        .trim();
-      return t;
-    };
-
-    /* lignes "affiche" (Équipe A - Équipe B) */
-    const stripOdds = s => s.replace(/(?<!\d)\d{1,3}[.,]\d{2}(?!\d)\s*$/, '').trim();
-    const matchLine = l => {
-      if (/€/.test(l) || MARKET_HINT.test(l) || /[·•]/.test(l)) return null;
-      const m = l.match(/^(.{2,40}?)\s+(?:-|–|—|vs\.?)\s+(.{2,40})$/i);
-      if (!m) return null;
-      if (/^[\d\s.,]+$/.test(m[1]) && /^[\d\s.,]+$/.test(m[2])) return null; /* score */
-      const a = cleanFrag(m[1]), b = cleanFrag(m[2]);
-      if (!a || !b) return null;
-      return (a + ' - ' + b).replace(/\s+/g, ' ').trim();
-    };
     const isBreak = l => /^[^A-Za-zÀ-ÿ0-9]*(mise|gains?|cote totale|total|cash ?out|compl[ée]ter|parier|valider|encaiss)/i.test(l);
     const NAME_MARKET = /^((?:le\s+)?(?:vainqueur|victoire|gagnant)(?:\s+d[ue]\s+match)?|résultat(?:\s+d[ue]\s+match)?)\s*:?\s+(.+)$/i;
-    const TYPE_WORD = /^(simple|combinés?|systèmes?|live|en direct|freebets?|boost)/i;
+    const TYPE_WORD = /^(?:paris?\s+)?(simple|combinés?|systèmes?|live|en direct|freebets?|boost)/i;   // « Pari simple » : en-tête, pas un choix
 
     const matchIdx = [];
     lines.forEach((l, i) => { if (matchLine(l)) matchIdx.push(i); });
@@ -442,6 +446,85 @@
     };
   }
 
+  /* ── Plusieurs paris sur une capture (page « Mes paris ») ─────────────── */
+  // Une capture d'historique empile les tickets ; chez les bookmakers
+  // français chacun finit par son pied : la mise, puis l'argent (gains, cote
+  // totale…). On coupe juste après chaque pied, et seulement entre deux mises
+  // SÉPARÉES PAR UNE AFFICHE : un combiné (une mise) ou un système (« mise par
+  // combinaison » puis « mise totale ») reste un seul pari.
+  //  · Une mise AVANT la première affiche : soit un ticket coupé en haut de
+  //    la capture (une cote au-dessus de sa mise : on l'écarte, son match
+  //    n'est pas visible), soit une mise en tête de ticket : on ne coupe pas.
+  //  · Une affiche APRÈS la dernière mise : ticket coupé en bas, rendu à
+  //    part et marqué partiel (sa mise n'est pas sur la capture).
+  const MISE_L = /mise(?:\s+totale)?[^0-9€]{0,15}\d[\d\s]*[.,]?\d*\s*€/i;
+  const MISE_SEULE = /^[^A-Za-zÀ-ÿ0-9]*mise(?:\s+totale)?(?![a-zà-ÿ])[^0-9€]*$/i;   // « Mise », « Mise Gains » : montant à la ligne
+  const MONTANT = /^[^A-Za-zÀ-ÿ0-9]*\d[\d\s]*[.,]?\d*\s*€/;
+  const ARGENT = /^[^A-Za-zÀ-ÿ0-9]*(gains?|cote totale|cash ?out|encaiss|rembours|gagné|perdu|annulé)/i;
+  /** Fin de la mise qui commence à la ligne i (elle-même, ou la ligne du montant), sinon -1. */
+  function finMise(lines, i) {
+    if (MISE_L.test(lines[i])) return i;
+    if (MISE_SEULE.test(lines[i]) && i + 1 < lines.length && MONTANT.test(lines[i + 1])) return i + 1;
+    return -1;
+  }
+  /** Fin du pied : l'argent qui suit la mise, jusqu'à une affiche ou la mise suivante. */
+  function finPied(lines, aff, f, stop) {
+    while (f + 1 < stop && !aff[f + 1]) {
+      const l = lines[f + 1];
+      // Une ligne « Perdu » sans montant peut être l'en-tête du ticket suivant : elle n'est pas prise.
+      if (!l || MONTANT.test(l) || (ARGENT.test(l) && /\d/.test(l))) f++;
+      else if (ARGENT.test(l) && f + 2 < stop && MONTANT.test(lines[f + 2])) f += 2;   // libellé, montant à la ligne
+      else break;
+    }
+    return f;
+  }
+  /**
+   * Texte d'une capture → tickets : [{texte, partiel}] ; .coupes = tickets
+   * écartés (coupés en haut). Un seul ticket : [{texte: raw, partiel: false}].
+   */
+  function decouper(raw) {
+    const seul = Object.assign([{ texte: raw, partiel: false }], { coupes: 0 });
+    const lines = String(raw || '').replace(/[\u202f\u00a0]/g, ' ').split(/\n/).map(l => l.replace(/\s{2,}/g, ' ').trim());
+    const n = lines.length;
+    const aff = lines.map(l => !!(l && matchLine(l)));
+    const entre = (a, b) => aff.slice(a, b).some(Boolean);
+    const mises = [];
+    for (let i = 0; i < n; i++) { const f = finMise(lines, i); if (f >= 0) { mises.push([i, f]); i = f; } }
+    if (!mises.length) return seul;
+    // Pieds [début, fin] ; deux mises sans affiche entre elles n'en font qu'un.
+    const pieds = [];
+    mises.forEach(([d, f], k) => {
+      const fin = finPied(lines, aff, f, k + 1 < mises.length ? mises[k + 1][0] : n);
+      const prec = pieds[pieds.length - 1];
+      if (prec && !entre(prec[1] + 1, d)) prec[1] = fin;
+      else pieds.push([d, fin]);
+    });
+    let debut = 0, coupes = 0;
+    if (!entre(0, pieds[0][0])) {
+      if (pieds.length < 2 || !lines.slice(0, pieds[0][0]).some(l => oddsInLine(l).length)) return seul;
+      debut = pieds[0][1] + 1; coupes = 1; pieds.shift();
+    }
+    const blocs = pieds.map(([, fin]) => { const b = { texte: lines.slice(debut, fin + 1).join('\n'), partiel: false }; debut = fin + 1; return b; });
+    const reste = lines.slice(debut).join('\n');
+    if (entre(debut, n)) blocs.push({ texte: reste, partiel: true });
+    else if (reste.trim()) blocs[blocs.length - 1].texte += '\n' + reste;
+    if (blocs.length < 2 && !coupes) return seul;
+    return Object.assign(blocs, { coupes });
+  }
+  /** Les paris d'une capture : un, ou plusieurs empilés (même bookmaker). .coupes : voir decouper. */
+  function parseAll(raw, opts = {}) {
+    const blocs = decouper(raw);
+    const tout = parseText(raw, opts);
+    if (blocs.length < 2 && !blocs.coupes) return Object.assign([tout], { coupes: 0 });
+    const book = opts.forcedBook || tout.bookmaker || undefined;
+    const bets = blocs.map(b => {
+      const d = parseText(b.texte, Object.assign({}, opts, { forcedBook: book }));
+      if (b.partiel) d._partiel = true;
+      return d;
+    }).filter(d => !d._empty && d.selections.some(s => s.event));
+    return Object.assign(bets.length ? bets : [tout], { coupes: bets.length ? blocs.coupes : 0 });
+  }
+
   /* ── API principale ───────────────────────────────────────────────────── */
   async function analyze(files, onStatus, opts = {}) {
     statusCb = onStatus || null;
@@ -451,6 +534,7 @@
       const previews = preps.map(p => p.preview);
       const w = await getWorker();
       const bets = [];
+      let coupes = 0;
       for (let i = 0; i < preps.length; i++) {
         statusPrefix = files.length > 1 ? `Ticket ${i + 1}/${files.length} — ` : '';
         onStatus && onStatus(`${statusPrefix}Lecture du ticket… 0 %`);
@@ -459,13 +543,15 @@
         try { ({ data } = await Promise.race([w.recognize(preps[i].canvas), g.p])); }
         catch (e) { throw messageEchec(e); }
         finally { g.off(); }
-        bets.push(parseText(data.text || '', { colorCandidates: preps[i].colorCandidates, forcedBook: opts.forcedBook, today: opts.today }));
+        const lus = parseAll(data.text || '', { colorCandidates: preps[i].colorCandidates, forcedBook: opts.forcedBook, today: opts.today });
+        lus.forEach(b => { b._img = i; bets.push(b); });
+        coupes += lus.coupes || 0;
       }
-      return { bets, previews };
+      return { bets, previews, coupes };
     } finally {
       statusCb = null; statusPrefix = '';
     }
   }
 
-  BK.Ocr = { analyze, parseText };
+  BK.Ocr = { analyze, parseText, parseAll, decouper };
 })(window.BK = window.BK || {});

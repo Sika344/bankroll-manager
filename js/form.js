@@ -224,7 +224,7 @@
   /**
    * Monte le formulaire. draft = pari (ou brouillon) ; opts :
    *   full       — champs complets (statut, dates, sport…) : édition / saisie
-   *   saveLabel, onSave(raw) → true|Promise, onCancel()
+   *   saveLabel, onSave(raw) → true|Promise, onCancel(), cancelLabel
    *   linkPicker(cb) — ouvre le choix d'un match MatchUp, cb(card, side)
    *   toast(msg, type)
    */
@@ -306,7 +306,7 @@
         '</div></details>' +
         '<div class="form-end">' +
         '<button type="submit" class="btn btn-primary">' + esc(opts.saveLabel || 'Enregistrer le pari') + '</button>' +
-        (opts.onCancel ? '<button type="button" class="btn btn-ghost" data-act="cancel">Annuler</button>' : '') +
+        (opts.onCancel ? '<button type="button" class="btn btn-ghost" data-act="cancel">' + esc(opts.cancelLabel || 'Annuler') + '</button>' : '') +
         '</div></form>';
       aids();
     }

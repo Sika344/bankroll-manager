@@ -334,6 +334,7 @@ details.more[open] summary{margin-bottom:10px}
 .dz-sub{font-size:13px;color:var(--s500)}
 .ocrstatus{margin-top:12px;font-size:13.5px;color:var(--s400)}
 .detected .det-h{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px}
+.det-t{flex:1;min-width:0}
 .det-h img{width:84px;border-radius:8px;border:1px solid var(--border2)}
 .saved{color:var(--em);font-weight:700;padding:6px 0}
 

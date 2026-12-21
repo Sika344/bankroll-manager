@@ -157,6 +157,17 @@
     }
   }
 
+  /** Le même pari, camps A et B échangés (affiche lue à l'envers du programme). */
+  function flip(mk) {
+    if (!mk) return mk;
+    var m = Object.assign({}, mk);
+    if (m.side === 'A' || m.side === 'B') m.side = m.side === 'A' ? 'B' : 'A';
+    if (m.dc === '1X' || m.dc === 'X2') m.dc = m.dc === '1X' ? 'X2' : '1X';
+    if (m.type === 'hcp3' && finite(m.line)) m.line = -m.line || 0;          // ligne portée par A
+    if (m.type === 'score' && /^\d+-\d+$/.test(String(m.score || ''))) m.score = m.score.split('-').reverse().join('-');
+    return m;
+  }
+
   /* ── Lecture d'un libellé de bookmaker ──────────────────────────────────── */
   function low(s) {
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -376,6 +387,6 @@
   BK.Markets = {
     TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES,
     valid: valid, describe: describe, label: label, typesFor: typesFor, parse: parse, parseTeam: parseTeam,
-    parseAny: parseAny, sideOf: sideOf, teamSide: teamSide, signed: signed
+    parseAny: parseAny, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip
   };
 })(window.BK = window.BK || {});
