@@ -125,6 +125,81 @@ function debordements() {
 const PAYWALL = '#bk-modal form[data-form=paywall]';
 const paiements = m => m.requetes.filter(r => r.svc === 'bankroll' && r.corps && r.corps.op === 'checkout');
 
+/** CSV comme Excel l'enregistre en France (« CSV séparateur point-virgule ») :
+ *  titre au-dessus, ligne vide, virgule décimale, euros, encodage
+ *  Windows-1252. 25 paris tous sports, une date impossible (ligne 11) et
+ *  une ligne sans cote (ligne 30). */
+function csvExcel() {
+  const matchs = [['Foot', 'Ligue 1', 'Paris Saint-Germain - Olympique Lyonnais', 'Paris Saint-Germain'], ['Basket', 'NBA', 'Boston Celtics - Miami Heat', 'Plus de 220,5 points'],
+    ['Rugby', 'Top 14', 'Stade Toulousain - Castres Olympique', 'Stade Toulousain -7,5'], ['Hockey sur glace', 'NHL', 'New York Rangers - Boston Bruins', 'New York Rangers'],
+    ['Tennis', 'ATP Finals', 'Jannik Sinner - Carlos Alcaraz', 'Jannik Sinner']];
+  const res = ['G', 'P', 'G', 'R', 'P'];
+  const l = ['Suivi de mes paris — saison 2026;;;;;;;;', ';;;;;;;;', 'Date;Sport;Compétition;Match;Pari;Cote;Mise (€);Résultat;Bookmaker'];
+  for (let i = 0; i < 25; i++) {
+    const [sp, comp, ev, pick] = matchs[i % 5];
+    l.push([String(i + 1).padStart(2, '0') + '/11/2026', sp, comp, ev, pick, (1.5 + (i % 7) / 10).toFixed(2).replace('.', ','), '10,00 €', i === 24 ? '' : res[i % 5], i % 2 ? 'betclic' : 'Winamax'].join(';'));
+  }
+  l.splice(10, 0, '31/02/2026;Foot;Liga;Real Madrid - FC Barcelone;Real Madrid;2,1;10;P;PMU');
+  l.push('26/11/2026;Foot;Ligue 1;RC Lens - LOSC Lille;RC Lens;;10;;Winamax');
+  return Buffer.from(l.join('\r\n').replace(/€/g, '\x80').replace(/—/g, '\x97'), 'latin1');
+}
+
+/** Classeur Excel (.xlsx) : un zip de XML écrit comme Excel le fait —
+ *  textes partagés (dont un texte enrichi), texte en ligne, dates en numéro
+ *  de série avec un format date, cases à cocher (booléens), lignes absentes.
+ *  feuilles : [{nom, lignes: [[n° de ligne, [cellule…]]]}] ; cellule :
+ *  valeur (texte ou nombre), ou {d: numéro de série} / {b: booléen} / {is: texte en ligne} / {rich: [morceaux]}. */
+function classeurXLSX(feuilles) {
+  const zlib = require('zlib');
+  const x = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const partages = [], idx = new Map();
+  const part = (cleP, xml) => { if (!idx.has(cleP)) { idx.set(cleP, partages.length); partages.push(xml); } return idx.get(cleP); };
+  const col = i => String.fromCharCode(65 + i);
+  const xmlFeuille = f => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+    f.lignes.map(([r, cel]) => '<row r="' + r + '">' + cel.map((v, i) => {
+      const ref = col(i) + r;
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'string') return '<c r="' + ref + '" t="s"><v>' + part('s:' + v, '<si><t>' + x(v) + '</t></si>') + '</v></c>';
+      if (typeof v === 'number') return '<c r="' + ref + '"><v>' + v + '</v></c>';
+      if (v.d) return '<c r="' + ref + '" s="1"><v>' + v.d + '</v></c>';
+      if ('b' in v) return '<c r="' + ref + '" t="b"><v>' + (v.b ? 1 : 0) + '</v></c>';
+      if (v.is) return '<c r="' + ref + '" t="inlineStr"><is><t>' + x(v.is) + '</t></is></c>';
+      if (v.rich) return '<c r="' + ref + '" t="s"><v>' + part('rich:' + v.rich.join(''), '<si>' + v.rich.map(m => '<r><rPr><b/></rPr><t xml:space="preserve">' + x(m) + '</t></r>').join('') + '</si>') + '</v></c>';
+      throw new Error('cellule inconnue : ' + JSON.stringify(v));
+    }).join('') + '</row>').join('') + '</sheetData></worksheet>';
+  const fichiers = feuilles.map((f, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', xmlFeuille(f)]);
+  fichiers.push(
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      feuilles.map((f, i) => '<sheet name="' + x(f.nom) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      feuilles.map((f, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '</Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>' +
+      '<cellXfs count="2"><xf numFmtId="0" fontId="0"/><xf numFmtId="164" fontId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'],
+    ['xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + partages.length + '" uniqueCount="' + partages.length + '">' + partages.join('') + '</sst>']);
+  const locaux = [], centraux = [];
+  let pos = 0;
+  for (const [nom, contenu] of fichiers) {
+    const data = Buffer.from(contenu, 'utf8'), comp = zlib.deflateRawSync(data), n = Buffer.from(nom, 'utf8'), crc = zlib.crc32(data);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(n.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(pos, 42);
+    locaux.push(lh, n, comp); centraux.push(ch, n);
+    pos += 30 + n.length + comp.length;
+  }
+  const cd = Buffer.concat(centraux), fin = Buffer.alloc(22);
+  fin.writeUInt32LE(0x06054b50, 0); fin.writeUInt16LE(fichiers.length, 8); fin.writeUInt16LE(fichiers.length, 10); fin.writeUInt32LE(cd.length, 12); fin.writeUInt32LE(pos, 16);
+  return Buffer.concat([...locaux, cd, fin]);
+}
+/** Fichier donné au bouton d'import caché (comme un choix dans le sélecteur). */
+async function importerFichier(page, name, buffer, mimeType) {
+  await page.setInputFiles('[data-z=import]', { name, mimeType: mimeType || 'text/csv', buffer });
+}
+const APERCU = '#bk-modal form[data-form=import-tableur]';
+
 /* ── Scénarios ───────────────────────────────────────────────────────────── */
 scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu de MatchUp', async ({ page, monde }) => {
   await ouvrir(page);
@@ -884,6 +959,129 @@ scenario('hors ligne avec un compte : paris affichés et ajoutés sans réseau, 
   assert.equal(c.paris.size, 3, 'pari ajouté hors ligne reçu par le compte');
 }, { sw: true });
 
+scenario('import d\'un tableur : CSV d\'Excel (Windows-1252, titre, lignes fautives), aperçu corrigeable, essai gratuit respecté, réimport sans doublon', async ({ page }) => {
+  await ouvrir(page);
+  // Depuis l'accueil vide : le vrai bouton ouvre le sélecteur de fichier.
+  const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.click('#v-dash .empty-imp [data-act=import]')]);
+  await choix.setFiles({ name: 'Mes paris 2026.csv', mimeType: 'text/csv', buffer: csvExcel() });
+  await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
+  assert.match(await texte(page, APERCU + ' .imp-src'), /Mes paris 2026\.csv · 27 lignes/);
+  assert.equal(await texte(page, APERCU + ' [data-z=imp-reconnues]'), '9', 'les 9 colonnes reconnues, accents compris (Windows-1252)');
+  assert.equal(await texte(page, APERCU + ' .imp-bilan'), '✓ 25 paris prêts ⚠ 2 lignes écartées');
+  await page.click(APERCU + ' .imp-err summary');
+  assert.match(await texte(page, APERCU + ' .imp-err'), /Ligne 11\s?: date illisible \(« 31\/02\/2026 »\) Ligne 30\s?: pas de cote/);
+  const apercu = await texte(page, APERCU + ' .imp-table');
+  assert.match(apercu, /1 nov\. Football Paris Saint-Germain · Paris Saint-Germain - Olympique Lyonnais 1,50 10,00 € Gagné/);
+  assert.equal(await page.locator(APERCU + ' select[data-c=ordre]').count(), 0, 'jours > 12 : l\'ordre jour / mois n\'est pas demandé');
+  assert.match(apercu, /Hockey New York Rangers/);
+  assert.match(await texte(page, APERCU + ' .imp-essai'), /il te reste 20 paris\. L'import prend tes 20 paris les plus récents\s?; abonne-toi pour importer les 5 autres/);
+  assert.equal(await texte(page, APERCU + ' button[type=submit]'), 'Importer 20 paris');
+  // Correspondance corrigée à la main : la colonne quitte son ancien champ.
+  await page.click(APERCU + ' .imp-cols summary');
+  await page.selectOption(APERCU + ' select[data-c=notes]', '8');
+  assert.equal(await page.inputValue(APERCU + ' select[data-c=book]'), '', 'colonne I retirée du bookmaker');
+  await page.selectOption(APERCU + ' select[data-c=notes]', '');
+  await page.selectOption(APERCU + ' select[data-c=book]', '8');
+  await page.click(APERCU + ' .imp-cols summary');
+  await capture(page, '28-import-apercu', '#bk-modal .bk-mbox', true);
+  await page.click(APERCU + ' button[type=submit]');
+  await voir(page, '20 paris importés ✓', '#bk-toasts');
+  await voir(page, 'abonne-toi pour importer les 5 autres', '#bk-toasts');
+  await attendre(page, () => document.getElementById('bk-modal').hidden && !document.getElementById('v-hist').hidden, null, 'historique affiché');
+  const p = await page.evaluate(() => BK.Store.state.bets.map(b => [b.eventDate, b.sport, b.bookmaker, b.status, b.totalOdds, b.selections[0].mk ? b.selections[0].mk.type : '']).sort());
+  assert.equal(p.length, 20);
+  assert.equal(p[0][0], '2026-11-06', 'les 20 plus récents');
+  assert.deepEqual([...new Set(p.map(x => x[1]))].sort(), ['Basketball', 'Football', 'Hockey', 'Rugby', 'Tennis']);
+  assert.deepEqual([...new Set(p.map(x => x[2]))].sort(), ['Betclic', 'Winamax']);
+  assert.deepEqual(p.find(x => x[1] === 'Rugby'), ['2026-11-08', 'Rugby', 'Betclic', 'won', 1.5, 'hcp'], 'Stade Toulousain -7,5 : handicap');
+  assert.equal(p.filter(x => x[3] === 'pending').length, 1);
+  assert.equal(await page.evaluate(() => BK.Store.essai().plein), true);
+  // Le même fichier une seconde fois : rien de doublé, l'essai est complet.
+  await importerFichier(page, 'Mes paris 2026.csv', csvExcel());
+  await voir(page, 'déjà là', APERCU);
+  assert.equal(await texte(page, APERCU + ' .imp-bilan'), '✓ 5 paris prêts ↺ 20 déjà là (ignorés) ⚠ 2 lignes écartées');
+  assert.match(await texte(page, APERCU + ' .imp-essai'), /Ton essai gratuit est complet \(20 paris\)\. Abonne-toi pour importer tes 5 paris/);
+  assert.equal(await texte(page, APERCU + ' button[type=submit]'), 'Essai gratuit complet');
+  assert.equal(await page.isDisabled(APERCU + ' button[type=submit]'), true);
+  // « S'abonner » mène à l'offre.
+  await page.click(APERCU + ' .imp-essai [data-act=subscribe]');
+  await voir(page, 'Crée ton compte pour t\'abonner', '#bk-modal');
+});
+
+scenario('import d\'un classeur Excel (.xlsx) : bonne feuille, dates et cases à cocher lues ; export CSV puis réimport à l\'identique ; sauvegarde JSON', async ({ page }) => {
+  await ouvrir(page);
+  await bankrollDeDepart(page, 500);
+  const xlsx = classeurXLSX([
+    { nom: 'Bilan', lignes: [[1, ['Bilan 2026']], [2, ['Profit', 42.5]]] },
+    { nom: 'Paris 2026', lignes: [
+      [1, ['Suivi de mes paris']],
+      [3, ['Date', 'Sport', 'Compétition', 'Match', 'Pari', 'Cote', 'Mise', 'Résultat', 'Live']],
+      [4, [{ d: 46327 }, 'Football', 'Ligue 1', 'PSG - Lyon', { is: 'PSG ou nul' }, 1.32, 20, 'Gagné', { b: true }]],
+      [5, [{ d: 46328 }, 'Basketball', 'NBA', 'Celtics - Heat', { rich: ['Plus de ', '220,5 points'] }, 1.9, 10, 'Perdu', { b: false }]],
+      [7, [{ d: 46330 }, 'Tennis', 'ATP Finals', 'Sinner - Alcaraz', 'Sinner', 1.8, 15, null, { b: false }]],
+      [8, ['pas une date', 'Football', 'Ligue 1', 'Lens - Lille', 'Lens', 2.1, 10, 'Perdu', { b: false }]]
+    ] }
+  ]);
+  await importerFichier(page, 'Paris.xlsx', xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
+  assert.equal(await page.inputValue(APERCU + ' select[data-c=feuille]'), '1', 'la feuille des paris, pas le bilan');
+  assert.equal(await texte(page, APERCU + ' .imp-bilan'), '✓ 3 paris prêts ⚠ 1 ligne écartée');
+  await page.click(APERCU + ' .imp-err summary');
+  assert.match(await texte(page, APERCU + ' .imp-err'), /Ligne 8\s?: date illisible \(« pas une date »\)/);
+  await page.click(APERCU + ' button[type=submit]');
+  await voir(page, '3 paris importés ✓', '#bk-toasts');
+  const lu = await page.evaluate(() => BK.Store.state.bets.map(b => [b.eventDate, b.status, b.isLive, b.selections[0].pick, JSON.stringify(b.selections[0].mk)]).sort());
+  assert.deepEqual(lu, [
+    ['2026-11-01', 'won', true, 'PSG ou nul', '{"type":"dc","dc":"1X","deduced":true}'],
+    ['2026-11-02', 'lost', false, 'Plus de 220,5 points', '{"type":"total","ou":"over","line":220.5}'],
+    ['2026-11-04', 'pending', false, 'Sinner', '{"type":"winner","side":"A","deduced":true}']]);
+  // Plus quelques paris saisis : combiné tous sports, cash-out, freebet, ligne remboursée.
+  await page.evaluate(() => {
+    const S = BK.Store;
+    S.addBet({ eventDate: '2026-11-05', bookmaker: 'Unibet', stake: 10, status: 'won', settledOdds: 1.6, closingOdds: 2.7, selections: [
+      { sport: 'Football', comp: 'Liga', event: 'Real Madrid - Séville', mk: { type: 'hcp', side: 'A', line: -1.5 }, odds: 1.6, result: 'won' },
+      { sport: 'Tennis', comp: 'ATP Finals', event: 'Zverev - Fritz', mk: { type: 'winner', side: 'A' }, odds: 1.7, result: 'void' }] });
+    S.addBet({ eventDate: '2026-11-06', bookmaker: 'Winamax', stake: 10, totalOdds: 3, status: 'cashout', cashoutAmount: 16.5, selections: [{ sport: 'Rugby', comp: 'Top 14', event: 'Toulon - Racing 92', mk: { type: 'winner', side: 'A' }, odds: 3 }] });
+    S.addBet({ eventDate: '2026-11-07', bookmaker: 'Betclic', stake: 5, totalOdds: 2.2, status: 'lost', isFreebet: true, selections: [{ sport: 'Hockey', comp: 'NHL', event: 'Rangers - Bruins', mk: { type: 'winner', side: 'B' }, odds: 2.2 }] });
+  });
+  const bilan = () => page.evaluate(() => {
+    const S = BK.Store.state, g = BK.Stats.global(S);
+    return { n: S.bets.length, profit: +g.profit.toFixed(2), mise: +g.staked.toFixed(2), statuts: S.bets.map(b => b.status).sort().join(','),
+      sports: S.bets.map(b => b.sport).sort().join(','), clot: S.bets.filter(b => b.closingOdds).length };
+  });
+  const avant = await bilan();
+  assert.equal(avant.n, 6);
+  // Export CSV, tout effacer, réimport : les mêmes paris, les mêmes chiffres.
+  await onglet(page, 'set');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#v-set [data-act=export-csv]')]);
+  const csv = fs.readFileSync(await dl.path());
+  assert.match(csv.toString('utf8').split('\n')[0], /"Date";"Bookmaker";"Type";"Sport";"Compétition";"Événement";"Marché";"Sélection";"Circuit";"Surface";"Cote";"Cote de clôture";"Mise"/);
+  assert.match(csv.toString('utf8'), /"Football \+ Tennis";"Liga \+ ATP Finals";"Real Madrid - Séville \+ Zverev - Fritz"/);
+  const [dj] = await Promise.all([page.waitForEvent('download'), page.click('#v-set [data-act=export-json]')]);
+  const json = fs.readFileSync(await dj.path());
+  await page.click('#v-set [data-act=reset]');
+  await attendre(page, () => !BK.Store.state.bets.length, null, 'tout effacé');
+  await importerFichier(page, dl.suggestedFilename(), csv);
+  await voir(page, '✓ 6 paris prêts', APERCU);
+  assert.equal(await page.locator(APERCU + ' .imp-err').count(), 0, 'aucune ligne écartée');
+  await page.click(APERCU + ' button[type=submit]');
+  await voir(page, '6 paris importés ✓', '#bk-toasts');
+  assert.deepEqual(await bilan(), avant);
+  // Réimporté une fois de plus : rien de neuf.
+  await importerFichier(page, dl.suggestedFilename(), csv);
+  await voir(page, '↺ 6 déjà là', APERCU);
+  assert.equal(await texte(page, APERCU + ' button[type=submit]'), 'Rien à importer');
+  await page.click('#bk-modal [data-act=mclose]');
+  // La sauvegarde JSON passe par le même bouton, importée tout de suite.
+  await page.evaluate(() => BK.Store.resetAll());
+  await attendre(page, () => !BK.Store.state.bets.length, null, 'tout effacé');
+  await page.evaluate(() => { document.getElementById('bk-toasts').innerHTML = ''; });
+  await importerFichier(page, 'sauvegarde.json', json, 'application/json');
+  await attendre(page, () => BK.Store.state.bets.length === 6, null, 'sauvegarde importée');
+  await voir(page, '6 paris importés ✓', '#bk-toasts');
+  assert.deepEqual(await bilan(), avant);
+});
+
 scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai, offre, connexion, chaque état du compte)', async ({ page, monde }) => {
   const base = page.viewportSize();
   const largeurs = [...new Set([base.width, 360, 320])];
@@ -927,6 +1125,12 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   await attendre(page, () => BK.Store.mode === 'device' && !BK.Store.state.bets.length, null, 'fin de l\'exemple');
   await bankrollDeDepart(page, 500);
   await vues('visiteur');
+  await importerFichier(page, 'Suivi des paris de la saison 2026-2027 (version finale corrigée).csv', csvExcel());
+  await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
+  await page.click(APERCU + ' .imp-cols summary');
+  await page.click(APERCU + ' .imp-err summary');
+  await verifier('aperçu d\'un import');
+  await fermer();
   // Paris tous sports aux noms longs, puis la saisie des scores (retirés ensuite : l'essai compte 20 paris plus bas).
   await page.evaluate(() => {
     const t = BK.U.today();

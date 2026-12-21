@@ -207,6 +207,19 @@
     return null;
   }
 
+  /** Double chance écrite dans le pick : « 1X », « X2 », « PSG ou nul », « Nul / Lyon », « PSG ou Lyon ». */
+  function dcDe(p, pa, pb) {
+    var q = p.replace(/\s/g, '');
+    if (/^(1x|1n|x1|n1)$/.test(q)) return '1X';
+    if (/^(x2|n2|2x|2n)$/.test(q)) return 'X2';
+    var parts = p.split(/\bou\b|\/|\bor\b/);
+    if (parts.length !== 2) return null;
+    var s = parts.map(function (x) { return teamSide(x, pa, pb); });
+    if (!s[0] || !s[1] || s[0] === s[1]) return null;
+    var k = s.slice().sort().join('');
+    return k === 'AX' ? '1X' : k === 'BX' ? 'X2' : k === 'AB' ? '12' : null;
+  }
+
   function firstNumber(s, signedOnly) {
     var rx = signedOnly ? /(^|[^\d.])([+-]\s?\d{1,3}(?:\.\d{1,2})?)(?!\d)/ : /(^|[^\d.])([+-]?\s?\d{1,3}(?:\.\d{1,2})?)(?!\d)/;
     var m = String(s).match(rx);
@@ -288,6 +301,8 @@
 
     if (/deux equipes (marquent|marqueront|vont marquer)|both teams to score|\bbtts\b|chaque equipe marque/.test(all)) {
       var yes = /\b(oui|yes)\b/.test(p) ? true : /\b(non|no)\b/.test(p) ? false : null;
+      // Le pick EST la phrase (« Les deux équipes marquent ») : oui.
+      if (yes == null && /deux equipes (marquent|marqueront|vont marquer)|both teams to score|chaque equipe marque/.test(p)) yes = true;
       if (yes != null) res = { type: 'btts', yes: yes };
     } else if (/double chance/.test(m)) {
       var q = p.replace(/\s/g, ''), dc = null;
@@ -332,10 +347,21 @@
       // nul remboursé (MMA, boxe). Sport à nul hors hockey et boxe : on ne
       // devine pas entre 1N2 et vainqueur qualifié → manuel.
       if ((side === 'A' || side === 'B') && (!I.draw || I.ot || I.name === 'Boxe')) res = { type: 'winner', side: side };
-    } else if (!m.trim() && side && !/\d/.test(p.replace(/\b\d{1,3}[.,]\d{2}\b/g, ''))) {
-      // Pas de libellé, le pick nomme un camp : vainqueur (1N2 si nul possible).
-      if (I.draw) res = { type: 'res', side: side, deduced: true };
-      else if (side !== 'X') res = { type: 'winner', side: side, deduced: true };
+    } else if (!m.trim()) {
+      // Pas de libellé de marché : le pick seul (tableur importé, ticket lu).
+      var dcx = I.draw ? dcDe(p, pa, pb) : null, hl = firstNumber(p, true), hsd = teamSide(p, pa, pb);
+      if (dcx) res = { type: 'dc', dc: dcx, deduced: true };
+      // « PSG ou nul » sans nul possible, « A / B »… : on ne devine pas.
+      else if (/\bou\b|\/|\bor\b/.test(p)) res = null;
+      // « Toulouse -7,5 » : handicap ; demi-point seulement (pas d'égalité
+      // possible, européen et asiatique se règlent pareil).
+      else if (hl != null && (hsd === 'A' || hsd === 'B') && Math.abs(hl % 1) === 0.5) res = { type: 'hcp', side: hsd, line: hl, deduced: true };
+      // Le pick nomme un camp (ou « 1 », « 2 » du 1N2) : vainqueur (1N2 si nul possible).
+      else {
+        var cs = /^[12]$/.test(p.trim()) ? (p.trim() === '1' ? 'A' : 'B') : !/\d/.test(p.replace(/\b\d{1,3}[.,]\d{2}\b/g, '')) ? side : null;
+        if (cs && I.draw) res = { type: 'res', side: cs, deduced: true };
+        else if (cs && cs !== 'X') res = { type: 'winner', side: cs, deduced: true };
+      }
     }
     return res && I.markets.indexOf(res.type) !== -1 && valid(res) ? res : null;
   }

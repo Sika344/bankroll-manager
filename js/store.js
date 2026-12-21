@@ -84,11 +84,13 @@
     try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
     catch (_) { return fallback; }
   }
-  function writeLS(key, val) {
+  /** silencieux : l'échec est traité par l'appelant (copie du compte, file
+   *  d'envoi) ; sinon il est annoncé, car les paris ne sont nulle part ailleurs. */
+  function writeLS(key, val, silencieux) {
     try { localStorage.setItem(key, JSON.stringify(val)); return true; }
     catch (e) {
       console.warn('[bk/store] stockage local indisponible', e && e.message);
-      S.notice = { type: 'err', text: 'Ton navigateur refuse d\'enregistrer (navigation privée ou mémoire pleine) : exporte tes paris pour ne pas les perdre.' };
+      if (!silencieux) S.notice = { type: 'err', text: 'Ton navigateur refuse d\'enregistrer (navigation privée ou mémoire pleine) : exporte tes paris pour ne pas les perdre.' };
       return false;
     }
   }
@@ -120,7 +122,13 @@
   }
   function persist() {
     if (S.mode === 'device') { writeDevice(); return; }
-    if (S.mode === 'cloud' && S.uid) writeLS(K.cache(S.uid), { settings: S.state.settings, bets: S.state.bets, at: new Date().toISOString() });
+    if (S.mode === 'cloud' && S.uid) {
+      // Copie locale du compte : un confort (affichage immédiat), le compte
+      // garde tout. Mémoire pleine (gros import) : elle laisse la place à la
+      // file d'envoi, et revient quand la file est vidée.
+      if (writeLS(K.cache(S.uid), { settings: S.state.settings, bets: S.state.bets, at: new Date().toISOString() }, true)) delete sansCopie[S.uid];
+      else { removeLS(K.cache(S.uid)); sansCopie[S.uid] = true; }
+    }
   }
 
   /* ── Modèle ───────────────────────────────────────────────────────────── */
@@ -320,8 +328,29 @@
   }
 
   /* ── File d'écritures (mode cloud) ────────────────────────────────────── */
-  function queue(uid) { uid = uid || S.uid; return uid ? readLS(K.queue(uid), []) : []; }
-  function saveQueue(q) { if (S.uid) writeLS(K.queue(S.uid), q); S.sync.pending = q.length; }
+  /* File d'envoi d'un compte : dans le stockage du navigateur (relue à
+     chaque fois : plusieurs onglets la partagent). Stockage plein : la copie
+     locale lui cède la place ; plein malgré tout, elle reste en mémoire le
+     temps de l'envoi — jamais une file périmée laissée dans le stockage, qui
+     renverrait plus tard d'anciennes versions des paris. */
+  var fileMem = {}, sansCopie = {};
+  function queue(uid) { uid = uid || S.uid; return !uid ? [] : fileMem[uid] || readLS(K.queue(uid), []); }
+  function saveQueue(q) {
+    var uid = S.uid;
+    if (uid) {
+      var ok = writeLS(K.queue(uid), q, true);
+      if (!ok) { removeLS(K.cache(uid)); sansCopie[uid] = true; ok = writeLS(K.queue(uid), q, true); }
+      if (ok) delete fileMem[uid];
+      else {
+        removeLS(K.queue(uid));
+        fileMem[uid] = q;
+        S.notice = { type: 'warn', memoire: true, text: 'Mémoire du navigateur pleine : tes paris partent vers ton compte. Garde la page ouverte jusqu\'à « Synchronisé ».' };
+        emit('notice');
+      }
+    }
+    S.sync.pending = q.length;
+  }
+  function oublierFile(uid) { removeLS(K.queue(uid)); delete fileMem[uid]; }
   /** Ajoute des écritures à la file en UNE lecture / UNE écriture du stockage
    *  (un import de 2 000 paris faisait 2 000 relectures de la file). Une
    *  écriture remplace la précédente du même pari, des réglages idem. */
@@ -399,7 +428,7 @@
       S.device.bets = union(S.device.bets, S.state.bets);
       if (!S.device.settings.initialized && S.state.settings && S.state.settings.initialized) S.device.settings = cleanSettings(S.state.settings);
       writeDevice();
-      removeLS(K.queue(uid)); removeLS(K.cache(uid));
+      oublierFile(uid); removeLS(K.cache(uid));
       copie = true;
     }
     useDevice(reason);
@@ -444,6 +473,10 @@
         }
         setStatus(queue().length ? 'saving' : 'synced');
         if (queue().length) scheduleFlush(300);
+        else {
+          if (sansCopie[S.uid]) persist();
+          if (S.notice && S.notice.memoire) { S.notice = null; emit('notice'); }
+        }
       } catch (e) {
         if (S.mode === 'cloud') {
           erreur(e);
@@ -613,7 +646,7 @@
     S.device.bets = union(S.device.bets, o.bets);
     if (!S.device.settings.initialized && o.settings && o.settings.initialized) S.device.settings = cleanSettings(o.settings);
     writeDevice();
-    removeLS(K.queue(o.uid)); removeLS(K.cache(o.uid));
+    oublierFile(o.uid); removeLS(K.cache(o.uid));
     setFlag('copyLater', o.uid, false);
     S.offers.copy = null;
     if (S.mode === 'device') S.state = S.device;
@@ -631,7 +664,7 @@
     if (S.mode === 'cloud' && uid) {
       try { await flush(); } catch (_) { /* gardé dans la file */ }
       reste = queue(uid).length;
-      if (!reste) { removeLS(K.cache(uid)); removeLS(K.queue(uid)); }
+      if (!reste) { removeLS(K.cache(uid)); oublierFile(uid); }
     }
     S.offers.copy = null;
     S.account = null;
@@ -841,16 +874,33 @@
   }
 
   /** Accepte les sauvegardes de ce site et celles de la version de juillet
-   *  ({settings:{initialBankroll…}, bets:[…]}).
-   *  Fusion : un pari de même id est remplacé, les autres sont ajoutés. */
+   *  ({settings:{initialBankroll…}, bets:[…]}), et les paris lus dans un
+   *  tableur (BK.Import, opts.essai). Fusion : un pari de même id est
+   *  remplacé, les autres sont ajoutés. S.lastImport : {importes, refuses}. */
   function importData(obj, opts) {
     guard();
     if (!obj || !Array.isArray(obj.bets)) throw new Error('Fichier non reconnu (aucune liste de paris)');
     var list = obj.bets.filter(function (raw) { return raw && typeof raw === 'object'; }).map(function (raw) {
       return normalizeBet(Object.assign({}, raw, { source: raw.source || 'import' }));
     });
+    // opts.essai (tableur venu d'ailleurs) : l'essai gratuit vaut comme pour
+    // une saisie, les paris nouveaux les plus récents entrent, les autres
+    // attendent l'abonnement. Une sauvegarde de ce site n'est JAMAIS bornée :
+    // pas de données en otage (fin d'abonnement, changement d'appareil).
+    var e = opts && opts.essai && S.mode === 'device' ? essai() : null, refuses = 0;
+    if (e) {
+      var ids = new Set(S.state.bets.map(function (b) { return b.id; }));
+      var neufs = list.filter(function (b) { return !ids.has(b.id); });
+      if (neufs.length > e.restants) {
+        var gardes = new Set(neufs.slice().sort(function (a, b) { return String(b.eventDate).localeCompare(String(a.eventDate)); })
+          .slice(0, e.restants).map(function (b) { return b.id; }));
+        refuses = neufs.length - gardes.size;
+        list = list.filter(function (b) { return ids.has(b.id) || gardes.has(b.id); });
+      }
+    }
     putMany(list);
     var n = list.length;
+    S.lastImport = { importes: n, refuses: refuses };
     if (obj.settings && (opts && opts.withSettings || !S.state.settings.initialized)) {
       var s = obj.settings;
       saveSettings({

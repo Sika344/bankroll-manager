@@ -180,7 +180,7 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
   function exportCSV() {
-    var cols = ['Date', 'Bookmaker', 'Type', 'Événement', 'Marché', 'Sélection', 'Circuit', 'Tournoi', 'Surface', 'Cote', 'Mise', 'Statut', 'Profit',
+    var cols = ['Date', 'Bookmaker', 'Type', 'Sport', 'Compétition', 'Événement', 'Marché', 'Sélection', 'Circuit', 'Surface', 'Cote', 'Cote de clôture', 'Mise', 'Statut', 'Profit',
       'Réglé automatiquement', 'Value MatchUp', 'Freebet', 'Boost', 'Live', 'Source', 'Notes'];
     // Une cellule de TEXTE qui commence par = + - @ serait lue comme une formule
     // par Excel (injection CSV, via un fichier importé par exemple) : on la
@@ -191,11 +191,18 @@
       return '"' + t.replace(/"/g, '""') + '"';
     };
     var num = function (v) { return v == null ? '' : String(+(+v).toFixed(2)).replace('.', ','); };
+    // Combiné : une ligne, sélections séparées par « + » (sport et compétition
+    // aussi quand ils diffèrent) ; l'import de ce site relit ce format.
+    var parLigne = function (s, k) {
+      var v = s.map(function (x) { return x[k] || ''; });
+      return v.every(function (x) { return x === v[0]; }) ? v[0] : v.join(' + ');
+    };
     var rows = S.state.bets.slice().sort(function (a, b) { return String(a.eventDate).localeCompare(String(b.eventDate)); }).map(function (b) {
       var s = b.selections || [], mu = s[0] && s[0].mu, f = s.length === 1 ? BK.Stats.follows(s[0]) : null;
-      return [b.eventDate, b.bookmaker, b.betType, s.map(function (x) { return x.event; }).join(' + '), s.map(function (x) { return x.market; }).join(' + '),
-        s.map(function (x) { return x.pick; }).join(' + '), mu ? BK.MU.CIRCUIT[mu.circuit] : '', mu ? mu.tournament : b.competition,
-        mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : '', num(BK.Stats.oddsOf(b)), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
+      return [b.eventDate, b.bookmaker, b.betType, parLigne(s, 'sport') || b.sport, parLigne(s, 'comp') || b.competition,
+        s.map(function (x) { return x.event; }).join(' + '), s.map(function (x) { return x.market; }).join(' + '),
+        s.map(function (x) { return x.pick; }).join(' + '), mu ? BK.MU.CIRCUIT[mu.circuit] : '',
+        mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : '', num(BK.Stats.oddsOf(b)), num(b.closingOdds), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
         num(BK.Stats.betProfit(b)), b.autoSettled ? 'oui' : 'non', f === true ? 'dans le sens' : f === false ? 'contre' : '',
         b.isFreebet ? 'oui' : '', b.isBoost ? 'oui' : '', b.isLive ? 'oui' : '', b.source, b.notes].map(q).join(';');
     });
@@ -401,6 +408,8 @@
       var file = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!file) return;
+      // Tableur (CSV, Excel) : aperçu avant import ; sauvegarde JSON : importée.
+      if (BK.Import) { BK.Import.ouvrir(file); return; }
       var rd = new FileReader();
       rd.onload = function () {
         try {

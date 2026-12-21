@@ -2,7 +2,8 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Essais unitaires du magasin (js/store.js) : essai gratuit, accès, coupure
    d'accès, demandes de paiement ; et, tous sports, la lecture des tickets
-   (js/markets.js) et le règlement par le score (js/settle.js). Sans
+   (js/markets.js), le règlement par le score (js/settle.js) et l'import
+   d'un tableur (js/import.js). Sans
    navigateur ni dépendance :
      node tests/unitaires.js
    Les scripts du site sont exécutés tels quels dans un contexte isolé (vm),
@@ -22,15 +23,24 @@ const brut = x => JSON.parse(JSON.stringify(x));
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Charge config, core, sports, markets, settle, stats et store. reponses(methode, corps) →
+ * Charge config, core, sports, markets, settle, stats, store et import. reponses(methode, corps) →
  * {status, data} : le faux serveur. Renvoie {BK, envois, ls}.
  */
-function site(reponses, reglages) {
+function site(reponses, reglages, o) {
   const ls = new Map();
+  // o.quota : place du stockage (caractères, clés comprises), comme un navigateur plein.
+  const quota = (o && o.quota) || Infinity;
+  const place = (sauf) => [...ls].reduce((n, [k, v]) => n + (k === sauf ? 0 : k.length + v.length), 0);
   const envois = [];
   const fenetre = {
-    console, setTimeout, clearTimeout,
-    localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) },
+    console, setTimeout, clearTimeout, TextDecoder,
+    localStorage: {
+      getItem: k => (ls.has(k) ? ls.get(k) : null), removeItem: k => ls.delete(k),
+      setItem: (k, v) => {
+        if (place(k) + k.length + String(v).length > quota) { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
+        ls.set(k, String(v));
+      }
+    },
     location: { origin: 'https://sika344.github.io', pathname: '/bankroll-manager/' },
     fetch: async (url, init) => {
       const corps = init && init.body ? JSON.parse(init.body) : null;
@@ -41,7 +51,7 @@ function site(reponses, reglages) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'store']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'store', 'import']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -379,6 +389,196 @@ essai('statistiques : calendrier par jour de match, découpages par compétition
   assert.deepEqual(brut(BK.Stats.calMonths(BK.Store.state)), ['2026-11', '2026-12']);
   assert.deepEqual(brut(BK.Stats.split(BK.Store.state, 'competition').map(r => [r.key, r.n])), [['Ligue 1', 3], ['NBA', 1]]);
   assert.deepEqual(brut(BK.Stats.split(BK.Store.state, 'market').map(r => r.key)).sort(), ['Résultat (1N2)', 'Total de points']);
+});
+
+/* ── Import d'un tableur (js/import.js) ──────────────────────────────────── */
+/** Texte CSV → {carte, res} comme l'aperçu : en-tête trouvée, colonnes reconnues, lignes converties. */
+function lireTableur(BK, texte, o) {
+  const I = BK.Import, c = I.lireCSV(texte), h = I.entete(c.lignes);
+  const donnees = c.lignes.slice(h + 1), carte = I.ajuster(I.carteDe(c.lignes[h]), donnees);
+  return { sep: c.sep, carte: brut(carte), res: I.convertir(donnees, carte, o || {}) };
+}
+const resume = b => [b.eventDate, b.status, b.totalOdds, b.stake].join(' ');
+/** Comparaison d'objets du contexte isolé (autre Array.prototype) avec des valeurs d'ici. */
+const eq = (a, b, m) => assert.deepEqual(brut(a), brut(b), m);
+
+essai('import : tableur français sous un titre (G/P/R, virgules, euros) ; lignes écartées avec le numéro vu dans Excel', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const t = lireTableur(BK, [
+    'Ma bankroll 2026;;;;;;;;', ';;;;;;;;',
+    'Date;Sport;Compétition;Match;Pari;Cote;Mise (€);Résultat;Bookmaker',
+    '03/11/2026;Foot;Ligue 1;PSG - Lyon;PSG;1,55;20,00 €;G;Winamax',
+    '05/11/2026;Basket;NBA;Boston Celtics - Miami Heat;Plus de 220,5 points;1,90;10;P;Betclic',
+    '07/11/2026;Rugby;Top 14;Toulouse - Castres;Toulouse -7,5;1,85;"10,00";R;unibet',
+    '13/11/2026;Tennis;ATP Paris;Sinner - Zverev;Sinner;1,62;15;;Winamax',
+    '32/13/2026;Foot;Liga;Real - Barça;Real;2,1;10;P;PMU',
+    '14/11/2026;Foot;Ligue 1;Lens - Lille;Lens;;10;;Winamax'].join('\r\n'));
+  assert.equal(t.sep, ';');
+  eq(t.carte, { date: 0, event: 3, pick: 4, odds: 5, stake: 6, status: 7, sport: 1, comp: 2, book: 8 });
+  const p = t.res.paris.map(b => BK.Store.normalizeBet(b));
+  eq(p.map(resume), ['2026-11-03 won 1.55 20', '2026-11-05 lost 1.9 10', '2026-11-07 void 1.85 10', '2026-11-13 pending 1.62 15']);
+  eq(p.map(b => b.sport), ['Football', 'Basketball', 'Rugby', 'Tennis']);
+  eq(p.map(b => b.bookmaker), ['Winamax', 'Betclic', 'Unibet', 'Winamax'], 'bookmaker ramené à sa graphie');
+  eq(brut(p.map(b => b.selections[0].mk)), [
+    { type: 'res', side: 'A', deduced: true }, { type: 'total', ou: 'over', line: 220.5 },
+    { type: 'hcp', side: 'A', line: -7.5, deduced: true }, { type: 'winner', side: 'A', deduced: true }]);
+  eq(brut(t.res.erreurs), [{ ligne: 8, raison: 'date illisible (« 32/13/2026 »)' }, { ligne: 9, raison: 'pas de cote' }]);
+  assert.ok(p.every(b => b.source === 'import' && /^imp-/.test(b.id)));
+  assert.ok(p.filter(b => b.status !== 'pending').every(b => b.manualLock), 'réglé dans le fichier : le règlement auto n\'y touche plus');
+});
+
+essai('import : export anglais (W/L/P, cotes américaines, Moneyline, live) ; dates américaines reconnues', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const t = lireTableur(BK, [
+    'Date,Sport,League,Event,Market,Selection,Odds,Stake,Result,Profit,Bookmaker,Live',
+    '11/03/2026,Soccer,Premier League,Arsenal vs Chelsea,Total Goals,Over 2.5,1.85,10,W,8.50,bet365,yes',
+    '11/14/2026,Basketball,NBA,Lakers vs Celtics,Moneyline,Lakers,+150,10,L,-10,bet365,no',
+    '11/15/2026,Ice Hockey,NHL,Rangers vs Bruins,Moneyline,Rangers,-120,12,P,0,bet365,no'].join('\n'));
+  assert.equal(t.sep, ',');
+  assert.equal(t.res.ordre, 'mj', '14 et 15 en deuxième position : mois d\'abord');
+  const p = t.res.paris.map(b => BK.Store.normalizeBet(b));
+  eq(p.map(resume), ['2026-11-03 won 1.85 10', '2026-11-14 lost 2.5 10', '2026-11-15 void 1.833 12']);
+  eq(p.map(b => b.sport), ['Football', 'Basketball', 'Hockey']);
+  eq(p.map(b => b.isLive), [true, false, false]);
+  eq(p.map(b => b.selections[0].mk.type), ['total', 'winner', 'winner']);
+});
+
+essai('import : statut déduit d\'une colonne « gain » (retour, gain net ou profit), cash-out et demi-gain compris', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const lignes = (gains) => ['date;evenement;selection;cote;mise;gain'].concat(gains.map((g, i) => '0' + (i + 1) + '/12/2026;Match ' + i + ';Équipe ' + i + ';2,00;10;' + g)).join('\n');
+  const st = t => t.res.paris.map(b => b.status + (b.cashoutAmount != null ? ' ' + b.cashoutAmount : ''));
+  // Retour (mise comprise) : 20 = gagné à 2,00 ; 0 = perdu ; 10 = remboursé.
+  eq(st(lireTableur(BK, lignes(['20', '0', '10', '15']))), ['won', 'lost', 'void', 'halfwon']);
+  // Gain net (les gagnants valent mise × (cote − 1)) : 0 = perdu.
+  eq(st(lireTableur(BK, lignes(['10', '0', '10', '0']))), ['won', 'lost', 'won', 'lost']);
+  // Profit (des pertes négatives) : 0 = remboursé ; 6,5 = cash-out de 16,50 ; 5 = demi-gain.
+  const t = lireTableur(BK, lignes(['10', '-10', '0', '6,5', '5', '-5']));
+  eq(st(t), ['won', 'lost', 'void', 'cashout 16.5', 'halfwon', 'halflost']);
+  assert.equal(t.res.deduits, 6);
+});
+
+essai('import : combinés — n° de ticket (cotes par ligne ou cote totale), statut par sélection, « A + B » de l\'export du site', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const t = lireTableur(BK, [
+    'Ticket;Date;Sport;Match;Sélection;Cote;Mise;Statut',
+    'T1;06/12/2026;Football;PSG - Lyon;PSG;1,40;10;Gagné',
+    'T1;06/12/2026;Football;Lens - Lille;Lens;1,90;;Gagné',
+    'T2;07/12/2026;Football;Nice - Rennes;Nice;3,00;5;Perdu',
+    'T2;07/12/2026;Football;Brest - Reims;Brest;;;Perdu',
+    'T3;08/12/2026;Football;Lyon - Nantes;Lyon;1,50;10;Gagné',
+    'T3;08/12/2026;Football;Lorient - Metz;Lorient;2,00;;Remboursé',
+    'T3;08/12/2026;Football;Monaco - Lens;Monaco;1,80;;Gagné'].join('\n'));
+  const p = t.res.paris.map(b => BK.Store.normalizeBet(b));
+  assert.equal(p.length, 3);
+  eq(p.map(b => [b.betType, b.selections.length, b.totalOdds, b.status]), [['combine', 2, 2.66, 'won'], ['combine', 2, 3, 'lost'], ['combine', 3, 5.4, 'won']]);
+  eq(p[1].selections.map(s => s.odds), [null, null], 'cote sur la 1re ligne seule : c\'est la cote totale');
+  eq(p[2].selections.map(s => s.result), ['won', 'void', 'won']);
+  assert.equal(p[2].settledOdds, 2.7, 'ligne remboursée : cote recalculée sur les lignes gagnées');
+  assert.equal(BK.Stats.betProfit(p[2]), 17);
+  // Une ligne de l'export de ce site : sélections, sports et compétitions séparés par « + ».
+  const e = lireTableur(BK, [
+    'Date;Bookmaker;Type;Sport;Compétition;Événement;Marché;Sélection;Cote;Mise;Statut;Profit',
+    '2026-11-04;Winamax;combine;Football + Tennis;Ligue 1 + ATP Paris;Lens - Lorient + Sinner - Zverev;Résultat (1N2) + Vainqueur du match;Lens + Sinner;2,85;10;Perdu;-10'].join('\n'));
+  const b = BK.Store.normalizeBet(e.res.paris[0]);
+  eq(b.selections.map(s => [s.event, s.sport, s.comp, s.mk && s.mk.type]), [['Lens - Lorient', 'Football', 'Ligue 1', 'res'], ['Sinner - Zverev', 'Tennis', 'ATP Paris', 'winner']]);
+  assert.equal(b.sport, 'Multi-sports');
+  assert.equal(b.status, 'lost');
+});
+
+essai('import : réimporter ne double rien — même fichier, ou export CSV de ce site réimporté', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  BK.Caps.premium = true;   // pas d'essai : on teste les doublons seuls
+  const fichier = ['Date;Match;Pari;Cote;Mise;Résultat', '03/11/2026;PSG - Lyon;PSG;1,55;20;G', '03/11/2026;PSG - Lyon;PSG;1,55;20;G', '04/11/2026;Lens - Lille;Lens;2,10;10;P'].join('\n');
+  const contenus = () => { const m = new Map(); BK.Store.state.bets.forEach(b => { const k = BK.Import.cleContenu(b); m.set(k, (m.get(k) || 0) + 1); }); return m; };
+  const opts = () => ({ existants: new Set(BK.Store.state.bets.map(b => b.id)), contenus: contenus() });
+  const a = lireTableur(BK, fichier, opts());
+  assert.equal(a.res.paris.length, 3, 'deux paris identiques le même jour : deux paris');
+  assert.equal(BK.Store.importData({ bets: a.res.paris }), 3);
+  const b = lireTableur(BK, fichier, opts());
+  eq([b.res.paris.length, b.res.deja], [0, 3]);
+  // Un des deux supprimé : le réimport le remet, et lui seul.
+  BK.Store.deleteBet(BK.Store.state.bets[1].id);
+  const c = lireTableur(BK, fichier, opts());
+  eq([c.res.paris.length, c.res.deja], [1, 2]);
+  // Paris saisis sur le site (identifiants au hasard), exportés en CSV puis réimportés : déjà là.
+  const d = site();
+  d.BK.Store.boot(null);
+  d.BK.Caps.premium = true;
+  d.BK.Store.addBet({ eventDate: '2026-12-01', bookmaker: 'Betclic', stake: 10, totalOdds: 1.833, status: 'won', selections: [{ sport: 'Basketball', event: 'Lakers - Celtics', mk: { type: 'winner', side: 'A' }, odds: 1.833 }] });
+  d.BK.Store.addBet({ eventDate: '2026-12-02', bookmaker: 'Winamax', stake: 5, status: 'lost', selections: [{ sport: 'Football', event: 'PSG - Lyon', mk: { type: 'res', side: 'A' }, odds: 1.5 }, { sport: 'Football', event: 'Lens - Lille', mk: { type: 'dc', dc: '1X' }, odds: 1.3 }] });
+  const x = d.BK.Store.state.bets, n2 = v => String(+(+v).toFixed(2)).replace('.', ',');
+  const exp = ['Date;Bookmaker;Type;Sport;Compétition;Événement;Marché;Sélection;Cote;Mise;Statut'].concat(x.map(b => [b.eventDate, b.bookmaker, b.betType, b.sport, b.competition,
+    b.selections.map(s => s.event).join(' + '), b.selections.map(s => s.market).join(' + '), b.selections.map(s => s.pick).join(' + '), n2(BK.Stats.oddsOf(b)), n2(b.stake), BK.U.STATUS[b.status][0]].join(';'))).join('\n');
+  const m = new Map(); x.forEach(b => { const k = d.BK.Import.cleContenu(b); m.set(k, (m.get(k) || 0) + 1); });
+  const r = lireTableur(d.BK, exp, { existants: new Set(x.map(b => b.id)), contenus: m });
+  eq([r.res.paris.length, r.res.deja, r.res.erreurs.length], [0, 2, 0]);
+});
+
+essai('import : un tableur respecte l\'essai gratuit (les plus récents d\'abord) ; une sauvegarde JSON entre toujours en entier', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  remplir(BK, 15);
+  const neufs = Array.from({ length: 10 }, (_, i) => Object.assign(pari(100 + i), { id: 'imp-essai' + i, eventDate: '2026-11-' + String(10 + i) }));
+  assert.equal(BK.Store.importData({ bets: neufs }, { essai: true }), 5);
+  eq(brut(BK.Store.lastImport), { importes: 5, refuses: 5 });
+  eq(BK.Store.state.bets.filter(b => /^imp-essai/.test(b.id)).map(b => b.eventDate).sort(), ['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19']);
+  assert.equal(BK.Store.essai().plein, true);
+  // Sauvegarde : jamais bornée (pas de données en otage).
+  const sauvegarde = Array.from({ length: 30 }, (_, i) => Object.assign(pari(200 + i), { id: 'sauve' + String(i).padStart(4, '0') }));
+  assert.equal(BK.Store.importData({ bets: sauvegarde }), 30);
+  eq(brut(BK.Store.lastImport), { importes: 30, refuses: 0 });
+  // Abonné : pas de limite, même pour un tableur.
+  BK.Store.access.acces = true;
+  assert.equal(BK.Store.importData({ bets: neufs.map(b => Object.assign({}, b, { id: b.id + 'x' })) }, { essai: true }), 10);
+});
+
+essai('import d\'un gros historique, stockage du navigateur plein : rien de perdu, tout part vers le compte', async () => {
+  const recus = new Set();
+  const { BK, ls } = site((m, corps) => {
+    if (m === 'GET') return { status: 200, data: etat({ acces: true, abonnement: { actif: true, statut: 'active', fin: '2027-01-20T00:00:00Z', resilie: false, client: true } }) };
+    if (corps && corps.op === 'upsert') corps.bets.forEach(b => recus.add(b.id));
+    return { status: 200, data: { ok: true } };
+  }, null, { quota: 60000 });
+  BK.Store.boot(null);
+  assert.equal(await BK.Store.connect('u1'), 'cloud');
+  // 150 paris ≈ 130 000 caractères : ni la copie locale ni la file ne tiennent.
+  const lot = Array.from({ length: 150 }, (_, i) => Object.assign(pari(i), { id: 'imp-gros' + String(i).padStart(4, '0'), eventDate: '2026-10-01', status: 'won', notes: 'x'.repeat(200) }));
+  assert.equal(BK.Store.importData({ bets: lot }, { essai: true }), 150);
+  assert.equal(BK.Store.notice.memoire, true, 'prévenu : garder la page ouverte');
+  assert.equal(BK.Store.pendingWrites(), 150, 'la file, gardée en mémoire, compte tous les paris');
+  assert.ok(![...ls.keys()].some(k => /queue/i.test(k) && JSON.parse(ls.get(k)).length), 'aucune file périmée laissée dans le stockage');
+  await BK.Store.flush();
+  assert.equal(recus.size, 150, 'tous envoyés au compte');
+  assert.equal(BK.Store.pendingWrites(), 0);
+  assert.equal(BK.Store.notice, null, 'message retiré une fois tout envoyé');
+  assert.equal(BK.Store.state.bets.length, 150);
+});
+
+essai('import : nombres, cotes, dates et statuts dans tous leurs formats ; CSV d\'Excel en Windows-1252 et UTF-16', () => {
+  const { BK } = site();
+  const I = BK.Import;
+  eq(['1 234,50 €', '1.234,56', '1,234.56', '-15,00', '(12.5)', '−3', '2u', 'abc', ''].map(I.nombre), [1234.5, 1234.56, 1234.56, -15, -12.5, -3, 2, null, null]);
+  eq(['5/2', 'evens', '+150', '-110', '1,85', '1.85', '0.9', 1.7].map(I.cote), [3.5, 2, 2.5, 1.909, 1.85, 1.85, null, 1.7]);
+  eq(['21/12/2026', '2026-12-21', '21.12.26', 46377, '46377', '21 déc. 2026', 'lundi 1er décembre 2026', 'Dec 21, 2026', '31/02/2026'].map(v => I.date(v)),
+    ['2026-12-21', '2026-12-21', '2026-12-21', '2026-12-21', '2026-12-21', '2026-12-21', '2026-12-01', '2026-12-21', null]);
+  assert.equal(I.date('12/21/2026', 'mj'), '2026-12-21');
+  const fr = I.lettres(['G', 'P', 'R']), en = I.lettres(['W', 'L', 'P']);
+  eq(['G', 'P', 'R'].map(x => I.statut(x, fr)), ['won', 'lost', 'void']);
+  eq(['W', 'L', 'P'].map(x => I.statut(x, en)), ['won', 'lost', 'void'], '« P » = push en anglais, perdu en français');
+  eq(['Gagné', 'PERDU', 'Remboursé', '½ gagné', 'Demi perdu', 'Cash out', 'En cours', 'Half Won', 'Annulé'].map(x => I.statut(x, fr)),
+    ['won', 'lost', 'void', 'halfwon', 'halflost', 'cashout', 'pending', 'halfwon', 'void']);
+  // « Événement;Cote\nGagné;1,5 » enregistré par Excel en Windows-1252, puis en UTF-16 avec BOM.
+  const ansi = Uint8Array.from([0xC9, 0x76, 0xE9, 0x6E, 0x65, 0x6D, 0x65, 0x6E, 0x74, 0x3B, 0x43, 0x6F, 0x74, 0x65, 0x0A, 0x47, 0x61, 0x67, 0x6E, 0xE9, 0x3B, 0x31, 0x2C, 0x35]);
+  assert.equal(I.decoder(ansi.buffer), 'Événement;Cote\nGagné;1,5');
+  const u16 = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from('Événement\tCote', 'utf16le')]);
+  assert.equal(I.decoder(u16.buffer.slice(u16.byteOffset, u16.byteOffset + u16.length)), 'Événement\tCote');
+  assert.equal(I.decoder(Buffer.from('\uFEFFDate;Cote', 'utf8')), 'Date;Cote');
+  assert.equal(I.lireCSV('Événement\tCote\tMise\nPSG - Lyon\t1,5\t10').sep, '\t');
 });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */

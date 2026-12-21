@@ -266,7 +266,8 @@
         '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
           : 'Ajoute ton premier pari en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">Ajouter un pari</button>' +
-        '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div></div>';
+        '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
+        '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p></div>';
       return;
     }
 
@@ -712,9 +713,10 @@
       '<div class="row-btns">' +
       '<button class="btn btn-ghost btn-sm" data-act="export-json">⬇ Sauvegarde (JSON)</button>' +
       '<button class="btn btn-ghost btn-sm" data-act="export-csv">⬇ Export CSV (Excel)</button>' +
-      (w ? '<button class="btn btn-ghost btn-sm" data-act="import">⬆ Importer un fichier JSON</button><input type="file" accept=".json,application/json" data-z="import" hidden>' : '') +
+      (w ? '<button class="btn btn-ghost btn-sm" data-act="import">⬆ Importer (Excel, CSV, JSON)</button>' : '') +
       (w ? '<button class="btn btn-danger btn-sm" data-act="reset">Tout effacer</button>' : '') +
-      '</div><p class="hint">L\'import accepte aussi les sauvegardes de l\'ancienne version du Bankroll Manager.</p></div>' +
+      '</div><p class="hint">L\'import lit les classeurs Excel (.xlsx), les fichiers CSV (Excel, Google Sheets, autres outils de suivi) et les sauvegardes JSON de ce site, ancienne version comprise. ' +
+      'Les colonnes sont reconnues toutes seules et tu vérifies avant d\'importer. Le fichier est lu sur ton appareil\u00a0: seuls les paris sont enregistrés, comme ceux que tu saisis.</p></div>' +
       '<div class="card rg"><div class="card-h"><h3>Jouer reste un jeu</h3></div>' +
       '<p>Ce site t\'aide à suivre tes paris ; il ne prédit rien. Aucune analyse ne garantit un gain, et une bonne période peut être suivie d\'une mauvaise. ' +
       'Ne mise que ce que tu peux te permettre de perdre. Besoin d\'en parler ? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a> — 09 74 75 13 13 (appel non surtaxé).</p></div>';

@@ -476,3 +476,48 @@ details.more[open] summary{margin-bottom:10px}
 .inst-pas{margin:10px 0 8px 20px;font-size:14px;color:var(--s300);display:grid;gap:4px}
 .inst-pas b{color:var(--txt)}
 @media (max-width:420px){.inst{flex-wrap:wrap}.inst-t{flex-basis:calc(100% - 42px)}.inst-x{order:1}.inst .btn{order:2;margin-left:auto}}
+
+/* ── Import d'un tableur : aperçu avant import ── */
+.impform{display:flex;flex-direction:column;gap:12px}
+.imp-src{font-size:14px;color:var(--s300);overflow-wrap:anywhere}
+.imp-src b{color:var(--txt)}
+.imp-src select{background:var(--s950);border:1px solid var(--border2);border-radius:8px;padding:5px 8px;font-size:13.5px;max-width:100%}
+.imp-cols{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--s950)}
+.imp-cols summary{cursor:pointer;font-size:13.5px;color:var(--s300);font-weight:600}
+.imp-cols summary b{color:var(--em)}
+.imp-cols[open] summary{margin-bottom:10px}
+.imp-grid{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:620px){.imp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:400px){.imp-grid{grid-template-columns:minmax(0,1fr)}}
+.imp-apercu{display:flex;flex-direction:column;gap:10px}
+.imp-bilan{display:flex;gap:6px;flex-wrap:wrap}
+.imp-ordre{max-width:320px}
+.imp-table{overflow-x:auto;border:1px solid var(--border);border-radius:12px}
+.imp-table table{width:100%;border-collapse:collapse;font-size:13px}
+.imp-table th{text-align:left;font-family:var(--m);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--s500);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.imp-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--s300);white-space:nowrap}
+.imp-table tr:last-child td{border-bottom:0}
+.imp-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.imp-table .imp-quoi{white-space:normal;min-width:180px;color:var(--txt)}
+/* Téléphone : une fiche par pari (date, sport, statut / pari / cote, mise). */
+@media(max-width:560px){
+  .imp-table thead{display:none}
+  .imp-table table,.imp-table tbody{display:block}
+  .imp-table tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:3px 8px;padding:10px 12px;border-bottom:1px solid var(--border)}
+  .imp-table tr:last-child{border-bottom:0}
+  .imp-table td{padding:0;border:0;white-space:normal}
+  .imp-table .i-d{grid-area:1/1}
+  .imp-table .i-s{grid-area:1/2;color:var(--s500)}
+  .imp-table .i-st{grid-area:1/4;text-align:right}
+  .imp-table .imp-quoi{grid-area:2/1/3/5;min-width:0}
+  .imp-table .i-c{grid-area:3/1;text-align:left}
+  .imp-table .i-m{grid-area:3/2/4/4;text-align:left}
+  .imp-table .i-c::before{content:'cote ';color:var(--s500)}
+  .imp-table .i-m::before{content:'mise ';color:var(--s500)}
+}
+.imp-err{font-size:13px;color:var(--s400)}
+.imp-err summary{cursor:pointer;color:var(--amber);font-weight:600}
+.imp-err ul{margin:8px 0 0 18px;list-style:disc;display:grid;gap:3px}
+.imp-essai{padding:12px 14px}
+.empty-imp{margin-top:14px;font-size:13px;color:var(--s500)}
+.empty-imp .lnk{padding:0}
