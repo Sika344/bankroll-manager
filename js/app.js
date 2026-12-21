@@ -236,8 +236,9 @@
     if (!b) return;
     UI.modal('Modifier le pari', function (body) {
       BK.Form.mount(body, b, {
-        full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Caps.mu ? BK.Add.linkPicker : null,
-        progPicker: BK.Prog && BK.Prog.ok() ? BK.Prog.picker : null, toast: UI.toast,
+        // En pause : ni programme ni cotes, même pour relier une ligne.
+        full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Caps.mu && !S.pause() ? BK.Add.linkPicker : null,
+        progPicker: BK.Prog && BK.Prog.ok() && !S.pause() ? BK.Prog.picker : null, toast: UI.toast,
         onCancel: UI.closeModal,
         onSave: function (raw) { S.updateBet(id, raw, { manual: true }); UI.closeModal(); UI.toast('Pari modifié ✓', 'ok'); }
       });
@@ -331,6 +332,13 @@
           break;
         }
         case 'mclose': UI.closeModal(); break;
+        case 'pause': UI.pauseModal(b.dataset.j); break;
+        case 'pause-ok': {
+          var pz = S.startPause(+b.dataset.j || 7);
+          UI.closeModal();
+          UI.toast('En pause jusqu\'au ' + UI.quand(pz.fin) + '. Bravo de t\'écouter.', 'ok');
+          break;
+        }
       }
     } catch (err) {
       UI.toast(err && err.message || 'Action impossible', 'err');

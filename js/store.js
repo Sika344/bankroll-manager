@@ -52,6 +52,7 @@
       settings: {
         initialBankroll: 0, unitValue: 0, currency: 'EUR',
         maxStakePct: 5, monthlyLossLimit: null, lossStreakAlert: 5,
+        pauseUntil: null, pauseStart: null,
         defaultBook: '', customBooks: [], initialized: false
       },
       bets: []
@@ -109,6 +110,7 @@
     o.currency = ['EUR', 'USD', 'GBP'].indexOf(o.currency) !== -1 ? o.currency : 'EUR';
     o.customBooks = (Array.isArray(o.customBooks) ? o.customBooks : []).map(function (b) { return String(b == null ? '' : b).trim().slice(0, 40); })
       .filter(function (b, i, a) { return b && a.indexOf(b) === i; }).slice(0, 30);
+    ['pauseUntil', 'pauseStart'].forEach(function (k) { o[k] = isFinite(Date.parse(o[k] || '')) ? new Date(Date.parse(o[k])).toISOString() : null; });
     return o;
   }
 
@@ -854,6 +856,7 @@
 
   async function resetAll() {
     guard();
+    var p = pause();
     if (S.mode === 'cloud') {
       await api('POST', { op: 'reset' });
       saveQueue([]);
@@ -864,7 +867,34 @@
       writeDevice();
       S.state = S.device;
     }
+    // Tout effacer n'arrête pas une pause choisie.
+    if (p) ecrirePause(p.fin, p.debut);
     emit('reset');
+  }
+
+  /* ── Pause choisie (garde-fous) ───────────────────────────────────────── */
+  // Programme et cotes masqués, ajout d'un pari sur confirmation. Elle ne
+  // s'arrête pas avant la fin ; on peut la prolonger.
+  /** {debut, fin} (ISO) tant que la pause court, sinon null. */
+  function pause(now) {
+    if (S.mode === 'demo') return null;
+    var st = S.state.settings || {}, fin = Date.parse(st.pauseUntil || '');
+    return fin > (now || Date.now()) ? { fin: new Date(fin).toISOString(), debut: st.pauseStart || null } : null;
+  }
+  /** Les deux champs de la pause, sans toucher au reste des réglages. */
+  function ecrirePause(fin, debut) {
+    S.state.settings = cleanSettings(Object.assign({}, S.state.settings, { pauseUntil: fin, pauseStart: debut }));
+    persist();
+    enqueue({ op: 'set', data: S.state.settings });
+    emit('settings');
+  }
+  /** Commence une pause de n jours, ou prolonge celle qui court de n jours. */
+  function startPause(jours) {
+    guard();
+    var n = Math.max(1, Math.min(365, Math.round(U.num(jours) || 0))), cur = pause(), t = Date.now();
+    ecrirePause(new Date((cur ? Date.parse(cur.fin) : t) + n * 864e5).toISOString(), cur && cur.debut ? cur.debut : new Date(t).toISOString());
+    emit('pause');
+    return pause();
   }
 
   /* ── Import / export ──────────────────────────────────────────────────── */
@@ -919,7 +949,7 @@
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,
     addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet,
-    saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData,
+    saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData, pause: pause, startPause: startPause,
     illimite: illimite, essai: essai, checkout: checkout, annuel: annuel, portail: portail, verifier: verifier,
     _queue: queue, _indisponible: indisponible, _union: union
   });

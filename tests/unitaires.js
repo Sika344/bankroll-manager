@@ -908,6 +908,63 @@ essai('capture : pied sur deux lignes, ticket coupé en haut écarté, montant a
   assert.equal(p.coupes, 1);
 });
 
+/* ── Jeu responsable : se refaire, discipline, pause ───────────────────── */
+/** Pari réglé minimal pour BK.Stats (jour du match, mise, résultat). */
+const joue = (jour, mise, statut, o) => Object.assign({ id: 'd' + jour + '-' + mise + '-' + statut, eventDate: jour, createdAt: jour + 'T12:00:00.000Z',
+  stake: mise, totalOdds: 2, status: statut, isFreebet: false, selections: [{}] }, o || {});
+
+essai('discipline : « se refaire » repéré à la saisie (mise ≥ 2 × l\'habituelle juste après des pertes), pas sur un vieux pari', () => {
+  const { BK } = site();
+  const now = Date.parse('2026-12-21T19:00:00');
+  const histo = Array.from({ length: 12 }, (_, i) => joue('2026-12-' + String(i + 1).padStart(2, '0'), 10, i % 2 ? 'won' : 'lost'));
+  const etatAvec = (...b) => ({ settings: {}, bets: histo.concat(b) });
+  const perdu = joue('2026-12-20', 30, 'lost');
+  assert.deepEqual(brut(BK.Stats.chasing(etatAvec(perdu), 25, null, now)), { perte: 30, ratio: 2.5, habituelle: 10 });
+  assert.equal(BK.Stats.chasing(etatAvec(perdu), 15, null, now), null, 'mise ordinaire');
+  assert.equal(BK.Stats.chasing(etatAvec(joue('2026-11-30', 30, 'lost')), 25, null, now), null, 'vieux pari saisi aujourd\'hui');
+  assert.equal(BK.Stats.chasing(etatAvec(perdu, joue('2026-12-21', 40, 'won')), 25, null, now), null, 'en gain depuis hier');
+  assert.equal(BK.Stats.chasing(etatAvec(perdu, joue('2026-12-21', 20, 'pending')), 25, null, now).perte, 30, 'un pari en cours ne compte pas');
+  assert.equal(BK.Stats.chasing({ settings: {}, bets: histo.slice(0, 8).concat(perdu) }, 25, null, now), null, 'moins de 10 paris : pas de mise habituelle');
+  // Le pari qu'on modifie ne se compte pas lui-même.
+  assert.equal(BK.Stats.chasing(etatAvec(perdu), 25, perdu.id, now), null);
+});
+
+essai('discipline : mise après une perte / après un gain, mises en hausse et leur résultat, limite par pari', () => {
+  const { BK } = site();
+  const j = n => '2026-11-' + String(n).padStart(2, '0');
+  const bets = [];
+  for (let n = 1; n <= 13; n++) bets.push(joue(j(n), 10, n % 2 ? 'lost' : 'won', { stakePercent: 2 }));
+  bets.push(joue(j(14), 30, 'lost', { stakePercent: 6 }), joue(j(15), 30, 'lost', { stakePercent: 6 }), joue(j(16), 10, 'won', { stakePercent: 2 }),
+    joue(j(17), 10, 'pending', { stakePercent: 2 }), joue(j(17), 50, 'won', { isFreebet: true, id: 'freebet' }));
+  const d = BK.Stats.discipline({ settings: { maxStakePct: 5 }, bets });
+  assert.deepEqual(brut([d.n, d.habituelle, +d.apresPerte.toFixed(2), d.apresGain, d.nApresPerte, d.nApresGain]), [17, 10, 14.44, 10, 9, 7], 'freebet hors compte');
+  assert.deepEqual(brut([d.hausses, d.haussesReglees, d.haussesProfit, d.haussesYield]), [2, 2, -60, -100]);
+  assert.deepEqual(brut([d.limite, d.horsLimite, d.nAvecPct]), [5, 2, 17]);
+  // Sans limite réglée : pas de compte.
+  assert.equal(BK.Stats.discipline({ settings: { maxStakePct: 0 }, bets }).horsLimite, null);
+});
+
+essai('pause choisie : commence, se prolonge depuis sa fin, ne touche pas au reste des réglages, survit à « Tout effacer »', async () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  assert.equal(BK.Store.pause(), null);
+  const p = BK.Store.startPause(7);
+  assert.ok(Math.abs(Date.parse(p.fin) - (Date.now() + 7 * 864e5)) < 5000);
+  const p2 = BK.Store.startPause(1);
+  assert.equal(Date.parse(p2.fin), Date.parse(p.fin) + 864e5, 'prolongée de 24 h après la fin prévue');
+  assert.equal(p2.debut, p.debut, 'même début');
+  assert.equal(BK.Store.state.settings.initialized, false, 'la bankroll de départ reste à renseigner');
+  await BK.Store.resetAll();
+  assert.equal(BK.Store.pause().fin, p2.fin, 'tout effacer n\'arrête pas la pause');
+  assert.equal(BK.Store.state.bets.length, 0);
+  // Fin passée : plus de pause.
+  BK.Store.saveSettings({ pauseUntil: new Date(Date.now() - 1000).toISOString() });
+  assert.equal(BK.Store.pause(), null);
+  // Valeur illisible : écartée.
+  BK.Store.saveSettings({ pauseUntil: 'demain' });
+  assert.equal(BK.Store.state.settings.pauseUntil, null);
+});
+
 /* ── Lancement ───────────────────────────────────────────────────────────── */
 (async () => {
   let ok = 0;

@@ -875,6 +875,74 @@ scenario('abonné : capture de « Mes paris » — un pari par ticket, ticket co
   await capture(page, '37-mes-paris-deja-enregistre', '#v-add .card.detected:nth-child(1) .det-h');
 });
 
+scenario('jeu responsable : « se refaire » signalé à la saisie, carte Discipline, pause choisie (programme et cotes masqués)', async ({ page, monde }) => {
+  // Paris : jour de Paris, comme le site.
+  const jour = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + d * 864e5));
+  const paris = [];
+  for (let i = 0; i < 13; i++) paris.push(sim.pari(i, { eventDate: jour(-30 + i), stake: 10, status: i % 2 ? 'won' : 'lost' }));
+  paris.push(sim.pari(13, { eventDate: jour(-16), stake: 30, status: 'lost' }));              // juste après une perte, trois fois la mise
+  paris.push(sim.pari(14, { eventDate: jour(0), stake: 10, status: 'lost' }), sim.pari(15, { eventDate: jour(0), stake: 10, status: 'lost' }));
+  const c = await abonneProgramme(page, monde, 'pause@exemple.fr', { paris });
+  await attendre(page, () => BK.Store.state.bets.length === 16, null, 'paris du compte');
+  // Saisie à la main : 25 € juste après 20 € perdus aujourd'hui.
+  await page.click('#v-add .modes [data-mode=manual]');
+  const f = '#v-add [data-pane=manual] form';
+  await page.fill(f + ' input[name=stake]', '25');
+  await voir(page, 'Tu as perdu 20,00 € depuis hier, et cette mise fait 2,5 fois ta mise habituelle (10,00 €)', f);
+  await capture(page, '38-se-refaire', f + ' [data-z=aid]');
+  await page.fill(f + ' input[name=stake]', '15');
+  assert.equal(await page.locator(f + ' .warnline.chase').count(), 0, 'mise ordinaire : rien');
+  // Analyse : la carte Discipline.
+  await onglet(page, 'ana');
+  await voir(page, 'Discipline', '#v-ana');
+  const disc = await texte(page, '#v-ana .disc');
+  assert.match(disc, /Mises en hausse après une perte 1 au moins 2 fois ta mise habituelle \(10,00 €\) · −30,00 €, yield −100,0 %/i);
+  assert.match(disc, /Mise après une perte 12,22 € après un gain : 10,00 € \(× 1,22\)/i);
+  await capture(page, '39-discipline', '#v-ana .disc');
+  // Réglages : pause de 7 jours, confirmée.
+  await onglet(page, 'set');
+  await page.click('#v-set .pauserow [data-act=pause][data-j="7"]');
+  await voir(page, 'Elle ne s\'arrête pas avant la fin', '#bk-modal');
+  await page.click('#bk-modal [data-act=pause-ok]');
+  await voir(page, 'Bravo de t\'écouter');
+  await attendre(page, () => !!BK.Store.pause(), null, 'pause commencée');
+  const fin = await page.evaluate(() => BK.Store.pause().fin);
+  assert.ok(Math.abs(Date.parse(fin) - Date.now() - 7 * 864e5) < 60e3, 'sept jours');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'pause envoyée au compte');
+  assert.equal(c.reglages.pauseUntil, fin, 'la pause suit le compte (autres appareils)');
+  await onglet(page, 'dash');
+  await voir(page, 'En pause jusqu\'au', '#v-dash .alert.pause');
+  // Ajout : écran de pause, ni programme ni cotes.
+  await onglet(page, 'add');
+  await voir(page, 'Tu es en pause jusqu\'au', '#v-add');
+  assert.equal(await page.isVisible('#v-add .modes'), false, 'pas de choix de mode');
+  assert.equal(await page.locator('#v-add .plist .ob:visible, #v-add .mrow:visible').count(), 0, 'aucune cote');
+  await capture(page, '40-pause', '#v-add');
+  await page.click('#v-add [data-act=pause-note]');
+  await voir(page, 'tu notes un pari déjà placé', '#v-add');
+  assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#v-add .modes [data-act=mode]')).filter(b => !b.hidden).map(b => b.dataset.mode)), ['ocr', 'manual']);
+  assert.equal(await page.isVisible('#v-add [data-pane=manual] form'), true);
+  assert.equal(await page.locator('#v-add [data-pane=manual] [data-act=add-prog], #v-add [data-pane=manual] [data-act=leg-prog]').count(), 0, 'pas de programme à relier');
+  // Rechargée : toujours en pause.
+  await page.reload();
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte rebranché');
+  await onglet(page, 'add');
+  await voir(page, 'Tu es en pause jusqu\'au', '#v-add');
+  // Prolonger : depuis la fin prévue ; pas de bouton pour l'arrêter.
+  await onglet(page, 'set');
+  await voir(page, 'En pause jusqu\'au', '#v-set .pauserow');
+  assert.equal(await page.locator('#v-set .pauserow button').count(), 3);
+  await page.click('#v-set .pauserow [data-act=pause][data-j="1"]');
+  await voir(page, 'Prolonger ta pause', '#bk-modal');
+  await page.click('#bk-modal [data-act=pause-ok]');
+  await attendre(page, f => Date.parse(BK.Store.pause().fin) === Date.parse(f) + 864e5, fin, 'prolongée de 24 h');
+  // La fin passée : tout revient.
+  await page.evaluate(() => BK.Store.saveSettings({ pauseUntil: new Date(Date.now() - 1000).toISOString() }));
+  await onglet(page, 'add');
+  await attendre(page, () => !document.querySelector('#v-add .modes').hidden, null, 'modes de retour');
+  assert.equal(await page.isVisible('#v-add .modes [data-mode=tous]'), true);
+});
+
 scenario('conditions générales : page servie, même version que celle envoyée au paiement, lisible sur téléphone', async ({ page }) => {
   await ouvrir(page);
   const version = await page.evaluate(() => BK.CONF.CGV);

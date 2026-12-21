@@ -176,9 +176,47 @@
   }
 
   /* ── Garde-fous (jeu responsable) ─────────────────────────────────────── */
+  var JIS = '<a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a>';
+  /** « lundi 28 décembre à 21 h 47 » (heure de Paris). */
+  function quand(iso) {
+    var t = Date.parse(iso || '');
+    if (!isFinite(t)) return '';
+    try {
+      var d = new Date(t);
+      return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }) + ' à ' +
+        d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
+    } catch (_) { return U.fdate(U.today(t)); }
+  }
+  var DUREES = [[1, '24 h'], [7, '7 jours'], [30, '30 jours']];
+  /** Pause choisie : bloc des Réglages (garde-fous). */
+  function pauseHTML(w) {
+    var p = BK.Store.pause();
+    return '<div class="pauserow">' + (p
+      ? '<p><b>⏸️ En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Programme et cotes masqués jusque-là. Tu peux la prolonger :</p>'
+      : '<p><b>⏸️ Faire une pause</b> — programme et cotes masqués, ajout d\'un pari seulement s\'il est déjà placé. Elle ne s\'arrête pas avant la fin.</p>') +
+      (w ? '<div class="row-btns">' + DUREES.map(function (d) {
+        return '<button type="button" class="btn btn-ghost btn-sm" data-act="pause" data-j="' + d[0] + '">' + (p ? '+ ' : '') + d[1] + '</button>';
+      }).join('') + '</div>' : '') + '</div>';
+  }
+  /** Confirmation avant de commencer (ou prolonger) une pause de j jours. */
+  function pauseModal(j) {
+    var cur = BK.Store.pause(), n = Math.max(1, Math.round(+j || 7));
+    var fin = new Date((cur ? Date.parse(cur.fin) : Date.now()) + n * 864e5).toISOString();
+    return modal(cur ? 'Prolonger ta pause' : 'Faire une pause', '<div class="pausebox">' +
+      '<p><b>' + (cur ? 'Ta pause durera jusqu\'au ' : 'Pause jusqu\'au ') + esc(quand(fin)) + '.</b></p>' +
+      '<ul class="perks"><li>Le programme et les cotes sont masqués.</li>' +
+      '<li>Tu ne notes un pari que s\'il était déjà placé.</li>' +
+      '<li>Tes paris en cours continuent de se régler tout seuls.</li>' +
+      '<li>Elle ne s\'arrête pas avant la fin : c\'est ce qui la rend utile.</li></ul>' +
+      '<p class="hint">Pour t\'éloigner aussi des paris eux-mêmes : la limite ou l\'auto-exclusion dans les réglages de ton bookmaker, ou l\'interdiction volontaire de jeux (3 ans, à demander à l\'<a href="https://anj.fr/" target="_blank" rel="noopener">ANJ</a>). ' +
+      'Besoin d\'en parler ? ' + JIS + ' — 09 74 75 13 13 (appel non surtaxé).</p>' +
+      '<div class="row-btns"><button type="button" class="btn btn-primary" data-act="pause-ok" data-j="' + n + '">' + (cur ? 'Prolonger' : 'Commencer la pause') + '</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="mclose">Annuler</button></div></div>');
+  }
+
   function alerts(g) {
     if (BK.Store.mode === 'demo') return '';
-    var s = BK.Store.state.settings, out = [];
+    var s = BK.Store.state.settings, out = [], p = BK.Store.pause();
     var lim = U.num(s.monthlyLossLimit);
     if (lim > 0 && -g.monthLoss >= lim) {
       out.push('Tu as atteint ta limite de perte du mois (' + money(lim, 0) + '). C\'est peut-être le bon moment pour faire une pause.');
@@ -187,7 +225,12 @@
     if (n > 0 && g.streaks.type === 'L' && g.streaks.current >= n) {
       out.push(g.streaks.current + ' pertes d\'affilée. Une série comme ça arrive à tout le monde ; évite d\'augmenter tes mises pour « te refaire ».');
     }
-    return out.map(function (t) { return '<div class="alert">' + esc(t) + ' <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a></div>'; }).join('');
+    var ecrit = BK.Store.canWrite();
+    return (p ? '<div class="alert pause"><b>⏸️ En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Tu l\'as choisie : tiens bon. ' +
+      'Tes paris en cours se règlent normalement. ' + JIS + '</div>' : '') +
+      out.map(function (t) {
+        return '<div class="alert">' + esc(t) + (!p && ecrit ? ' <button type="button" class="lnk" data-act="pause" data-j="7">Faire une pause de 7 jours</button> ·' : '') + ' ' + JIS + '</div>';
+      }).join('');
   }
 
   /* ── Tableau de bord ──────────────────────────────────────────────────── */
@@ -523,6 +566,7 @@
       kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
       '</div>' +
       calHTML(S) +
+      discCard(S) +
       muCard(S) +
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>Profit par mois</h3></div><div class="chart-box sm"><canvas id="ch-month"></canvas></div></div>' +
@@ -547,6 +591,27 @@
       datasets: [{ data: odds.map(function (r) { return +(r.yield || 0).toFixed(1); }), backgroundColor: odds.map(function (r) { return (r.yield || 0) >= 0 ? 'rgba(74,222,128,.7)' : 'rgba(239,68,68,.7)'; }), borderRadius: 4 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (it) { var r = odds[it.dataIndex]; return ' yield ' + U.pct(r.yield) + ' sur ' + r.n + ' paris'; } } } },
         scales: { x: { grid: { display: false } }, y: { grid: GRID, ticks: { callback: function (v) { return v + ' %'; } } } } } });
+  }
+  /** Discipline : mise après une perte / après un gain, mises en hausse pour « se refaire », limite par pari. */
+  function discCard(S) {
+    var d = ST.discipline(S);
+    if (d.n < 15) return '';
+    var x = d.apresPerte != null && d.apresGain > 0 ? d.apresPerte / d.apresGain : null, haut = x != null && x >= 1.3 && d.nApresPerte >= 5;
+    var items = [
+      ['Mise après une perte', d.apresPerte != null ? money(d.apresPerte) : '—',
+        d.apresGain != null ? 'après un gain : ' + money(d.apresGain) + (x ? ' (× ' + U.fr(x, 2) + ')' : '') : '', haut ? 'neg' : ''],
+      ['Mises en hausse après une perte', String(d.hausses),
+        'au moins 2 fois ta mise habituelle (' + money(d.habituelle) + ')' +
+        (d.haussesReglees ? ' · ' + smoney(d.haussesProfit) + (d.haussesYield != null ? ', yield ' + U.pct(d.haussesYield) : '') : ''), d.hausses ? 'neg' : 'pos']
+    ];
+    if (d.limite && d.nAvecPct) items.push(['Au-dessus de ta limite par pari', d.horsLimite + ' / ' + d.nAvecPct, 'limite ' + U.fr(d.limite, 1) + ' % de ta bankroll (Réglages)', d.horsLimite ? 'neg' : 'pos']);
+    var verdict = haut ? '⚠️ Tu mises plus après une perte qu\'après un gain : c\'est le réflexe « se refaire ». Une mise fixe, en unités, le coupe net.'
+      : !d.hausses ? '✓ Pas de mise en hausse après une perte : tu tiens ta ligne.'
+      : 'Une perte, puis une mise plus forte : ' + (d.hausses > 1 ? 'ces ' + d.hausses + ' paris-là méritent' : 'ce pari-là mérite') + ' un coup d\'œil dans l\'historique.';
+    return '<div class="card disc"><div class="card-h"><h3>🧠 Discipline</h3><span class="hint">des repères, pas un jugement</span></div>' +
+      '<div class="disc-g">' + items.map(function (i) {
+        return '<div class="kpi"><div class="kpi-l">' + esc(i[0]) + '</div><div class="kpi-v ' + i[3] + '">' + esc(i[1]) + '</div><div class="disc-s">' + esc(i[2]) + '</div></div>';
+      }).join('') + '</div><p class="disc-v">' + esc(verdict) + '</p></div>';
   }
   function setAnaTab(t) {
     anaTab = t;
@@ -707,11 +772,11 @@
       '<label class="f"><span>Bookmaker par défaut</span><select name="defaultBook"' + dis + '><option value="">Aucun</option>' + U.books(s).map(function (b) { return '<option' + (s.defaultBook === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f wide2"><span>Tes bookmakers en plus (séparés par des virgules)</span><input name="customBooks" value="' + esc((s.customBooks || []).join(', ')) + '" placeholder="Ex. : Bet777, Feelingbet"' + dis + '></label>' +
       '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
-      '<form class="card" data-form="guard"><div class="card-h"><h3>🛡️ Garde-fous</h3><span class="hint">des alertes, jamais des blocages</span></div><div class="grid3">' +
+      '<form class="card" data-form="guard"><div class="card-h"><h3>🛡️ Garde-fous</h3><span class="hint">des alertes ; une pause si tu la choisis</span></div><div class="grid3">' +
       '<label class="f"><span>Mise max par pari (% de la bankroll)</span><input name="maxStakePct" inputmode="decimal" value="' + v(s.maxStakePct) + '"' + dis + '></label>' +
       '<label class="f"><span>Limite de perte par mois</span><input name="monthlyLossLimit" inputmode="decimal" value="' + v(s.monthlyLossLimit) + '" placeholder="aucune"' + dis + '></label>' +
       '<label class="f"><span>Alerte après X pertes d\'affilée</span><input name="lossStreakAlert" inputmode="numeric" value="' + v(s.lossStreakAlert) + '"' + dis + '></label>' +
-      '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
+      '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + pauseHTML(w) + '</form>' +
       '<div class="card" id="bk-abo"><div class="card-h"><h3>👤 Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
       (BK.PWA ? BK.PWA.carte() : '') +
       '<div class="card"><div class="card-h"><h3>💾 Tes données</h3></div>' +
@@ -750,6 +815,6 @@
     toast: toast, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
-    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe
+    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal
   };
 })(window.BK = window.BK || {});

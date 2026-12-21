@@ -331,11 +331,68 @@
     };
   }
 
+  /* ── Discipline (jeu responsable) ─────────────────────────────────────── */
+  // Des repères, pas un diagnostic. « Se refaire » : miser nettement plus que
+  // d'habitude (≥ 2 × la médiane des 30 mises d'avant) juste après une perte.
+  // Ordre des paris : jour du match, puis moment de la saisie.
+  var HAUSSE = 2, MIN_HISTO = 10;
+  function mediane(a) {
+    var s = a.slice().sort(function (x, y) { return x - y; }), n = s.length;
+    return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0;
+  }
+  function enOrdre(bets) {
+    return bets.filter(function (b) { return realStake(b) > 0; }).sort(function (a, b) {
+      return (jourDe(a) + '|' + (a.createdAt || '')).localeCompare(jourDe(b) + '|' + (b.createdAt || ''));
+    });
+  }
+  /** Mise habituelle : médiane des 30 dernières mises réelles (null sous 10 paris). */
+  function miseHabituelle(state, sauf) {
+    var m = enOrdre(state.bets.filter(function (b) { return b.id !== sauf; })).map(realStake);
+    return m.length >= MIN_HISTO ? mediane(m.slice(-30)) : null;
+  }
+  /**
+   * Mise qu'on tape juste après des pertes : {perte, ratio, habituelle} si
+   * elle fait au moins 2 fois la mise habituelle ET qu'on a perdu depuis
+   * hier (matchs d'hier ou d'aujourd'hui, réglés : un vieux pari saisi
+   * aujourd'hui ne compte pas). Sinon null.
+   */
+  function chasing(state, stake, sauf, now) {
+    var h = miseHabituelle(state, sauf), st = U.num(stake) || 0;
+    if (!(h > 0) || st < HAUSSE * h - 1e-9) return null;
+    var t = now || Date.now(), hier = U.today(t - 864e5);
+    var net = state.bets.filter(function (b) { return b.id !== sauf && isSettled(b) && jourDe(b) >= hier && jourDe(b) <= U.today(t); })
+      .reduce(function (a, b) { return a + betProfit(b); }, 0);
+    return net < -1e-9 ? { perte: -net, ratio: st / h, habituelle: h } : null;
+  }
+  /** Vue d'ensemble : mise après une perte / après un gain, mises en hausse après une perte, mises au-dessus de la limite. */
+  function discipline(state) {
+    var bets = enOrdre(state.bets), apresP = [], apresG = [], hausses = [], mises = [], dernier = null;
+    bets.forEach(function (b) {
+      var m = realStake(b);
+      if (dernier) (dernier === 'L' ? apresP : apresG).push(m);
+      if (dernier === 'L' && mises.length >= MIN_HISTO && m >= HAUSSE * mediane(mises.slice(-30)) - 1e-9) hausses.push(b);
+      mises.push(m);
+      if (DECIDED.indexOf(b.status) !== -1) dernier = b.status === 'won' || b.status === 'halfwon' ? 'W' : 'L';
+    });
+    var moy = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
+    var reglees = hausses.filter(isSettled), mis = reglees.reduce(function (a, b) { return a + realStake(b); }, 0);
+    var profit = reglees.reduce(function (a, b) { return a + betProfit(b); }, 0);
+    var lim = U.num(state.settings && state.settings.maxStakePct), avecPct = bets.filter(function (b) { return U.num(b.stakePercent) != null; });
+    return {
+      n: bets.length, habituelle: bets.length >= MIN_HISTO ? mediane(mises.slice(-30)) : null,
+      apresPerte: moy(apresP), apresGain: moy(apresG), nApresPerte: apresP.length, nApresGain: apresG.length,
+      hausses: hausses.length, haussesReglees: reglees.length, haussesProfit: profit, haussesYield: mis > 0 ? profit / mis * 100 : null,
+      limite: lim > 0 ? lim : null, nAvecPct: avecPct.length,
+      horsLimite: lim > 0 ? avecPct.filter(function (b) { return U.num(b.stakePercent) > lim + 1e-9; }).length : null
+    };
+  }
+
   BK.Stats = {
     MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE,
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
-    calMonths: calMonths, calendar: calendar, jourDe: jourDe
+    calMonths: calMonths, calendar: calendar, jourDe: jourDe,
+    miseHabituelle: miseHabituelle, chasing: chasing, discipline: discipline
   };
 })(window.BK = window.BK || {});

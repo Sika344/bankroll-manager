@@ -18,13 +18,15 @@
   var A = { mode: null, modeAuto: true, day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false,
     tday: 'today', tsport: '', tq: '' };
   function mu() { return !!(BK.Caps && BK.Caps.mu); }
-  function lien() { return mu() ? BK.Add.linkPicker : null; }
+  /** Pause choisie (garde-fous) : ni programme ni cotes. */
+  function enPause() { return !!(BK.Store.pause && BK.Store.pause()); }
+  function lien() { return mu() && !enPause() ? BK.Add.linkPicker : null; }
   /** Programme tous sports : tout compte qui a l'accès (abonné ou Premium). */
   function progOk() { return !!(BK.Prog && BK.Prog.ok()); }
-  function choix() { return progOk() ? BK.Prog.picker : null; }
+  function choix() { return progOk() && !enPause() ? BK.Prog.picker : null; }
   /** Droits avec lesquels un formulaire a été monté : un formulaire encore
-   *  vide est remonté quand ils changent (connexion, abonnement pris). */
-  function droits() { return (mu() ? 'm' : '') + (progOk() ? 'p' : ''); }
+   *  vide est remonté quand ils changent (connexion, abonnement pris, pause). */
+  function droits() { return (mu() ? 'm' : '') + (progOk() ? 'p' : '') + (enPause() ? 'z' : ''); }
 
   function $(id) { return document.getElementById(id); }
   function z() { return $('v-add'); }
@@ -73,7 +75,7 @@
       '<div data-z="ocrstatus" class="ocrstatus"></div></div><div data-z="ocrres"></div></div>' +
       '<div data-pane="manual" hidden><div class="card"><div class="card-h"><h3>Saisie à la main</h3>' +
       '<span class="hint" data-z="manhint"></span></div><div data-z="manual"></div></div></div>' +
-      '<div data-z="essai" hidden></div>';
+      '<div data-z="essai" hidden></div><div data-z="pause" hidden></div>';
     el.dataset.ready = '1';
     bindDrop();
   }
@@ -111,6 +113,22 @@
       return;
     }
     var ro2 = el.querySelector('[data-z=ro]'); if (ro2) ro2.remove();
+    // Pause choisie : un écran calme ; noter un pari déjà placé reste possible
+    // (capture ou à la main), sans programme ni cotes.
+    var pz = BK.Store.pause(), zp = el.querySelector('[data-z=pause]');
+    el.querySelector('.modes').hidden = !!pz && !A.pauseNote;
+    el.querySelectorAll('[data-act=mode][data-mode=tous], [data-act=mode][data-mode=prog]').forEach(function (b) { b.hidden = !!pz; });
+    zp.hidden = !pz;
+    if (pz) {
+      zp.innerHTML = A.pauseNote ? '<p class="hint pausenote">⏸️ En pause jusqu\'au ' + esc(BK.UI.quand(pz.fin)) + ' : tu notes un pari déjà placé.</p>' :
+        '<div class="card pausecard"><h3>⏸️ Tu es en pause jusqu\'au ' + esc(BK.UI.quand(pz.fin)) + '</h3>' +
+        '<p>Tu l\'as choisie' + (pz.debut ? ' le ' + esc(BK.UI.quand(pz.debut).replace(/ à .*/, '')) : '') + '. Le programme et les cotes reviennent à la fin de la pause ; ' +
+        'tes paris en cours se règlent tout seuls.</p>' +
+        '<p class="hint">Besoin d\'en parler ? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a> — 09 74 75 13 13 (appel non surtaxé).</p>' +
+        '<button type="button" class="lnk muted" data-act="pause-note">Noter un pari que j\'avais déjà placé</button></div>';
+      if (!A.pauseNote) { el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = true; }); return; }
+      if (A.mode === 'prog' || A.mode === 'tous') { A.mode = 'manual'; A.modeAuto = false; render(); return; }
+    } else zp.innerHTML = '';
     if (A.mode === 'prog') { prog(); slip(); }
     if (A.mode === 'tous') { tous(); slip(); }
     if (A.mode === 'manual' && A.manual && A.manDroits !== droits() && !A.manual.count()) A.manual = null;
@@ -574,6 +592,7 @@
     }
     if (act === 'tpick') { tpick(b.dataset); return true; }
     if (act === 'slip-clear') { A.slip = null; slip(); return true; }
+    if (act === 'pause-note') { A.pauseNote = true; render(); return true; }
     if (act === 'slip-scroll') { $('bk-slip').scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
     return false;
   }

@@ -339,6 +339,12 @@
       if (stake > 0 && bk > 0 && lim > 0 && stake / bk * 100 > lim + 1e-9) {
         warn = '<div class="warnline">⚠️ Au-dessus de ta limite de ' + U.fr(lim, 1) + ' % par pari (Réglages → garde-fous).</div>';
       }
+      // « Se refaire » : nouvelle mise ≥ 2 fois l'habituelle, juste après des pertes.
+      var ch = !d.id && stake > 0 && !(F('isFreebet') && F('isFreebet').checked) && BK.Store.mode !== 'demo' ? BK.Stats.chasing(BK.Store.state, stake) : null;
+      if (ch) {
+        warn += '<div class="warnline chase">✋ Tu as perdu ' + U.money(ch.perte, cur) + ' depuis hier, et cette mise fait ' + U.fr(ch.ratio, 1) +
+          ' fois ta mise habituelle (' + U.money(ch.habituelle, cur) + '). Miser plus pour se refaire, c\'est le piège classique : prends le temps d\'y repenser.</div>';
+      }
       if (!(bk > 0) && !settings.initialized) warn += '<div class="hintline">Renseigne ta bankroll de départ dans Réglages pour voir le % engagé.</div>';
       z.innerHTML = (parts.length ? '= ' + parts.join(' · ') : '') + warn;
       d.selections.forEach(function (s, i) {
