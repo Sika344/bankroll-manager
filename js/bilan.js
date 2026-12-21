@@ -116,7 +116,8 @@
     texte(x, 'MANAGER', M + marque, M + 35, '700 22px ' + SANS, C.em);
     marque += x.measureText('MANAGER').width;
     x.font = '600 30px ' + SANS;
-    texte(x, tient(x, d.nom, lw - marque - 40), W - M, M + 35, '600 30px ' + SANS, C.txt2, 'right');
+    // Plusieurs bankrolls : son nom devant la période.
+    texte(x, tient(x, (o.bk ? o.bk + ' · ' : '') + d.nom, lw - marque - 40), W - M, M + 35, '600 30px ' + SANS, C.txt2, 'right');
 
     // Vedette : le yield ; sur l'exemple, « Exemple fictif » à droite de son titre.
     var y0 = M + 70;
@@ -233,7 +234,7 @@
     var cv = body.querySelector('[data-z=bcv]'), msg = body.querySelector('[data-z=bmsg]'), eur = body.querySelector('[data-z=beur]'), d = null;
     eur.checked = etat.euros;
     function rendre() {
-      var S = BK.Store.state;
+      var S = BK.Store.vue(), sc = BK.Store.scope();
       d = donnees(S, etat.p);
       body.querySelectorAll('[data-b=p]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === etat.p)); });
       var ok = d.n >= ST.MIN_PCT;
@@ -242,7 +243,8 @@
       msg.hidden = ok;
       msg.textContent = ok ? '' : 'Pas encore ' + ST.MIN_PCT + ' paris réglés sur cette période (' + d.n + ') : choisis une période plus longue.';
       if (!ok) return;
-      var o = { euros: etat.euros, cur: S.settings.currency, demo: BK.Store.mode === 'demo' };
+      var o = { euros: etat.euros, cur: S.settings.currency, demo: BK.Store.mode === 'demo',
+        bk: BK.Store.multi() && sc !== '*' ? (BK.Store.bankrolls().find(function (b) { return b.id === sc; }) || {}).nom || '' : '' };
       dessiner(cv, d, o);
       etat.dernier = { nom: d.nom, n: d.n, euros: o.euros, demo: o.demo };
       cv.setAttribute('aria-label', 'Bilan ' + d.nom + ' : yield ' + U.pct(d.yield) + ' sur ' + d.n + ' paris');
@@ -267,8 +269,8 @@
     });
     eur.addEventListener('change', function () { etat.euros = eur.checked; rendre(); });
     // Une période trop courte : on prend la première qui a assez de paris.
-    if (donnees(BK.Store.state, etat.p).n < ST.MIN_PCT) {
-      var p = PERIODES.map(function (q) { return q[0]; }).filter(function (k) { return donnees(BK.Store.state, k).n >= ST.MIN_PCT; })[0];
+    if (donnees(BK.Store.vue(), etat.p).n < ST.MIN_PCT) {
+      var p = PERIODES.map(function (q) { return q[0]; }).filter(function (k) { return donnees(BK.Store.vue(), k).n >= ST.MIN_PCT; })[0];
       if (p) etat.p = p;
     }
     rendre();

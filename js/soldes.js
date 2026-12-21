@@ -231,6 +231,11 @@
     }
     if (m.note) sous.push(m.note);
     if (m.src === 'solde') sous.push('écart avec l\'estimé');
+    // Plusieurs bankrolls : celle qu'un dépôt ou un retrait a changée.
+    if ((m.type === 'depot' || m.type === 'retrait') && BK.Store.multi()) {
+      var idb = BK.Store.bkDe(m), nb = BK.Store.bankrolls().find(function (k) { return k.id === idb; });
+      if (nb) sous.push(nb.nom);
+    }
     return '<div class="mvt" data-id="' + esc(m.id) + '"><div class="mvt-t"><b>' + esc(libelle(m)) + '</b><span>' + esc(sous.join(' · ')) + '</span></div>' +
       '<span class="mono ' + (m.type === 'freebet' ? '' : U.cls(m.type === 'retrait' ? -m.montant : m.montant)) + '">' + esc(montantDe(m)) + '</span>' +
       (w ? '<button type="button" class="q" data-s="del" data-id="' + esc(m.id) + '" title="Supprimer" aria-label="Supprimer">✕</button>' : '') + '</div>';
@@ -276,6 +281,13 @@
           '<label><input type="radio" name="orig" value="retrait" checked> Je le sors de ma bankroll : elle diminue</label>' +
           '<label><input type="radio" name="orig" value="placement"> Je le garde pour parier (non réparti)</label></fieldset>';
       }
+      // Plusieurs bankrolls : celle qui grossit ou diminue (dépôt, retrait).
+      if ((f === 'depot' || f === 'retrait') && BK.Store.multi()) {
+        var defBk = BK.Store.bkParDefaut();
+        h += '<label class="f" data-z="sbk"><span>Bankroll concernée</span><select name="bk">' + BK.Store.bankrolls().map(function (b) {
+          return '<option value="' + esc(b.id) + '"' + (b.id === defBk ? ' selected' : '') + '>' + esc(b.nom) + '</option>';
+        }).join('') + '</select></label>';
+      }
       h += '<label class="f"><span>Note</span><input name="note" maxlength="200" placeholder="optionnel"></label><div class="aid" data-z="effet"></div>';
     }
     return h + '<div class="form-end"><button type="submit" class="btn btn-primary">Enregistrer</button>' +
@@ -290,10 +302,17 @@
     var fs = form.querySelector('[data-z=orig]'), v = vue(state), T = v.total, out = [];
     if (fs) fs.hidden = book === '';
     var type = book === '' ? (f === 'depot' ? 'depot' : 'retrait') : orig ? orig.value : f;
+    // Plusieurs bankrolls : le dépôt ou le retrait change celle qui est choisie.
+    var sbk = form.querySelector('[data-z=sbk]'), qui = 'Ta bankroll', Tb = T;
+    if (sbk) {
+      sbk.hidden = type === 'placement';
+      var idb = form.bk.value, nb = BK.Store.bankrolls().find(function (b) { return b.id === idb; });
+      if (nb) { qui = '« ' + esc(nb.nom) + ' »'; Tb = ST.currentBankroll(BK.Store.vue(idb)); }
+    }
     if (m > 0) {
-      if (type === 'depot') out.push('Ta bankroll passe de <b>' + money(T) + '</b> à <b>' + money(T + m) + '</b>.');
-      else if (type === 'retrait') out.push('Ta bankroll passe de <b>' + money(T) + '</b> à <b>' + money(T - m) + '</b>.');
-      else out.push('Ta bankroll ne change pas (' + money(T) + ') : ' + (f === 'depot' ? 'cet argent en faisait déjà partie.' : 'l\'argent reste à parier, hors site.'));
+      if (type === 'depot') out.push(qui + ' passe de <b>' + money(Tb) + '</b> à <b>' + money(Tb + m) + '</b>.');
+      else if (type === 'retrait') out.push(qui + ' passe de <b>' + money(Tb) + '</b> à <b>' + money(Tb - m) + '</b>.');
+      else out.push((sbk ? 'Tes bankrolls ne changent pas (' : 'Ta bankroll ne change pas (') + money(T) + ') : ' + (f === 'depot' ? 'cet argent en faisait déjà partie.' : 'l\'argent reste à parier, hors site.'));
     }
     var warn = '';
     if (f === 'depot' && type === 'placement' && m > v.horsSites + 0.004) {
@@ -328,7 +347,9 @@
       return [{ type: 'freebet', book: book, montant: montant, date: U.today(), expire: form.expire.value || null, note: form.note.value }];
     }
     var orig = form.querySelector('[name=orig]:checked'), type = book === '' ? (f === 'depot' ? 'depot' : 'retrait') : orig ? orig.value : f;
-    return [{ type: type, book: book, montant: f === 'retrait' && type === 'placement' ? -montant : montant, date: form.date.value || U.today(), note: form.note.value }];
+    var o = { type: type, book: book, montant: f === 'retrait' && type === 'placement' ? -montant : montant, date: form.date.value || U.today(), note: form.note.value };
+    if (form.bk && type !== 'placement') o.bk = form.bk.value;
+    return [o];
   }
 
   function ouvrir(f, book) {
@@ -336,7 +357,8 @@
     if (!body) return;
     var z = body.querySelector('[data-z=sbody]'), ctx = { f: TITRES[f] ? f : 'vue', book: book };
     if (!BK.Store.canWrite() && ctx.f !== 'vue') ctx.f = 'vue';
-    function S() { return BK.Store.state; }
+    // Les sites gardent l'argent de toutes les bankrolls : vue d'ensemble.
+    function S() { return BK.Store.vue('*'); }
     function rendre() {
       z.innerHTML = ctx.f === 'vue' ? vueHTML(S()) : formHTML(S(), ctx.f, ctx.book);
       var form = z.querySelector('form');

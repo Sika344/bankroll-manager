@@ -1170,6 +1170,119 @@ scenario('mes bookmakers dans l\'exemple du visiteur : soldes et freebets fictif
   await capture(page, '49-soldes-exemple', '#bk-modal .bk-mbox', true);
 });
 
+scenario('plusieurs bankrolls : créer, afficher, ranger un pari, vue d\'ensemble, suivies par le compte, supprimer sans rien perdre', async ({ page, monde }) => {
+  const paris = [
+    sim.pari(0, { bookmaker: 'Winamax', stake: 10, status: 'won' }),   // +9,00
+    sim.pari(1, { bookmaker: 'Betclic', stake: 10, status: 'lost' })   // −10,00
+  ];
+  const c = await abonneProgramme(page, monde, 'bankrolls@exemple.fr', { paris });
+  await attendre(page, () => BK.Store.state.bets.length === 2, null, 'paris du compte');
+  const m = '#bk-modal';
+  // Une seule bankroll : pas de barre ; l'idée attend dans Réglages.
+  assert.equal(await page.locator('#bk-scope').isHidden(), true);
+  await onglet(page, 'set');
+  await voir(page, 'Sépare tes paris : une bankroll par sport, par stratégie ou par tipster', '#bk-bkr');
+  await capture(page, '50-bankrolls-idee', '#bk-bkr');
+  await page.click('#bk-bkr [data-act=bkr-new]');
+  await voir(page, 'Nouvelle bankroll', m);
+  await page.fill(m + ' input[name=nom]', 'principale');
+  await page.fill(m + ' input[name=initial]', '200');
+  await page.click(m + ' form[data-form=bkr] button[type=submit]');
+  await voir(page, 'Tu as déjà une bankroll « principale »');
+  await page.fill(m + ' input[name=nom]', 'Foot');
+  await page.click(m + ' form[data-form=bkr] button[type=submit]');
+  await voir(page, '« Foot » créée et affichée ✓');
+  const foot = await page.evaluate(() => BK.Store.state.settings.bankrolls[0].id);
+  assert.match(await texte(page, '#bk-bkr .bkr-t'), /^Principale départ 1 000 € · 2 paris 999,00 € Modifier Foot départ 200 € · 0 pari 200,00 € Modifier Supprimer$/);
+  assert.equal(await page.locator('#bk-scope').isHidden(), true, 'pas de barre dans Réglages');
+  // Tableau de bord : la barre, Foot affichée.
+  await onglet(page, 'dash');
+  assert.equal(await texte(page, '#bk-scope'), 'Principale Foot Vue d\'ensemble');
+  assert.equal(await page.getAttribute('#bk-scope [data-bk="' + foot + '"]', 'aria-pressed'), 'true');
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Foot 200,00 € Départ 200 €/i);
+  // Un pari saisi pendant que Foot est affichée y va ; le % porte sur Foot.
+  await onglet(page, 'add');
+  await page.click('#v-add .modes [data-mode=manual]');
+  const f = '#v-add [data-pane=manual] form';
+  assert.equal(await page.inputValue(f + ' select[name=bk]'), foot);
+  await page.selectOption(f + ' [data-f=sport]', 'Football');
+  await page.fill(f + ' [data-f=event]', 'Lyon - Lille');
+  await page.selectOption(f + ' [data-f=type]', 'res');
+  await page.selectOption(f + ' [data-f=side]', 'A');
+  await page.fill(f + ' [data-f=odds]', '2');
+  await page.fill(f + ' input[name=stake]', '20');
+  await page.selectOption(f + ' select[name=bookmaker]', 'Unibet');
+  await voir(page, '10,00 % de « Foot » (200,00 €)', f + ' [data-z=aid]');
+  await page.selectOption(f + ' select[name=bk]', '');
+  await voir(page, '2,00 % de « Principale » (999,00 €)', f + ' [data-z=aid]');
+  await page.selectOption(f + ' select[name=bk]', foot);
+  await capture(page, '51-bankrolls-pari', f + ' .grid3');
+  await page.click(f + ' button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 3, null, 'pari enregistré');
+  const b = await page.evaluate(() => BK.Store.state.bets.find(x => x.bookmaker === 'Unibet'));
+  assert.deepEqual([b.bk, b.bankrollBefore], [foot, 200]);
+  await onglet(page, 'dash');
+  await page.click('#v-dash [data-act=settle][data-id="' + b.id + '"][data-st=won]');
+  await voir(page, '220,00 €', '#v-dash .hero');
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Foot 220,00 €/i);
+  await capture(page, '52-bankrolls-foot', '#bk-scope');
+  // Historique : celui de la bankroll affichée.
+  await onglet(page, 'hist');
+  await attendre(page, () => document.querySelectorAll('#v-hist .brow').length === 1, null, 'historique de Foot');
+  // Vue d'ensemble : la somme, et chaque bankroll ; toucher une ligne l'affiche.
+  await onglet(page, 'dash');
+  await page.click('#bk-scope [data-bk="*"]');
+  await voir(page, 'Toutes tes bankrolls', '#v-dash .hero');
+  assert.match(await texte(page, '#v-dash .hero'), /^Toutes tes bankrolls 1 219,00 € Départ 1 200 €/i);
+  assert.match(await texte(page, '#v-dash .ens-t'), /^(Bankroll )?Actuelle Profit Yield Principale 2 réglés 999,00 € −1,00 € −5,0 % Foot 1 réglé 220,00 € \+20,00 € \+100,0 %$/i);
+  assert.deepEqual(await page.$$eval('#v-dash .brow .bkt', l => l.map(x => x.textContent).sort()), ['Foot', 'Principale', 'Principale']);
+  await capture(page, '53-bankrolls-ensemble', '#bk-scope');
+  await page.click('#v-dash .ens-l[data-bk=""]');
+  await voir(page, 'Bankroll · Principale', '#v-dash .hero');
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Principale 999,00 €/i);
+  assert.equal(await page.locator('#v-dash .bkt').count(), 0, 'nom de bankroll seulement dans la vue d\'ensemble');
+  // Dépôt rangé dans une bankroll (Mes bookmakers, depuis Réglages).
+  await onglet(page, 'set');
+  await page.click('#v-set [data-act=soldes]');
+  await page.click(m + ' [data-s=depot]');
+  assert.equal(await page.inputValue(m + ' select[name=bk]'), '', 'la bankroll affichée');
+  await page.selectOption(m + ' select[name=book]', '');
+  await page.fill(m + ' input[name=montant]', '30');
+  await page.selectOption(m + ' select[name=bk]', foot);
+  await voir(page, '« Foot » passe de 220,00 € à 250,00 €.', m);
+  await page.click(m + ' form[data-sf=depot] button[type=submit]');
+  await voir(page, 'Dépôt', m + ' .mvt');
+  assert.match(await texte(page, m + ' .mvt'), /Foot/);
+  await page.click(m + ' [data-act=mclose]');
+  // Le compte garde tout : bankrolls dans les réglages, pari et dépôt rangés.
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoyé');
+  assert.deepEqual(c.reglages.bankrolls.map(x => [x.id, x.nom, x.initial]), [[foot, 'Foot', 200]]);
+  assert.equal(c.paris.get(b.id).bk, foot);
+  assert.equal(Array.from(c.paris.values()).find(d => d.kind === 'mvt').bk, foot);
+  await page.reload();
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte rebranché');
+  await onglet(page, 'dash');
+  assert.equal(await page.getAttribute('#bk-scope [data-bk=""]', 'aria-pressed'), 'true', 'bankroll affichée gardée sur l\'appareil');
+  assert.deepEqual(await page.evaluate(id => [BK.Stats.currentBankroll(BK.Store.vue(id)), BK.Stats.currentBankroll(BK.Store.vue('*'))], foot), [250, 1249]);
+  // Réglages : la liste ; supprimer Foot la fond dans la principale.
+  await onglet(page, 'set');
+  await capture(page, '54-bankrolls-reglages', '#bk-bkr');
+  await page.click('#bk-bkr [data-act=bkr-edit][data-bk=""]');
+  await page.fill(m + ' input[name=nom]', 'Tennis');
+  await page.click(m + ' form[data-form=bkr] button[type=submit]');
+  await voir(page, 'Bankroll enregistrée ✓');
+  await page.click('#bk-bkr [data-act=bkr-del][data-bk="' + foot + '"]');
+  await voir(page, '« Foot » a rejoint « Tennis » ✓');
+  assert.deepEqual(await page.evaluate(() => [BK.Store.multi(), BK.Stats.currentBankroll(BK.Store.state), BK.Store.state.settings.initialBankroll]), [false, 1249, 1200]);
+  await onglet(page, 'dash');
+  await voir(page, 'Bankroll actuelle', '#v-dash .hero');
+  assert.equal(await page.locator('#bk-scope').isHidden(), true);
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll actuelle 1 249,00 €/i);
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'fusion envoyée');
+  assert.equal(c.paris.get(b.id).bk, undefined);
+  assert.deepEqual([c.reglages.bankrolls, c.reglages.initialBankroll, c.reglages.nomPrincipale], [[], 1200, 'Tennis']);
+});
+
 scenario('conditions générales : page servie, même version que celle envoyée au paiement, lisible sur téléphone', async ({ page }) => {
   await ouvrir(page);
   const version = await page.evaluate(() => BK.CONF.CGV);
@@ -1728,6 +1841,26 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   }
   await fermer();
   await page.evaluate(() => BK.Store.state.mvts.slice().forEach(m => BK.Store.deleteMvt(m.id)));
+  // Plusieurs bankrolls aux noms longs : barre, vue d'ensemble, Réglages, fenêtre, formulaire (retirées ensuite).
+  await page.evaluate(() => {
+    const v = BK.Store.addBankroll({ nom: 'Value bets football européen', initial: 1234.56 });
+    BK.Store.addBankroll({ nom: 'Tennis ATP Challenger', initial: 300 });
+    BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', status: 'won', bk: v.id, selections: [{ event: 'Borussia Mönchengladbach - Wolverhampton Wanderers', pick: 'Wolverhampton Wanderers', odds: 2 }] });
+    BK.Store.setScope('*');
+  });
+  await onglet(page, 'dash');
+  await verifier('plusieurs bankrolls, vue d\'ensemble');
+  await onglet(page, 'set');
+  await verifier('plusieurs bankrolls, réglages');
+  await page.click('#bk-bkr [data-act=bkr-new]');
+  await verifier('plusieurs bankrolls, fenêtre');
+  await fermer();
+  await onglet(page, 'add');
+  await verifier('plusieurs bankrolls, formulaire');
+  await page.evaluate(() => {
+    BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id));
+    BK.Store.state.settings.bankrolls.slice().forEach(b => BK.Store.deleteBankroll(b.id));
+  });
   await importerFichier(page, 'Suivi des paris de la saison 2026-2027 (version finale corrigée).csv', csvExcel());
   await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
   await page.click(APERCU + ' .imp-cols summary');

@@ -38,6 +38,15 @@
    ne sont JAMAIS des paris : le serveur les rend à part (« mouvements »), et
    une réponse d'un serveur d'avant, qui les mêlerait aux paris, est triée
    ici. Un mouvement ne compte pas dans l'essai gratuit.
+
+   PLUSIEURS BANKROLLS (21/12/2026) : la principale (settings.initialBankroll,
+   nom settings.nomPrincipale) et jusqu'à MAX_BK autres (settings.bankrolls :
+   {id, nom, initial}). Un pari, un dépôt ou un retrait porte « bk » (id de
+   sa bankroll, '' = la principale ; id inconnu = la principale). La
+   bankroll affichée (scope : '', un id, ou '*' = vue d'ensemble) est gardée
+   sur l'appareil ; vue() rend l'état qu'elle montre (paris, apports et
+   départ filtrés) pour les chiffres. Les soldes des sites, les scores et les
+   garde-fous de jeu responsable restent sur tout (S.state).
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -46,8 +55,11 @@
   var RESULTS = ['pending', 'won', 'lost', 'void', 'halfwon', 'halflost'];
   var STATUSES = ['pending', 'won', 'lost', 'halfwon', 'halflost', 'void', 'cashout'];
   var ID_RX = /^[A-Za-z0-9_-]{6,64}$/;
+  var BKID_RX = /^b[a-z0-9]{5,15}$/;          // id d'une bankroll en plus
+  var MAX_BK = 9;                             // bankrolls en plus de la principale
   var K = {
     device: 'bk_device_v2',
+    scope: 'bk_scope_v1',                     // bankroll affichée sur cet appareil
     v1: 'bkm_state_v1',                       // Bankroll Manager de juillet
     flags: 'bk_flags_v2',
     cache: function (uid) { return 'bk_cloud_v2:' + uid; },
@@ -60,7 +72,8 @@
         initialBankroll: 0, unitValue: 0, currency: 'EUR',
         maxStakePct: 5, monthlyLossLimit: null, lossStreakAlert: 5,
         pauseUntil: null, pauseStart: null,
-        defaultBook: '', customBooks: [], initialized: false
+        defaultBook: '', customBooks: [], initialized: false,
+        bankrolls: [], nomPrincipale: ''
       },
       bets: [],
       mvts: []
@@ -119,6 +132,12 @@
     o.customBooks = (Array.isArray(o.customBooks) ? o.customBooks : []).map(function (b) { return String(b == null ? '' : b).trim().slice(0, 40); })
       .filter(function (b, i, a) { return b && a.indexOf(b) === i; }).slice(0, 30);
     ['pauseUntil', 'pauseStart'].forEach(function (k) { o[k] = isFinite(Date.parse(o[k] || '')) ? new Date(Date.parse(o[k])).toISOString() : null; });
+    var vus = {};
+    o.bankrolls = (Array.isArray(o.bankrolls) ? o.bankrolls : []).map(function (b) {
+      b = b && typeof b === 'object' ? b : {};
+      return { id: BKID_RX.test(String(b.id || '')) ? String(b.id) : '', nom: String(b.nom == null ? '' : b.nom).trim().slice(0, 30), initial: Math.max(0, U.num(b.initial) || 0) };
+    }).filter(function (b) { if (!b.id || !b.nom || vus[b.id]) return false; vus[b.id] = 1; return true; }).slice(0, MAX_BK);
+    o.nomPrincipale = String(o.nomPrincipale == null ? '' : o.nomPrincipale).trim().slice(0, 30);
     return o;
   }
 
@@ -238,6 +257,8 @@
       manualLock: !!b.manualLock,
       source: ['matchup', 'prog', 'ocr', 'manual', 'import'].indexOf(b.source) !== -1 ? b.source : 'manual'
     };
+    // Bankroll du pari (absent : la principale).
+    if (BKID_RX.test(String(b.bk || ''))) bet.bk = String(b.bk);
     if (bet.betType === 'simple' && sels.length > 1) bet.betType = 'combine';
     if (!bet.totalOdds) {
       var o = sels.map(function (s) { return s.odds; }).filter(function (x) { return x > 1; });
@@ -287,6 +308,8 @@
     }
     // Écart d'un « solde réel » (montant 0 permis : le site devient suivi).
     if (type === 'placement' && m.src === 'solde') o.src = 'solde';
+    // Dépôt ou retrait : la bankroll qui grossit ou diminue (absent : la principale).
+    if ((type === 'depot' || type === 'retrait') && BKID_RX.test(String(m.bk || ''))) o.bk = String(m.bk);
     return o;
   }
   function estMvt(x) { return !!(x && x.kind === 'mvt'); }
@@ -846,6 +869,7 @@
   /** Mouvement saisi (dépôt, retrait, solde réel, freebet). Pas borné par l'essai. */
   function addMvt(raw) {
     guard();
+    if (raw && (raw.type === 'depot' || raw.type === 'retrait') && raw.bk == null && multi()) raw = Object.assign({}, raw, { bk: bkParDefaut() });
     var m = normalizeMvt(raw);
     while (S.state.mvts.some(function (x) { return x.id === m.id; }) || S.state.bets.some(function (b) { return b.id === m.id; })) m.id = U.uid();
     if (!m.montant) { var e = new Error('Indique un montant.'); e.code = 'montant'; throw e; }
@@ -902,10 +926,12 @@
       x.code = 'essai';
       throw x;
     }
+    // Sans bankroll dite : celle qui est affichée (la principale depuis la vue d'ensemble).
+    if (raw && raw.bk == null && multi()) raw = Object.assign({}, raw, { bk: bkParDefaut() });
     var bet = normalizeBet(raw);
     while (S.state.bets.some(function (b) { return b.id === bet.id; })) bet.id = U.uid();
     if (bet.bankrollBefore == null) {
-      var bk = BK.Stats.currentBankroll(S.state);
+      var bk = BK.Stats.currentBankroll(vue(bkDe(bet)));
       bet.bankrollBefore = +bk.toFixed(2);
       bet.stakePercent = bk > 0 ? +(bet.stake / bk * 100).toFixed(2) : null;
     }
@@ -983,6 +1009,112 @@
     emit('settings');
   }
 
+  /* ── Plusieurs bankrolls ──────────────────────────────────────────────── */
+  /** Toutes les bankrolls, la principale d'abord : [{id: '', nom, initial}, …]. */
+  function bankrolls() {
+    var s = S.state.settings || {};
+    return [{ id: '', nom: s.nomPrincipale || 'Principale', initial: U.num(s.initialBankroll) || 0 }].concat(s.bankrolls || []);
+  }
+  function multi() { return !!((S.state.settings || {}).bankrolls || []).length; }
+  /** Bankroll d'un pari ou d'un mouvement : la sienne si elle existe encore, sinon la principale. */
+  function bkDe(x, ids) {
+    if (!x || !x.bk) return '';
+    if (!ids) { ids = {}; ((S.state.settings || {}).bankrolls || []).forEach(function (b) { ids[b.id] = 1; }); }
+    return ids[x.bk] ? x.bk : '';
+  }
+  /** Bankroll affichée : '' (principale), un id, ou '*' (vue d'ensemble).
+   *  Gardée sur l'appareil ; l'exemple a la sienne, en mémoire. */
+  function scope() {
+    if (!multi()) return '';
+    var sc = S.mode === 'demo' ? S._scopeDemo : (S._scope != null ? S._scope : (S._scope = String(readLS(K.scope, '') || '')));
+    if (sc === '*') return '*';
+    return ((S.state.settings || {}).bankrolls || []).some(function (b) { return b.id === sc; }) ? sc : '';
+  }
+  function setScope(id) {
+    id = id === '*' || BKID_RX.test(String(id || '')) ? String(id) : '';
+    if (S.mode === 'demo') S._scopeDemo = id;
+    else { S._scope = id; writeLS(K.scope, id, true); }
+    emit('scope');
+  }
+  /** Bankroll d'un nouveau pari ou apport : l'affichée (la principale depuis la vue d'ensemble). */
+  function bkParDefaut() { var sc = scope(); return sc === '*' ? '' : sc; }
+  /** Ce que montre une bankroll (id : '' principale, un id, '*' toutes ;
+   *  défaut : l'affichée) : ses paris, ses dépôts et retraits, son départ
+   *  (vue d'ensemble : tout, départs additionnés). Une seule bankroll :
+   *  S.state tel quel. */
+  function vue(id) {
+    if (!multi()) return S.state;
+    if (id == null) id = scope();
+    var l = bankrolls(), ids = {};
+    l.forEach(function (b) { if (b.id) ids[b.id] = 1; });
+    var tous = id === '*';
+    if (!tous && id && !ids[id]) id = '';
+    var ini = tous ? l.reduce(function (a, b) { return a + b.initial; }, 0) : (l.find(function (b) { return b.id === id; }) || l[0]).initial;
+    return {
+      settings: Object.assign({}, S.state.settings, { initialBankroll: ini }),
+      bets: tous ? S.state.bets : S.state.bets.filter(function (b) { return bkDe(b, ids) === id; }),
+      // Vue d'ensemble : tous les mouvements (soldes des sites, freebets) ;
+      // une bankroll : ses dépôts et retraits seulement.
+      mvts: tous ? (S.state.mvts || []) : (S.state.mvts || []).filter(function (m) { return (m.type === 'depot' || m.type === 'retrait') && bkDe(m, ids) === id; }),
+      scope: id
+    };
+  }
+  function nomLibre(nom, sauf) {
+    var n = String(nom == null ? '' : nom).trim().slice(0, 30);
+    if (!n) throw new Error('Donne un nom à ta bankroll.');
+    if (bankrolls().some(function (b) { return b.id !== sauf && b.nom.toLowerCase() === n.toLowerCase(); })) throw new Error('Tu as déjà une bankroll « ' + n + ' ».');
+    return n;
+  }
+  /** Nouvelle bankroll {nom, initial} → {id, nom, initial}. */
+  function addBankroll(o) {
+    guard();
+    o = o || {};
+    var l = (S.state.settings.bankrolls || []).slice();
+    if (l.length >= MAX_BK) throw new Error((MAX_BK + 1) + ' bankrolls au plus.');
+    var nom = nomLibre(o.nom, null), ini = U.num(o.initial);
+    if (!(ini > 0)) throw new Error('Indique sa bankroll de départ.');
+    var id;
+    do { id = 'b' + Math.random().toString(36).slice(2, 9); } while (!BKID_RX.test(id) || l.some(function (b) { return b.id === id; }));
+    var b = { id: id, nom: nom, initial: +ini.toFixed(2) };
+    l.push(b);
+    saveSettings({ bankrolls: l });
+    return b;
+  }
+  /** Renomme une bankroll ou change son départ ('' : la principale). */
+  function updateBankroll(id, o) {
+    guard();
+    o = o || {};
+    var ini = o.initial != null ? U.num(o.initial) : null;
+    if (ini != null && !(ini >= 0)) throw new Error('Bankroll de départ invalide.');
+    if (!id) {
+      var p = {};
+      if (o.nom != null) p.nomPrincipale = nomLibre(o.nom, '');
+      if (ini != null) p.initialBankroll = ini;
+      saveSettings(p);
+      return;
+    }
+    saveSettings({ bankrolls: (S.state.settings.bankrolls || []).map(function (b) {
+      return b.id !== id ? b : { id: b.id, nom: o.nom != null ? nomLibre(o.nom, id) : b.nom, initial: ini != null ? ini : b.initial };
+    }) });
+  }
+  /** Supprime une bankroll. Vide : elle disparaît. Sinon elle rejoint la
+   *  principale : ses paris, ses apports et son départ (rien ne se perd, le
+   *  total ne bouge pas). Rend le nombre de paris déplacés. */
+  function deleteBankroll(id) {
+    guard();
+    var b = (S.state.settings.bankrolls || []).find(function (x) { return x.id === id; });
+    if (!b) return 0;
+    var bets = S.state.bets.filter(function (x) { return x.bk === id; }).map(function (x) { var c = Object.assign({}, x); delete c.bk; return normalizeBet(c); });
+    var mv = (S.state.mvts || []).filter(function (m) { return m.bk === id; }).map(function (m) { var c = Object.assign({}, m); delete c.bk; return normalizeMvt(c); });
+    if (bets.length) putMany(bets);
+    if (mv.length) putMvts(mv);
+    var p = { bankrolls: S.state.settings.bankrolls.filter(function (x) { return x.id !== id; }) };
+    if (bets.length || mv.length) p.initialBankroll = +((U.num(S.state.settings.initialBankroll) || 0) + b.initial).toFixed(2);
+    saveSettings(p);
+    if (scope() === '' && (S.mode === 'demo' ? S._scopeDemo : S._scope) === id) setScope('');
+    return bets.length;
+  }
+
   async function resetAll() {
     guard();
     var p = pause();
@@ -1039,9 +1171,19 @@
   function importData(obj, opts) {
     guard();
     if (!obj || !Array.isArray(obj.bets)) throw new Error('Fichier non reconnu (aucune liste de paris)');
+    // Tableur (opts.essai) : ses paris vont dans la bankroll choisie (opts.bk),
+    // sinon l'affichée. Sauvegarde de ce site : chaque pari garde la sienne.
+    var bkTab = opts && opts.essai && multi() ? (opts.bk != null ? String(opts.bk) : bkParDefaut()) : null;
     var list = obj.bets.filter(function (raw) { return raw && typeof raw === 'object'; }).map(function (raw) {
-      return normalizeBet(Object.assign({}, raw, { source: raw.source || 'import' }));
+      return normalizeBet(Object.assign({}, raw, { source: raw.source || 'import' }, bkTab != null && raw.bk == null ? { bk: bkTab } : {}));
     });
+    // Bankrolls d'une sauvegarde que cet appareil ne connaît pas encore :
+    // reprises si des paris ou des apports y sont rangés.
+    var defs = obj.settings && Array.isArray(obj.settings.bankrolls) ? cleanSettings({ bankrolls: obj.settings.bankrolls }).bankrolls : [];
+    var connues = (S.state.settings.bankrolls || []).map(function (b) { return b.id; });
+    var utiles = list.map(function (b) { return b.bk; }).concat((Array.isArray(obj.mouvements) ? obj.mouvements : []).map(function (m) { return m && m.bk; }));
+    var reprises = defs.filter(function (d) { return connues.indexOf(d.id) === -1 && utiles.indexOf(d.id) !== -1; });
+    if (reprises.length) saveSettings({ bankrolls: (S.state.settings.bankrolls || []).concat(reprises) });
     // opts.essai (tableur venu d'ailleurs) : l'essai gratuit vaut comme pour
     // une saisie, les paris nouveaux les plus récents entrent, les autres
     // attendent l'abonnement. Une sauvegarde de ce site n'est JAMAIS bornée :
@@ -1082,6 +1224,8 @@
     addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet,
     addMvt: addMvt, addMvts: addMvts, updateMvt: updateMvt, deleteMvt: deleteMvt,
     saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData, pause: pause, startPause: startPause,
+    bankrolls: bankrolls, multi: multi, bkDe: bkDe, scope: scope, setScope: setScope, bkParDefaut: bkParDefaut, vue: vue,
+    addBankroll: addBankroll, updateBankroll: updateBankroll, deleteBankroll: deleteBankroll, MAX_BK: MAX_BK,
     illimite: illimite, essai: essai, checkout: checkout, annuel: annuel, portail: portail, verifier: verifier,
     _queue: queue, _indisponible: indisponible, _union: union
   });

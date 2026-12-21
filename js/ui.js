@@ -226,7 +226,7 @@
       out.push(g.streaks.current + ' pertes d\'affilée. Une série comme ça arrive à tout le monde ; évite d\'augmenter tes mises pour « te refaire ».');
     }
     var ecrit = BK.Store.canWrite();
-    var fb = BK.Soldes ? BK.Soldes.alertes(BK.Store.state) : [];
+    var fb = BK.Soldes ? BK.Soldes.alertes(BK.Store.vue('*')) : [];
     return (p ? '<div class="alert pause"><b>⏸️ En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Tu l\'as choisie : tiens bon. ' +
       'Tes paris en cours se règlent normalement. ' + JIS + '</div>' : '') +
       out.map(function (t) {
@@ -281,10 +281,49 @@
       (noEdit ? '' : '<button class="q" data-act="edit" data-id="' + esc(b.id) + '" title="Modifier">✎</button>') + '</div>';
   }
 
+  /** Nom de la bankroll d'un pari, dans la vue d'ensemble seulement. */
+  function bkTag(b) {
+    var St = BK.Store;
+    if (!St.multi() || St.scope() !== '*') return '';
+    var id = St.bkDe(b), x = St.bankrolls().find(function (k) { return k.id === id; });
+    return x ? ' <span class="bkt">' + esc(x.nom) + '</span>' : '';
+  }
+  function nomBk(id) {
+    var x = BK.Store.bankrolls().find(function (k) { return k.id === id; });
+    return x ? x.nom : '';
+  }
+
+  /* ── Bankroll affichée (plusieurs bankrolls) ──────────────────────────── */
+  function scopeBar(cache) {
+    var z = $('bk-scope'); if (!z) return;
+    var St = BK.Store;
+    if (!St.multi() || cache) { z.hidden = true; z.innerHTML = ''; return; }
+    var sc = St.scope();
+    z.hidden = false;
+    z.innerHTML = '<div class="scope" role="group" aria-label="Bankroll affichée">' +
+      St.bankrolls().concat([{ id: '*', nom: 'Vue d\'ensemble' }]).map(function (b) {
+        return '<button type="button" data-act="scope" data-bk="' + esc(b.id) + '" aria-pressed="' + (b.id === sc) + '">' + esc(b.nom) + '</button>';
+      }).join('') + '</div>';
+  }
+  /** Vue d'ensemble : chaque bankroll et ses chiffres ; la toucher l'affiche. */
+  function ensembleHTML() {
+    var St = BK.Store;
+    var rows = St.bankrolls().map(function (b) {
+      var g = ST.global(St.vue(b.id));
+      return '<button type="button" class="ens-l" data-act="scope" data-bk="' + esc(b.id) + '">' +
+        '<span class="ens-n">' + esc(b.nom) + '<em>' + g.nSettled + ' réglé' + (g.nSettled > 1 ? 's' : '') + (g.nPending ? ' · ' + g.nPending + ' en cours' : '') + '</em></span>' +
+        '<b class="mono">' + money(g.bankroll) + '</b>' +
+        '<span class="mono ' + U.cls(g.profit) + '">' + smoney(g.profit) + '</span>' +
+        '<span class="mono ' + (g.yield == null ? 'dim' : U.cls(g.yield)) + '">' + (g.yield == null ? '—' : U.pct(g.yield)) + '</span></button>';
+    }).join('');
+    return '<div class="card ens"><div class="card-h"><h3>📂 Mes bankrolls</h3><span class="hint">touche une bankroll pour l\'afficher</span></div>' +
+      '<div class="ens-t"><div class="ens-l ens-th"><span>Bankroll</span><span>Actuelle</span><span>Profit</span><span>Yield</span></div>' + rows + '</div></div>';
+  }
+
   function betRow(b, opts) {
     var p = ST.betProfit(b), settled = ST.isSettled(b);
     return '<div class="brow" data-id="' + esc(b.id) + '">' +
-      '<div class="brow-main"><div class="brow-t"><span class="flag">' + flagOf(b) + '</span>' + esc(title(b)) +
+      '<div class="brow-main"><div class="brow-t"><span class="flag">' + flagOf(b) + '</span>' + esc(title(b)) + bkTag(b) +
       (b.autoSettled ? ' <span class="badge b-auto" title="Réglé automatiquement à partir du score final">Auto</span>' : '') +
       '</div><div class="brow-s">' + esc(sub(b)) + '</div>' + (!settled ? pendingLine(b) : '') + '</div>' +
       '<div class="brow-n"><span class="mono">@' + U.odds(ST.oddsOf(b)) + '</span><span class="mono dim">' + money(U.num(b.stake), 2) + (b.isFreebet ? ' FB' : '') + '</span></div>' +
@@ -292,6 +331,7 @@
       '</div>';
   }
 
+  function nRegles(n) { return n + (n > 1 ? ' paris réglés' : ' pari réglé'); }
   function kpi(label, val, subtxt, cls) {
     return '<div class="kpi"><div class="kpi-l">' + esc(label) + '</div><div class="kpi-v ' + (cls || '') + '">' + val + '</div><div class="kpi-s">' + (subtxt || '') + '</div></div>';
   }
@@ -302,23 +342,25 @@
 
   function dash() {
     var z = $('v-dash'); if (!z) return;
-    var S = BK.Store.state, g = ST.global(S), s = S.settings;
+    // Chiffres de la bankroll affichée ; garde-fous et soldes des sites sur tout.
+    var St = BK.Store, S = St.vue(), g = ST.global(S), s = S.settings, multi = St.multi(), sc = St.scope();
+    var gTous = multi ? ST.global(St.vue('*')) : g;
     var pending = S.bets.filter(function (b) { return b.status === 'pending'; })
       .sort(function (a, b) { return String(a.eventDate || '').localeCompare(String(b.eventDate || '')); });
     var recent = S.bets.filter(ST.isSettled).sort(function (a, b) { return ST.sortKey(b).localeCompare(ST.sortKey(a)); }).slice(0, 6);
     var mv = ST.split(S, 'muValue').find(function (x) { return x.key === 'Dans le sens de la value'; });
     var aSaisir = writable() && BK.Score ? BK.Score.joues(S.bets).length : 0;
 
-    if (!S.bets.length && writable()) {
+    if (!St.state.bets.length && writable()) {
       var e0 = BK.Store.essai();
-      z.innerHTML = alerts(g) + '<div class="empty"><div class="empty-ico">' + (caps().mu ? '🎾' : '💰') + '</div><h3>Aucun pari pour l\'instant</h3>' +
+      z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + (caps().mu ? '🎾' : '💰') + '</div><h3>Aucun pari pour l\'instant</h3>' +
         '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
           : 'Ajoute ton premier pari en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
         '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p></div>' +
         // Soldes notés avant le premier pari : la carte reste là (pas l'invitation).
-        (BK.Soldes && (S.mvts || []).length ? BK.Soldes.carte(S) : '');
+        (BK.Soldes && (St.state.mvts || []).length ? BK.Soldes.carte(St.vue('*')) : '');
       return;
     }
 
@@ -326,8 +368,8 @@
     var showMu = !!(mv || g.nAuto || caps().premium);
     var k = [
       kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), 'sur ' + money(g.staked, 0) + ' misés', U.cls(g.yield || 0)),
-      kpi('Réussite', g.nDecided < ST.MIN_PCT ? (g.nDecided ? g.nWon + '/' + g.nDecided : '—') : U.fr(g.winrate, 1) + ' %', g.nWon + ' gagnés sur ' + g.nDecided, ''),
-      kpi('Cote moyenne', g.avgOdds ? U.odds(g.avgOdds) : '—', g.nSettled + ' paris réglés', ''),
+      kpi('Réussite', g.nDecided < ST.MIN_PCT ? (g.nDecided ? g.nWon + '/' + g.nDecided : '—') : U.fr(g.winrate, 1) + ' %', g.nWon + ' gagné' + (g.nWon > 1 ? 's' : '') + ' sur ' + g.nDecided, ''),
+      kpi('Cote moyenne', g.avgOdds ? U.odds(g.avgOdds) : '—', nRegles(g.nSettled), ''),
       kpi('Drawdown max', g.maxDD.value > 0 ? '−' + money(g.maxDD.value, 0) : '—', g.maxDD.value > 0 ? '−' + U.fr(g.maxDD.pct, 1) + ' % depuis le plus haut' : 'aucune baisse', g.maxDD.value > 0 ? 'neg' : ''),
       kpi('Série en cours', g.streaks.type ? g.streaks.current + (g.streaks.type === 'W' ? ' ✓' : ' ✗') : '—', 'record ' + g.streaks.bestWin + ' ✓ / ' + g.streaks.bestLoss + ' ✗', g.streaks.type === 'W' ? 'pos' : g.streaks.type === 'L' ? 'neg' : ''),
       kpi('CLV', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', g.clvN ? 'clôture battue ' + (g.clvN >= ST.MIN_PCT ? U.fr(g.clvBeat, 0) + ' %' : g.clvN + ' pari(s)') : 'cote obtenue vs clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '')
@@ -339,20 +381,22 @@
       k.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
       k.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
     }
-    z.innerHTML = alerts(g) + (BK.PWA && writable() ? BK.PWA.rappel(S.bets.length) : '') +
+    z.innerHTML = alerts(gTous) + (BK.PWA && writable() ? BK.PWA.rappel(St.state.bets.length) : '') +
       '<div class="hero">' +
-      '<div><div class="hero-l">Bankroll actuelle</div><div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
+      '<div><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div><div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
       '<div class="hero-s">Départ ' + money(g.initial, 0) + (Math.abs(g.flux) >= 0.005 ? ' · ' + (g.flux > 0 ? 'apports' : 'retraits') + ' ' + smoney(g.flux, 0) : '') +
       ' · <b class="' + U.cls(g.profit) + '">' + smoney(g.profit) + '</b>' +
       (g.growth != null ? ' (' + U.pct(g.growth) + ')' : '') + '</div></div>' +
       '<div class="hero-side"><div><span>Ce mois-ci</span><b class="' + U.cls(g.monthProfit) + '">' + smoney(g.monthProfit) + '</b></div>' +
       '<div><span>En jeu</span><b>' + money(g.exposure) + '</b><em>' + g.nPending + ' pari' + (g.nPending > 1 ? 's' : '') + '</em></div>' +
       '<div><span>Gain potentiel</span><b class="pos">+' + money(g.potential) + '</b></div></div></div>' +
+      (multi && sc === '*' ? ensembleHTML() : '') +
       '<div class="kpis">' + k.join('') + '</div>' +
-      '<div class="card"><div class="card-h"><h3>Évolution de la bankroll</h3><span class="card-hr"><span class="hint">' + g.nSettled + ' paris réglés</span>' +
+      '<div class="card"><div class="card-h"><h3>Évolution de la bankroll</h3><span class="card-hr"><span class="hint">' + nRegles(g.nSettled) + '</span>' +
       (BK.Bilan && g.nSettled >= ST.MIN_PCT ? '<button type="button" class="btn btn-ghost btn-sm" data-act="bilan">📤 Partager mon bilan</button>' : '') + '</span></div>' +
       '<div class="chart-box"><canvas id="ch-bk"></canvas></div></div>' +
-      (BK.Soldes ? BK.Soldes.carte(S) : '') +
+      // Les sites gardent l'argent de toutes les bankrolls : leur carte va avec le total.
+      (BK.Soldes && (!multi || sc === '*') ? BK.Soldes.carte(St.vue('*')) : '') +
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>En attente</h3><span class="hint">' + (pending.length ? pending.length + ' · ' + money(g.exposure) + ' engagés' : '') + '</span></div>' +
       (aSaisir >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">⚡ Saisir les scores · ' + aSaisir + ' matchs joués</button>' : '') +
@@ -389,7 +433,7 @@
 
   function hist() {
     var z = $('v-hist'); if (!z) return;
-    var S = BK.Store.state;
+    var S = BK.Store.vue();
     var books = Array.from(new Set(S.bets.map(function (b) { return b.bookmaker; }).filter(Boolean))).sort();
     if (!z.querySelector('.filters')) {
       z.innerHTML = '<div class="filters">' +
@@ -513,7 +557,7 @@
     if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) return;
     cal.ym = ym;
     var box = document.querySelector('#v-ana .card.cal');
-    if (box) box.outerHTML = calHTML(BK.Store.state);
+    if (box) box.outerHTML = calHTML(BK.Store.vue());
   }
 
   function splitRows(rows) {
@@ -559,7 +603,7 @@
 
   function ana() {
     var z = $('v-ana'); if (!z) return;
-    var S = BK.Store.state, g = ST.global(S);
+    var S = BK.Store.vue(), g = ST.global(S);
     if (!g.nSettled) {
       z.innerHTML = '<div class="empty"><div class="empty-ico">📊</div><h3>L\'analyse arrive avec tes premiers résultats</h3><p>Dès que des paris sont réglés, tu verras ici où tu gagnes vraiment : bookmakers, cotes, marchés, surfaces, circuits.</p></div>';
       return;
@@ -628,7 +672,7 @@
     var z = $('v-ana'); if (!z) return;
     z.querySelectorAll('[data-act=anatab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === t)); });
     var c = z.querySelector('[data-z=classic]');
-    if (c) c.innerHTML = SPLIT_HEAD + splitRows(ST.split(BK.Store.state, t));
+    if (c) c.innerHTML = SPLIT_HEAD + splitRows(ST.split(BK.Store.vue(), t));
   }
 
   /* ── Compte et abonnement ─────────────────────────────────────────────── */
@@ -766,6 +810,42 @@
   }
 
   /* ── Réglages ─────────────────────────────────────────────────────────── */
+  /** Plusieurs bankrolls : l'idée tant qu'il n'y en a qu'une, puis la liste. */
+  function bankrollsCard(w) {
+    var St = BK.Store, l = St.bankrolls();
+    if (!St.multi()) {
+      if (!w) return '';
+      return '<div class="card" id="bk-bkr"><div class="card-h"><h3>📂 Plusieurs bankrolls</h3></div>' +
+        '<p class="hint">Sépare tes paris : une bankroll par sport, par stratégie ou par tipster, chacune avec ses chiffres, et une vue d\'ensemble de tout.</p>' +
+        '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="bkr-new">＋ Créer une autre bankroll</button></div></div>';
+    }
+    var rows = l.map(function (b, i) {
+      var v = St.vue(b.id), g = ST.global(v), n = v.bets.length;
+      return '<div class="bkr-l"><span class="bkr-n">' + esc(b.nom) + '<em>' + (i || b.nom.toLowerCase() === 'principale' ? '' : 'principale · ') + 'départ ' + esc(money(b.initial, 0)) + ' · ' + n + ' pari' + (n > 1 ? 's' : '') + '</em></span>' +
+        '<b class="mono">' + money(g.bankroll) + '</b>' +
+        (w ? '<span class="bkr-a"><button type="button" class="lnk" data-act="bkr-edit" data-bk="' + esc(b.id) + '">Modifier</button>' +
+          (b.id ? '<button type="button" class="lnk" data-act="bkr-del" data-bk="' + esc(b.id) + '">Supprimer</button>' : '') + '</span>' : '') + '</div>';
+    }).join('');
+    return '<div class="card" id="bk-bkr"><div class="card-h"><h3>📂 Mes bankrolls</h3></div>' +
+      '<div class="bkr-t">' + rows + '</div>' +
+      (w && l.length <= St.MAX_BK ? '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="bkr-new">＋ Nouvelle bankroll</button></div>' : '') +
+      '<p class="hint">Un nouveau pari va dans la bankroll affichée (en haut, sous les onglets) ; son formulaire permet d\'en choisir une autre. Les garde-fous et les soldes des sites portent sur toutes.</p></div>';
+  }
+  /** Créer (id null) ou modifier une bankroll ('' : la principale). */
+  function bankrollModal(id) {
+    var b = id == null ? null : BK.Store.bankrolls().find(function (x) { return x.id === id; });
+    if (id != null && !b) return;
+    var ini = b ? String(b.initial).replace('.', ',') : '';
+    modal(b ? 'Modifier « ' + b.nom + ' »' : 'Nouvelle bankroll',
+      '<form class="bk-form" data-form="bkr" novalidate autocomplete="off"><input type="hidden" name="id" value="' + (b ? esc(b.id) : '') + '"><input type="hidden" name="neuf" value="' + (b ? '' : '1') + '">' +
+      '<div class="grid3"><label class="f"><span>Nom</span><input name="nom" maxlength="30" value="' + (b ? esc(b.nom) : '') + '" placeholder="Ex. : Foot, Tennis value"></label>' +
+      '<label class="f"><span>Bankroll de départ</span><input name="initial" inputmode="decimal" value="' + esc(ini) + '" placeholder="200"></label></div>' +
+      (b ? '' : '<p class="hint">Elle s\'affiche tout de suite : tes prochains paris y vont tant qu\'elle est affichée. Tes autres bankrolls ne bougent pas.</p>') +
+      '<div class="form-end"><button type="submit" class="btn btn-primary">' + (b ? 'Enregistrer' : 'Créer') + '</button><button type="button" class="btn btn-ghost" data-act="mclose">Annuler</button></div></form>');
+    var f = document.querySelector('#bk-modal form[data-form=bkr] input[name=nom]');
+    if (f && !matchMedia('(pointer:coarse)').matches) f.focus();
+  }
+
   function settingsView() {
     var z = $('v-set'); if (!z) return;
     var S = BK.Store, s = S.state.settings, w = writable(), dis = w ? '' : ' disabled';
@@ -776,12 +856,13 @@
         : 'Tes paris sont enregistrés dans ce navigateur, sur cet appareil. Exporte-les de temps en temps : vider les données du navigateur les efface.';
     z.innerHTML =
       '<form class="card" data-form="bankroll"><div class="card-h"><h3>💰 Bankroll</h3></div><div class="grid3">' +
-      '<label class="f"><span>Bankroll de départ</span><input name="initialBankroll" inputmode="decimal" value="' + v(s.initialBankroll) + '"' + dis + '></label>' +
+      '<label class="f"><span>' + (S.multi() ? 'Départ de « ' + esc(S.bankrolls()[0].nom) + ' »' : 'Bankroll de départ') + '</span><input name="initialBankroll" inputmode="decimal" value="' + v(s.initialBankroll) + '"' + dis + '></label>' +
       '<label class="f"><span>Valeur d\'une unité</span><input name="unitValue" inputmode="decimal" value="' + v(s.unitValue) + '"' + dis + '></label>' +
       '<label class="f"><span>Devise</span><select name="currency"' + dis + '>' + [['EUR', '€ Euro'], ['USD', '$ Dollar'], ['GBP', '£ Livre']].map(function (c) { return '<option value="' + c[0] + '"' + (s.currency === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="f"><span>Bookmaker par défaut</span><select name="defaultBook"' + dis + '><option value="">Aucun</option>' + U.books(s).map(function (b) { return '<option' + (s.defaultBook === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f wide2"><span>Tes bookmakers en plus (séparés par des virgules)</span><input name="customBooks" value="' + esc((s.customBooks || []).join(', ')) + '" placeholder="Ex. : Bet777, Feelingbet"' + dis + '></label>' +
       '</div>' + (BK.Soldes && (w || (S.state.mvts || []).length) ? '<p class="hint">🏦 Ton argent site par site (soldes, dépôts, retraits) et tes freebets\u00a0: <button type="button" class="lnk" data-act="soldes">Mes bookmakers →</button></p>' : '') + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
+      bankrollsCard(w) +
       '<form class="card" data-form="guard"><div class="card-h"><h3>🛡️ Garde-fous</h3><span class="hint">des alertes ; une pause si tu la choisis</span></div><div class="grid3">' +
       '<label class="f"><span>Mise max par pari (% de la bankroll)</span><input name="maxStakePct" inputmode="decimal" value="' + v(s.maxStakePct) + '"' + dis + '></label>' +
       '<label class="f"><span>Limite de perte par mois</span><input name="monthlyLossLimit" inputmode="decimal" value="' + v(s.monthlyLossLimit) + '" placeholder="aucune"' + dis + '></label>' +
@@ -825,6 +906,7 @@
     toast: toast, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
-    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal
+    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,
+    scopeBar: scopeBar, bankrollModal: bankrollModal
   };
 })(window.BK = window.BK || {});

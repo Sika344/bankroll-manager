@@ -42,6 +42,8 @@
     renderView();
   }
   function renderView() {
+    // Bankroll affichée : la barre sert partout sauf dans Réglages.
+    UI.scopeBar(app.view === 'set');
     if (app.view === 'dash') UI.dash();
     else if (app.view === 'add') BK.Add.render();
     else if (app.view === 'hist') UI.hist();
@@ -336,6 +338,22 @@
         case 'bilan': BK.Bilan.ouvrir(); break;
         case 'soldes': BK.Soldes.ouvrir(b.dataset.f, b.dataset.book); break;
         case 'soldes-masquer': BK.Soldes.masquer(); BK.UI.toast('Masqué : « Mes bookmakers » reste dans Réglages.', 'info'); renderView(); break;
+        // Plusieurs bankrolls : celle qu'on affiche, créer, modifier, supprimer.
+        case 'scope': S.setScope(b.dataset.bk); if (app.view === 'set') go('dash'); window.scrollTo(0, 0); break;
+        case 'bkr-new': UI.bankrollModal(null); break;
+        case 'bkr-edit': UI.bankrollModal(b.dataset.bk || ''); break;
+        case 'bkr-del': {
+          var bd = S.bankrolls().find(function (x) { return x.id === b.dataset.bk; });
+          if (!bd) break;
+          var nd = S.state.bets.filter(function (x) { return x.bk === bd.id; }).length, pr = S.bankrolls()[0].nom;
+          var cur = S.state.settings.currency;
+          if (confirm(nd ? 'Supprimer « ' + bd.nom + ' » ? Ses ' + nd + ' pari' + (nd > 1 ? 's' : '') + ', ses dépôts et retraits et sa bankroll de départ (' + U.money(bd.initial, cur, 0) + ') passent dans « ' + pr + ' » : rien n\'est perdu.'
+            : 'Supprimer « ' + bd.nom + ' » ? Elle n\'a aucun pari.')) {
+            S.deleteBankroll(bd.id);
+            UI.toast(nd ? '« ' + bd.nom + ' » a rejoint « ' + pr + ' » ✓' : '« ' + bd.nom + ' » supprimée', 'ok');
+          }
+          break;
+        }
         case 'pause-ok': {
           var pz = S.startPause(+b.dataset.j || 7);
           UI.closeModal();
@@ -416,6 +434,17 @@
           currency: val('currency') || 'EUR', defaultBook: val('defaultBook') || '',
           customBooks: String(val('customBooks') || '').split(/[,;\n]/) });
         UI.toast('Réglages enregistrés ✓', 'ok');
+      } else if (f.dataset.form === 'bkr') {
+        if (val('neuf') === '1') {
+          var nb = S.addBankroll({ nom: val('nom'), initial: val('initial') });
+          UI.closeModal();
+          S.setScope(nb.id);
+          UI.toast('« ' + nb.nom + ' » créée et affichée ✓', 'ok');
+        } else {
+          S.updateBankroll(val('id') || '', { nom: val('nom'), initial: U.num(val('initial')) == null ? null : val('initial') });
+          UI.closeModal();
+          UI.toast('Bankroll enregistrée ✓', 'ok');
+        }
       } else if (f.dataset.form === 'guard') {
         S.saveSettings({ maxStakePct: U.num(val('maxStakePct')), monthlyLossLimit: U.num(val('monthlyLossLimit')),
           lossStreakAlert: U.num(val('lossStreakAlert')) });

@@ -616,7 +616,7 @@
       var n = noteCarte(carteDe(f.lignes[entete(f.lignes)] || [])) * 100000 + f.lignes.length;
       if (n > note) { note = n; meilleure = i; }
     });
-    A = { src: src, feuille: -1, ordre: null };
+    A = { src: src, feuille: -1, ordre: null, bk: BK.Store.bkParDefaut() };
     choisirFeuille(meilleure);
   }
   function choisirFeuille(i) {
@@ -704,6 +704,10 @@
       '<details class="imp-cols"><summary>Colonnes reconnues\u00a0: <b data-z="imp-reconnues">' + Object.keys(A.carte).length + '</b> · vérifier ou corriger</summary>' +
       '<div class="imp-grid">' + CHAMPS.map(function (c) { return selectHTML(c[0]); }).join('') + '</div></details>' +
       '<div class="imp-apercu" data-z="imp-apercu"></div>' +
+      // Plusieurs bankrolls : où vont les paris (l'affichée par défaut).
+      (BK.Store.multi() ? '<label class="f imp-bk"><span>Dans la bankroll</span><select data-c="bk">' + BK.Store.bankrolls().map(function (b) {
+        return '<option value="' + esc(b.id) + '"' + (b.id === A.bk ? ' selected' : '') + '>' + esc(b.nom) + '</option>';
+      }).join('') + '</select></label>' : '') +
       '<div class="form-end"><button class="btn btn-ghost" type="button" data-act="mclose">Annuler</button><button class="btn btn-primary" type="submit">Importer</button></div></form>';
   }
   function monter(body) {
@@ -713,6 +717,7 @@
       var k = e.target.dataset && e.target.dataset.c;
       if (!k) return;
       if (k === 'feuille') { choisirFeuille(+e.target.value); monter(body); return; }
+      if (k === 'bk') { A.bk = e.target.value; return; }
       if (k === 'ordre') { A.ordre = e.target.value; A.ordreMain = true; }
       else {
         var v = e.target.value === '' ? null : +e.target.value;
@@ -730,7 +735,7 @@
       e.preventDefault();
       var paris = A.res.paris;
       if (!paris.length) return;
-      if (enregistrer({ bets: paris }, true)) {
+      if (enregistrer({ bets: paris }, true, A.bk)) {
         BK.UI.closeModal();
         if (BK.App) BK.App.go('hist');
       }
@@ -740,9 +745,9 @@
 
   /** Enregistre les paris et le dit. tableur : l'essai gratuit s'applique
    *  (une sauvegarde JSON de ce site, elle, entre toujours en entier). */
-  function enregistrer(obj, tableur) {
+  function enregistrer(obj, tableur, bk) {
     try {
-      var n = BK.Store.importData(obj, tableur ? { essai: true } : undefined), refus = (BK.Store.lastImport && BK.Store.lastImport.refuses) || 0;
+      var n = BK.Store.importData(obj, tableur ? { essai: true, bk: bk } : undefined), refus = (BK.Store.lastImport && BK.Store.lastImport.refuses) || 0;
       BK.UI.toast(n + ' pari' + (n > 1 ? 's importés' : ' importé') + ' ✓' +
         (refus ? ' Essai gratuit\u00a0: abonne-toi pour importer ' + (refus > 1 ? 'les ' + refus + ' autres.' : 'l\'autre.') : ''), refus ? 'warn' : 'ok');
       return true;

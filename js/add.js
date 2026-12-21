@@ -96,6 +96,8 @@
     el.querySelector('[data-z=ocrmu]').hidden = !mu();
     el.querySelector('[data-z=manhint]').textContent = mu() || progOk() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
     el.querySelectorAll('[data-act=mode]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === A.mode)); });
+    // Plusieurs bankrolls : un pari pas encore rangé à la main suit la bankroll affichée.
+    el.querySelectorAll('select[name=bk]:not([data-touche])').forEach(function (s) { s.value = BK.Store.bkParDefaut(); });
     el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== pane; });
     var ess = BK.Store.mode === 'device' ? BK.Store.essai() : null, ze = el.querySelector('[data-z=essai]');
     if (ess && ess.plein && BK.Store.canWrite()) {

@@ -237,6 +237,8 @@
     // Freebet du portefeuille déjà relié à ce pari (édition) : choix gardé.
     var lie = d.id && BK.Soldes ? BK.Soldes.freebetDe(BK.Store.state, d.id) : null;
     if (lie) d.fbId = lie.id;
+    // Plusieurs bankrolls : celle du pari (édité), sinon l'affichée.
+    d.bk = d.id || d.bk != null ? BK.Store.bkDe(d) : BK.Store.bkParDefaut();
     var fid = 'f' + Math.random().toString(36).slice(2, 8);
 
     function books() {
@@ -284,6 +286,8 @@
         '<label class="f"><span>Bookmaker</span><select name="bookmaker">' + books() + '</select></label>' +
         '<label class="f"><span>Mise (' + esc(U.money(0, settings.currency, 0).replace(/[\d\s,.\u00a0]/g, '')) + ')</span><input name="stake" inputmode="decimal" value="' + esc(num(d.stake)) + '" placeholder="10"></label>' +
         '<label class="f"><span>Cote totale</span><input name="totalOdds" inputmode="decimal" value="' + esc(num(d.totalOdds)) + '" placeholder="auto"></label>' +
+        (BK.Store.multi() && BK.Store.canWrite() ? '<label class="f"><span>Bankroll</span><select name="bk"' + (d.bkTouche ? ' data-touche="1"' : '') + '>' +
+          BK.Store.bankrolls().map(function (b) { return opt(b.id, b.nom, b.id === d.bk); }).join('') + '</select></label>' : '') +
         '</div>' +
         '<div class="aid" data-z="aid"></div>' +
         '<div class="checks">' +
@@ -342,13 +346,15 @@
       var tot = U.num(F('totalOdds') && F('totalOdds').value) || autoOdds();
       var t = F('totalOdds');
       if (t) t.placeholder = autoOdds() ? U.odds(autoOdds()) + ' (auto)' : 'auto';
-      var bk = BK.Stats.currentBankroll(BK.Store.state), cur = settings.currency;
+      // Bankroll du pari (plusieurs bankrolls) : son montant, sa limite par pari.
+      var idBk = F('bk') ? F('bk').value : d.bk, bk = BK.Stats.currentBankroll(BK.Store.vue(idBk)), cur = settings.currency;
+      var nomBk = BK.Store.multi() ? (BK.Store.bankrolls().find(function (b) { return b.id === BK.Store.bkDe({ bk: idBk }); }) || {}).nom : '';
       var parts = [], fbOn = F('isFreebet') && F('isFreebet').checked;
       // Freebet : la mise n'est pas prise sur la bankroll (ni %, ni garde-fou).
       if (stake > 0 && fbOn) parts.push('Freebet : rien de ta bankroll en jeu');
       else if (stake > 0 && bk > 0) {
         var pc = stake / bk * 100;
-        parts.push('<b>' + U.fr(pc, 2) + ' %</b> de ta bankroll (' + U.money(bk, cur) + ')');
+        parts.push('<b>' + U.fr(pc, 2) + ' %</b> de ' + (nomBk ? '« ' + esc(nomBk) + ' »' : 'ta bankroll') + ' (' + U.money(bk, cur) + ')');
         if (settings.unitValue > 0) parts.push(U.fr(stake / settings.unitValue, 1) + ' u');
       }
       if (stake > 0 && tot > 1) parts.push('gain potentiel <b>' + U.money(fbOn ? stake * (tot - 1) : stake * tot, cur) + '</b>');
@@ -511,6 +517,8 @@
         }
       }
       if (e.target.name === 'isFreebet' || e.target.name === 'bookmaker') fbZone();
+      // Bankroll choisie à la main : elle ne suit plus la bankroll affichée.
+      if (e.target.name === 'bk') { d.bk = e.target.value; d.bkTouche = true; e.target.dataset.touche = '1'; }
       aids();
     });
     el.addEventListener('click', function (e) {
@@ -579,7 +587,7 @@
     /** Relit tous les champs dans le brouillon (avant un nouveau rendu). */
     function snapshotInputs() {
       el.querySelectorAll('.leg').forEach(readLeg);
-      ['bookmaker', 'stake', 'totalOdds', 'status', 'cashoutAmount', 'betDate', 'eventDate',
+      ['bookmaker', 'stake', 'totalOdds', 'bk', 'status', 'cashoutAmount', 'betDate', 'eventDate',
         'tipster', 'confidence', 'estimatedProb', 'baseOdds', 'closingOdds', 'notes'].forEach(function (n) {
         var x = F(n); if (x) d[n] = x.value;
       });
@@ -608,6 +616,7 @@
         tipster: d.tipster, confidence: U.num(d.confidence), estimatedProb: U.num(d.estimatedProb),
         baseOdds: U.num(d.baseOdds), closingOdds: U.num(d.closingOdds), notes: d.notes || ''
       });
+      if (F('bk')) raw.bk = F('bk').value;
       // Freebet du portefeuille : '' = aucun ; absent = rien à changer (js/store.js).
       var fbSel = F('fbId');
       raw._fbId = !raw.isFreebet ? '' : fbSel ? fbSel.value : undefined;

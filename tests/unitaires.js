@@ -1149,6 +1149,69 @@ essai('mouvements et compte : même file que les paris (kind « mvt »), rendus 
 });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */
+essai('plusieurs bankrolls : chiffres de chacune, vue d\'ensemble = somme, nouveau pari dans l\'affichée, suppression = fusion dans la principale sans rien perdre, sauvegarde et tableur', () => {
+  const { BK, ls } = site();
+  const S = BK.Store, ST = BK.Stats;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 1000 });
+  assert.equal(S.multi(), false);
+  assert.equal(S.vue(), S.state, 'une seule bankroll : l\'état tel quel');
+  S.addBet(regle('pariP0001', 'Winamax', 50, 2, 'won', '2026-12-02'));
+  assert.throws(() => S.addBankroll({ nom: 'principale', initial: 100 }), /déjà/, 'nom de la principale pris');
+  assert.throws(() => S.addBankroll({ nom: 'Foot', initial: 0 }), /départ/);
+  const foot = S.addBankroll({ nom: 'Foot', initial: 200 });
+  assert.match(foot.id, /^b[a-z0-9]{5,15}$/);
+  assert.equal(S.multi(), true);
+  assert.deepEqual(brut(S.bankrolls().map(b => [b.id, b.nom, b.initial])), [['', 'Principale', 1000], [foot.id, 'Foot', 200]]);
+  assert.equal(S.scope(), '', 'la principale reste affichée');
+  // Pari ajouté depuis la bankroll affichée, ou rangé à la main.
+  S.setScope(foot.id);
+  assert.equal(ls.get('bk_scope_v1'), JSON.stringify(foot.id), 'gardée sur l\'appareil');
+  const f1 = S.addBet(regle('pariF0001', 'Betclic', 20, 1.5, 'lost', '2026-12-03'));
+  assert.equal(f1.bk, foot.id);
+  assert.equal(f1.bankrollBefore, 200, 'bankroll avant le pari : celle de Foot');
+  const p2 = S.addBet(Object.assign(regle('pariP0002', 'Winamax', 10, 3, 'won', '2026-12-04'), { bk: '' }));
+  assert.equal(p2.bk, undefined, 'principale : pas de clé');
+  S.addMvt({ type: 'depot', book: '', montant: 30 });
+  S.addMvt({ type: 'placement', book: 'Winamax', montant: 300 });
+  assert.equal(S.state.mvts.find(m => m.type === 'depot').bk, foot.id, 'dépôt dans l\'affichée');
+  assert.equal(S.state.mvts.find(m => m.type === 'placement').bk, undefined, 'un placement ne change aucune bankroll');
+  const cur = id => ST.currentBankroll(S.vue(id));
+  assert.deepEqual([cur(''), cur(foot.id), cur('*')], [1070, 210, 1280], 'principale 1000 + 50 + 20 ; Foot 200 − 20 + 30 ; somme');
+  assert.deepEqual(brut([S.vue('').bets.map(b => b.id), S.vue(foot.id).bets.map(b => b.id), S.vue('*').bets.length]), [['pariP0001', 'pariP0002'], ['pariF0001'], 3]);
+  assert.equal(S.vue('*').mvts.length, 2, 'vue d\'ensemble : tous les mouvements (soldes des sites)');
+  assert.equal(S.vue('bzzzzzz').scope, '', 'bankroll inconnue : la principale');
+  // Vue d'ensemble : un nouveau pari va dans la principale.
+  S.setScope('*');
+  assert.equal(S.scope(), '*');
+  assert.equal(S.addBet(regle('pariP0003', 'Winamax', 5, 2, 'pending')).bk, undefined);
+  // Renommer, changer un départ.
+  S.updateBankroll(foot.id, { nom: 'Football', initial: 250 });
+  S.updateBankroll('', { nom: 'Tennis' });
+  assert.deepEqual(brut(S.bankrolls().map(b => b.nom + ':' + b.initial)), ['Tennis:1000', 'Football:250']);
+  assert.throws(() => S.updateBankroll(foot.id, { nom: 'tennis' }), /déjà/);
+  // Sauvegarde relue ailleurs : bankrolls reprises avec leurs paris.
+  const sauv = brut(S.exportData());
+  const b2 = site().BK;
+  b2.Store.boot(null);
+  b2.Store.importData(sauv);
+  assert.deepEqual(brut([b2.Store.bankrolls().map(b => b.nom), ST.currentBankroll(b2.Store.vue(foot.id))]), [['Principale', 'Football'], 260], 'Football reprise (son départ, ses paris, son dépôt)');
+  // Tableur : dans la bankroll choisie.
+  S.importData({ bets: [regle('pariT0001', 'Unibet', 10, 2, 'won', '2026-12-05')] }, { essai: true, bk: foot.id });
+  assert.equal(S.state.bets.find(b => b.id === 'pariT0001').bk, foot.id);
+  // Suppression : paris, dépôt et départ rejoignent la principale ; total inchangé.
+  const avant = cur('*');
+  assert.equal(S.deleteBankroll(foot.id), 2);
+  assert.equal(S.multi(), false);
+  assert.equal(S.state.settings.initialBankroll, 1250);
+  assert.ok(S.state.bets.every(b => b.bk === undefined) && S.state.mvts.every(m => m.bk === undefined));
+  assert.equal(ST.currentBankroll(S.state), avant, 'rien ne se perd');
+  // Bankroll vide : simplement retirée.
+  const vide = S.addBankroll({ nom: 'Essai', initial: 50 });
+  S.deleteBankroll(vide.id);
+  assert.deepEqual([S.multi(), S.state.settings.initialBankroll], [false, 1250]);
+});
+
 (async () => {
   let ok = 0;
   const ko = [];
