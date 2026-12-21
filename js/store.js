@@ -148,6 +148,7 @@
     return c || str(v, 40) || null;
   }
 
+  var QUALIF_RX = /\s*[-–,]\s*(qualifications?|qualifying|qualif\.?|quals?)\s*$/i;
   function normSel(s, sportPari) {
     s = s || {};
     var sel = {
@@ -167,6 +168,8 @@
     else if (!sel.sport && sel.ev && sel.ev.sport) sel.sport = cleanSport(sel.ev.sport);
     else if (!sel.sport && sportPari && sportPari !== BK.Sports.MULTI) sel.sport = cleanSport(sportPari);
     if (!sel.comp) sel.comp = sel.mu ? str(sel.mu.tournament, 120) : sel.ev ? str(sel.ev.comp, 120) : '';
+    // Paris tennis d'avant : « Brisbane - Qualification » → « Brisbane ».
+    if (sel.mu) sel.comp = sel.comp.replace(QUALIF_RX, '');
     // Texte lisible recalculé depuis le marché structuré : l'historique, le
     // CSV et la recherche lisent les mêmes mots que la carte.
     var camps = sel.mu ? [sel.mu.pa, sel.mu.pb] : sel.ev ? [sel.ev.a, sel.ev.b] : BK.Sports.sides(sel.event);
@@ -192,7 +195,7 @@
       eventDate: str(b.eventDate, 10) || (sels[0].mu && sels[0].mu.day) || str(b.betDate, 10) || today,
       // Sport du pari : celui de ses lignes (« Multi-sports » si elles diffèrent).
       sport: BK.Sports.ofBet(sels) || cleanSport(b.sport) || 'Autre',
-      competition: str(b.competition, 120) || compDe(sels),
+      competition: (sels.every(function (x) { return x.mu; }) ? str(b.competition, 120).replace(QUALIF_RX, '') : str(b.competition, 120)) || compDe(sels),
       bookmaker: str(b.bookmaker, 40) || 'Autre',
       betType: ['simple', 'combine', 'systeme'].indexOf(b.betType) !== -1 ? b.betType : (sels.length > 1 ? 'combine' : 'simple'),
       selections: sels,

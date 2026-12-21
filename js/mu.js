@@ -62,6 +62,10 @@
     return 'Tour inconnu';
   }
 
+  /** « Brisbane - Qualification » → « Brisbane » (le tour dit déjà « Qualifications »). */
+  var QUALIF_RX = /\s*[-–,]\s*(qualifications?|qualifying|qualif\.?|quals?)\s*$/i;
+  function tournoi(nom) { return String(nom || '').replace(QUALIF_RX, '').trim(); }
+
   function num(v) { var n = U.num(v); return n == null ? null : n; }
   function pair(a, b) { return a == null && b == null ? null : [a == null ? null : a, b == null ? null : b]; }
 
@@ -74,7 +78,7 @@
     var start = H ? H.instant(m.commence) : null;
     var circuit = src === 'wta' ? (m.catTier === 'ITF' ? 'ITF' : 'WTA') : (m.level === 'CH' ? 'CH' : 'ATP');
     var tier = src === 'wta' ? (m.catTier || null) : (m.tierCode || null);
-    var qualif = m.qualif === true || /^q\d$/i.test(String(m.round || '').split(' - ').pop().trim());
+    var qualif = m.qualif === true || /^q\d$/i.test(String(m.round || '').split(' - ').pop().trim()) || QUALIF_RX.test(String(m.tournament || ''));
     var e = num(p.archetypeEdge != null ? p.archetypeEdge : m.archetypeEdge);
     var elo = num(p.eloProbA);
     var signal = p.signal === 'STRONG_VALUE' || p.signal === 'MODERATE_VALUE' ? p.signal : null;
@@ -83,7 +87,7 @@
       // premium_locked : posé par l'API de MatchUp sur les cartes réduites.
       full: m.premium_locked !== true,
       tierLabel: (TIER[src] || {})[tier] || null,
-      tournament: m.tournament || '', country: m.country || null,
+      tournament: tournoi(m.tournament), country: m.country || null,
       surface: m.surface || null, indoor: m.indoor === true ? true : m.indoor === false ? false : null,
       round: roundLabel(m.round), roundGroup: roundGroup(m.round, qualif), qualif: qualif,
       commence: m.commence || null, start: start == null ? null : start,

@@ -261,6 +261,9 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   await seConnecter(page, 'premium@exemple.fr', 'secret12');
   await voir(page, 'Connecté · MatchUp Premium ✓ (Bankroll inclus)');
   await attendre(page, () => BK.Caps.mu && BK.Store.mode === 'cloud', null, 'compte Premium branché');
+  // Sans aucun pari encore, un compte Premium n'a pas l'accroche « 20 paris offerts ».
+  await attendre(page, () => document.body.classList.contains('bk-compact'), null, 'accroche visiteur masquée');
+  assert.equal(await page.isVisible('.bk-head .badge-top'), false);
   await onglet(page, 'add');
   assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=prog]', 'aria-selected'), 'true');
   assert.doesNotMatch(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /🔒/);
@@ -591,6 +594,14 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   assert.deepEqual(fin, [['Hockey', 'won'], ['Hockey', 'won'], ['Football', 'won'], ['Multi-sports', 'won'], ['Football', 'pending'], ['MMA', 'won']]);
   const g = await page.evaluate(() => BK.Stats.global(BK.Store.state).profit);
   assert.equal(Math.round(g * 100) / 100, 11 + 32 + 8 + 26.1 + 15);
+  // Historique : filtre par sport (un combiné compte pour chacun de ses sports).
+  await onglet(page, 'hist');
+  assert.equal(await page.isVisible('#v-hist [data-h=circuit]'), false, 'pas de circuits tennis sans pari MatchUp');
+  await page.selectOption('#v-hist [data-h=sport]', 'Hockey');
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^2 paris · \+43,00 €$/);
+  await page.selectOption('#v-hist [data-h=sport]', 'Basketball');
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^1 pari · \+26,10 €$/);
+  await capture(page, '22-historique-sport');
 });
 
 scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai, offre, connexion, chaque état du compte)', async ({ page, monde }) => {

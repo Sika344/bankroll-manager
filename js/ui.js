@@ -263,7 +263,7 @@
     if (!S.bets.length && writable()) {
       var e0 = BK.Store.essai();
       z.innerHTML = alerts(g) + '<div class="empty"><div class="empty-ico">' + (caps().mu ? '🎾' : '💰') + '</div><h3>Aucun pari pour l\'instant</h3>' +
-        '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main pour les autres sports.'
+        '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
           : 'Ajoute ton premier pari en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div></div>';
@@ -327,7 +327,7 @@
   }
 
   /* ── Historique ───────────────────────────────────────────────────────── */
-  var H = { q: '', status: '', book: '', circuit: '', period: '', auto: '', limit: 60 };
+  var H = { q: '', status: '', sport: '', book: '', circuit: '', period: '', auto: '', limit: 60 };
 
   function hist() {
     var z = $('v-hist'); if (!z) return;
@@ -335,8 +335,9 @@
     var books = Array.from(new Set(S.bets.map(function (b) { return b.bookmaker; }).filter(Boolean))).sort();
     if (!z.querySelector('.filters')) {
       z.innerHTML = '<div class="filters">' +
-        '<input class="fin" data-h="q" placeholder="Rechercher un joueur, un tournoi…" value="' + esc(H.q) + '">' +
+        '<input class="fin" data-h="q" placeholder="Rechercher une équipe, un joueur, une compétition…" value="' + esc(H.q) + '">' +
         '<select class="fsel" data-h="status"><option value="">Tous les statuts</option>' + Object.keys(U.STATUS).map(function (k) { return '<option value="' + k + '"' + (H.status === k ? ' selected' : '') + '>' + esc(U.STATUS[k][0]) + '</option>'; }).join('') + '</select>' +
+        '<select class="fsel" data-h="sport"><option value="">Tous les sports</option></select>' +
         '<select class="fsel" data-h="book"><option value="">Tous les bookmakers</option></select>' +
         '<select class="fsel" data-h="circuit"><option value="">Tous les circuits</option><option value="ATP">ATP</option><option value="CH">Challenger</option><option value="WTA">WTA</option><option value="ITF">ITF</option><option value="none">Hors programme MatchUp</option></select>' +
         '<select class="fsel" data-h="period"><option value="">Toute la période</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">3 derniers mois</option><option value="365">12 derniers mois</option></select>' +
@@ -345,12 +346,24 @@
     }
     var bs = z.querySelector('[data-h=book]');
     bs.innerHTML = '<option value="">Tous les bookmakers</option>' + books.map(function (b) { return '<option' + (H.book === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('');
+    // Sports présents (un combiné compte pour chacun de ses sports).
+    var SPx = BK.Sports, sports = [];
+    S.bets.forEach(function (b) { (b.selections || []).forEach(function (x) { var sp = SPx.ofSel(x, b); if (sports.indexOf(sp) === -1) sports.push(sp); }); });
+    sports.sort(function (a, b) { return SPx.LIST.indexOf(a) - SPx.LIST.indexOf(b); });
+    if (H.sport && sports.indexOf(H.sport) === -1) sports.push(H.sport);
+    z.querySelector('[data-h=sport]').innerHTML = '<option value="">Tous les sports</option>' + sports.map(function (sp) {
+      return '<option value="' + esc(sp) + '"' + (H.sport === sp ? ' selected' : '') + '>' + SPx.icon(sp) + ' ' + esc(sp) + '</option>';
+    }).join('');
+    // Circuits du tennis MatchUp : seulement s'il y a des paris reliés au programme.
+    var avecMu = S.bets.some(function (b) { return (b.selections || []).some(function (x) { return x.mu; }); });
+    z.querySelector('[data-h=circuit]').classList.toggle('hide', !avecMu && !H.circuit);
     ['status', 'circuit', 'period', 'auto'].forEach(function (k) { var x = z.querySelector('[data-h=' + k + ']'); if (x) x.value = H[k]; });
 
     var q = U.normName(H.q), today = U.today();
     var list = S.bets.filter(function (b) {
       if (H.status && b.status !== H.status) return false;
       if (H.book && b.bookmaker !== H.book) return false;
+      if (H.sport && !(b.selections || []).some(function (x) { return SPx.ofSel(x, b) === H.sport; })) return false;
       if (H.auto === '1' && !b.autoSettled) return false;
       if (H.auto === '0' && (b.autoSettled || b.status === 'pending')) return false;
       if (H.circuit) {
@@ -362,7 +375,7 @@
         if (!d || U.dayDiff(d, today) > +H.period) return false;
       }
       if (q) {
-        var hay = U.normName([b.bookmaker, b.competition, b.notes, b.tipster].concat((b.selections || []).map(function (s) { return [s.event, s.pick, s.market, s.mu && s.mu.tournament].join(' '); })).join(' '));
+        var hay = U.normName([b.bookmaker, b.competition, b.sport, b.notes, b.tipster].concat((b.selections || []).map(function (s) { return [s.event, s.pick, s.market, s.comp, s.sport, s.mu && s.mu.tournament].join(' '); })).join(' '));
         if (hay.indexOf(q) === -1) return false;
       }
       return true;

@@ -52,7 +52,8 @@
     app.raf = requestAnimationFrame(function () {
       // Une fois des paris enregistrés, l'accroche d'accueil laisse la place
       // aux chiffres (sur téléphone elle occupait le premier écran).
-      document.body.classList.toggle('bk-compact', S.state.bets.length > 0);
+      // Un compte qui a l'accès (abonné, Premium) n'a pas besoin de l'accroche non plus.
+      document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces);
       UI.acct(); UI.syncBar(); UI.gate(); renderView();
     });
   }
