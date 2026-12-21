@@ -654,6 +654,51 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   await capture(page, '23-calendrier', '#v-ana .card.cal');
 });
 
+scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistrés', async ({ page }) => {
+  await ouvrir(page);
+  await page.click('#v-dash [data-act=demo]');
+  await voir(page, 'Exemple — données fictives', '#bk-sync');
+  const ex = await page.evaluate(() => {
+    const S = BK.Store.state, g = BK.Stats.global(S);
+    const coherent = S.bets.filter(b => b.selections.some(s => s.settle && s.settle.by === 'score')).every(b => b.selections.every(s => {
+      if (!s.settle) return true;
+      const sp = s.sport || b.sport, camps = BK.Sports.sides(s.event);
+      const txt = s.settle.score, duel = BK.Sports.kind(sp) === 'duel';
+      const r = duel ? { winner: txt === 'Nul' ? 'X' : txt.startsWith(camps[0]) ? 'A' : 'B' }
+        : (m => ({ a: +m[1], b: +m[2], ot: /après prol/.test(txt) ? (txt.includes('(' + camps[0]) ? 'A' : 'B') : null }))(/^(\d+)-(\d+)/.exec(txt));
+      return BK.Settle.evaluateAny(s.mk, r, sp) === s.result;
+    }));
+    return { n: S.bets.length, sports: [...new Set(S.bets.map(b => b.sport))].sort(), yield: g.yield, dd: g.maxDD.pct, clv: g.clvAvg,
+      statuts: [...new Set(S.bets.map(b => b.status))].sort(), combines: S.bets.filter(b => b.betType === 'combine').length,
+      value: BK.Stats.split(S, 'muValue').find(x => x.key === 'Dans le sens de la value'), coherent,
+      enregistre: localStorage.getItem('bk_device_v2') };
+  });
+  assert.equal(ex.n, 53);
+  assert.deepEqual(ex.sports, ['Basketball', 'Football', 'Hockey', 'MMA', 'Multi-sports', 'Rugby', 'Tennis']);
+  assert.ok(ex.yield > 0 && ex.yield < 6, 'profil modeste : yield ' + ex.yield);
+  assert.ok(ex.dd > 8, 'un vrai creux : ' + ex.dd + ' %');
+  assert.ok(ex.clv > 0 && ex.clv < 2, 'CLV réaliste : ' + ex.clv);
+  assert.deepEqual(ex.statuts, ['cashout', 'lost', 'pending', 'void', 'won']);
+  assert.equal(ex.combines, 3);
+  assert.ok(ex.value && ex.value.n < 5, 'aucun track record MatchUp fabriqué (moins de 5 paris)');
+  assert.ok(ex.coherent, 'chaque issue colle au score affiché');
+  assert.ok(!ex.enregistre || !JSON.parse(ex.enregistre).bets.length, 'rien d\'enregistré');
+  assert.match(await texte(page, '#v-dash'), /Yield \+4,3 % sur 585 € misés/i);
+  await capture(page, '26-exemple-tableau-de-bord');
+  await onglet(page, 'hist');
+  const sports = await page.$$eval('#v-hist [data-h=sport] option', o => o.map(x => x.textContent));
+  assert.ok(sports.length >= 7, 'filtre par sport : ' + sports.join(', '));
+  await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^\d+ paris/);
+  await onglet(page, 'ana');
+  await page.click('#v-ana [data-act=anatab][data-tab=sport]');
+  for (const sp of ['Football', 'Tennis', 'Basketball', 'Rugby']) await voir(page, sp, '#v-ana [data-z=classic]');
+  await capture(page, '27-exemple-analyse-sport', '#v-ana [data-z=classic]');
+  // Fin de l'exemple : retour à un site vide, rien n'a été gardé.
+  await page.click('#bk-gate [data-act=demo-stop]');
+  await attendre(page, () => BK.Store.mode === 'device' && BK.Store.state.bets.length === 0, null, 'retour au site vide');
+});
+
 /* ── Application installable, hors ligne ─────────────────────────────────── */
 /** Comme attendre(), pour une condition asynchrone (waitForFunction
  *  n'attend pas les promesses). */
@@ -876,6 +921,10 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
 
   await ouvrir(page);
   await verifier('visiteur, accueil');
+  await page.click('#v-dash [data-act=demo]');
+  await vues('exemple tous sports');
+  await page.click('#bk-gate [data-act=demo-stop]');
+  await attendre(page, () => BK.Store.mode === 'device' && !BK.Store.state.bets.length, null, 'fin de l\'exemple');
   await bankrollDeDepart(page, 500);
   await vues('visiteur');
   // Paris tous sports aux noms longs, puis la saisie des scores (retirés ensuite : l'essai compte 20 paris plus bas).
