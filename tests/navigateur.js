@@ -1003,6 +1003,173 @@ scenario('bilan partageable de l\'exemple du visiteur : marqué « Exemple ficti
     .then(u => fs.writeFileSync(path.join(CAPTURES, '42-bilan-exemple.png'), Buffer.from(u.split(',')[1], 'base64')));
 });
 
+scenario('mes bookmakers : soldes réels, dépôt et retrait avec leur effet sur la bankroll, freebet rappelé puis pris par un pari ; suivis par le compte, ancien serveur compris', async ({ page, monde }) => {
+  const jour = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + d * 864e5));
+  const paris = [
+    sim.pari(0, { bookmaker: 'Winamax', stake: 10, status: 'won' }),                      // +9,00
+    sim.pari(1, { bookmaker: 'Betclic', stake: 10, status: 'lost' }),                     // −10,00
+    sim.pari(2, { bookmaker: 'Winamax', stake: 20, status: 'pending', settledAt: null })  // 20,00 en jeu
+  ];
+  const c = await abonneProgramme(page, monde, 'soldes@exemple.fr', { paris });
+  await attendre(page, () => BK.Store.state.bets.length === 3, null, 'paris du compte');
+  const bk = () => page.evaluate(() => BK.Stats.currentBankroll(BK.Store.state));
+  assert.equal(await bk(), 999);
+  await onglet(page, 'dash');
+  // Rien de noté : une invitation, qu'on peut masquer ; « Mes bookmakers » reste dans Réglages.
+  await voir(page, 'Suis ton argent site par site', '#v-dash .sold-inv');
+  await capture(page, '43-soldes-invitation', '#v-dash .sold-inv');
+  await page.click('#v-dash .sold-inv [data-act=soldes-masquer]');
+  await voir(page, 'Masqué : « Mes bookmakers » reste dans Réglages.');
+  assert.equal(await page.locator('#v-dash .sold-inv').count(), 0);
+  await onglet(page, 'set');
+  await page.click('#v-set [data-act=soldes]');
+  const m = '#bk-modal';
+  await voir(page, 'Aucun site suivi pour l\'instant', m);
+  // Soldes réels recopiés des sites : l'écart est noté, la bankroll ne bouge pas.
+  await page.click(m + ' [data-s=reel]');
+  await voir(page, 'Recopie le solde affiché par chaque bookmaker', m);
+  await page.fill(m + ' input[name=r][data-book=Winamax]', '300');
+  await page.fill(m + ' input[name=r][data-book=Betclic]', '150');
+  await page.click(m + ' form[data-sf=reel] button[type=submit]');
+  await voir(page, '2 soldes enregistrés ✓');
+  assert.equal(await bk(), 999, 'les soldes réels ne changent pas la bankroll');
+  const tab = await texte(page, m + ' .sold-tab');
+  assert.match(tab, /Winamax 300,00 € 20,00 €/);
+  assert.match(tab, /Betclic 150,00 € —/);
+  assert.match(tab, /Betclic 150,00 € — Non réparti réserve, autres sites 529,00 € — Bankroll soldes \+ en jeu 999,00 € 20,00 €$/, 'soldes + en jeu = bankroll');
+  assert.equal(await page.locator(m + ' .sold-hors').count(), 0);
+  // Le même solde redonné : rien à noter.
+  await page.click(m + ' [data-s=reel]');
+  await page.fill(m + ' input[name=r][data-book=Winamax]', '300');
+  await page.click(m + ' form[data-sf=reel] button[type=submit]');
+  await voir(page, 'Soldes déjà à jour ✓');
+  assert.equal(await page.evaluate(() => BK.Store.state.mvts.length), 2);
+  // Dépôt : par défaut, de l'argent de la bankroll posé sur le site ; ou de l'argent en plus.
+  await page.click(m + ' [data-s=depot]');
+  const fd = m + ' form[data-sf=depot]';
+  assert.equal(await page.inputValue(fd + ' select[name=book]'), 'Winamax');
+  assert.equal(await page.isChecked(fd + ' input[name=orig][value=placement]'), true);
+  await page.fill(fd + ' input[name=montant]', '50');
+  assert.equal(await texte(page, fd + ' [data-z=effet]'), 'Ta bankroll ne change pas (999,00 €) : cet argent en faisait déjà partie.');
+  await page.fill(fd + ' input[name=montant]', '600');
+  assert.match(await texte(page, fd + ' [data-z=effet]'), /C'est plus que ton argent non réparti \(529,00 €\) : si c'est de l'argent en plus, choisis « Argent en plus »/);
+  await page.fill(fd + ' input[name=montant]', '50');
+  await page.check(fd + ' input[name=orig][value=depot]');
+  assert.equal(await texte(page, fd + ' [data-z=effet]'), 'Ta bankroll passe de 999,00 € à 1 049,00 €.');
+  // Hors bookmaker : pas de question, c'est de l'argent en plus.
+  await page.selectOption(fd + ' select[name=book]', '');
+  assert.equal(await page.isVisible(fd + ' [data-z=orig]'), false);
+  await page.selectOption(fd + ' select[name=book]', 'Winamax');
+  assert.equal(await page.isVisible(fd + ' [data-z=orig]'), true);
+  await capture(page, '44-soldes-depot', m + ' .bk-mbox', true);
+  await page.click(fd + ' button[type=submit]');
+  await voir(page, 'Dépôt noté ✓');
+  assert.equal(await bk(), 1049);
+  // Retrait : sorti de la bankroll par défaut ; plus que le solde du site, signalé.
+  await page.click(m + ' [data-s=retrait]');
+  const fr = m + ' form[data-sf=retrait]';
+  await page.selectOption(fr + ' select[name=book]', 'Betclic');
+  await page.fill(fr + ' input[name=montant]', '200');
+  assert.match(await texte(page, fr + ' [data-z=effet]'), /C'est plus que ton solde estimé chez Betclic \(150,00 €\)/);
+  await page.fill(fr + ' input[name=montant]', '100');
+  assert.equal(await texte(page, fr + ' [data-z=effet]'), 'Ta bankroll passe de 1 049,00 € à 949,00 €.');
+  await page.click(fr + ' button[type=submit]');
+  await voir(page, 'Retrait noté ✓');
+  assert.equal(await bk(), 949);
+  // Freebet reçu, valable deux jours.
+  await page.click(m + ' [data-s=freebet]');
+  const ff = m + ' form[data-sf=freebet]';
+  await page.selectOption(ff + ' select[name=book]', 'Winamax');
+  await page.fill(ff + ' input[name=montant]', '10');
+  await page.fill(ff + ' input[name=expire]', jour(2));
+  await page.click(ff + ' button[type=submit]');
+  await voir(page, 'Freebet ajouté ✓');
+  assert.match(await texte(page, m + ' .mvt:has-text("Freebet Winamax")'), /expire dans 2 jours 10,00 € FB/);
+  assert.equal(await bk(), 949, 'un freebet n\'est pas de l\'argent');
+  assert.match(await texte(page, m + ' .soldes'), /Argent en plus déposé : 50,00 € · sorti de la bankroll : 100,00 € · net récupéré : 50,00 €/);
+  await capture(page, '45-soldes-fenetre', m + ' .bk-mbox', true);
+  await page.click(m + ' [data-act=mclose]');
+  // Tableau de bord : la carte (revenue : des soldes sont notés) et le rappel du freebet.
+  await onglet(page, 'dash');
+  await voir(page, 'Freebet Winamax de 10,00 € : expire dans 2 jours.', '#v-dash .alert.fb');
+  const carte = await texte(page, '#v-dash .sold-c');
+  assert.match(carte, /Winamax 350,00 € 20 € en jeu · 🎁 10 € Betclic 50,00 € Non réparti 529,00 €/);
+  assert.match(carte, /🎁 1 freebet à utiliser · 10,00 € — Winamax 10,00 € expire dans 2 jours/);
+  await capture(page, '46-soldes-carte', '#v-dash .sold-c');
+  // Un pari : le solde du site en aide, une mise qui le dépasse signalée.
+  await onglet(page, 'add');
+  await page.click('#v-add .modes [data-mode=manual]');
+  const f = '#v-add [data-pane=manual] form';
+  await page.selectOption(f + ' select[name=bookmaker]', 'Winamax');
+  await page.fill(f + ' [data-f=event]', 'PSG - OM');
+  await page.selectOption(f + ' [data-f=type]', 'res');
+  await page.selectOption(f + ' [data-f=side]', 'A');
+  await page.fill(f + ' [data-f=odds]', '2,00');
+  await page.fill(f + ' input[name=stake]', '400');
+  await voir(page, 'Ta mise dépasse ton solde Winamax (350,00 €)', f);
+  assert.match(await texte(page, f + ' [data-z=aid]'), /solde Winamax 350,00 €/);
+  await capture(page, '47-soldes-mise', f + ' [data-z=aid]');
+  // Freebet coché : celui du portefeuille est proposé ; choisi, il donne la mise.
+  await page.fill(f + ' input[name=stake]', '');
+  await page.check(f + ' input[name=isFreebet]');
+  const fbId = await page.evaluate(() => BK.Soldes.freebets(BK.Store.state).dispo[0].id);
+  assert.equal(await page.inputValue(f + ' select[name=fbId]'), fbId, 'le freebet du site, proposé');
+  await page.selectOption(f + ' select[name=fbId]', '');
+  await page.selectOption(f + ' select[name=fbId]', fbId);
+  assert.equal(await page.inputValue(f + ' input[name=stake]'), '10');
+  assert.match(await texte(page, f + ' [data-z=aid]'), /^Freebet : rien de ta bankroll en jeu · gain potentiel 10,00 € · solde Winamax 350,00 €$/);
+  assert.equal(await page.locator(f + ' .warnline').count(), 0, 'ni solde dépassé ni garde-fou : un freebet ne coûte rien');
+  await capture(page, '48-soldes-pari-freebet', f + ' .fbpick');
+  await page.click(f + ' button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 4, null, 'pari freebet enregistré');
+  const pris = await page.evaluate(() => {
+    const o = BK.Soldes.freebets(BK.Store.state), b = BK.Store.state.bets.find(x => x.isFreebet);
+    return { dispo: o.dispo.length, utilise: o.utilises.length && o.utilises[0].betId === b.id, solde: BK.Soldes.site(BK.Store.state, 'Winamax').solde };
+  });
+  assert.deepEqual(pris, { dispo: 0, utilise: true, solde: 350 }, 'freebet utilisé, solde du site intact');
+  await onglet(page, 'dash');
+  assert.equal(await page.locator('#v-dash .alert.fb').count(), 0, 'plus de rappel');
+  // Le compte garde les mouvements à part des paris (serveur du 21/12)…
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'mouvements envoyés');
+  assert.equal(Array.from(c.paris.values()).filter(d => d.kind === 'mvt').length, 5);
+  const relu = async () => {
+    await page.reload();
+    await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte rebranché');
+    await onglet(page, 'dash');
+    return page.evaluate(() => ({ paris: BK.Store.state.bets.length, mvts: BK.Store.state.mvts.length, bk: BK.Stats.currentBankroll(BK.Store.state),
+      lignes: document.querySelectorAll('#v-dash .brow').length }));
+  };
+  assert.deepEqual(await relu(), { paris: 4, mvts: 5, bk: 949, lignes: 4 });
+  // … et un serveur d'avant, qui les mêle aux paris, ne trompe pas le site.
+  monde.mouvements = false;
+  assert.deepEqual(await relu(), { paris: 4, mvts: 5, bk: 949, lignes: 4 });
+  // Supprimer un mouvement (confirmé : l'essai accepte les confirmations) : la bankroll suit.
+  await page.click('#v-dash .sold-c .card-h [data-act=soldes]');
+  await page.click(m + ' .mvt:has-text("Retrait Betclic") [data-s=del]');
+  await voir(page, 'Supprimé');
+  assert.equal(await bk(), 1049);
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'suppression envoyée');
+  assert.equal(Array.from(c.paris.values()).filter(d => d.kind === 'mvt').length, 4);
+});
+
+scenario('mes bookmakers dans l\'exemple du visiteur : soldes et freebets fictifs, rien à modifier', async ({ page }) => {
+  await ouvrir(page);
+  await page.click('#v-dash [data-act=demo]');
+  await voir(page, 'Exemple — données fictives', '#bk-sync');
+  const v = await page.evaluate(() => { const x = BK.Soldes.vue(BK.Store.state); return { sites: x.sites.map(s => s.nom), somme: +(x.sites.reduce((a, s) => a + s.solde + s.enJeu, 0) + x.horsSites).toFixed(2), total: x.total, fb: x.fb.dispo.length }; });
+  assert.deepEqual(v.sites.slice().sort(), ['Betclic', 'PMU', 'Unibet', 'Winamax']);
+  assert.ok(Math.abs(v.somme - v.total) < 0.01, 'sites + non réparti = bankroll (au centime) : ' + v.somme + ' / ' + v.total);
+  assert.equal(v.fb, 2);
+  // Pas de rappel dans l'exemple (aucune alerte n'y est donnée) : la carte dit l'échéance.
+  assert.equal(await page.locator('#v-dash .alert').count(), 0);
+  assert.match(await texte(page, '#v-dash .sold-c'), /🎁 2 freebets à utiliser · 15,00 € — Unibet 5,00 € expire dans 2 jours/);
+  assert.equal(await page.locator('#v-dash .sold-c .row-btns').count(), 0, 'rien à modifier dans l\'exemple');
+  await page.click('#v-dash .sold-c .card-h [data-act=soldes]');
+  await voir(page, 'Freebets à utiliser', '#bk-modal');
+  assert.equal(await page.locator('#bk-modal [data-s]').count(), 0, 'ni formulaire ni suppression');
+  await capture(page, '49-soldes-exemple', '#bk-modal .bk-mbox', true);
+});
+
 scenario('conditions générales : page servie, même version que celle envoyée au paiement, lisible sur téléphone', async ({ page }) => {
   await ouvrir(page);
   const version = await page.evaluate(() => BK.CONF.CGV);
@@ -1543,6 +1710,24 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   await attendre(page, () => BK.Store.mode === 'device' && !BK.Store.state.bets.length, null, 'fin de l\'exemple');
   await bankrollDeDepart(page, 500);
   await vues('visiteur');
+  // Mes bookmakers : carte, fenêtre et chaque formulaire, avec un long nom de site.
+  await page.evaluate(() => {
+    const t = BK.U.today();
+    BK.Store.addMvts([{ type: 'placement', src: 'solde', book: 'Winamax', montant: 300, date: t, note: 'Solde réel : 300,00 €' },
+      { type: 'placement', src: 'solde', book: 'Parions Sport En Ligne (FDJ)', montant: 1234.56, date: t, note: 'Solde réel : 1 234,56 €' },
+      { type: 'freebet', book: 'Parions Sport En Ligne (FDJ)', montant: 15, date: t, expire: t, note: 'Offre de bienvenue du week-end de Ligue des champions' }]);
+  });
+  await onglet(page, 'dash');
+  await verifier('mes bookmakers, carte et rappel');
+  await page.click('#v-dash .sold-c .card-h [data-act=soldes]');
+  await verifier('mes bookmakers, fenêtre');
+  for (const f of ['depot', 'retrait', 'freebet', 'reel']) {
+    await page.click('#bk-modal [data-s=' + f + ']');
+    await verifier('mes bookmakers, formulaire ' + f);
+    await page.click('#bk-modal [data-s=vue]');
+  }
+  await fermer();
+  await page.evaluate(() => BK.Store.state.mvts.slice().forEach(m => BK.Store.deleteMvt(m.id)));
   await importerFichier(page, 'Suivi des paris de la saison 2026-2027 (version finale corrigée).csv', csvExcel());
   await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
   await page.click(APERCU + ' .imp-cols summary');

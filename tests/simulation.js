@@ -70,6 +70,8 @@ function creerMonde() {
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
     horsLigne: false,      // true : plus aucune réponse (le réseau est coupé)
     annuel: true,          // false : serveur d'avant la formule annuelle (ni « formules » ni écho)
+    mouvements: true,      // false : serveur d'avant le 21/12, qui rend les mouvements des bookmakers
+                           // (data.kind 'mvt') mêlés aux paris, dans « bets »
     programme: undefined,  // matchs de ?programme=1 : tableau, fonction (relue à chaque lecture),
                            // undefined = matchsTousSports(), null = serveur d'avant le programme
     lecturesProgramme: 0,
@@ -227,8 +229,11 @@ async function apiBankroll(route, m) {
     return rep(200, { v: 1, at: new Date().toISOString(), events: evs });
   }
   if (req.method() === 'GET') {
-    const bets = Array.from(c.paris.values()).map(d => ({ id: d.id, data: d, updated_at: d.updatedAt || null }));
-    return rep(200, Object.assign(etat(), { bets, settings: c.reglages, total: bets.length, server_time: new Date().toISOString() }));
+    const lignes = Array.from(c.paris.values()).map(d => ({ id: d.id, data: d, updated_at: d.updatedAt || null }));
+    if (!m.mouvements) return rep(200, Object.assign(etat(), { bets: lignes, settings: c.reglages, total: lignes.length, server_time: new Date().toISOString() }));
+    const mvt = l => l.data && l.data.kind === 'mvt';
+    const bets = lignes.filter(l => !mvt(l)), mouvements = lignes.filter(mvt);
+    return rep(200, Object.assign(etat(), { bets, mouvements, settings: c.reglages, total: bets.length, server_time: new Date().toISOString() }));
   }
   const op = String((corps && corps.op) || '');
   if (op === 'checkout' || op === 'portail' || op === 'verifier') {

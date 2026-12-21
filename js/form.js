@@ -234,6 +234,9 @@
     d.selections = d.selections && d.selections.length ? d.selections : (opts.allowEmpty ? [] : [{}]);
     var settings = BK.Store.state.settings;
     if (!d.bookmaker) d.bookmaker = settings.defaultBook || '';
+    // Freebet du portefeuille déjà relié à ce pari (édition) : choix gardé.
+    var lie = d.id && BK.Soldes ? BK.Soldes.freebetDe(BK.Store.state, d.id) : null;
+    if (lie) d.fbId = lie.id;
     var fid = 'f' + Math.random().toString(36).slice(2, 8);
 
     function books() {
@@ -288,6 +291,7 @@
         '<label><input type="checkbox" name="isFreebet"' + (d.isFreebet ? ' checked' : '') + '> Freebet</label>' +
         '<label><input type="checkbox" name="isBoost"' + (d.isBoost ? ' checked' : '') + '> Cote boostée</label>' +
         '</div>' +
+        '<div data-z="fb"></div>' +
         (full ? '<div class="grid3">' +
           '<label class="f"><span>Statut</span><select name="status">' + Object.keys(U.STATUS).map(function (k) { return opt(k, U.STATUS[k][2] + ' ' + U.STATUS[k][0], k === st); }).join('') + '</select></label>' +
           '<label class="f' + (st === 'cashout' ? '' : ' hide') + '" data-z="cashout"><span>Montant du cashout</span><input name="cashoutAmount" inputmode="decimal" value="' + esc(num(d.cashoutAmount)) + '"></label>' +
@@ -308,7 +312,24 @@
         '<button type="submit" class="btn btn-primary">' + esc(opts.saveLabel || 'Enregistrer le pari') + '</button>' +
         (opts.onCancel ? '<button type="button" class="btn btn-ghost" data-act="cancel">' + esc(opts.cancelLabel || 'Annuler') + '</button>' : '') +
         '</div></form>';
+      fbZone();
       aids();
+    }
+
+    /** Freebet du portefeuille (js/soldes.js) que ce pari utilise : proposé
+     *  quand la case Freebet est cochée ; par défaut celui du même site qui
+     *  expire le premier. */
+    function fbZone() {
+      var z = el.querySelector('[data-z=fb]');
+      if (!z) return;
+      var on = F('isFreebet') && F('isFreebet').checked;
+      var l = on && BK.Soldes && BK.Store.mode !== 'demo' ? BK.Soldes.choix(BK.Store.state, d.id) : [];
+      if (!l.length) { z.innerHTML = ''; return; }
+      var book = F('bookmaker') ? F('bookmaker').value : d.bookmaker;
+      var choisi = d.fbId != null ? d.fbId : ((l.filter(function (m) { return m.book === book; })[0] || {}).id || '');
+      z.innerHTML = '<label class="f fbpick"><span>🎁 Freebet de ton portefeuille</span><select name="fbId">' +
+        opt('', 'Aucun (pas dans mon portefeuille)', !choisi) +
+        l.map(function (m) { return opt(m.id, BK.Soldes.fbTexte(m), m.id === choisi); }).join('') + '</select></label>';
     }
 
     var form = function () { return el.querySelector('#' + fid); };
@@ -322,31 +343,40 @@
       var t = F('totalOdds');
       if (t) t.placeholder = autoOdds() ? U.odds(autoOdds()) + ' (auto)' : 'auto';
       var bk = BK.Stats.currentBankroll(BK.Store.state), cur = settings.currency;
-      var parts = [];
-      if (stake > 0 && bk > 0) {
+      var parts = [], fbOn = F('isFreebet') && F('isFreebet').checked;
+      // Freebet : la mise n'est pas prise sur la bankroll (ni %, ni garde-fou).
+      if (stake > 0 && fbOn) parts.push('Freebet : rien de ta bankroll en jeu');
+      else if (stake > 0 && bk > 0) {
         var pc = stake / bk * 100;
         parts.push('<b>' + U.fr(pc, 2) + ' %</b> de ta bankroll (' + U.money(bk, cur) + ')');
         if (settings.unitValue > 0) parts.push(U.fr(stake / settings.unitValue, 1) + ' u');
       }
-      if (stake > 0 && tot > 1) parts.push('gain potentiel <b>' + U.money(F('isFreebet') && F('isFreebet').checked ? stake * (tot - 1) : stake * tot, cur) + '</b>');
+      if (stake > 0 && tot > 1) parts.push('gain potentiel <b>' + U.money(fbOn ? stake * (tot - 1) : stake * tot, cur) + '</b>');
+      // Site suivi (js/soldes.js) : son solde, et une mise qui le dépasse.
+      var bookSel = F('bookmaker') && F('bookmaker').value;
+      var so = !d.id && bookSel && BK.Soldes && BK.Store.mode !== 'demo' ? BK.Soldes.soldeDe(BK.Store.state, bookSel) : null;
+      if (so) parts.push('solde ' + esc(bookSel) + ' <b>' + U.money(so.solde, cur) + '</b>');
       var p = U.num(F('estimatedProb') && F('estimatedProb').value);
       if (p > 0 && p < 100 && tot > 1) {
         var e = (p / 100 * tot - 1) * 100, kelly = Math.max(0, (p / 100 * tot - 1) / (tot - 1) * 100);
         parts.push('ton edge <b class="' + U.cls(e) + '">' + U.pct(e) + '</b> · Kelly ' + U.fr(kelly, 1) + ' %');
       }
       var warn = '';
+      if (so && !fbOn && stake > so.solde + 0.004) {
+        warn += '<div class="warnline">⚠️ Ta mise dépasse ton solde ' + esc(bookSel) + ' (' + U.money(so.solde, cur) + ') : un dépôt à noter dans « Mes bookmakers » ?</div>';
+      }
       var lim = U.num(settings.maxStakePct);
-      if (stake > 0 && bk > 0 && lim > 0 && stake / bk * 100 > lim + 1e-9) {
-        warn = '<div class="warnline">⚠️ Au-dessus de ta limite de ' + U.fr(lim, 1) + ' % par pari (Réglages → garde-fous).</div>';
+      if (stake > 0 && !fbOn && bk > 0 && lim > 0 && stake / bk * 100 > lim + 1e-9) {
+        warn += '<div class="warnline">⚠️ Au-dessus de ta limite de ' + U.fr(lim, 1) + ' % par pari (Réglages → garde-fous).</div>';
       }
       // « Se refaire » : nouvelle mise ≥ 2 fois l'habituelle, juste après des pertes.
-      var ch = !d.id && stake > 0 && !(F('isFreebet') && F('isFreebet').checked) && BK.Store.mode !== 'demo' ? BK.Stats.chasing(BK.Store.state, stake) : null;
+      var ch = !d.id && stake > 0 && !fbOn && BK.Store.mode !== 'demo' ? BK.Stats.chasing(BK.Store.state, stake) : null;
       if (ch) {
         warn += '<div class="warnline chase">✋ Tu as perdu ' + U.money(ch.perte, cur) + ' depuis hier, et cette mise fait ' + U.fr(ch.ratio, 1) +
           ' fois ta mise habituelle (' + U.money(ch.habituelle, cur) + '). Miser plus pour se refaire, c\'est le piège classique : prends le temps d\'y repenser.</div>';
       }
       if (!(bk > 0) && !settings.initialized) warn += '<div class="hintline">Renseigne ta bankroll de départ dans Réglages pour voir le % engagé.</div>';
-      z.innerHTML = (parts.length ? '= ' + parts.join(' · ') : '') + warn;
+      z.innerHTML = (parts.length ? (stake > 0 && fbOn ? '' : '= ') + parts.join(' · ') : '') + warn;
       d.selections.forEach(function (s, i) {
         var row = el.querySelector('.leg[data-i="' + i + '"]');
         if (!row) return;
@@ -467,6 +497,20 @@
         var c = el.querySelector('[data-z=cashout]');
         if (c) c.classList.toggle('hide', e.target.value !== 'cashout');
       }
+      if (e.target.name === 'fbId') {
+        d.fbId = e.target.value;
+        var fb = d.fbId ? (BK.Store.state.mvts || []).find(function (m) { return m.id === d.fbId; }) : null;
+        if (fb) {
+          var bs = F('bookmaker');
+          if (bs) {
+            if (!Array.prototype.some.call(bs.options, function (o) { return o.value === fb.book; })) bs.add(new Option(fb.book, fb.book));
+            bs.value = fb.book; d.bookmaker = fb.book;
+          }
+          var stIn = F('stake');
+          if (stIn && !U.num(stIn.value)) stIn.value = String(fb.montant).replace('.', ',');
+        }
+      }
+      if (e.target.name === 'isFreebet' || e.target.name === 'bookmaker') fbZone();
       aids();
     });
     el.addEventListener('click', function (e) {
@@ -540,6 +584,7 @@
         var x = F(n); if (x) d[n] = x.value;
       });
       ['isLive', 'isFreebet', 'isBoost'].forEach(function (n) { var x = F(n); if (x) d[n] = x.checked; });
+      if (F('fbId')) d.fbId = F('fbId').value;
     }
 
     function collect() {
@@ -563,6 +608,10 @@
         tipster: d.tipster, confidence: U.num(d.confidence), estimatedProb: U.num(d.estimatedProb),
         baseOdds: U.num(d.baseOdds), closingOdds: U.num(d.closingOdds), notes: d.notes || ''
       });
+      // Freebet du portefeuille : '' = aucun ; absent = rien à changer (js/store.js).
+      var fbSel = F('fbId');
+      raw._fbId = !raw.isFreebet ? '' : fbSel ? fbSel.value : undefined;
+      if (raw._fbId === undefined) delete raw._fbId;
       if (sels.length > 1 && raw.betType !== 'systeme') raw.betType = 'combine';
       if (sels.length === 1) raw.betType = 'simple';
       if (opts.full) {

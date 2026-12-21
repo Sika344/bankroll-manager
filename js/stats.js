@@ -36,24 +36,44 @@
 
   function initial(state) { return U.num(state.settings && state.settings.initialBankroll) || 0; }
 
+  /** Effet d'un mouvement sur la bankroll : un dépôt d'argent EN PLUS la
+   *  grossit, un retrait SORTI la diminue ; poser sur un site l'argent de la
+   *  bankroll (placement), ou un freebet, ne la change pas (js/soldes.js). */
+  function fluxOf(m) { return m.type === 'depot' ? U.num(m.montant) || 0 : m.type === 'retrait' ? -(U.num(m.montant) || 0) : 0; }
+  function flux(state) { return (state.mvts || []).reduce(function (a, m) { return a + fluxOf(m); }, 0); }
+
   function currentBankroll(state) {
-    return initial(state) + state.bets.filter(isSettled).reduce(function (a, b) { return a + betProfit(b); }, 0);
+    return initial(state) + flux(state) + state.bets.filter(isSettled).reduce(function (a, b) { return a + betProfit(b); }, 0);
   }
 
+  /** Points de la courbe : départ, puis chaque pari réglé et chaque dépôt ou
+   *  retrait (p.flux, à sa date, avant les paris du jour). */
   function curve(state) {
     var bk = initial(state);
     var pts = [{ value: bk, date: null, bet: null }];
-    state.bets.filter(isSettled).slice().sort(function (a, b) { return sortKey(a).localeCompare(sortKey(b)); })
-      .forEach(function (b) {
-        bk += betProfit(b);
-        pts.push({ value: +bk.toFixed(2), date: sortKey(b).slice(0, 10), bet: b });
+    var evts = state.bets.filter(isSettled).map(function (b) { return { k: sortKey(b), bet: b }; })
+      .concat((state.mvts || []).filter(function (m) { return fluxOf(m); }).map(function (m) { return { k: m.date, mvt: m }; }));
+    evts.sort(function (a, b) { return a.k.localeCompare(b.k) || (a.mvt ? -1 : 0) - (b.mvt ? -1 : 0); })
+      .forEach(function (e) {
+        if (e.mvt) {
+          var f = fluxOf(e.mvt);
+          bk += f;
+          pts.push({ value: +bk.toFixed(2), date: e.k.slice(0, 10), bet: null, mvt: e.mvt, flux: f });
+          return;
+        }
+        bk += betProfit(e.bet);
+        pts.push({ value: +bk.toFixed(2), date: e.k.slice(0, 10), bet: e.bet });
       });
     return pts;
   }
 
+  /** Plus forte baisse depuis un plus haut, dues aux paris seulement : un
+   *  dépôt ou un retrait déplace le plus haut d'autant (un retrait n'est
+   *  pas une perte, un dépôt n'efface pas une baisse). */
   function maxDrawdown(pts) {
     var peak = -Infinity, mdd = 0, pct = 0;
     pts.forEach(function (p) {
+      if (p.flux) { peak += p.flux; return; }
       if (p.value > peak) peak = p.value;
       var dd = peak - p.value;
       if (dd > mdd) { mdd = dd; pct = peak > 0 ? dd / peak * 100 : 0; }
@@ -305,10 +325,13 @@
     var monthBets = settled.filter(function (b) { return sortKey(b).slice(0, 7) === month; });
     var muBets = settled.filter(function (b) { var s = single(b); return s && s.mu; });
 
-    var ini = initial(state);
+    var ini = initial(state), fl = flux(state);
+    var depots = (state.mvts || []).filter(function (m) { return m.type === 'depot'; }).reduce(function (a, m) { return a + (U.num(m.montant) || 0); }, 0);
     return {
-      bankroll: ini + profit, initial: ini, profit: profit, staked: staked,
-      growth: ini > 0 ? profit / ini * 100 : null,
+      bankroll: ini + fl + profit, initial: ini, profit: profit, staked: staked,
+      flux: fl, depots: depots, retraits: depots - fl,
+      // Croissance : profit sur l'argent mis (départ + dépôts d'argent en plus).
+      growth: ini + depots > 0 ? profit / (ini + depots) * 100 : null,
       yield: staked > 0 ? profit / staked * 100 : null,
       nTotal: bets.length, nSettled: settled.length, nPending: pending.length,
       nWon: wins.length, nDecided: decided.length,
@@ -390,7 +413,7 @@
   BK.Stats = {
     MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE,
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
-    currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks,
+    currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks, flux: flux, fluxOf: fluxOf,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
     calMonths: calMonths, calendar: calendar, jourDe: jourDe,
     miseHabituelle: miseHabituelle, chasing: chasing, discipline: discipline

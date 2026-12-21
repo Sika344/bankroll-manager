@@ -31,6 +31,13 @@
      - accès qui s'arrête pendant la session (403) → les paris passent sur
        l'appareil automatiquement, la synchro s'arrête ;
      - synchro pas encore activée (table absente) → appareil, sans bruit.
+
+   MOUVEMENTS (21/12/2026) : dépôts, retraits, soldes réels et freebets des
+   bookmakers (js/soldes.js), dans S.state.mvts. Ils voyagent avec les paris
+   (mêmes lignes côté serveur, marquées kind: 'mvt', même file d'envoi), mais
+   ne sont JAMAIS des paris : le serveur les rend à part (« mouvements »), et
+   une réponse d'un serveur d'avant, qui les mêlerait aux paris, est triée
+   ici. Un mouvement ne compte pas dans l'essai gratuit.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -55,7 +62,8 @@
         pauseUntil: null, pauseStart: null,
         defaultBook: '', customBooks: [], initialized: false
       },
-      bets: []
+      bets: [],
+      mvts: []
     };
   }
 
@@ -116,11 +124,13 @@
 
   function readDevice() {
     var d = readLS(K.device, null) || {};
-    return { settings: cleanSettings(d.settings), bets: Array.isArray(d.bets) ? d.bets : [], meta: d.meta && typeof d.meta === 'object' ? d.meta : {} };
+    var t = trier(Array.isArray(d.bets) ? d.bets : []);
+    return { settings: cleanSettings(d.settings), bets: t.bets, mvts: (Array.isArray(d.mvts) ? d.mvts : []).filter(estMvt).concat(t.mvts),
+      meta: d.meta && typeof d.meta === 'object' ? d.meta : {} };
   }
   function writeDevice() {
     var d = S.device;
-    writeLS(K.device, { settings: d.settings, bets: d.bets, meta: d.meta, at: new Date().toISOString() });
+    writeLS(K.device, { settings: d.settings, bets: d.bets, mvts: d.mvts || [], meta: d.meta, at: new Date().toISOString() });
   }
   function persist() {
     if (S.mode === 'device') { writeDevice(); return; }
@@ -128,7 +138,7 @@
       // Copie locale du compte : un confort (affichage immédiat), le compte
       // garde tout. Mémoire pleine (gros import) : elle laisse la place à la
       // file d'envoi, et revient quand la file est vidée.
-      if (writeLS(K.cache(S.uid), { settings: S.state.settings, bets: S.state.bets, at: new Date().toISOString() }, true)) delete sansCopie[S.uid];
+      if (writeLS(K.cache(S.uid), { settings: S.state.settings, bets: S.state.bets, mvts: S.state.mvts || [], at: new Date().toISOString() }, true)) delete sansCopie[S.uid];
       else { removeLS(K.cache(S.uid)); sansCopie[S.uid] = true; }
     }
   }
@@ -244,6 +254,49 @@
     return c.length && c[0] && c.every(function (x) { return x === c[0]; }) ? c[0] : '';
   }
 
+  /* ── Mouvements des bookmakers ─────────────────────────────────────────
+     depot     : argent EN PLUS posé sur un site (la bankroll grossit) ;
+     retrait   : argent SORTI d'un site (la bankroll diminue) ;
+     placement : argent de la bankroll posé sur un site (montant > 0) ou
+                 repris d'un site et gardé (montant < 0) — la bankroll ne
+                 bouge pas ; c'est aussi l'écart d'un « solde réel » ;
+     freebet   : pari gratuit reçu (montant, date de fin), lié au pari qui
+                 l'a utilisé (betId). Pas de l'argent : rien ne bouge.
+     book '' : hors bookmaker (réserve de la bankroll). */
+  var MVT_TYPES = ['depot', 'retrait', 'placement', 'freebet'];
+  var JOUR_RX = /^\d{4}-\d{2}-\d{2}$/;
+  function normalizeMvt(m) {
+    m = m || {};
+    var now = new Date().toISOString(), type = MVT_TYPES.indexOf(m.type) !== -1 ? m.type : 'depot';
+    var montant = +(U.num(m.montant) || 0).toFixed(2);
+    if (type !== 'placement') montant = Math.abs(montant);
+    var o = {
+      kind: 'mvt', v: 1,
+      id: ID_RX.test(String(m.id || '')) ? String(m.id) : U.uid(),
+      type: type,
+      date: JOUR_RX.test(String(m.date || '')) ? m.date : U.today(),
+      book: str(m.book, 40),
+      montant: montant,
+      note: str(m.note, 200),
+      createdAt: m.createdAt || now,
+      updatedAt: now
+    };
+    if (type === 'freebet') {
+      o.expire = JOUR_RX.test(String(m.expire || '')) ? m.expire : null;
+      o.betId = ID_RX.test(String(m.betId || '')) ? String(m.betId) : null;
+    }
+    // Écart d'un « solde réel » (montant 0 permis : le site devient suivi).
+    if (type === 'placement' && m.src === 'solde') o.src = 'solde';
+    return o;
+  }
+  function estMvt(x) { return !!(x && x.kind === 'mvt'); }
+  /** Lignes du compte → paris d'un côté, mouvements de l'autre. */
+  function trier(rows) {
+    var bets = [], mvts = [];
+    (rows || []).forEach(function (x) { (estMvt(x) ? mvts : bets).push(x); });
+    return { bets: bets, mvts: mvts };
+  }
+
   /** Union par identifiant : à identifiant égal, la version la plus récente gagne. */
   function union(a, b) {
     var map = new Map();
@@ -308,7 +361,7 @@
     if (c) {
       S.uid = hint.uid; S.account = hint.uid;
       S.mode = 'cloud'; S.reason = null;
-      S.state = { settings: cleanSettings(c.settings), bets: c.bets };
+      S.state = { settings: cleanSettings(c.settings), bets: c.bets, mvts: c.mvts };
       S.sync = { status: 'loading', pending: queue().length, error: null, lastOk: null };
       computeOffers();
       emit('cache');
@@ -428,6 +481,7 @@
     var uid = S.uid, copie = false;
     if (S.mode === 'cloud' && uid) {
       S.device.bets = union(S.device.bets, S.state.bets);
+      S.device.mvts = union(S.device.mvts, S.state.mvts);
       if (!S.device.settings.initialized && S.state.settings && S.state.settings.initialized) S.device.settings = cleanSettings(S.state.settings);
       writeDevice();
       oublierFile(uid); removeLS(K.cache(uid));
@@ -508,13 +562,17 @@
   function cachedAccount(uid) {
     var c = readLS(K.cache(uid), null);
     if (!c && !queue(uid).length) return null;
-    var m = applyQueue((c && c.bets) || [], c && c.settings ? c.settings : null, uid);
-    return { bets: m.bets, settings: m.settings };
+    var m = applyQueue(((c && c.bets) || []).concat((c && c.mvts) || []), c && c.settings ? c.settings : null, uid);
+    var t = trier(m.bets);
+    return { bets: t.bets, mvts: t.mvts, settings: m.settings };
   }
   function rowsToBets(rows) {
     return (rows || []).map(function (row) { var d = Object.assign({}, row.data || {}); d.id = row.id; return d; })
       .filter(function (b) { return ID_RX.test(String(b.id || '')); });
   }
+  /** Toutes les lignes d'une réponse : paris et mouvements (rendus à part par
+   *  le serveur, ou mêlés aux paris par un serveur d'avant). */
+  function lignesDe(r) { return rowsToBets(r.bets).concat(rowsToBets(r.mouvements)); }
 
   function computeOffers() {
     S.offers.merge = 0;
@@ -537,7 +595,7 @@
     var c = cachedAccount(uid);
     if (c) {
       S.mode = 'cloud';
-      S.state = { settings: cleanSettings(c.settings), bets: c.bets };
+      S.state = { settings: cleanSettings(c.settings), bets: c.bets, mvts: c.mvts };
       S.sync = { status: 'loading', pending: queue().length, error: null, lastOk: null };
       computeOffers();
       emit('cache');
@@ -570,15 +628,15 @@
     if (!S.access.acces) {
       // Le serveur ne voit ni abonnement ni Premium : pas de synchro.
       if (S.mode === 'cloud') toDevice('free'); else useDevice('free');
-      offerCopy(uid, rowsToBets(r.bets), r.settings);
+      offerCopy(uid, lignesDe(r), r.settings);
       return false;
     }
     var serverSettings = r.settings ? r.settings : null;
-    var merged = applyQueue(rowsToBets(r.bets), serverSettings, uid);
-    var hadSettings = !!merged.settings;
+    var merged = applyQueue(lignesDe(r), serverSettings, uid);
+    var hadSettings = !!merged.settings, tri = trier(merged.bets);
     S.mode = 'cloud';
     S.reason = null;
-    S.state = { settings: cleanSettings(merged.settings || avant), bets: merged.bets };
+    S.state = { settings: cleanSettings(merged.settings || avant), bets: tri.bets, mvts: tri.mvts };
     // Compte sans réglages (première connexion) : on reprend ceux de l'appareil.
     if (!hadSettings && !(avant && avant.initialized) && S.device.settings.initialized && !queue(uid).some(function (x) { return x.op === 'set'; })) {
       S.state.settings = cleanSettings(S.device.settings);
@@ -608,11 +666,11 @@
     emit('access');
   }
 
-  function offerCopy(uid, serverBets, serverSettings) {
-    var local = cachedAccount(uid);
-    var bets = union(serverBets || [], local ? local.bets : []);
+  function offerCopy(uid, serverRows, serverSettings) {
+    var local = cachedAccount(uid), t = trier(serverRows);
+    var bets = union(t.bets, local ? local.bets : []), mvts = union(t.mvts, local ? local.mvts : []);
     var n = nouveaux(bets, S.device.bets).length;
-    S.offers.copy = n ? { uid: uid, n: n, bets: bets, settings: serverSettings || (local && local.settings) || null } : null;
+    S.offers.copy = n ? { uid: uid, n: n, bets: bets, mvts: mvts, settings: serverSettings || (local && local.settings) || null } : null;
     emit('offers');
   }
 
@@ -621,6 +679,7 @@
     if (S.mode !== 'cloud') return 0;
     var add = nouveaux(S.device.bets, S.state.bets);
     putMany(add);
+    putMvts(nouveaux(S.device.mvts, S.state.mvts));
     if (!S.state.settings.initialized && S.device.settings.initialized) {
       S.state.settings = cleanSettings(S.device.settings);
       persist();
@@ -629,8 +688,9 @@
     // Ils vivent maintenant sur le compte : l'appareil n'en garde pas de
     // seconde copie (sinon on les proposerait à nouveau, ou une version
     // périmée réapparaîtrait après la déconnexion).
-    var ids = new Set(S.state.bets.map(function (b) { return b.id; }));
+    var ids = new Set(S.state.bets.map(function (b) { return b.id; }).concat(S.state.mvts.map(function (m) { return m.id; })));
     S.device.bets = S.device.bets.filter(function (b) { return !ids.has(b.id); });
+    S.device.mvts = S.device.mvts.filter(function (m) { return !ids.has(m.id); });
     writeDevice();
     setFlag('mergeLater', S.uid, false);
     computeOffers();
@@ -646,6 +706,7 @@
     if (!o) return 0;
     var n = nouveaux(o.bets, S.device.bets).length;
     S.device.bets = union(S.device.bets, o.bets);
+    S.device.mvts = union(S.device.mvts, o.mvts || []);
     if (!S.device.settings.initialized && o.settings && o.settings.initialized) S.device.settings = cleanSettings(o.settings);
     writeDevice();
     oublierFile(o.uid); removeLS(K.cache(o.uid));
@@ -739,7 +800,7 @@
     if (S.mode !== 'demo') S._before = { mode: S.mode, state: S.state, sync: S.sync, uid: S.uid, reason: S.reason };
     clearTimeout(flushTimer);
     S.mode = 'demo';
-    S.state = { settings: cleanSettings(data.settings), bets: (data.bets || []).map(normalizeBet) };
+    S.state = { settings: cleanSettings(data.settings), bets: (data.bets || []).map(normalizeBet), mvts: (data.mvts || []).map(normalizeMvt) };
     S.sync = { status: 'demo', pending: 0, error: null, lastOk: null };
     emit('demo');
   }
@@ -771,6 +832,68 @@
   }
   function put(bet) { putMany([bet]); }
 
+  /** Écrit des mouvements (état + stockage + file), comme putMany. */
+  function putMvts(list) {
+    if (!list || !list.length) return;
+    var pos = new Map(S.state.mvts.map(function (m, i) { return [m.id, i]; }));
+    list.forEach(function (m) {
+      var i = pos.get(m.id);
+      if (i == null) { pos.set(m.id, S.state.mvts.length); S.state.mvts.push(m); } else S.state.mvts[i] = m;
+    });
+    persist();
+    enqueueMany(list.map(function (m) { return { op: 'up', id: m.id, data: m }; }));
+  }
+  /** Mouvement saisi (dépôt, retrait, solde réel, freebet). Pas borné par l'essai. */
+  function addMvt(raw) {
+    guard();
+    var m = normalizeMvt(raw);
+    while (S.state.mvts.some(function (x) { return x.id === m.id; }) || S.state.bets.some(function (b) { return b.id === m.id; })) m.id = U.uid();
+    if (!m.montant) { var e = new Error('Indique un montant.'); e.code = 'montant'; throw e; }
+    putMvts([m]);
+    emit('mvt');
+    return m;
+  }
+  /** Plusieurs mouvements d'un coup (soldes réels) : une seule mise à jour de l'écran. */
+  function addMvts(list) {
+    guard();
+    var out = (list || []).map(normalizeMvt).filter(function (m) { return m.montant || m.src === 'solde'; });
+    var pris = new Set(S.state.mvts.map(function (x) { return x.id; }).concat(S.state.bets.map(function (b) { return b.id; })));
+    out.forEach(function (m) { while (pris.has(m.id)) m.id = U.uid(); pris.add(m.id); });
+    putMvts(out);
+    if (out.length) emit('mvt');
+    return out;
+  }
+  function updateMvt(id, patch) {
+    guard();
+    var prev = S.state.mvts.find(function (m) { return m.id === id; });
+    if (!prev) return null;
+    var next = normalizeMvt(Object.assign({}, prev, patch, { id: prev.id, createdAt: prev.createdAt }));
+    putMvts([next]);
+    emit('mvt');
+    return next;
+  }
+  function deleteMvt(id) {
+    guard();
+    if (!S.state.mvts.some(function (m) { return m.id === id; })) return;
+    S.state.mvts = S.state.mvts.filter(function (m) { return m.id !== id; });
+    if (S.mode === 'device') S.device = S.state;
+    persist();
+    enqueue({ op: 'del', id: id });
+    emit('mvt');
+  }
+
+  /** Relie le pari betId au freebet fbId ('' : à aucun) ; un autre freebet
+   *  qu'il utilisait redevient disponible. */
+  function lierFreebet(betId, fbId) {
+    var out = [];
+    S.state.mvts.forEach(function (m) {
+      if (m.type !== 'freebet') return;
+      if (m.id === fbId && m.betId !== betId) out.push(normalizeMvt(Object.assign({}, m, { betId: betId })));
+      else if (m.id !== fbId && m.betId === betId) out.push(normalizeMvt(Object.assign({}, m, { betId: null })));
+    });
+    putMvts(out);
+  }
+
   function addBet(raw) {
     guard();
     var e = essai();
@@ -787,6 +910,7 @@
       bet.stakePercent = bk > 0 ? +(bet.stake / bk * 100).toFixed(2) : null;
     }
     put(bet);
+    if (raw && raw._fbId != null) lierFreebet(bet.id, bet.isFreebet ? String(raw._fbId) : '');
     emit('add');
     return bet;
   }
@@ -803,6 +927,8 @@
       if (patch.status === 'pending') { next.manualLock = false; next.selections = next.selections.map(function (s) { return Object.assign({}, s, { result: 'pending', settle: null }); }); }
     }
     put(next);
+    if (patch && patch._fbId != null) lierFreebet(next.id, next.isFreebet ? String(patch._fbId) : '');
+    else if (prev.isFreebet && !next.isFreebet) lierFreebet(next.id, '');
     emit('update');
     return next;
   }
@@ -841,7 +967,10 @@
     guard();
     S.state.bets = S.state.bets.filter(function (b) { return b.id !== id; });
     if (S.mode === 'device') S.device = S.state;
-    persist();
+    // Le freebet qu'il avait utilisé redevient disponible.
+    var libres = S.state.mvts.filter(function (m) { return m.type === 'freebet' && m.betId === id; })
+      .map(function (m) { return normalizeMvt(Object.assign({}, m, { betId: null })); });
+    if (libres.length) putMvts(libres); else persist();
     enqueue({ op: 'del', id: id });
     emit('delete');
   }
@@ -863,7 +992,7 @@
       S.state = defaults();
       persist();
     } else {
-      S.device.bets = []; S.device.settings = cleanSettings(null);
+      S.device.bets = []; S.device.mvts = []; S.device.settings = cleanSettings(null);
       writeDevice();
       S.state = S.device;
     }
@@ -900,7 +1029,7 @@
   /* ── Import / export ──────────────────────────────────────────────────── */
   function exportData() {
     return { app: 'Bankroll Manager', version: 2, exportedAt: new Date().toISOString(),
-      settings: S.state.settings, bets: S.state.bets };
+      settings: S.state.settings, bets: S.state.bets, mouvements: S.state.mvts || [] };
   }
 
   /** Accepte les sauvegardes de ce site et celles de la version de juillet
@@ -929,6 +1058,8 @@
       }
     }
     putMany(list);
+    // Mouvements d'une sauvegarde de ce site : repris tels quels (même id = remplacé).
+    if (Array.isArray(obj.mouvements)) putMvts(obj.mouvements.filter(function (m) { return m && typeof m === 'object'; }).map(normalizeMvt));
     var n = list.length;
     S.lastImport = { importes: n, refuses: refuses };
     if (obj.settings && (opts && opts.withSettings || !S.state.settings.initialized)) {
@@ -943,12 +1074,13 @@
   }
 
   BK.Store = Object.assign(S, {
-    K: K, defaults: defaults, normalizeBet: normalizeBet, cleanSettings: cleanSettings, on: on, emit: emit,
+    K: K, defaults: defaults, normalizeBet: normalizeBet, normalizeMvt: normalizeMvt, cleanSettings: cleanSettings, on: on, emit: emit,
     boot: boot, connect: connect, disconnect: disconnect, pull: pull, flush: flush, pendingWrites: pendingWrites,
     mergeDevice: mergeDevice, mergeLater: mergeLater, mergeDismissed: mergeDismissed,
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,
     addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet,
+    addMvt: addMvt, addMvts: addMvts, updateMvt: updateMvt, deleteMvt: deleteMvt,
     saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData, pause: pause, startPause: startPause,
     illimite: illimite, essai: essai, checkout: checkout, annuel: annuel, portail: portail, verifier: verifier,
     _queue: queue, _indisponible: indisponible, _union: union

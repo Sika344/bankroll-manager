@@ -183,7 +183,22 @@
       var day = U.addDays(today, c[0]);
       bets.push(pariScore('demo-combi-' + i, day, c[3].map(function (l) { return ligne(day, l[0], l[1], l[2], l[3], l[4], l[5]); }), c[1], c[2]));
     });
-    return { settings: { initialBankroll: 500, unitValue: 10, currency: 'EUR', initialized: true, maxStakePct: 5, lossStreakAlert: 5 }, bets: bets };
+    // Mes bookmakers : la bankroll de départ répartie sur quatre sites, une
+    // recharge, des gains mis de côté, deux freebets à utiliser.
+    var mv = function (id, j, type, book, montant, note, o) {
+      return Object.assign({ kind: 'mvt', id: 'demo-mvt-' + id, date: U.addDays(today, j), type: type, book: book, montant: montant, note: note || '' }, o || {});
+    };
+    var mvts = [
+      mv('w0', -60, 'placement', 'Winamax', 170, 'Répartition de départ'),
+      mv('b0', -60, 'placement', 'Betclic', 150, 'Répartition de départ'),
+      mv('u0', -60, 'placement', 'Unibet', 100, 'Répartition de départ'),
+      mv('p0', -60, 'placement', 'PMU', 80, 'Répartition de départ'),
+      mv('w1', -31, 'depot', 'Winamax', 100, 'Recharge'),
+      mv('b1', -12, 'retrait', 'Betclic', 60, 'Gains mis de côté'),
+      mv('fw', -20, 'freebet', 'Winamax', 10, 'Offre de bienvenue', { expire: U.addDays(today, 9) }),
+      mv('fu', -3, 'freebet', 'Unibet', 5, 'Pari remboursé', { expire: U.addDays(today, 2) })
+    ];
+    return { settings: { initialBankroll: 500, unitValue: 10, currency: 'EUR', initialized: true, maxStakePct: 5, lossStreakAlert: 5 }, bets: bets, mvts: mvts };
   }
 
   BK.Demo = { build: build };

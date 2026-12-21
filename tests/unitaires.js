@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -991,6 +991,161 @@ essai('bilan : périodes (mois, mois dernier en janvier, année), chiffres de la
   assert.deepEqual([tout.n, tout.nom], [8, 'Depuis le 28 novembre 2026']);
   // Sous 5 paris : pas de yield.
   assert.equal(BK.Bilan.donnees(state, 'mois-1', '2026-12-21').yield, null);
+});
+
+/* ── Mes bookmakers : mouvements, soldes, freebets (js/soldes.js) ────────── */
+const mvt = o => Object.assign({ type: 'depot', book: 'Winamax', montant: 50, date: '2026-12-01' }, o);
+const regle = (id, book, stake, odds, status, quand) => ({ id, selections: [{ event: 'A - B', pick: 'A', odds }], stake, totalOdds: odds, bookmaker: book,
+  status, settledAt: quand ? quand + 'T10:00:00.000Z' : null, eventDate: quand || '2026-12-20' });
+
+essai('mouvements : propres (type, signe, date), jamais des paris ni dans l\'essai ; bankroll, courbe et baisse max sans les dépôts ni retraits', () => {
+  const { BK } = site();
+  const S = BK.Store;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 500 });
+  const n = S.normalizeMvt({ type: 'retrait', montant: '-30,5', date: 'hier', book: 'Betclic', betId: 'x', expire: '2026-12-31' });
+  assert.deepEqual(brut([n.kind, n.type, n.montant, n.date, n.book, n.expire, n.betId]), ['mvt', 'retrait', 30.5, BK.U.today(), 'Betclic', null, null], 'pas de date de fin ni de pari hors freebet');
+  assert.deepEqual(brut(S.normalizeMvt({ type: 'placement', montant: -20, src: 'solde' })).montant, -20);
+  assert.equal(S.normalizeMvt({ type: 'placement', montant: -20, src: 'solde' }).src, 'solde');
+  const fb = S.normalizeMvt({ type: 'freebet', montant: 10, expire: '2026-12-31', betId: 'pari0001' });
+  assert.deepEqual(brut([fb.expire, fb.betId]), ['2026-12-31', 'pari0001']);
+  assert.equal(S.normalizeMvt({ type: '???' }).type, 'depot');
+  assert.throws(() => S.addMvt({ type: 'depot', montant: 0 }), e => e.code === 'montant');
+  S.addMvt(mvt({ type: 'placement', montant: 300, date: '2026-11-01' }));
+  S.addMvt(mvt({ type: 'freebet', montant: 10, expire: '2027-01-15' }));
+  assert.equal(S.essai().utilises, 0, 'un mouvement ne prend pas de place dans l\'essai');
+  assert.equal(S.state.bets.length, 0);
+  assert.equal(BK.Stats.currentBankroll(S.state), 500, 'poser l\'argent de la bankroll sur un site, ou un freebet : rien ne bouge');
+  // +100 gagné, 100 € retirés (sortis), −50 perdu : la baisse max vaut 50 (10 %), pas 150.
+  S.addBet(regle('pari00001', 'Winamax', 100, 2, 'won', '2026-11-05'));
+  S.addMvt(mvt({ type: 'retrait', montant: 100, date: '2026-11-06' }));
+  S.addBet(regle('pari00002', 'Winamax', 50, 2, 'lost', '2026-11-07'));
+  const g = BK.Stats.global(S.state);
+  assert.deepEqual(brut([g.bankroll, g.flux, g.depots, g.retraits, g.profit, +g.growth.toFixed(1)]), [450, -100, 0, 100, 50, 10]);
+  assert.deepEqual(brut(g.curve.map(p => p.value)), [500, 600, 500, 450]);
+  assert.equal(g.curve[2].mvt.type, 'retrait');
+  assert.deepEqual(brut([g.maxDD.value, +g.maxDD.pct.toFixed(1)]), [50, 10]);
+  // Un dépôt d'argent en plus grossit la bankroll, pas le profit ni le yield.
+  S.addMvt(mvt({ type: 'depot', montant: 200, date: '2026-11-08' }));
+  const g2 = BK.Stats.global(S.state);
+  assert.deepEqual(brut([g2.bankroll, g2.profit, g2.yield, +g2.growth.toFixed(2)]), [650, 50, g.yield, +(50 / 700 * 100).toFixed(2)]);
+});
+
+essai('soldes : site = posé + résultat de ses paris − mises en cours ; sites + non réparti = bankroll ; solde réel recalé sans toucher la bankroll', () => {
+  const { BK } = site();
+  const S = BK.Store, So = BK.Soldes;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 1000 });
+  S.addBet(regle('pariW0001', 'Winamax', 50, 2, 'won', '2026-12-02'));
+  S.addBet(regle('pariW0002', 'Winamax', 20, 1.8, 'pending'));
+  S.addBet(Object.assign(regle('pariW0003', 'Winamax', 15, 3, 'pending'), { isFreebet: true }));
+  S.addBet(regle('pariB0001', 'Betclic', 30, 1.9, 'lost', '2026-12-03'));
+  S.addBet(regle('pariU0001', 'Unibet', 10, 2, 'won', '2026-12-04'));
+  assert.equal(So.soldeDe(S.state, 'Winamax'), null, 'site jamais suivi');
+  S.addMvts([mvt({ type: 'placement', book: 'Winamax', montant: 400 }), mvt({ type: 'placement', book: 'Betclic', montant: 300 }),
+    mvt({ type: 'depot', book: 'Betclic', montant: 100 }), mvt({ type: 'retrait', book: 'Winamax', montant: 60 })]);
+  assert.deepEqual(brut(So.soldeDe(S.state, 'Winamax')), { nom: 'Winamax', solde: 370, enJeu: 20 }, 'le freebet en cours ne coûte rien');
+  assert.deepEqual(brut(So.site(S.state, 'Betclic')), { nom: 'Betclic', solde: 370, enJeu: 0 });
+  let v = So.vue(S.state);
+  assert.deepEqual(brut([v.total, v.horsSites, v.sites.map(x => x.nom).join()]), [1070, 310, 'Winamax,Betclic']);
+  assert.deepEqual(brut([v.depots, v.sortis]), [100, 60]);
+  // Soldes réels : Winamax 380 (écart +10), Unibet 200 (jamais suivi : son estimé vaut le résultat de ses paris, +10).
+  const ecart = (book, reel) => ({ type: 'placement', src: 'solde', book, montant: +(reel - So.site(S.state, book).solde).toFixed(2) });
+  S.addMvts([ecart('Winamax', 380), ecart('Unibet', 200), ecart('PMU', 0)]);
+  v = So.vue(S.state);
+  assert.deepEqual(brut(v.sites.map(x => [x.nom, x.solde])), [['Winamax', 380], ['Betclic', 370], ['Unibet', 200], ['PMU', 0]]);
+  assert.deepEqual(brut([v.total, v.horsSites]), [1070, 100], 'la bankroll ne bouge pas ; le non réparti paie l\'écart');
+  assert.equal(So.libelle(S.state.mvts.find(m => m.book === 'Unibet')), 'Solde Unibet recalé');
+  // Plus sur les sites que dans la bankroll : non réparti négatif (le site propose d'ajouter l'écart en dépôt).
+  S.addMvts([ecart('Betclic', 600)]);
+  assert.equal(So.vue(S.state).horsSites, -130);
+  S.addMvt({ type: 'depot', book: '', montant: 130 });
+  assert.deepEqual(brut([So.vue(S.state).horsSites, So.vue(S.state).total]), [0, 1200]);
+});
+
+essai('freebets : à utiliser, bientôt expirés, utilisés par un pari (lien), libérés si le pari est supprimé ou n\'est plus un freebet', () => {
+  const { BK } = site();
+  const S = BK.Store, So = BK.Soldes, J = BK.U.today(), plus = n => BK.U.addDays(J, n);
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 100 });
+  const A = S.addMvt({ type: 'freebet', book: 'Winamax', montant: 10, expire: plus(2) });
+  S.addMvt({ type: 'freebet', book: 'Betclic', montant: 5, expire: plus(-1) });
+  const C = S.addMvt({ type: 'freebet', book: 'Unibet', montant: 20 });
+  let f = So.freebets(S.state);
+  assert.deepEqual(brut([f.dispo.map(m => m.book), f.expires.map(m => m.book), f.utilises.length, f.total]), [['Winamax', 'Unibet'], ['Betclic'], 0, 30]);
+  assert.deepEqual(brut(So.bientot(S.state).map(m => m.id)), [A.id]);
+  assert.match(So.alertes(S.state)[0], /^🎁 Freebet Winamax de 10,00\s€ : expire dans 2 jours\.$/);
+  assert.equal(BK.Stats.currentBankroll(S.state), 100, 'un freebet n\'est pas de l\'argent');
+  const bet = S.addBet(Object.assign(pari(1), { isFreebet: true, _fbId: A.id }));
+  assert.equal(S.state.mvts.find(m => m.id === A.id).betId, bet.id);
+  assert.deepEqual(brut(So.freebets(S.state).dispo.map(m => m.id)), [C.id]);
+  assert.deepEqual(brut(So.choix(S.state, bet.id).map(m => m.id)), [A.id, C.id], 'le sien en tête, puis les disponibles');
+  assert.equal(So.freebetDe(S.state, bet.id).id, A.id);
+  S.updateBet(bet.id, { isFreebet: false });
+  assert.equal(S.state.mvts.find(m => m.id === A.id).betId, null, 'plus un freebet : libéré');
+  S.updateBet(bet.id, { isFreebet: true, _fbId: C.id });
+  assert.deepEqual(brut([S.state.mvts.find(m => m.id === C.id).betId, S.state.mvts.find(m => m.id === A.id).betId]), [bet.id, null]);
+  S.updateBet(bet.id, { _fbId: A.id });
+  assert.deepEqual(brut([S.state.mvts.find(m => m.id === A.id).betId, S.state.mvts.find(m => m.id === C.id).betId]), [bet.id, null], 'un seul freebet par pari');
+  S.deleteBet(bet.id);
+  assert.equal(S.state.mvts.find(m => m.id === A.id).betId, null, 'pari supprimé : freebet de nouveau disponible');
+  assert.deepEqual(brut(So.freebets(S.state).dispo.map(m => m.id)), [A.id, C.id]);
+});
+
+essai('mouvements et compte : même file que les paris (kind « mvt »), rendus à part par le serveur, triés si un ancien serveur les mêle aux paris ; copie locale, coupure, sauvegarde', async () => {
+  const rows = [
+    { id: 'pari00001', data: { id: 'pari00001', status: 'won', selections: [{ event: 'A - B' }], stake: 10, totalOdds: 2, bookmaker: 'Winamax' } },
+    { id: 'mvt000001', data: { kind: 'mvt', id: 'mvt000001', type: 'depot', book: 'Winamax', montant: 50, date: '2026-12-01' } }
+  ];
+  const a = site(m => (m === 'GET' ? { status: 200, data: etat({ acces: true, bets: [rows[0]], mouvements: [rows[1]] }) } : { status: 200, data: { ok: true } }));
+  a.BK.Store.boot(null);
+  await a.BK.Store.connect('u1');
+  assert.deepEqual(brut([a.BK.Store.state.bets.map(x => x.id), a.BK.Store.state.mvts.map(x => x.id)]), [['pari00001'], ['mvt000001']]);
+  const b = site(m => (m === 'GET' ? { status: 200, data: etat({ acces: true, bets: rows }) } : { status: 200, data: { ok: true } }));
+  b.BK.Store.boot(null);
+  await b.BK.Store.connect('u1');
+  assert.deepEqual(brut([b.BK.Store.state.bets.map(x => x.id), b.BK.Store.state.mvts.map(x => x.id)]), [['pari00001'], ['mvt000001']], 'ancien serveur : trié ici');
+  // Envoi : op « upsert » des paris, marqué kind « mvt ».
+  const m = a.BK.Store.addMvt({ type: 'retrait', book: 'Winamax', montant: 20 });
+  await a.BK.Store.flush();
+  const up = a.envois.find(e => e.corps && e.corps.op === 'upsert' && e.corps.bets.some(x => x.id === m.id));
+  assert.equal(up.corps.bets.find(x => x.id === m.id).data.kind, 'mvt');
+  const d = a.BK.Store.addMvt({ type: 'depot', book: 'Winamax', montant: 5 });
+  a.BK.Store.deleteMvt(d.id);
+  await a.BK.Store.flush();
+  assert.ok(a.envois.some(e => e.corps && e.corps.op === 'delete' && e.corps.ids.indexOf(d.id) !== -1), 'suppression envoyée');
+  // Copie locale relue (rechargement) : mouvements à part.
+  a.BK.Store.boot({ uid: 'u1' });
+  assert.deepEqual(brut([a.BK.Store.state.bets.length, a.BK.Store.state.mvts.map(x => x.id).sort()]), [1, ['mvt000001', m.id].sort()]);
+  // Hors connexion : le mouvement attend dans la file, relu à part au rechargement.
+  let enLigne = true;
+  const c = site(mt => (mt === 'GET' ? { status: 200, data: etat({ acces: true, bets: [rows[0]], mouvements: [rows[1]] }) } : enLigne ? { status: 200, data: { ok: true } } : { status: 503, data: { error: 'panne' } }));
+  c.BK.Store.boot(null);
+  await c.BK.Store.connect('u1');
+  enLigne = false;
+  const f = c.BK.Store.addMvt({ type: 'freebet', book: 'Unibet', montant: 5 });
+  await c.BK.Store.flush();
+  assert.equal(c.BK.Store.pendingWrites(), 1);
+  c.BK.Store.boot({ uid: 'u1' });
+  assert.ok(c.BK.Store.state.mvts.some(x => x.id === f.id) && !c.BK.Store.state.bets.some(x => x.id === f.id));
+  // Accès coupé (403) : les mouvements passent sur l'appareil avec les paris.
+  const e = site((mt) => (mt === 'GET' ? { status: 200, data: etat({ acces: true, bets: [rows[0]], mouvements: [rows[1]] }) } : { status: 403, data: { error: 'acces_requis' } }));
+  e.BK.Store.boot(null);
+  await e.BK.Store.connect('u1');
+  e.BK.Store.addMvt({ type: 'depot', book: 'Betclic', montant: 10 });
+  await e.BK.Store.flush();
+  assert.equal(e.BK.Store.mode, 'device');
+  assert.deepEqual(brut([e.BK.Store.state.bets.length, e.BK.Store.state.mvts.length, e.BK.Store.essai().utilises]), [1, 2, 1]);
+  // Sauvegarde JSON : les mouvements partent et reviennent.
+  const sauv = brut(e.BK.Store.exportData());
+  assert.equal(sauv.mouvements.length, 2);
+  const g = site();
+  g.BK.Store.boot(null);
+  g.BK.Store.importData(sauv);
+  assert.deepEqual(brut([g.BK.Store.state.bets.length, g.BK.Store.state.mvts.length]), [1, 2]);
+  // Tout effacer : mouvements compris.
+  await g.BK.Store.resetAll();
+  assert.equal(g.BK.Store.state.mvts.length, 0);
 });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */

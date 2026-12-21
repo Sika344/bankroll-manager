@@ -334,6 +334,8 @@
         case 'mclose': UI.closeModal(); break;
         case 'pause': UI.pauseModal(b.dataset.j); break;
         case 'bilan': BK.Bilan.ouvrir(); break;
+        case 'soldes': BK.Soldes.ouvrir(b.dataset.f, b.dataset.book); break;
+        case 'soldes-masquer': BK.Soldes.masquer(); BK.UI.toast('Masqué : « Mes bookmakers » reste dans Réglages.', 'info'); renderView(); break;
         case 'pause-ok': {
           var pz = S.startPause(+b.dataset.j || 7);
           UI.closeModal();
