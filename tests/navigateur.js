@@ -27,7 +27,9 @@ const MOBILE = !!process.env.MOBILE;
 const CAPTURES = process.env.CAPTURES || '';
 const ECHECS = path.join(os.tmpdir(), 'bankroll-essais');
 const scenarios = [];
-function scenario(nom, fn) { scenarios.push({ nom, fn }); }
+/** o.sw : le travailleur hors ligne (sw.js) peut s'installer ; bloqué
+ *  ailleurs, pour que chaque scénario parte d'un navigateur neuf. */
+function scenario(nom, fn, o) { scenarios.push({ nom, fn, o: o || {} }); }
 
 /* ── Outils ──────────────────────────────────────────────────────────────── */
 async function ouvrir(page, suite) {
@@ -652,6 +654,191 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   await capture(page, '23-calendrier', '#v-ana .card.cal');
 });
 
+/* ── Application installable, hors ligne ─────────────────────────────────── */
+/** Comme attendre(), pour une condition asynchrone (waitForFunction
+ *  n'attend pas les promesses). */
+async function attendreAsync(page, fn, quoi, arg) {
+  const fin = Date.now() + T;
+  while (Date.now() < fin) {
+    if (await page.evaluate(fn, arg).catch(() => false)) return;
+    await page.waitForTimeout(150);
+  }
+  throw new Error('Attendu en vain : ' + quoi);
+}
+/** Le travailleur hors ligne contrôle la page et garde la page ET tous ses fichiers. */
+async function horsLignePret(page) {
+  await attendre(page, () => navigator.serviceWorker && navigator.serviceWorker.controller, null, 'travailleur hors ligne actif');
+  await attendreAsync(page, async () => {
+    const k = (await (await caches.open('bankroll-manager-1')).keys()).map(r => r.url);
+    const fichiers = [...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=manifest]')]
+      .map(e => e.src || e.href).filter(u => u.startsWith(location.origin));
+    return k.includes(new URL('./', location.href).href) && fichiers.length > 15 && fichiers.every(u => k.includes(u));
+  }, 'site gardé sur l\'appareil');
+}
+async function couper(ctx, monde, coupe) {
+  monde.horsLigne = coupe;
+  await ctx.setOffline(coupe);
+}
+/** Le navigateur annonce qu'il sait installer (Chrome, Edge, Android). */
+async function inviteInstallation(page) {
+  return page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = () => { window.__invites = (window.__invites || 0) + 1; };
+    e.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+}
+
+scenario('application : manifeste et icônes, installation depuis Réglages, rappel discret sur téléphone', async ({ page }) => {
+  await ouvrir(page);
+  const m = await page.evaluate(async () => {
+    const lien = document.querySelector('link[rel=manifest]');
+    const j = await (await fetch(lien.href)).json();
+    const image = async src => {
+      const r = await fetch(new URL(src, lien.href));
+      const b = await r.blob();
+      const im = new Image();
+      im.src = URL.createObjectURL(b);
+      await im.decode();
+      return { ok: r.ok, type: b.type, dim: im.naturalWidth + 'x' + im.naturalHeight };
+    };
+    const icones = [];
+    for (const i of j.icons) icones.push(Object.assign({ sizes: i.sizes, purpose: i.purpose }, await image(i.src)));
+    return { j, icones, pomme: await image(document.querySelector('link[rel=apple-touch-icon]').getAttribute('href')),
+      favicon: await image(document.querySelector('link[rel=icon][type="image/svg+xml"]').getAttribute('href')),
+      depart: new URL(j.start_url, lien.href).href, portee: new URL(j.scope, lien.href).href };
+  });
+  assert.equal(m.j.name, 'Bankroll Manager');
+  assert.equal(m.j.short_name, 'Bankroll');
+  assert.equal(m.j.display, 'standalone');
+  assert.equal(m.j.lang, 'fr');
+  assert.equal(m.depart, sim.SITE);
+  assert.equal(m.portee, sim.SITE);
+  for (const i of m.icones) {
+    assert.ok(i.ok, 'icône ' + i.sizes);
+    assert.equal(i.type, 'image/png');
+    assert.equal(i.dim, i.sizes, 'taille réelle de l\'icône ' + i.sizes);
+  }
+  assert.ok(m.icones.some(i => i.sizes === '192x192' && i.purpose === 'any'), 'icône 192');
+  assert.ok(m.icones.some(i => i.sizes === '512x512' && i.purpose === 'any'), 'icône 512');
+  assert.ok(m.icones.some(i => i.purpose === 'maskable'), 'icône masquable (Android)');
+  assert.equal(m.pomme.dim, '180x180', 'icône iPhone');
+  assert.equal(m.favicon.type, 'image/svg+xml');
+  assert.deepEqual(m.j.shortcuts.map(r => r.url), ['./#add', './#hist', './#ana']);
+
+  // Rappel du tableau de bord : téléphone seulement, une fois le site adopté (5 paris).
+  await bankrollDeDepart(page, 500);
+  await ajouterParis(page, 4);
+  await onglet(page, 'dash');
+  assert.equal(await page.locator('#v-dash .inst').count(), 0, 'pas de rappel avant 5 paris');
+  await ajouterParis(page, 1);
+  await page.waitForTimeout(200);
+  if (!MOBILE) {
+    assert.equal(await page.locator('#v-dash .inst').count(), 0, 'pas de rappel sur ordinateur');
+  } else {
+    // iPhone : pas d'invite du navigateur → la marche à suivre, dans Réglages.
+    await voir(page, 'Installe l\'appli', '#v-dash .inst');
+    await capture(page, '25-rappel-installation', '#v-dash .inst');
+    await page.click('#v-dash .inst [data-act=go]');
+    await attendre(page, () => !document.getElementById('v-set').hidden, null, 'Réglages');
+    await voir(page, 'Sur l\'écran d\'accueil', '#bk-app');
+    assert.match(await texte(page, '#bk-app'), /exporte ta sauvegarde \(JSON\)/, 'données à part de Safari : dit comment les retrouver');
+    await onglet(page, 'dash');
+    assert.equal(await inviteInstallation(page), true, 'pas de bandeau surprise du navigateur');
+    await page.click('#v-dash .inst [data-act=installer]');
+    await attendre(page, () => window.__invites === 1, null, 'fenêtre d\'installation du navigateur');
+    // Une invite ne sert qu'une fois ; refus définitif d'un geste.
+    await page.click('#v-dash .inst [data-act=installer-non]');
+    await attendre(page, () => !document.querySelector('#v-dash .inst'), null, 'rappel fermé');
+    await page.reload({ waitUntil: 'load' });
+    await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'rechargement');
+    await inviteInstallation(page);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#v-dash .inst').count(), 0, 'rappel refusé : plus jamais');
+  }
+
+  // Réglages : la marche à suivre, ou le bouton quand le navigateur sait installer.
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'rechargement');
+  await onglet(page, 'set');
+  const carte = await texte(page, '#bk-app');
+  if (MOBILE) assert.match(carte, /Partager.*Sur l'écran d'accueil/);
+  else assert.match(carte, /Ajouter à l'écran d'accueil/);
+  assert.equal(await page.locator('#bk-app [data-act=installer]').count(), 0, 'pas de bouton sans invite du navigateur');
+  await capture(page, '24-reglages-application', '#bk-app');
+  assert.equal(await inviteInstallation(page), true);
+  await page.click('#bk-app [data-act=installer]');
+  await attendre(page, () => window.__invites === 1, null, 'fenêtre d\'installation du navigateur');
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await voir(page, 'Application installée\u00a0: ouvre-la depuis ton écran d\'accueil.', '#bk-app');
+  await voir(page, 'Application installée ✓', '#bk-toasts');
+});
+
+scenario('hors ligne : le site s\'ouvre sans réseau, avec ses paris, et en ajoute', async ({ page, ctx, monde }) => {
+  await ouvrir(page);
+  await bankrollDeDepart(page, 500);
+  await ajouterParis(page, 2);
+  await horsLignePret(page);
+  await couper(ctx, monde, true);
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && BK.Store.state.bets.length === 2, null, 'site ouvert hors ligne avec ses paris');
+  // Hors ligne : tout le site répond (graphiques compris), et un pari s'ajoute à la main.
+  for (const v of ['hist', 'ana', 'set', 'add']) await onglet(page, v);
+  const f = '#v-add [data-pane=manual] form';
+  await page.selectOption(f + ' [data-f=sport]', 'Football');
+  await page.fill(f + ' [data-f=event]', 'Lens - Lille');
+  await page.selectOption(f + ' [data-f=type]', 'res');
+  await page.selectOption(f + ' [data-f=side]', 'A');
+  await page.fill(f + ' [data-f=odds]', '2,10');
+  await page.fill(f + ' input[name=stake]', '10');
+  await page.click(f + ' button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 3, null, 'pari ajouté hors ligne');
+  // Toujours hors ligne : rouvert, il a bien gardé les 3 paris.
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && BK.Store.state.bets.length === 3, null, 'paris gardés hors ligne');
+  // Retour du réseau : la page vient du réseau, rien n'a bougé.
+  await couper(ctx, monde, false);
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && BK.Store.state.bets.length === 3, null, 'retour du réseau');
+  // Nouvelle version mise en ligne : servie tout de suite, gardée pour le
+  // hors-ligne, l'ancienne effacée.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const v = /\?v=(\w+)/.exec(html)[1];
+  await ctx.route(u => /^\/bankroll-manager\/(index\.html)?$/.test(u.pathname), route => monde.horsLigne ? route.abort('internetdisconnected')
+    : route.fulfill({ status: 200, body: html.split('?v=' + v).join('?v=29990101a'), headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && [...document.scripts].some(e => /v=29990101a/.test(e.src)), null, 'nouvelle version servie');
+  await attendreAsync(page, async a => {
+    const k = (await (await caches.open('bankroll-manager-1')).keys()).map(r => r.url);
+    return k.some(u => u.includes('v=29990101a')) && !k.some(u => u.includes('v=' + a));
+  }, 'nouvelle version gardée, ancienne effacée', v);
+  await couper(ctx, monde, true);
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && BK.Store.state.bets.length === 3 &&
+    [...document.scripts].some(e => /v=29990101a/.test(e.src)), null, 'nouvelle version ouverte hors ligne');
+  await couper(ctx, monde, false);
+}, { sw: true });
+
+scenario('hors ligne avec un compte : paris affichés et ajoutés sans réseau, envoyés au retour', async ({ page, ctx, monde }) => {
+  const c = monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true },
+    paris: [sim.pari(1), sim.pari(2)], reglages: { initialBankroll: 400, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'abo@exemple.fr', 'secret12');
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced' && BK.Store.state.bets.length === 2, null, 'synchro');
+  await horsLignePret(page);
+  await couper(ctx, monde, true);
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Store && BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 2, null, 'paris du compte affichés hors ligne');
+  await ajouterParis(page, 1);
+  await attendre(page, () => BK.Store.sync.status === 'offline' && BK.Store.sync.pending === 1, null, 'pari en attente d\'envoi');
+  await voir(page, 'Hors connexion', '#bk-sync');
+  assert.equal(c.paris.size, 2, 'rien d\'envoyé sans réseau');
+  await couper(ctx, monde, false);
+  await attendre(page, () => BK.Store.sync.status === 'synced', null, 'envoi au retour du réseau');
+  assert.equal(c.paris.size, 3, 'pari ajouté hors ligne reçu par le compte');
+}, { sw: true });
+
 scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai, offre, connexion, chaque état du compte)', async ({ page, monde }) => {
   const base = page.viewportSize();
   const largeurs = [...new Set([base.width, 360, 320])];
@@ -768,7 +955,7 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   let ok = 0;
   const ko = [];
   for (const s of liste) {
-    const ctx = await browser.newContext(Object.assign(reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris' }));
+    const ctx = await browser.newContext(Object.assign({}, reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: s.o.sw ? 'allow' : 'block' }));
     const monde = sim.creerMonde();
     await sim.brancher(ctx, monde);
     const page = await ctx.newPage();

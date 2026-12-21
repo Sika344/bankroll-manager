@@ -238,7 +238,15 @@
         case 'go':
           if (b.dataset.filter) { UI.H.status = b.dataset.filter; }
           go(b.dataset.view);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          var ancre = b.dataset.ancre && document.getElementById(b.dataset.ancre);
+          if (ancre) ancre.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        case 'installer':
+          BK.PWA.installer().then(function () { renderAll(); });
+          break;
+        case 'installer-non':
+          BK.PWA.plusJamais(); renderAll();
+          UI.toast('C\'est noté. L\'appli reste à un geste dans Réglages.', 'info');
           break;
         case 'account': UI.accountModal(); break;
         case 'login': UI.loginModal(); break;
@@ -435,6 +443,8 @@
       autoSettle(false);
     });
     setInterval(function () { if (document.visibilityState === 'visible') autoSettle(false); }, 10 * 60e3);
+    // Retour du réseau : ce qui attendait part tout de suite (sans attendre le prochain essai).
+    window.addEventListener('online', function () { if (S.mode === 'cloud') S.flush(); });
 
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }

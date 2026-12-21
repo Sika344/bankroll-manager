@@ -12,6 +12,7 @@ Suivi de bankroll paris sportifs — site statique sur GitHub Pages, charte Matc
 - **Tableau de bord, historique, analyse** : bankroll, courbe, yield, réussite, drawdown, séries, CLV, découpages par bookmaker, cote, marché, mois… Garde-fous d'échantillon : pas de pourcentage sous 5 paris, chiffre grisé sous 20.
 - **Garde-fous de jeu responsable** : mise max en % de la bankroll, limite de perte du mois, alerte de série de pertes — des alertes, jamais des blocages.
 - **Export** JSON (sauvegarde) et CSV (Excel), **import** des sauvegardes (ancienne version comprise).
+- **Application installable** (icône sur l'écran d'accueil, plein écran) qui **marche sans réseau** : `sw.js` garde la page et ses fichiers sur l'appareil (réseau d'abord pour la page, copie gardée hors connexion ; une nouvelle version n'est gardée qu'une fois tous ses fichiers gardés). Il ne touche qu'aux fichiers du site : jamais au compte, à MatchUp, à Stripe. Installation depuis Réglages (bouton, ou marche à suivre sur iPhone).
 - **Avec MatchUp Premium** : ajout depuis le programme tennis du jour (ATP, Challenger, WTA, ITF), photo du match au moment du pari (cotes, value, styles), captures reliées toutes seules au programme, paris tennis réglés automatiquement, découpages surface / circuit / tour.
 
 ## Trois niveaux
@@ -58,4 +59,4 @@ Tout y est simulé par `tests/simulation.js` (api/bankroll, api/data, Supabase, 
 
 ## Code
 
-HTML/CSS/JS sans étape de build. `js/` : `config` (adresses, prix, essai, version des CGV), `core`, `markets` (marchés structurés), `settle` (règlement automatique), `stats`, `mu` (programme MatchUp, Premium seulement), `auth` (compte MatchUp, inscription), `store` (appareil / compte, essai, abonnement), `form` (ticket), `ui`, `add`, `demo` (exemple fictif), `ocr` (lecture de capture), `app`. Bibliothèques embarquées dans `vendor/` (Supabase JS, Chart.js, Tesseract.js 5.1.1), police Inter Tight dans `fonts/` (OFL).
+HTML/CSS/JS sans étape de build. `js/` : `config` (adresses, prix, essai, version des CGV), `core`, `markets` (marchés structurés), `settle` (règlement automatique), `stats`, `mu` (programme MatchUp, Premium seulement), `auth` (compte MatchUp, inscription), `store` (appareil / compte, essai, abonnement), `form` (ticket), `ui`, `score` (saisie des scores, règlement de tous les paris du match), `add`, `demo` (exemple fictif), `ocr` (lecture de capture), `pwa` (installation, inscription de `sw.js`), `app`. `sports` : les 21 sports (marchés, exemples, compétitions). À la racine : `sw.js` (hors ligne), `manifest.webmanifest` et `icons/`. Bibliothèques embarquées dans `vendor/` (Supabase JS, Chart.js, Tesseract.js 5.1.1), police Inter Tight dans `fonts/` (OFL).

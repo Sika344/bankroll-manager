@@ -27,7 +27,8 @@ const STATUTS_ACTIFS = ['active', 'trialing', 'past_due'];
 const MARGE_MS = 3 * 24 * 3600e3;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml'
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json'
 };
 
 /* ── Jetons : format JWT lisible (signature factice) ─────────────────────── */
@@ -66,6 +67,7 @@ function creerMonde() {
     profilsEcrits: [],     // lignes profiles écrites par le navigateur
     bloquees: [],          // adresses non simulées
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
+    horsLigne: false,      // true : plus aucune réponse (le réseau est coupé)
     annuel: true,          // false : serveur d'avant la formule annuelle (ni « formules » ni écho)
     surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
     nVerifier: 0,
@@ -281,6 +283,7 @@ function pageStripe(route, m) {
 /** Branche toutes les routes simulées sur un contexte Playwright. */
 async function brancher(ctx, m) {
   await ctx.route('**/*', route => {
+    if (m.horsLigne) return route.abort('internetdisconnected');
     const u = new URL(route.request().url());
     if (u.host === 'sika344.github.io' && /^\/bankroll-manager(\/|$)/.test(u.pathname)) return site(route);
     if (u.host === 'matchup-tennis.fr') {

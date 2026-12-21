@@ -287,7 +287,7 @@
       k.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
       k.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
     }
-    z.innerHTML = alerts(g) +
+    z.innerHTML = alerts(g) + (BK.PWA && writable() ? BK.PWA.rappel(S.bets.length) : '') +
       '<div class="hero">' +
       '<div><div class="hero-l">Bankroll actuelle</div><div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
       '<div class="hero-s">Départ ' + money(g.initial, 0) + ' · <b class="' + U.cls(g.profit) + '">' + smoney(g.profit) + '</b>' +
@@ -706,6 +706,7 @@
       '<label class="f"><span>Alerte après X pertes d\'affilée</span><input name="lossStreakAlert" inputmode="numeric" value="' + v(s.lossStreakAlert) + '"' + dis + '></label>' +
       '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
       '<div class="card" id="bk-abo"><div class="card-h"><h3>👤 Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
+      (BK.PWA ? BK.PWA.carte() : '') +
       '<div class="card"><div class="card-h"><h3>💾 Tes données</h3></div>' +
       '<p class="hint">' + esc(donnees) + '</p>' +
       '<div class="row-btns">' +

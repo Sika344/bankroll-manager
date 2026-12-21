@@ -464,3 +464,15 @@ details.more[open] summary{margin-bottom:10px}
 .bk-foot{border-top:1px solid rgba(255,255,255,.06);margin-top:24px;padding:22px 16px 34px;text-align:center;font-size:12px;color:var(--s500);line-height:1.6}
 .bk-foot p{max-width:760px;margin:0 auto 6px}
 .bk-foot a{color:var(--s400)}
+
+/* ── Application installable : rappel du tableau de bord, marche à suivre ── */
+.inst{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 14px;margin-bottom:12px;border-radius:10px;
+  background:var(--embg);border:1px solid var(--emline);font-size:13.5px;color:var(--s300)}
+.inst-t{flex:1;min-width:0}
+.inst-t b{color:var(--txt)}
+.inst .btn{flex:none}
+.inst-x{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--s400);font-size:20px;line-height:1;cursor:pointer}
+.inst-x:hover,.inst-x:focus-visible{background:var(--s800);color:var(--txt)}
+.inst-pas{margin:10px 0 8px 20px;font-size:14px;color:var(--s300);display:grid;gap:4px}
+.inst-pas b{color:var(--txt)}
+@media (max-width:420px){.inst{flex-wrap:wrap}.inst-t{flex-basis:calc(100% - 42px)}.inst-x{order:1}.inst .btn{order:2;margin-left:auto}}
