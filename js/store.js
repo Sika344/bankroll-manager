@@ -130,15 +130,25 @@
     if (!mk || typeof mk !== 'object' || !BK.Markets.NEEDS[mk.type]) return null;
     var o = { type: mk.type };
     if (mk.side === 'A' || mk.side === 'B') o.side = mk.side;
+    // Nul : seulement pour le 1N2 et le handicap à 3 issues.
+    else if (mk.side === 'X' && (mk.type === 'res' || mk.type === 'hcp3')) o.side = 'X';
     if (mk.ou === 'over' || mk.ou === 'under') o.ou = mk.ou;
     var l = U.num(mk.line); if (l != null) o.line = l;
-    if (typeof mk.score === 'string') o.score = mk.score.slice(0, 5);
+    if (typeof mk.score === 'string') o.score = mk.score.replace(/\s/g, '').slice(0, 7);
     if (mk.yes === true || mk.yes === false) o.yes = mk.yes;
+    if (mk.dc === '1X' || mk.dc === '12' || mk.dc === 'X2') o.dc = mk.dc;
+    if (mk.par === 'even' || mk.par === 'odd') o.par = mk.par;
     if (mk.deduced) o.deduced = true;
     return o;
   }
 
-  function normSel(s) {
+  /** Sport d'une ligne : nom officiel (js/sports.js) ou texte court gardé tel quel. */
+  function cleanSport(v) {
+    var c = BK.Sports.canon(v);
+    return c || str(v, 40) || null;
+  }
+
+  function normSel(s, sportPari) {
     s = s || {};
     var sel = {
       event: str(s.event), market: str(s.market), pick: str(s.pick),
@@ -146,17 +156,25 @@
       result: RESULTS.indexOf(s.result) !== -1 ? s.result : 'pending',
       mk: cleanMk(s.mk),
       mu: s.mu && typeof s.mu === 'object' ? s.mu : null,
+      // Match du programme multi-sport (js/prog.js) : photo au moment du pari.
+      ev: s.ev && typeof s.ev === 'object' ? s.ev : null,
+      sport: cleanSport(s.sport),
+      comp: str(s.comp, 120),
       settle: s.settle && typeof s.settle === 'object' ? s.settle : null,
       review: s.review && typeof s.review === 'object' ? s.review : null
     };
+    if (sel.mu) sel.sport = 'Tennis';
+    else if (!sel.sport && sel.ev && sel.ev.sport) sel.sport = cleanSport(sel.ev.sport);
+    else if (!sel.sport && sportPari && sportPari !== BK.Sports.MULTI) sel.sport = cleanSport(sportPari);
+    if (!sel.comp) sel.comp = sel.mu ? str(sel.mu.tournament, 120) : sel.ev ? str(sel.ev.comp, 120) : '';
     // Texte lisible recalculé depuis le marché structuré : l'historique, le
     // CSV et la recherche lisent les mêmes mots que la carte.
-    if (sel.mu && sel.mk && sel.mk.type !== 'other') {
-      var d = BK.Markets.describe(sel.mk, sel.mu.pa, sel.mu.pb);
-      sel.event = sel.mu.pa + ' - ' + sel.mu.pb;
+    var camps = sel.mu ? [sel.mu.pa, sel.mu.pb] : sel.ev ? [sel.ev.a, sel.ev.b] : BK.Sports.sides(sel.event);
+    if (camps && (sel.mu || sel.ev)) sel.event = camps[0] + ' - ' + camps[1];
+    // Seulement un marché complet : sinon le texte saisi reste tel quel.
+    if (sel.mk && sel.mk.type !== 'other' && camps && BK.Markets.valid(sel.mk)) {
+      var d = BK.Markets.describe(sel.mk, camps[0], camps[1], sel.mu ? 'Tennis' : sel.sport || 'Autre');
       sel.market = d.market; sel.pick = d.pick;
-    } else if (sel.mu && !sel.event) {
-      sel.event = sel.mu.pa + ' - ' + sel.mu.pb;
     }
     return sel;
   }
@@ -164,7 +182,7 @@
   function normalizeBet(b) {
     b = b || {};
     var now = new Date().toISOString(), today = U.today();
-    var sels = (Array.isArray(b.selections) && b.selections.length ? b.selections : [{}]).map(normSel);
+    var sels = (Array.isArray(b.selections) && b.selections.length ? b.selections : [{}]).map(function (x) { return normSel(x, b.sport); });
     var bet = {
       v: 2,
       id: ID_RX.test(String(b.id || '')) ? String(b.id) : U.uid(),
@@ -172,8 +190,9 @@
       updatedAt: now,
       betDate: str(b.betDate, 10) || today,
       eventDate: str(b.eventDate, 10) || (sels[0].mu && sels[0].mu.day) || str(b.betDate, 10) || today,
-      sport: str(b.sport, 40) || (sels.some(function (s) { return s.mu; }) ? 'Tennis' : 'Autre'),
-      competition: str(b.competition, 120) || (sels[0].mu ? sels[0].mu.tournament : ''),
+      // Sport du pari : celui de ses lignes (« Multi-sports » si elles diffèrent).
+      sport: BK.Sports.ofBet(sels) || cleanSport(b.sport) || 'Autre',
+      competition: str(b.competition, 120) || compDe(sels),
       bookmaker: str(b.bookmaker, 40) || 'Autre',
       betType: ['simple', 'combine', 'systeme'].indexOf(b.betType) !== -1 ? b.betType : (sels.length > 1 ? 'combine' : 'simple'),
       selections: sels,
@@ -204,6 +223,12 @@
     if (bet.status === 'pending') { bet.settledAt = null; bet.settledOdds = null; }
     else if (!bet.settledAt) bet.settledAt = now;
     return bet;
+  }
+
+  /** Compétition d'un pari d'après ses lignes : commune à toutes, sinon rien. */
+  function compDe(sels) {
+    var c = sels.map(function (s) { return s.comp || ''; });
+    return c.length && c[0] && c.every(function (x) { return x === c[0]; }) ? c[0] : '';
   }
 
   /** Union par identifiant : à identifiant égal, la version la plus récente gagne. */
@@ -739,6 +764,22 @@
     return out.length;
   }
 
+  /** Lot de patches DEMANDÉ par l'utilisateur (score saisi) : appliqué même
+   *  aux paris verrouillés à la main, c'est lui qui vient de trancher. */
+  function applyUserPatches(list) {
+    guard();
+    if (!list || !list.length) return 0;
+    var byId = new Map(S.state.bets.map(function (b) { return [b.id, b]; })), out = [];
+    list.forEach(function (x) {
+      var prev = byId.get(x.id);
+      if (!prev) return;
+      out.push(normalizeBet(Object.assign({}, prev, x.patch, { id: prev.id, createdAt: prev.createdAt })));
+    });
+    putMany(out);
+    if (out.length) emit('patches');
+    return out.length;
+  }
+
   function deleteBet(id) {
     guard();
     S.state.bets = S.state.bets.filter(function (b) { return b.id !== id; });
@@ -805,7 +846,7 @@
     mergeDevice: mergeDevice, mergeLater: mergeLater, mergeDismissed: mergeDismissed,
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,
-    addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, deleteBet: deleteBet,
+    addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet,
     saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData,
     illimite: illimite, essai: essai, checkout: checkout, portail: portail, verifier: verifier,
     _queue: queue, _indisponible: indisponible, _union: union

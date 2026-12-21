@@ -31,8 +31,8 @@
 
   function flagOf(b) {
     var mu = (b.selections || [])[0] && b.selections[0].mu;
-    if (mu && window.tFlag) return window.tFlag(mu.tournament, mu.country);
-    return b.sport === 'Tennis' ? '🎾' : b.sport === 'Basketball' ? '🏀' : b.sport === 'Football' ? '⚽' : '🎯';
+    if (mu && window.tFlag && b.sport === 'Tennis') return window.tFlag(mu.tournament, mu.country);
+    return BK.Sports.icon(BK.Sports.canon(b.sport) || 'Autre');
   }
 
   function title(b) {
@@ -196,6 +196,8 @@
     var review = sels.map(function (s) { return s.review; }).filter(Boolean)[0];
     var linked = sels.filter(function (s) { return s.mu; });
     var auto = !!caps().autoSettle;
+    // Lignes à marché structuré : un score tapé règle tous les paris du match.
+    var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le score</button>' : '';
     if (review) {
       var sx = sels.find(function (s) { return s.review; });
       var who = sx && sx.mu ? (review.winner === 'A' ? sx.mu.pa : sx.mu.pb) : '';
@@ -203,7 +205,8 @@
         ret: 'Abandon en cours de match (' + review.score + '). La règle dépend de ton bookmaker : à toi de trancher.',
         wo: 'Forfait avant le match. La plupart des bookmakers remboursent : à vérifier.',
         data: 'Résultat incertain dans nos données (' + review.score + '). Vérifie avant de régler.',
-        market: 'Résultat : ' + who + ' gagne ' + (review.winner === 'A' ? review.score : BK.Settle.scoreText(BK.Settle.swap(BK.Settle.parseScore(review.score)))) + '. Marché libre : règle-le toi-même.'
+        market: 'Résultat : ' + who + ' gagne ' + (review.winner === 'A' ? review.score : BK.Settle.scoreText(BK.Settle.swap(BK.Settle.parseScore(review.score)))) + '. Marché libre : règle-le toi-même.',
+        manual: 'Score saisi : ' + review.score + '. Marché libre : règle-le d\'un geste (✓ / ✗).'
       };
       msg = '⚠️ ' + (R[review.reason] || 'À vérifier.'); cls = 'warn';
     } else if (linked.length) {
@@ -213,8 +216,11 @@
       if (auto && structure) msg = tous ? '🔄 En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : '🎾 ' + BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match';
       else if (tous) msg = '✍️ Match commencé : règle-le dès qu\'il est fini';
       else msg = '🎾 ' + BK.Form.when(linked[0].mu);
+    } else if (btn) {
+      var jour = b.eventDate;
+      msg = jour && jour > U.today() ? '📅 ' + U.fdate(jour) + ' · se règle avec le score' : '⏱ Match joué ?';
     }
-    return msg ? '<div class="pline ' + cls + '">' + esc(msg) + '</div>' : '';
+    return msg || btn ? '<div class="pline ' + cls + '">' + esc(msg) + btn + '</div>' : '';
   }
 
   function quick(b, noEdit) {
@@ -252,6 +258,7 @@
       .sort(function (a, b) { return String(a.eventDate || '').localeCompare(String(b.eventDate || '')); });
     var recent = S.bets.filter(ST.isSettled).sort(function (a, b) { return ST.sortKey(b).localeCompare(ST.sortKey(a)); }).slice(0, 6);
     var mv = ST.split(S, 'muValue').find(function (x) { return x.key === 'Dans le sens de la value'; });
+    var aSaisir = writable() && BK.Score ? BK.Score.joues(S.bets).length : 0;
 
     if (!S.bets.length && writable()) {
       var e0 = BK.Store.essai();
@@ -293,6 +300,7 @@
       '<div class="chart-box"><canvas id="ch-bk"></canvas></div></div>' +
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>En attente</h3><span class="hint">' + (pending.length ? pending.length + ' · ' + money(g.exposure) + ' engagés' : '') + '</span></div>' +
+      (aSaisir >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">⚡ Saisir les scores · ' + aSaisir + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
         (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-filter="pending">Voir les ' + pending.length + ' paris en attente →</button>' : '')
         : '<div class="emptyline">Aucun pari en cours.</div>') + '</div>' +

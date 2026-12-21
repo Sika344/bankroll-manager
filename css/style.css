@@ -305,6 +305,34 @@ details.more[open] summary{margin-bottom:10px}
 .det-h img{width:84px;border-radius:8px;border:1px solid var(--border2)}
 .saved{color:var(--em);font-weight:700;padding:6px 0}
 
+/* ── Règlement par le score (js/score.js) ── */
+.scoreform{display:flex;flex-direction:column;gap:12px}
+.sc-m{border:1px solid var(--border2);border-radius:12px;padding:12px;background:var(--s950);display:flex;flex-direction:column;gap:8px}
+.sc-h{display:flex;align-items:center;gap:7px;font-size:15px;flex-wrap:wrap;min-width:0}
+.sc-h b{font-weight:800;overflow-wrap:anywhere}
+.sc-h .vs{color:var(--s500)}
+.sc-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end;max-width:460px}
+.sc-t{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sc-t span{font-size:12.5px;color:var(--s400);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-t input{background:var(--s900);border:1px solid var(--border2);border-radius:10px;padding:10px;width:100%;min-width:0;
+  font-family:var(--m);font-weight:800;font-size:24px;text-align:center}
+.sc-t input:focus{outline:none;border-color:var(--emline);box-shadow:0 0 0 3px rgba(74,222,128,.08)}
+.sc-dash{font-size:22px;color:var(--s500);padding-bottom:12px}
+.sc-duel{display:flex;gap:6px;flex-wrap:wrap}
+.sc-duel .chip-b{font-size:13.5px;padding:9px 13px}
+.sc-prev{font-size:13px;min-height:0}
+.sc-prev:empty{display:none}
+.sc-ok{color:var(--em2);font-weight:700}
+.sc-warn{color:var(--amber)}
+.sc-sum{border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.sc-sum:empty{display:none}
+.sc-sumh{font-size:12.5px;color:var(--s400);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.sc-l{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px}
+.sc-lt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-lr{display:flex;align-items:center;gap:7px;flex-shrink:0;font-size:13px}
+.sc-all{margin:2px 0 8px}
+.pline .lnk{font-size:12.5px;padding:0 0 0 4px}
+
 /* ── Fenêtre modale, notifications ── */
 .bk-modal{position:fixed;inset:0;z-index:700;background:rgba(5,5,7,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
   display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}

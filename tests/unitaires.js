@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /* ══════════════════════════════════════════════════════════════════════════
    Essais unitaires du magasin (js/store.js) : essai gratuit, accès, coupure
-   d'accès, demandes de paiement. Sans navigateur ni dépendance :
+   d'accès, demandes de paiement ; et, tous sports, la lecture des tickets
+   (js/markets.js) et le règlement par le score (js/settle.js). Sans
+   navigateur ni dépendance :
      node tests/unitaires.js
    Les scripts du site sont exécutés tels quels dans un contexte isolé (vm),
    avec un faux localStorage et un faux fetch qui répond comme api/bankroll.
@@ -20,7 +22,7 @@ const brut = x => JSON.parse(JSON.stringify(x));
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Charge config, core, markets, stats et store. reponses(methode, corps) →
+ * Charge config, core, sports, markets, settle, stats et store. reponses(methode, corps) →
  * {status, data} : le faux serveur. Renvoie {BK, envois, ls}.
  */
 function site(reponses, reglages) {
@@ -39,7 +41,7 @@ function site(reponses, reglages) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'markets', 'stats', 'store']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'store']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -223,6 +225,112 @@ essai('relecture après paiement : l\'accès s\'ouvre et la synchro démarre', a
   assert.equal((await BK.Store.verifier()).acces, true);
   assert.equal(BK.Store.mode, 'cloud');
   assert.equal(BK.Store.essai(), null);
+});
+
+/* ── Tous sports : tickets, marchés, règlement par le score ─────────────── */
+essai('tickets tous sports : marché et camp lus sans deviner (mi-temps, « Vainqueur » au rugby : refusés)', () => {
+  const { BK } = site();
+  const p = (m, sel, a, b, sp) => brut(BK.Markets.parseAny(m, sel, a, b, sp));
+  assert.deepEqual(p('1N2', 'PSG', 'PSG', 'OM', 'Football'), { type: 'res', side: 'A' });
+  assert.deepEqual(p('Résultat du match', 'Match nul', 'PSG', 'OM', 'Football'), { type: 'res', side: 'X' });
+  assert.deepEqual(p('Double chance', 'PSG ou match nul', 'PSG', 'OM', 'Football'), { type: 'dc', dc: '1X' });
+  assert.deepEqual(p('Remboursé si match nul', 'OM', 'PSG', 'OM', 'Football'), { type: 'dnb', side: 'B' });
+  assert.deepEqual(p('Les deux équipes marquent', 'Oui', 'PSG', 'OM', 'Football'), { type: 'btts', yes: true });
+  // Handicap européen (3 issues) : la ligne est portée par le premier camp.
+  assert.deepEqual(p('Handicap', 'OM (+1)', 'PSG', 'OM', 'Football'), { type: 'hcp3', side: 'B', line: -1 });
+  assert.deepEqual(p('Handicap asiatique', 'PSG -0,75', 'PSG', 'OM', 'Football'), { type: 'hcp', side: 'A', line: -0.75 });
+  assert.deepEqual(p('Nombre total de buts', 'Plus de 2,5', 'PSG', 'OM', 'Football'), { type: 'total', ou: 'over', line: 2.5 });
+  assert.deepEqual(p('Nombre de buts PSG', 'Moins de 1,5', 'PSG', 'OM', 'Football'), { type: 'team_total', side: 'A', ou: 'under', line: 1.5 });
+  assert.deepEqual(p('Score exact', '2-1', 'PSG', 'OM', 'Football'), { type: 'score', score: '2-1' });
+  assert.deepEqual(p('Total de points', 'Moins de 220,5', 'Lakers', 'Celtics', 'Basketball'), { type: 'total', ou: 'under', line: 220.5 });
+  assert.deepEqual(p('Vainqueur', 'Rangers', 'Rangers', 'Bruins', 'Hockey'), { type: 'winner', side: 'A' });
+  assert.deepEqual(p('Handicap maps', 'G2 +1,5', 'Vitality', 'G2', 'eSport'), { type: 'hcp', side: 'B', line: 1.5 });
+  assert.deepEqual(p('Vainqueur du combat', 'Aspinall', 'Jones', 'Aspinall', 'MMA'), { type: 'winner', side: 'B' });
+  assert.deepEqual(p('Vainqueur', 'Sinner', 'Sinner', 'Alcaraz', 'Tennis'), { type: 'winner', side: 'A' });
+  // Jamais deviné : période partielle, « Vainqueur » quand le nul existe, marché inconnu.
+  assert.equal(p('Nombre de buts - 1ère mi-temps', 'Plus de 0,5', 'PSG', 'OM', 'Football'), null);
+  assert.equal(p('Vainqueur', 'Toulouse', 'Toulouse', 'La Rochelle', 'Rugby'), null);
+  assert.equal(p('Buteur', 'Dembélé', 'PSG', 'OM', 'Football'), null);
+});
+
+essai('règlement par le score : chaque marché, lignes en quart, prolongation au hockey, nul en MMA', () => {
+  const { BK } = site();
+  const ev = (mk, r, sp) => BK.Settle.evaluateTeam(mk, r, sp);
+  assert.equal(ev({ type: 'res', side: 'A' }, { a: 2, b: 1 }, 'Football'), 'won');
+  assert.equal(ev({ type: 'dc', dc: '12' }, { a: 1, b: 1 }, 'Football'), 'lost');
+  assert.equal(ev({ type: 'dnb', side: 'A' }, { a: 1, b: 1 }, 'Football'), 'void');
+  assert.equal(ev({ type: 'total', ou: 'over', line: 2.25 }, { a: 1, b: 1 }, 'Football'), 'halflost');
+  assert.equal(ev({ type: 'hcp', side: 'A', line: -0.75 }, { a: 1, b: 0 }, 'Football'), 'halfwon');
+  assert.equal(ev({ type: 'hcp3', side: 'X', line: -1 }, { a: 1, b: 0 }, 'Football'), 'won');
+  assert.equal(ev({ type: 'hcp3', side: 'B', line: -1 }, { a: 1, b: 0 }, 'Football'), 'lost');
+  assert.equal(ev({ type: 'team_total', side: 'B', ou: 'under', line: 1.5 }, { a: 3, b: 1 }, 'Football'), 'won');
+  assert.equal(ev({ type: 'btts', yes: false }, { a: 2, b: 0 }, 'Football'), 'won');
+  assert.equal(ev({ type: 'score', score: '2-1' }, { a: 2, b: 1 }, 'Football'), 'won');
+  assert.equal(ev({ type: 'odd_even', par: 'odd' }, { a: 2, b: 1 }, 'Football'), 'won');
+  assert.equal(ev({ type: 'total', ou: 'over', line: 3.5 }, { a: 3, b: 1 }, 'Volleyball'), 'won');
+  // Hockey : le 1N2 se joue sur 60 min, « Vainqueur » compte la prolongation.
+  assert.equal(ev({ type: 'res', side: 'X' }, { a: 3, b: 3, ot: 'B' }, 'Hockey'), 'won');
+  assert.equal(ev({ type: 'winner', side: 'B' }, { a: 3, b: 3, ot: 'B' }, 'Hockey'), 'won');
+  // Égalité sans vainqueur connu : pas de réglage deviné.
+  assert.equal(ev({ type: 'winner', side: 'A' }, { a: 2, b: 2 }, 'Football'), null);
+  assert.equal(ev({ type: 'winner', side: 'A' }, { winner: 'X' }, 'MMA'), 'void');
+});
+
+essai('règlement par le score : tous les paris du match d\'un coup, à l\'envers compris ; ni autre sport ni saison suivante', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const t = '2026-12-20';
+  const add = (sels, o) => BK.Store.addBet(Object.assign({ stake: 10, bookmaker: 'Winamax', eventDate: t, betDate: t, selections: sels }, o));
+  const a = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.8 }]);
+  const b = add([{ sport: 'Football', event: 'OM - PSG', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 },
+    { sport: 'Basketball', event: 'Lakers - Celtics', mk: { type: 'winner', side: 'A' }, odds: 1.5 }]);
+  const c = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'other' }, market: 'Buteur', pick: 'Dembélé', odds: 2.6 }]);
+  add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.7 }], { eventDate: '2027-08-15', betDate: '2027-08-15' });
+  add([{ sport: 'Handball', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.7 }]);
+  const res = BK.Settle.byScore(BK.Store.state.bets, { sport: 'Football', a: 'PSG', b: 'OM', day: t }, { a: 2, b: 1 }, Date.parse('2026-12-21T09:00:00Z'));
+  const par = Object.fromEntries(res.map(x => [x.id, x]));
+  assert.deepEqual(Object.keys(par).sort(), [a.id, b.id, c.id].sort());
+  assert.equal(par[a.id].patch.status, 'won');
+  assert.equal(par[a.id].patch.settledAt, '2026-12-20T21:00:00.000Z');
+  // Combiné : la ligne du match est réglée (vue de « OM - PSG » : 1-2), l'autre attend.
+  assert.equal(par[b.id].patch.status, undefined);
+  assert.equal(par[b.id].patch.selections[0].result, 'won');
+  assert.equal(par[b.id].patch.selections[0].settle.score, '1-2');
+  assert.equal(par[b.id].patch.selections[1].result, 'pending');
+  // Marché libre : rien de deviné, le score est rappelé.
+  assert.deepEqual(brut(par[c.id].patch.selections[0].review), { reason: 'manual', score: '2-1' });
+  // Un pari réglé à la main puis rouvert : la saisie du score passe outre le verrou.
+  BK.Store.updateBet(a.id, { status: 'lost' }, { manual: true });
+  BK.Store.updateBet(a.id, { status: 'pending' }, { manual: true });
+  assert.equal(BK.Store.applyUserPatches(res.map(x => ({ id: x.id, patch: x.patch }))), 3);
+  const apres = id => BK.Store.state.bets.find(x => x.id === id);
+  assert.equal(apres(a.id).status, 'won');
+  assert.equal(BK.Stats.betProfit(apres(a.id)), 8);
+  assert.equal(apres(b.id).status, 'pending');
+  assert.equal(apres(c.id).selections[0].review.reason, 'manual');
+});
+
+essai('magasin, tous sports : textes du marché recalculés, sport et compétition du pari déduits de ses lignes', () => {
+  const { BK } = site();
+  BK.Store.boot(null);
+  const x = BK.Store.addBet({ stake: 5, bookmaker: 'Betclic', selections: [{ sport: 'foot', comp: 'Ligue 1', event: 'PSG - OM',
+    mk: { type: 'hcp3', side: 'B', line: -1 }, market: 'texte du ticket', pick: '?', odds: 3.1 }] });
+  assert.equal(x.sport, 'Football');
+  assert.equal(x.competition, 'Ligue 1');
+  assert.equal(x.selections[0].market, 'Handicap 3 issues (1N2)');
+  assert.equal(x.selections[0].pick, 'OM (+1)');
+  const y = BK.Store.addBet({ stake: 5, bookmaker: 'Betclic', selections: [
+    { sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'btts', yes: true }, odds: 1.7 },
+    { sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'total', ou: 'under', line: 220.5 }, odds: 1.9 }] });
+  assert.equal(y.sport, 'Multi-sports');
+  assert.equal(y.selections[1].pick, 'Moins de 220,5 points');
+  // Marché incomplet : le texte saisi est gardé tel quel, rien n'est inventé.
+  const z = BK.Store.addBet({ stake: 5, bookmaker: 'Betclic', selections: [{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'Z' }, market: '1N2', pick: 'PSG', odds: 1.7 }] });
+  assert.equal(z.selections[0].pick, 'PSG');
+  // Paris d'avant (sans sport) : intacts.
+  const v = BK.Store.addBet(pari(1));
+  assert.equal(v.sport, 'Autre');
+  assert.equal(v.selections[0].pick, 'Équipe 1');
 });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */

@@ -4,12 +4,25 @@
    Un seul composant pour tous les cas : ticket construit depuis le programme
    MatchUp, ticket lu sur une capture, saisie à la main, édition d'un pari.
    Une ligne RELIÉE à un match MatchUp porte un marché structuré (réglage
-   automatique) et le contexte du match ; une ligne LIBRE garde le texte.
+   automatique) et le contexte du match. Une ligne SAISIE choisit son sport
+   (js/sports.js) puis un marché guidé (1N2, buts, handicap…) : elle se règle
+   ensuite d'un geste en tapant le score ; « Autre marché » garde le texte.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var U = BK.U, M = BK.Markets;
+  var U = BK.U, M = BK.Markets, SP = BK.Sports;
   var esc = U.esc;
+  var PREFS = 'bk_prefs_v2';
+
+  /** Dernier sport saisi sur cet appareil : proposé par défaut à la ligne suivante. */
+  function lastSport() {
+    try { var p = JSON.parse(localStorage.getItem(PREFS) || '{}'); return SP.canon(p.sport) || null; } catch (_) { return null; }
+  }
+  function rememberSport(sport) {
+    var c = SP.canon(sport);
+    if (!c || c === SP.MULTI) return;
+    try { var p = JSON.parse(localStorage.getItem(PREFS) || '{}'); p.sport = c; localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* navigation privée */ }
+  }
 
   function opt(v, label, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; }
   function short(name) { var t = String(name || '').trim().split(/\s+/); return t.length > 1 ? t.slice(1).join(' ') : name; }
@@ -81,21 +94,107 @@
         : '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
   }
 
-  /** lier : le choix d'un match MatchUp est proposé (MatchUp Premium). */
-  function legHTML(sel, i, lier) {
-    if (!sel.mu) {
-      return '<div class="leg free" data-i="' + i + '">' +
-        '<div class="leg-grid">' +
-        '<label class="f wide"><span>Événement</span><input data-f="event" value="' + esc(sel.event) + '" placeholder="Sinner - Alcaraz" autocomplete="off"></label>' +
-        '<label class="f"><span>Marché</span><input data-f="market" value="' + esc(sel.market) + '" placeholder="Vainqueur" autocomplete="off"></label>' +
-        '<label class="f"><span>Sélection</span><input data-f="pick" value="' + esc(sel.pick) + '" placeholder="Sinner" autocomplete="off"></label>' +
-        '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
-        '</div>' +
-        '<div class="leg-actions">' +
-        (lier ? '<button type="button" class="lnk" data-act="leg-link">🎾 Relier à un match MatchUp</button>' : '') +
-        '<button type="button" class="lnk muted" data-act="leg-del">Retirer la ligne</button>' +
-        '</div></div>';
+  /* ── Ligne saisie (tous sports) ─────────────────────────────────────── */
+  /** Exemples de marché libre, par famille de sport. */
+  var LIBRE = {
+    buts: ['Buteur', 'Mbappé'], points: ['Points du joueur', 'Wembanyama plus de 24,5'], sets: ['Vainqueur 1er set', 'Vitality'],
+    tennis: ['Aces de Sinner', 'Plus de 9,5'], duel: ['Méthode de victoire', 'Jones par KO']
+  };
+  /** Camps de la ligne : d'après l'événement saisi, sinon « Équipe 1 / 2 ». */
+  function camps(sel, I) {
+    var c = SP.sides(sel.event);
+    return c || [I.side + ' 1', I.side + ' 2'];
+  }
+  /** Marché de départ d'une ligne saisie : le sien, « autre » si elle n'a que du texte. */
+  function mkOf(sel, I) {
+    if (sel.mk && M.NEEDS[sel.mk.type] && I.markets.indexOf(sel.mk.type) !== -1) return sel.mk;
+    if (sel.mk && sel.mk.type === 'other') return sel.mk;
+    if (sel.market || sel.pick) return { type: 'other' };
+    return seedMk(I.markets[0], null);
+  }
+  /** Marché vierge d'un type, en gardant le camp choisi si possible. */
+  function seedMk(type, prev) {
+    var mk = { type: type }, need = M.NEEDS[type] || [];
+    var side = prev && (prev.side === 'A' || prev.side === 'B') ? prev.side : 'A';
+    if (need.indexOf('side') !== -1 || need.indexOf('side3') !== -1) mk.side = side;
+    if (need.indexOf('ou') !== -1) mk.ou = 'over';
+    if (need.indexOf('yes') !== -1) mk.yes = true;
+    if (need.indexOf('dc') !== -1) mk.dc = '1X';
+    if (need.indexOf('par') !== -1) mk.par = 'even';
+    if (type === 'set_score') mk.score = '2-0';
+    return mk;
+  }
+  function sportOptions(sport) {
+    var list = SP.LIST.slice();
+    if (list.indexOf(sport) === -1) list.push(sport);
+    return list.map(function (n) { return opt(n, SP.icon(n) + ' ' + n, n === sport); }).join('');
+  }
+  function sideOpts(mk, A, B, nul) {
+    return opt('A', A, mk.side === 'A') + (nul ? opt('X', 'Match nul', mk.side === 'X') : '') + opt('B', B, mk.side === 'B');
+  }
+  function dcOpts(mk, A, B) {
+    return opt('1X', A + ' ou nul', mk.dc === '1X') + opt('12', A + ' ou ' + B, mk.dc === '12') + opt('X2', 'Nul ou ' + B, mk.dc === 'X2');
+  }
+  /** Champs propres au marché (côté, sens, ligne, score…). */
+  function mkFields(mk, I, A, B) {
+    var need = M.NEEDS[mk.type] || [], h = '';
+    var lineVal = mk.line == null ? '' : String(mk.line).replace('.', ',');
+    var tennis = I.kind === 'tennis';
+    if (need.indexOf('side') !== -1) h += '<label class="f"><span>' + esc(I.side) + '</span><select data-f="side">' + sideOpts(mk, A, B, false) + '</select></label>';
+    if (need.indexOf('side3') !== -1) h += '<label class="f"><span>Pari</span><select data-f="side">' + sideOpts(mk, A, B, true) + '</select></label>';
+    if (need.indexOf('dc') !== -1) h += '<label class="f wide"><span>Pari</span><select data-f="dc">' + dcOpts(mk, A, B) + '</select></label>';
+    if (need.indexOf('ou') !== -1) h += '<label class="f"><span>Sens</span><select data-f="ou">' + opt('over', 'Plus de', mk.ou !== 'under') + opt('under', 'Moins de', mk.ou === 'under') + '</select></label>';
+    if (need.indexOf('line') !== -1 || need.indexOf('iline') !== -1) {
+      var ph = mk.type === 'hcp3' ? '-1' : /hcp/.test(mk.type) ? (tennis ? (mk.type === 'games_hcp' ? '-3,5' : '+1,5') : I.exHcp || '-1,5')
+        : tennis ? (mk.type === 'sets_ou' ? '2,5' : '22,5') : mk.type === 'team_total' ? (I.kind === 'points' ? '110,5' : '1,5') : I.exTotal || '2,5';
+      h += '<label class="f sm"><span>' + (/hcp/.test(mk.type) ? 'Handicap' + (mk.type === 'hcp3' ? ' de ' + esc(A) : '') : 'Ligne') + '</span><input data-f="line" inputmode="decimal" value="' + esc(lineVal) + '" placeholder="' + esc(ph) + '"></label>';
     }
+    if (need.indexOf('score') !== -1) h += '<label class="f sm"><span>Score</span><select data-f="score">' + M.SCORES.map(function (x) { return opt(x, x, mk.score === x); }).join('') + '</select></label>';
+    if (need.indexOf('gscore') !== -1) h += '<label class="f sm"><span>Score (' + esc(A) + ' d\'abord)</span><input data-f="gscore" inputmode="numeric" value="' + esc(mk.score || '') + '" placeholder="' + (I.kind === 'sets' ? '3-1' : '2-1') + '"></label>';
+    if (need.indexOf('yes') !== -1) h += '<label class="f sm"><span>' + (mk.type === 'tiebreak' ? 'Tie-break' : 'Pari') + '</span><select data-f="yes">' + opt('1', 'Oui', mk.yes !== false) + opt('0', 'Non', mk.yes === false) + '</select></label>';
+    if (need.indexOf('par') !== -1) h += '<label class="f sm"><span>Pari</span><select data-f="par">' + opt('even', 'Pair', mk.par !== 'odd') + opt('odd', 'Impair', mk.par === 'odd') + '</select></label>';
+    return h;
+  }
+  /** Ce qui se passera au règlement d'une ligne saisie. */
+  function freeAuto(sel, mk, I) {
+    if (mk.type === 'other') return '<div class="leg-auto">✍️ Marché libre : tu le régleras d\'un geste (✓ / ✗) après le match</div>';
+    if (!SP.sides(sel.event)) return '<div class="leg-auto warn">Écris l\'événement avec ses deux camps (« ' + esc(I.exA + ' - ' + I.exB) + ' ») pour le régler par le score</div>';
+    if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
+    var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
+    return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés</div>';
+  }
+  function freeLegHTML(sel, i, lier, ctx) {
+    var sport = SP.canon(sel.sport) || ctx.sport || lastSport() || 'Football';
+    var I = SP.info(sport), mk = mkOf(sel, I), c = camps(sel, I);
+    // Ce qui est affiché est ce qui sera enregistré, même sans toucher aux menus.
+    sel.sport = sport; sel.mk = mk;
+    var types = M.typesFor(sport).map(function (t) { return opt(t[0], t[1], t[0] === mk.type); }).join('');
+    var ex = LIBRE[I.kind] || LIBRE.buts;
+    var comps = I.comps.concat(ctx.comps[sport] || []).filter(function (x, k, a) { return x && a.indexOf(x) === k; });
+    var dl = ctx.fid + '-c' + i;
+    return '<div class="leg free" data-i="' + i + '" data-sport="' + esc(sport) + '">' +
+      '<div class="leg-grid">' +
+      '<label class="f"><span>Sport</span><select data-f="sport">' + sportOptions(sport) + '</select></label>' +
+      '<label class="f"><span>Compétition</span><input data-f="comp" value="' + esc(sel.comp || ctx.comp || '') + '" list="' + dl + '" placeholder="' + esc(I.comps[0] || 'facultatif') + '" autocomplete="off">' +
+      '<datalist id="' + dl + '">' + comps.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
+      '<label class="f wide"><span>Événement</span><input data-f="event" value="' + esc(sel.event) + '" placeholder="' + esc(I.exA + ' - ' + I.exB) + '" autocomplete="off"></label>' +
+      '<label class="f wide"><span>Marché</span><select data-f="type">' + types + '</select></label>' +
+      (mk.type === 'other'
+        ? '<label class="f"><span>Marché (texte)</span><input data-f="market" value="' + esc(sel.market) + '" placeholder="' + esc(ex[0]) + '" autocomplete="off"></label>' +
+          '<label class="f"><span>Sélection</span><input data-f="pick" value="' + esc(sel.pick) + '" placeholder="' + esc(ex[1]) + '" autocomplete="off"></label>'
+        : mkFields(mk, I, c[0], c[1])) +
+      '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
+      '</div>' + freeAuto(sel, mk, I) +
+      '<div class="leg-actions">' +
+      (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">🎾 Relier à un match MatchUp</button>' : '') +
+      '<button type="button" class="lnk muted" data-act="leg-del">Retirer la ligne</button>' +
+      '</div></div>';
+  }
+
+  /** lier : le choix d'un match MatchUp est proposé (MatchUp Premium). */
+  function legHTML(sel, i, lier, ctx) {
+    if (!sel.mu && !sel.ev) return freeLegHTML(sel, i, lier, ctx || { sport: null, comps: {}, fid: 'f', comp: '' });
+    if (sel.ev && BK.Prog) return BK.Prog.legHTML(sel, i, ctx);
     var mu = sel.mu, mk = sel.mk || { type: 'winner', side: 'A' };
     var need = M.NEEDS[mk.type] || [];
     var flag = typeof window !== 'undefined' && window.tFlag ? window.tFlag(mu.tournament, mu.country) : '🎾';
@@ -147,14 +246,33 @@
     }
     function num(v) { return v == null ? '' : String(v).replace('.', ','); }
 
+    /** Contexte des lignes saisies : sport par défaut, compétitions déjà
+     *  utilisées par sport (suggestions), compétition du pari édité. */
+    function ctx() {
+      var comps = {};
+      BK.Store.state.bets.slice(-400).forEach(function (b) {
+        (b.selections || []).forEach(function (x) {
+          var sp = SP.ofSel(x, b), c = x.comp || (b.selections.length === 1 ? b.competition : '');
+          if (!c) return;
+          (comps[sp] = comps[sp] || []);
+          if (comps[sp].indexOf(c) === -1 && comps[sp].length < 40) comps[sp].push(c);
+        });
+      });
+      var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
+      var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
+      return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '' };
+    }
+    function leg(s, i) { return legHTML(s, i, !!opts.linkPicker, ctx()); }
+
     function render() {
       var full = !!opts.full;
       var st = d.status || 'pending';
       el.innerHTML = '<form class="bk-form" id="' + fid + '" novalidate autocomplete="off">' +
-        '<div class="legs">' + d.selections.map(function (s, i) { return legHTML(s, i, !!opts.linkPicker); }).join('') + '</div>' +
+        '<div class="legs">' + d.selections.map(leg).join('') + '</div>' +
         '<div class="legs-add">' +
         (opts.linkPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-linked">＋ Match MatchUp</button>' : '') +
-        '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">＋ Ligne libre</button>' +
+        (opts.progPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-prog">＋ Match du programme</button>' : '') +
+        '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">＋ Ligne' + (d.selections.length ? ' (combiné)' : '') + '</button>' +
         (d.selections.length > 1 ? '<span class="hint">Combiné de ' + d.selections.length + ' lignes</span>' : '') +
         '</div>' +
         '<div class="grid3">' +
@@ -173,8 +291,6 @@
           '<label class="f' + (st === 'cashout' ? '' : ' hide') + '" data-z="cashout"><span>Montant du cashout</span><input name="cashoutAmount" inputmode="decimal" value="' + esc(num(d.cashoutAmount)) + '"></label>' +
           '<label class="f"><span>Date du pari</span><input type="date" name="betDate" value="' + esc(d.betDate || U.today()) + '"></label>' +
           '<label class="f"><span>Date de l\'événement</span><input type="date" name="eventDate" value="' + esc(d.eventDate || '') + '"></label>' +
-          '<label class="f"><span>Sport</span><select name="sport">' + U.SPORTS.map(function (s) { return opt(s, s, s === (d.sport || (d.selections.some(function (x) { return x.mu; }) ? 'Tennis' : ''))); }).join('') + '</select></label>' +
-          '<label class="f"><span>Compétition</span><input name="competition" value="' + esc(d.competition || '') + '" placeholder="Masters de Paris"></label>' +
           '</div>' : '') +
         '<details class="more"' + (d.notes || d.tipster && d.tipster !== 'Perso' || d.estimatedProb || d.baseOdds || d.closingOdds ? ' open' : '') + '><summary>Plus d\'options (source, confiance, notes…)</summary>' +
         '<div class="grid3">' +
@@ -225,11 +341,30 @@
       z.innerHTML = (parts.length ? '= ' + parts.join(' · ') : '') + warn;
       d.selections.forEach(function (s, i) {
         var row = el.querySelector('.leg[data-i="' + i + '"]');
-        if (!row || !s.mu) return;
-        var ctx = row.querySelector('.leg-ctx'), st = row.querySelector('.leg-auto');
-        if (ctx) ctx.innerHTML = contextChips(s);
-        if (st) st.outerHTML = autoLine(s.mk);
+        if (!row) return;
+        var cx = row.querySelector('.leg-ctx'), st = row.querySelector('.leg-auto');
+        if (s.mu) {
+          if (cx) cx.innerHTML = contextChips(s);
+          if (st) st.outerHTML = autoLine(s.mk);
+        } else if (s.ev && BK.Prog) {
+          if (st) st.outerHTML = BK.Prog.autoLine(s);
+        } else if (st) {
+          var I = SP.info(s.sport || 'Autre');
+          st.outerHTML = freeAuto(s, s.mk || { type: 'other' }, I);
+        }
       });
+    }
+
+    /** Événement retapé : les noms des camps suivent dans les menus. */
+    function relabel(row, s) {
+      var I = SP.info(s.sport || 'Autre'), c = camps(s, I);
+      var set = function (sel, v, txt) { var o = row.querySelector('select[data-f="' + sel + '"] option[value="' + v + '"]'); if (o) o.textContent = txt; };
+      set('side', 'A', c[0]); set('side', 'B', c[1]);
+      set('dc', '1X', c[0] + ' ou nul'); set('dc', '12', c[0] + ' ou ' + c[1]); set('dc', 'X2', 'Nul ou ' + c[1]);
+      var g = row.querySelector('[data-f="gscore"]');
+      if (g && g.previousElementSibling) g.previousElementSibling.textContent = 'Score (' + c[0] + ' d\'abord)';
+      var l = row.querySelector('[data-f="line"]');
+      if (l && s.mk && s.mk.type === 'hcp3' && l.previousElementSibling) l.previousElementSibling.textContent = 'Handicap de ' + c[0];
     }
 
     function readLeg(row) {
@@ -248,21 +383,55 @@
         if (need.indexOf('yes') !== -1) mk.yes = get('yes') !== '0';
         s.mk = mk;
         if (mk.type === 'other') s.market = get('market') || '';
+      } else if (s.ev) {
+        if (BK.Prog) BK.Prog.readLeg(row, s, get);
       } else {
-        s.event = get('event') || ''; s.market = get('market') || ''; s.pick = get('pick') || '';
+        s.sport = get('sport') || s.sport;
+        s.comp = get('comp') || '';
+        s.event = get('event') || '';
+        var t = get('type');
+        if (t === 'other' || !t) { s.mk = { type: 'other' }; s.market = get('market') || ''; s.pick = get('pick') || ''; }
+        else {
+          var nk = { type: t }, nd = M.NEEDS[t] || [], pv = s.mk || {};
+          if (nd.indexOf('side') !== -1 || nd.indexOf('side3') !== -1) nk.side = get('side') || pv.side || 'A';
+          if (nd.indexOf('ou') !== -1) nk.ou = get('ou') || 'over';
+          if (nd.indexOf('line') !== -1 || nd.indexOf('iline') !== -1) { var ln = U.num(get('line')); if (ln != null) nk.line = ln; }
+          if (nd.indexOf('score') !== -1) nk.score = get('score') || '2-0';
+          if (nd.indexOf('gscore') !== -1) nk.score = String(get('gscore') || '').replace(/\s/g, '').replace(/[:–]/, '-');
+          if (nd.indexOf('yes') !== -1) nk.yes = get('yes') !== '0';
+          if (nd.indexOf('dc') !== -1) nk.dc = get('dc') || '1X';
+          if (nd.indexOf('par') !== -1) nk.par = get('par') || 'even';
+          s.mk = nk;
+        }
       }
       return s;
     }
 
     el.addEventListener('input', function (e) {
       var row = e.target.closest('.leg');
-      if (row) readLeg(row);
+      if (row) {
+        var s0 = readLeg(row);
+        if (s0 && !s0.mu && !s0.ev && e.target.dataset.f === 'event') relabel(row, s0);
+      }
       aids();
     });
     el.addEventListener('change', function (e) {
       var row = e.target.closest('.leg');
       if (row) {
         readLeg(row);
+        var i0 = +row.dataset.i, s0 = d.selections[i0];
+        if (s0 && !s0.mu && !s0.ev && (e.target.dataset.f === 'sport' || e.target.dataset.f === 'type')) {
+          var I0 = SP.info(s0.sport || 'Autre');
+          if (e.target.dataset.f === 'sport') {
+            // Marché gardé s'il existe dans le nouveau sport, sinon le premier.
+            var garde = s0.mk && I0.markets.indexOf(s0.mk.type) !== -1;
+            if (!garde && !(s0.market || s0.pick)) s0.mk = seedMk(I0.markets[0], s0.mk);
+            else if (!garde) s0.mk = null;
+          } else if (s0.mk) s0.mk = seedMk(s0.mk.type, d.selections[i0].mk);
+          row.outerHTML = leg(s0, i0);
+          aids();
+          return;
+        }
         if (e.target.dataset.f === 'type') {
           var i = +row.dataset.i, s = d.selections[i];
           // Côté conservé d'un marché à l'autre ; ligne remise à zéro.
@@ -272,7 +441,7 @@
           if (s.mk.type === 'tiebreak') s.mk.yes = true;
           if ((M.NEEDS[s.mk.type] || []).indexOf('ou') !== -1) s.mk.ou = 'over';
           if (s.mk.type === 'set_score') s.mk.score = '2-0';
-          row.outerHTML = legHTML(s, i, !!opts.linkPicker);
+          row.outerHTML = leg(s, i);
         }
       }
       if (e.target.name === 'status') {
@@ -292,6 +461,9 @@
         render();
       } else if (act === 'add-free') {
         snapshotInputs(); d.selections.push({}); render();
+      } else if (act === 'add-prog' && opts.progPicker) {
+        snapshotInputs();
+        opts.progPicker(function (ev, mk) { api.addEvent(ev, mk); });
       } else if (act === 'add-linked' && opts.linkPicker) {
         snapshotInputs();
         opts.linkPicker(function (card, side) { api.addLeg(card, side); });
@@ -317,7 +489,10 @@
       var btn = el.querySelector('button[type=submit]');
       if (btn) btn.disabled = true;
       // Une erreur levée DANS onSave (essai gratuit plein…) passe aussi par ici.
-      Promise.resolve().then(function () { return opts.onSave ? opts.onSave(raw) : true; }).catch(function (x) {
+      Promise.resolve().then(function () { return opts.onSave ? opts.onSave(raw) : true; }).then(function () {
+        var libre = raw.selections.filter(function (x) { return !x.mu && x.sport; }).pop();
+        if (libre) rememberSport(libre.sport);
+      }).catch(function (x) {
         if (x && x.code === 'essai' && BK.UI && BK.UI.paywall) { BK.UI.paywall('essai'); return; }
         if (opts.toast) opts.toast(x && x.message || 'Enregistrement impossible', 'err');
       }).then(function () { if (btn && btn.isConnected) btn.disabled = false; });
@@ -326,7 +501,7 @@
     /** Relit tous les champs dans le brouillon (avant un nouveau rendu). */
     function snapshotInputs() {
       el.querySelectorAll('.leg').forEach(readLeg);
-      ['bookmaker', 'stake', 'totalOdds', 'status', 'cashoutAmount', 'betDate', 'eventDate', 'sport', 'competition',
+      ['bookmaker', 'stake', 'totalOdds', 'status', 'cashoutAmount', 'betDate', 'eventDate',
         'tipster', 'confidence', 'estimatedProb', 'baseOdds', 'closingOdds', 'notes'].forEach(function (n) {
         var x = F(n); if (x) d[n] = x.value;
       });
@@ -334,10 +509,15 @@
     }
 
     function collect() {
-      var sels = d.selections.filter(function (s) { return s.mu || s.event || s.pick || U.num(s.odds); }).map(function (s) {
-        var o = { odds: U.num(s.odds), result: s.result || 'pending' };
-        if (s.mu) { o.mu = s.mu; o.mk = s.mk; if (s.mk && s.mk.type === 'other') o.market = s.market || ''; o.settle = s.settle || null; o.review = s.review || null; }
-        else { o.event = s.event; o.market = s.market; o.pick = s.pick; }
+      var sels = d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick || U.num(s.odds); }).map(function (s) {
+        var o = { odds: U.num(s.odds), result: s.result || 'pending', settle: s.settle || null, review: s.review || null };
+        if (s.mu) { o.mu = s.mu; o.mk = s.mk; if (s.mk && s.mk.type === 'other') o.market = s.market || ''; }
+        else if (s.ev) { o.ev = s.ev; o.mk = s.mk; o.sport = s.ev.sport; o.comp = s.ev.comp; if (s.mk && s.mk.type === 'other') o.market = s.market || ''; }
+        else {
+          o.sport = s.sport || ctx().sport || 'Autre'; o.comp = s.comp || '';
+          o.event = s.event; o.market = s.market; o.pick = s.pick;
+          if (s.mk && s.mk.type !== 'other') o.mk = s.mk;
+        }
         return o;
       });
       var raw = Object.assign({}, draft || {}, {
@@ -355,8 +535,9 @@
         raw.status = d.status || 'pending';
         raw.cashoutAmount = U.num(d.cashoutAmount);
         raw.betDate = d.betDate; raw.eventDate = d.eventDate;
-        raw.sport = d.sport; raw.competition = d.competition;
       }
+      // Sport et compétition du pari : déduits de ses lignes (js/store.js).
+      delete raw.sport; delete raw.competition;
       return raw;
     }
 
@@ -366,8 +547,16 @@
       if (!raw.bookmaker || raw.bookmaker === '') return 'Choisis le bookmaker';
       var missing = raw.selections.some(function (s) { return !(s.odds > 1); });
       if (missing && !(raw.totalOdds > 1) && raw.status !== 'void') return 'Indique la cote de chaque ligne (ou la cote totale)';
-      var bad = raw.selections.find(function (s) { return s.mu && s.mk && s.mk.type !== 'other' && !M.valid(s.mk); });
-      if (bad) return 'Complète le marché « ' + (M.LABEL[bad.mk.type] || '') + ' » (ligne ou score manquant)';
+      var bad = raw.selections.find(function (s) { return (s.mu || s.ev) && s.mk && s.mk.type !== 'other' && !M.valid(s.mk); });
+      if (bad) return 'Complète le marché « ' + M.label(bad.mk.type, bad.mu ? 'Tennis' : bad.sport) + ' » (ligne ou score manquant)';
+      var libre = raw.selections.filter(function (s) { return !s.mu && !s.ev && s.mk; });
+      var sansCamps = libre.find(function (s) { return !SP.sides(s.event); });
+      if (sansCamps) {
+        var I = SP.info(sansCamps.sport);
+        return 'Écris l\'événement avec ses deux camps, par exemple « ' + I.exA + ' - ' + I.exB + ' » (ou choisis « Autre marché »)';
+      }
+      var inc = libre.find(function (s) { return !M.valid(s.mk); });
+      if (inc) return 'Complète le marché « ' + M.label(inc.mk.type, inc.sport) + ' » (' + (M.NEEDS[inc.mk.type].indexOf('gscore') !== -1 ? 'score au format 2-1' : 'ligne manquante') + ')';
       return null;
     }
 
@@ -383,11 +572,18 @@
         else d.selections.push(legFromCard(card, side));
         render();
       },
-      count: function () { return d.selections.filter(function (s) { return s.mu || s.event || s.pick; }).length; }
+      addEvent: function (ev, mk) {
+        snapshotInputs();
+        if (d.selections.length === 1 && !d.selections[0].mu && !d.selections[0].ev && !d.selections[0].event && !d.selections[0].pick && !U.num(d.selections[0].odds)) d.selections = [];
+        if (BK.Prog) d.selections.push(BK.Prog.legFromEvent(ev, mk));
+        render();
+      },
+      count: function () { return d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick; }).length; }
     };
     render();
     return api;
   }
 
-  BK.Form = { mount: mount, legFromCard: legFromCard, contextChips: contextChips, when: when, short: short };
+  BK.Form = { mount: mount, legFromCard: legFromCard, contextChips: contextChips, when: when, short: short,
+    rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt };
 })(window.BK = window.BK || {});

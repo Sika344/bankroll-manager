@@ -268,6 +268,7 @@
           break;
         }
         case 'edit': edit(b.dataset.id); break;
+        case 'score': BK.Score.open(b.dataset.id || null); break;
         case 'del':
           if (confirm('Supprimer définitivement ce pari ?')) { S.deleteBet(b.dataset.id); UI.toast('Pari supprimé', 'info'); }
           break;

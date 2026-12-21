@@ -1,0 +1,244 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Bankroll Manager — règlement par le score (BK.Score)
+
+   Tous sports, pour tout le monde : on tape le résultat d'un match (« 2-1 »,
+   « 6-4 3-6 7-5 », ou qui a gagné un combat) et TOUS les paris en attente
+   sur ce match sont réglés d'un coup : simples, lignes de combinés, match
+   saisi à l'envers dans un autre pari. Aperçu avant de valider ; rien n'est
+   écrit sans « Régler ». Le calcul est celui de BK.Settle.byScore (essayé à
+   part, tests/unitaires.js) ; ce fichier n'est que la fenêtre.
+   ══════════════════════════════════════════════════════════════════════════ */
+(function (BK) {
+  'use strict';
+  var U = BK.U, esc = U.esc;
+  function SP() { return BK.Sports; }
+  function SE() { return BK.Settle; }
+  function cur() { return (BK.Store.state.settings || {}).currency; }
+
+  /** La ligne peut-elle se régler par le score ? Marché structuré et deux camps connus. */
+  function reglable(sel, bet) {
+    if (!sel || (sel.result && sel.result !== 'pending')) return false;
+    // MatchUp Premium : les matchs MatchUp se règlent tout seuls.
+    if (sel.mu && BK.Caps && BK.Caps.autoSettle) return false;
+    if (!SE().campsOf(sel)) return false;
+    return !!(sel.mk && sel.mk.type !== 'other' && BK.Markets.valid(sel.mk));
+  }
+  function aRegler(bet) {
+    return !!bet && bet.status === 'pending' && (bet.selections || []).some(function (s) { return reglable(s, bet); });
+  }
+
+  /** Matchs à régler, un par affiche (à l'endroit ou à l'envers), le plus ancien d'abord. */
+  function matchs(bets) {
+    var out = [];
+    (bets || []).forEach(function (bet) {
+      if (!bet || bet.status !== 'pending') return;
+      (bet.selections || []).forEach(function (s) {
+        if (!reglable(s, bet)) return;
+        var deja = out.find(function (m) { return SE().memeMatch(m, s, bet); });
+        if (deja) { deja.n++; return; }
+        var c = SE().campsOf(s);
+        out.push({ sport: SP().ofSel(s, bet), a: c[0], b: c[1], day: SE().jourOf(s, bet), comp: s.comp || bet.competition || '', n: 1 });
+      });
+    });
+    return out.sort(function (x, y) { return String(x.day || '').localeCompare(String(y.day || '')); });
+  }
+
+  /** Matchs déjà joués (jour passé ou aujourd'hui) : pour « Saisir les scores ». */
+  function joues(bets) {
+    var t = U.today();
+    return matchs(bets).filter(function (m) { return !m.day || m.day <= t; });
+  }
+
+  /** Une ligne « Vainqueur » sur ce match, dans n'importe quel pari ? (égalité → prolongation) */
+  function marcheVainqueur(m) {
+    return BK.Store.state.bets.some(function (bet) {
+      return bet.status === 'pending' && (bet.selections || []).some(function (s) {
+        return s.mk && s.mk.type === 'winner' && reglable(s, bet) && SE().memeMatch(m, s, bet);
+      });
+    });
+  }
+
+  /** Ce que veut dire le score demandé, sport par sport. */
+  function quelScore(I) {
+    if (I.kind === 'points') return I.name === 'Autre' ? 'Score final' : 'Score final, prolongations comprises';
+    if (I.kind === 'sets') return 'Score en ' + I.unit[1] + ' (ex. ' + (I.name === 'Snooker' ? '10-7' : I.name === 'eSport' ? '2-1' : '3-1') + ')';
+    if (I.name === 'Hockey') return 'Score à la fin du temps réglementaire (60 min), sans prolongation ni tirs au but';
+    if (I.name === 'Football') return 'Score à la fin du temps réglementaire (90 min et arrêts de jeu), sans les prolongations';
+    return 'Score à la fin du temps réglementaire, sans prolongation';
+  }
+
+  function rowHTML(m, i) {
+    var I = SP().info(m.sport), k = I.kind, A = esc(m.a), B = esc(m.b), champs;
+    var meta = [m.comp, m.day ? U.fdate(m.day) : '', m.n > 1 ? m.n + ' lignes à régler' : ''].filter(Boolean).join(' · ');
+    if (k === 'duel') {
+      var bt = function (w, t) { return '<button type="button" class="chip-b" data-w="' + w + '" aria-pressed="false">' + t + '</button>'; };
+      champs = '<div class="sc-duel" role="group" aria-label="Résultat">' + bt('A', A + ' gagne') + bt('X', 'Nul') + bt('B', B + ' gagne') + '</div>';
+    } else if (k === 'tennis') {
+      champs = '<label class="f"><span>Score, set par set (' + A + ' d\'abord)</span><input data-f="sets" placeholder="6-4 3-6 7-5" autocomplete="off" spellcheck="false"></label>';
+    } else {
+      champs = '<div class="sc-row">' +
+        '<label class="sc-t"><span>' + A + '</span><input data-f="a" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Score de ' + A + '"></label>' +
+        '<span class="sc-dash" aria-hidden="true">–</span>' +
+        '<label class="sc-t"><span>' + B + '</span><input data-f="b" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Score de ' + B + '"></label>' +
+        '</div><div class="hintline">' + esc(quelScore(I)) + '</div>' +
+        (k === 'buts' && (I.ot || marcheVainqueur(m))
+          ? '<label class="f sc-ot" hidden><span>Égalité : vainqueur ' + (I.ot ? 'après prolongation ou tirs au but' : 'après prolongation') + '</span>' +
+            '<select data-f="ot"><option value="">Pas encore connu</option><option value="A">' + A + '</option><option value="B">' + B + '</option></select></label>'
+          : '');
+    }
+    return '<div class="sc-m" data-i="' + i + '">' +
+      '<div class="sc-h"><span class="flag">' + I.icon + '</span><b>' + A + '</b><span class="vs">–</span><b>' + B + '</b></div>' +
+      (meta ? '<div class="tmeta">' + esc(meta) + '</div>' : '') + champs +
+      '<div class="sc-prev" data-z="prev"></div></div>';
+  }
+
+  /** Résultat saisi pour un match : undefined (rien), null (illisible) ou r (vu de m.a). */
+  function lire(m, row) {
+    var k = SP().kind(m.sport);
+    var v = function (n) { var x = row.querySelector('[data-f="' + n + '"]'); return x ? String(x.value || '').trim() : ''; };
+    if (k === 'duel') return row.dataset.w ? { winner: row.dataset.w } : undefined;
+    if (k === 'tennis') {
+      var t = v('sets');
+      if (!t) return undefined;
+      var sc = SE().parseScore(t);
+      return sc.sets.length ? sc : null;
+    }
+    var a = v('a'), b = v('b');
+    if (!a && !b) return undefined;
+    if (!/^\d{1,3}$/.test(a) || !/^\d{1,3}$/.test(b)) return a && b ? null : undefined;
+    var r = { a: +a, b: +b };
+    if (r.a === r.b) { var ot = v('ot'); if (ot === 'A' || ot === 'B') r.ot = ot; }
+    return r;
+  }
+
+  /**
+   * Ce que donneraient les scores saisis, sur TOUS les paris en attente.
+   * Plusieurs matchs d'un même combiné : les passes s'enchaînent sur une
+   * copie (le pari reste « en attente » entre deux passes, sa dernière
+   * agrégation fait foi). [{id, patch, bet}] ; rien n'est écrit.
+   */
+  function simuler(entrees, now) {
+    now = now || Date.now();
+    var bets = BK.Store.state.bets.slice(), patches = {}, ordre = [];
+    entrees.forEach(function (e) {
+      SE().byScore(bets, e.cible, e.r, now).forEach(function (x) {
+        if (!patches[x.id]) { patches[x.id] = {}; ordre.push(x.id); }
+        Object.assign(patches[x.id], x.patch);
+        bets = bets.map(function (b) { return b.id === x.id ? Object.assign({}, b, { selections: x.patch.selections }) : b; });
+      });
+    });
+    var avant = {};
+    BK.Store.state.bets.forEach(function (b) { avant[b.id] = b; });
+    return ordre.map(function (id) { return { id: id, patch: patches[id], bet: avant[id] }; });
+  }
+
+  function resume(res) {
+    if (!res.length) return '';
+    var gain = 0, regles = 0;
+    var lignes = res.map(function (x) {
+      var b = x.bet, d;
+      if (x.patch.status) {
+        var p = BK.Stats.betProfit(Object.assign({}, b, x.patch));
+        gain += p; regles++;
+        d = BK.UI.badge(x.patch.status) + ' <b class="mono ' + U.cls(p) + '">' + esc(U.signMoney(p, cur())) + '</b>';
+      } else {
+        var sels = x.patch.selections || [];
+        var revue = sels.some(function (s, k) { return s.review && s.review.reason === 'manual' && (b.selections[k] || {}).result === 'pending'; });
+        var faites = sels.filter(function (s, k) { return s.result !== 'pending' && (b.selections[k] || {}).result === 'pending'; }).length;
+        d = revue ? '<span class="sc-warn">à régler toi-même</span>'
+          : '<span class="dim">' + faites + ' ligne' + (faites > 1 ? 's réglées' : ' réglée') + ', le reste en attente</span>';
+      }
+      return '<div class="sc-l"><span class="sc-lt">' + esc(BK.UI.title(b)) + '</span><span class="sc-lr">' + d + '</span></div>';
+    });
+    return '<div class="sc-sumh">' + res.length + ' pari' + (res.length > 1 ? 's concernés' : ' concerné') +
+      (regles ? ' · <b class="mono ' + U.cls(gain) + '">' + esc(U.signMoney(gain, cur())) + '</b>' : '') + '</div>' + lignes.join('');
+  }
+
+  function build(body, liste) {
+    var f = document.createElement('form');
+    f.className = 'bk-form scoreform';
+    f.noValidate = true;
+    f.innerHTML = '<p class="hint">' + (liste.length > 1 ? 'Remplis les matchs terminés, laisse les autres vides. ' : '') +
+      'Tous tes paris en attente sur ' + (liste.length > 1 ? 'ces matchs' : 'ce match') + ' sont réglés d\'un coup, lignes de combinés comprises.</p>' +
+      liste.map(rowHTML).join('') +
+      '<div class="sc-sum" data-z="sum" aria-live="polite"></div>' +
+      '<div class="form-end"><button type="submit" class="btn btn-primary" disabled>Régler</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="mclose">Annuler</button></div>';
+    body.appendChild(f);
+    var rows = [].slice.call(f.querySelectorAll('.sc-m'));
+    var sum = f.querySelector('[data-z=sum]'), go = f.querySelector('button[type=submit]');
+    var dernier = [];
+
+    function entrees() {
+      var out = [];
+      rows.forEach(function (row, i) {
+        var m = liste[i], r = lire(m, row), prev = row.querySelector('[data-z=prev]');
+        var ot = row.querySelector('.sc-ot');
+        if (ot) ot.hidden = !(r && r.a === r.b);
+        if (r === undefined) { prev.innerHTML = ''; return; }
+        if (r === null) {
+          prev.innerHTML = '<span class="sc-warn">' + (SP().kind(m.sport) === 'tennis' ? 'Score non reconnu : écris les jeux de chaque set, « 6-4 3-6 7-5 »' : 'Score non reconnu : deux nombres, « 2 » et « 1 »') + '</span>';
+          return;
+        }
+        var txt = SE().resultText(r, m.sport, m.a, m.b);
+        var incomplet = SP().kind(m.sport) === 'tennis' && !r.complete;
+        prev.innerHTML = incomplet
+          ? '<span class="sc-warn">' + esc(txt) + ' : match incomplet (abandon, forfait ?). La règle dépend de ton bookmaker, tes paris passeront « à vérifier ».</span>'
+          : '<span class="sc-ok">✓ ' + esc(txt) + '</span>';
+        out.push({ cible: { sport: m.sport, a: m.a, b: m.b, day: m.day }, r: r });
+      });
+      return out;
+    }
+    function maj() {
+      dernier = simuler(entrees());
+      sum.innerHTML = resume(dernier);
+      var n = dernier.filter(function (x) { return x.patch.status; }).length;
+      go.disabled = !dernier.length;
+      go.textContent = !dernier.length ? 'Régler' : n ? 'Régler ' + n + ' pari' + (n > 1 ? 's' : '') : 'Enregistrer le score';
+    }
+
+    f.addEventListener('input', maj);
+    f.addEventListener('change', maj);
+    f.addEventListener('click', function (e) {
+      var w = e.target.closest('[data-w]');
+      if (!w) return;
+      var row = w.closest('.sc-m');
+      var deja = row.dataset.w === w.dataset.w;
+      row.dataset.w = deja ? '' : w.dataset.w;
+      row.querySelectorAll('[data-w]').forEach(function (x) { x.setAttribute('aria-pressed', String(!deja && x === w)); });
+      maj();
+    });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      maj();
+      if (!dernier.length) return;
+      try {
+        BK.Store.applyUserPatches(dernier.map(function (x) { return { id: x.id, patch: x.patch }; }));
+        var n = dernier.filter(function (x) { return x.patch.status; }).length;
+        BK.UI.closeModal();
+        BK.UI.toast(n ? n + ' pari' + (n > 1 ? 's réglés' : ' réglé') + ' par le score ✓' : 'Score enregistré : à toi de trancher les marchés libres', n ? 'ok' : 'info');
+      } catch (err) {
+        BK.UI.toast(err && err.message || 'Règlement impossible', 'err');
+      }
+    });
+    var first = f.querySelector('input, .chip-b');
+    if (first && window.matchMedia && window.matchMedia('(pointer: fine)').matches) first.focus();
+  }
+
+  /** Ouvre la saisie : pour un pari (id), sinon pour tous les matchs joués. */
+  function open(id) {
+    var bets = BK.Store.state.bets, liste;
+    if (id) {
+      var bet = bets.find(function (b) { return b.id === id; });
+      liste = matchs(bet ? [bet] : []);
+    } else {
+      liste = joues(bets);
+      if (!liste.length) liste = matchs(bets);
+    }
+    if (!liste.length) { BK.UI.toast('Aucun match à régler par le score ici : règle-le d\'un geste (✓ / ✗).', 'info'); return; }
+    BK.UI.modal(liste.length > 1 ? 'Saisir les scores' : 'Saisir le score', function (body) { build(body, liste); });
+  }
+
+  BK.Score = { open: open, reglable: reglable, aRegler: aRegler, matchs: matchs, joues: joues, simuler: simuler, lire: lire };
+})(window.BK = window.BK || {});

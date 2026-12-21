@@ -17,10 +17,17 @@
    - un marché non structuré (« Autre ») : le résultat est montré, l'abonné
      règle ;
    - un pari système, un combiné à demi-résultat ou dont une cote manque.
+
+   RÈGLEMENT PAR SCORE (21/12/2026, tous sports, tout le monde) : l'abonné
+   tape le score d'un match (« 2-1 », « 6-4 3-6 7-5 », « Jones gagne ») et
+   TOUTES les lignes en attente sur ce match, dans tous ses paris, se règlent
+   d'un coup (byScore). Même prudence : marché libre ou incomplet → la ligne
+   passe « à vérifier » avec le score rappelé, rien n'est deviné.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, M = BK.Markets;
+  function SP() { return BK.Sports; }
 
   var FIN_MIN_MS = 75 * 60e3;     // pas de recherche avant 1 h 15 après le début
   var FENETRE = [-1, 4];          // jours : report, ou date décalée d'un jour (fuseaux)
@@ -103,6 +110,170 @@
       case 'tiebreak': return sc.tb.some(Boolean) === mk.yes ? 'won' : 'lost';
       default: return null;
     }
+  }
+
+  /* ── Sports à score (football, basket, hockey, volley…) et duels ───────── */
+  function entier(v) { return typeof v === 'number' && isFinite(v) && v >= 0 && Math.round(v) === v; }
+
+  /**
+   * Résultat d'un match saisi, vu du camp A :
+   *   sports à score : { a, b, ot }  (ot = 'A'|'B' : vainqueur de la
+   *                    prolongation / des tirs au but quand a = b, hockey)
+   *   duels          : { winner: 'A'|'B'|'X' }
+   * Renvoie 'won' | 'lost' | 'void' | 'halfwon' | 'halflost' | null.
+   */
+  function evaluateTeam(mk, r, sport) {
+    if (!M.valid(mk) || !r) return null;
+    var I = SP().info(sport);
+    if (I.kind === 'duel') {
+      var w = r.winner;
+      if (w !== 'A' && w !== 'B' && w !== 'X') return null;
+      if (mk.type === 'winner') return w === 'X' ? 'void' : w === mk.side ? 'won' : 'lost';
+      if (mk.type === 'res') return w === mk.side ? 'won' : 'lost';
+      return null;
+    }
+    var a = r.a, b = r.b;
+    if (!entier(a) || !entier(b)) return null;
+    var out = a > b ? 'A' : a < b ? 'B' : 'X';
+    switch (mk.type) {
+      case 'res': return out === mk.side ? 'won' : 'lost';
+      case 'dc': return mk.dc.indexOf(out === 'A' ? '1' : out === 'B' ? '2' : 'X') !== -1 ? 'won' : 'lost';
+      case 'dnb': return out === 'X' ? 'void' : out === mk.side ? 'won' : 'lost';
+      case 'winner':
+        if (out !== 'X') return out === mk.side ? 'won' : 'lost';
+        // Égalité : seul le vainqueur de la prolongation / des TAB tranche.
+        if (r.ot === 'A' || r.ot === 'B') return r.ot === mk.side ? 'won' : 'lost';
+        return null;
+      case 'total': return quart(mk.line, function (l) { return signe(mk.ou === 'over' ? a + b - l : l - (a + b)); });
+      case 'team_total': {
+        var t = mk.side === 'A' ? a : b;
+        return quart(mk.line, function (l) { return signe(mk.ou === 'over' ? t - l : l - t); });
+      }
+      case 'hcp': return quart(mk.line, function (l) { return signe((mk.side === 'A' ? a - b : b - a) + l); });
+      case 'hcp3': {
+        var d = a + mk.line - b, o3 = d > 0 ? 'A' : d < 0 ? 'B' : 'X';
+        return o3 === mk.side ? 'won' : 'lost';
+      }
+      case 'btts': return ((a > 0 && b > 0) === mk.yes) ? 'won' : 'lost';
+      case 'score': return (a + '-' + b) === mk.score ? 'won' : 'lost';
+      case 'odd_even': return ((a + b) % 2 === 0 ? 'even' : 'odd') === mk.par ? 'won' : 'lost';
+      default: return null;
+    }
+  }
+
+  /** Score tapé par l'abonné → résultat vu du camp A, ou null si illisible.
+   *  Tennis / padel : « 6-4 3-6 7-5 » (sets). Autres : « 2-1 », « 2 - 1 », « 2:1 ». */
+  function lireScore(txt, sport) {
+    var k = SP().kind(sport);
+    if (k === 'tennis') { var sc = parseScore(txt); return sc.sets.length ? sc : null; }
+    if (k === 'duel') return null;
+    var m = String(txt || '').trim().match(/^(\d{1,3})\s*[-:–]\s*(\d{1,3})$/);
+    return m ? { a: +m[1], b: +m[2] } : null;
+  }
+
+  /** Score vu de l'autre camp (événement saisi à l'envers dans un autre pari). */
+  function retourne(r, sport) {
+    if (!r) return r;
+    var k = SP().kind(sport);
+    if (k === 'tennis') return swap(r);
+    var inv = function (x) { return x === 'A' ? 'B' : x === 'B' ? 'A' : x; };
+    if (k === 'duel') return { winner: inv(r.winner) };
+    return { a: r.b, b: r.a, ot: inv(r.ot) };
+  }
+
+  /** Évaluation quel que soit le sport (tennis : score en sets complet exigé). */
+  function evaluateAny(mk, r, sport) {
+    return SP().kind(sport) === 'tennis' ? evaluate(mk, r) : evaluateTeam(mk, r, sport);
+  }
+
+  /** Texte court du résultat, pour l'historique et les rappels. */
+  function resultText(r, sport, pa, pb) {
+    if (!r) return '';
+    var k = SP().kind(sport);
+    if (k === 'tennis') return scoreText(r);
+    if (k === 'duel') return r.winner === 'X' ? 'Nul' : (r.winner === 'A' ? pa : pb) + ' gagne';
+    var t = r.a + '-' + r.b;
+    if (r.a === r.b && (r.ot === 'A' || r.ot === 'B')) t += ' (' + (r.ot === 'A' ? pa : pb) + ' après prol./TAB)';
+    return t;
+  }
+
+  /** Les deux camps d'une ligne : joueurs MatchUp, événement du programme, ou texte saisi. */
+  function campsOf(sel) {
+    if (!sel) return null;
+    if (sel.mu && sel.mu.pa && sel.mu.pb) return [sel.mu.pa, sel.mu.pb];
+    if (sel.ev && sel.ev.a && sel.ev.b) return [sel.ev.a, sel.ev.b];
+    return SP().sides(sel.event);
+  }
+
+  /** Jour de l'événement d'une ligne (match MatchUp ou du programme, sinon celui du pari). */
+  function jourOf(sel, bet) {
+    if (sel && sel.mu && sel.mu.day) return sel.mu.day;
+    if (sel && sel.ev && sel.ev.day) return sel.ev.day;
+    return (bet && (bet.eventDate || bet.betDate)) || null;
+  }
+
+  /**
+   * Même match ? Camps identiques (à l'endroit : 1, à l'envers : −1), même
+   * sport, et jours à 3 jours près au plus (même affiche la saison suivante :
+   * jamais confondue). 0 sinon.
+   */
+  function memeMatch(cible, sel, bet) {
+    var camps = campsOf(sel);
+    if (!camps || SP().ofSel(sel, bet) !== cible.sport) return 0;
+    var a = U.normName(camps[0]), b = U.normName(camps[1]);
+    var ca = U.normName(cible.a), cb = U.normName(cible.b);
+    var sens = a === ca && b === cb ? 1 : a === cb && b === ca ? -1 : 0;
+    if (!sens) return 0;
+    var j = jourOf(sel, bet);
+    if (cible.day && j && Math.abs(U.dayDiff(cible.day, j)) > 3) return 0;
+    return sens;
+  }
+
+  /**
+   * Règle toutes les lignes en attente d'un match à partir du résultat saisi.
+   * cible = { sport, a, b, day } ; r = résultat vu de cible.a (lireScore, ou
+   * {winner} pour un duel). Renvoie [{id, patch, lignes}] (lignes = nombre
+   * de lignes touchées dans ce pari).
+   */
+  function byScore(bets, cible, r, now) {
+    now = now || Date.now();
+    var out = [], txt = resultText(r, cible.sport, cible.a, cible.b);
+    (bets || []).forEach(function (bet) {
+      if (!bet || bet.status !== 'pending') return;
+      var touche = 0, dernier = null;
+      var sels = (bet.selections || []).map(function (s) {
+        if (s.result && s.result !== 'pending') return s;
+        var sens = memeMatch(cible, s, bet);
+        if (!sens) return s;
+        var rr = sens === 1 ? r : retourne(r, cible.sport);
+        var x = Object.assign({}, s), camps = campsOf(s);
+        var lu = resultText(rr, cible.sport, camps[0], camps[1]);
+        var res = evaluateAny(s.mk, rr, cible.sport);
+        if (res) {
+          x.result = res;
+          x.settle = { by: 'score', at: new Date(now).toISOString(), score: lu, date: cible.day || null };
+          delete x.review;
+        } else {
+          // Marché libre ou incomplet, ou score qui ne le tranche pas : rappel
+          // du score, l'abonné règle d'un geste.
+          x.review = { reason: 'manual', score: lu };
+        }
+        touche++;
+        if (cible.day && (!dernier || cible.day > dernier)) dernier = cible.day;
+        return x;
+      });
+      if (!touche) return;
+      var patch = { selections: sels };
+      var agg = aggregate(bet, sels);
+      if (agg) {
+        patch.status = agg.status;
+        patch.settledOdds = agg.odds || null;
+        patch.settledAt = (dernier || U.today(now)) + 'T21:00:00.000Z';
+        patch.manualLock = false;
+      }
+      out.push({ id: bet.id, patch: patch, lignes: touche, regle: !!agg });
+    });
+    return out;
   }
 
   /* ── Recherche du résultat ────────────────────────────────────────────── */
@@ -289,6 +460,8 @@
 
   BK.Settle = {
     parseScore: parseScore, swap: swap, scoreText: scoreText, evaluate: evaluate, index: index,
+    evaluateTeam: evaluateTeam, evaluateAny: evaluateAny, lireScore: lireScore, retourne: retourne,
+    resultText: resultText, campsOf: campsOf, jourOf: jourOf, memeMatch: memeMatch, byScore: byScore,
     lookup: lookup, settleBet: settleBet, aggregate: aggregate, besoins: besoins, attend: attend,
     run: run, _cache: cache
   };

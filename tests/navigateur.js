@@ -150,8 +150,11 @@ scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu 
   await voir(page, 'Plus que 1 pari', '#bk-gate');
   // Le 20e, par le formulaire.
   const f = '#v-add [data-pane=manual] form';
+  await page.selectOption(f + ' [data-f=sport]', 'Football');
+  await page.fill(f + ' [data-f=comp]', 'Ligue 1');
   await page.fill(f + ' [data-f=event]', 'Lyon - Lens');
-  await page.fill(f + ' [data-f=pick]', 'Lyon');
+  await page.selectOption(f + ' [data-f=type]', 'res');
+  await page.selectOption(f + ' [data-f=side]', 'A');
   await page.fill(f + ' [data-f=odds]', '1,75');
   await page.fill(f + ' input[name=stake]', '20');
   await page.selectOption(f + ' select[name=bookmaker]', 'Winamax');
@@ -159,6 +162,12 @@ scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu 
   await voir(page, 'Ton essai gratuit est terminé', '#v-add');
   await voir(page, 'Essai gratuit terminé · 20 paris enregistrés', '#bk-sync');
   await voir(page, 'Essai gratuit terminé : tes 20 paris sont enregistrés.', '#bk-gate');
+  // Le pari saisi est structuré : sport, compétition, marché lisible, réglable par le score.
+  const vingtieme = await page.evaluate(() => BK.Store.state.bets.find(b => b.selections[0].event === 'Lyon - Lens'));
+  assert.equal(vingtieme.sport, 'Football');
+  assert.equal(vingtieme.competition, 'Ligue 1');
+  assert.deepEqual(vingtieme.selections[0].mk, { type: 'res', side: 'A' });
+  assert.equal(vingtieme.selections[0].pick, 'Lyon');
   await capture(page, '03-essai-termine');
   // Le 21e est refusé par le magasin lui-même, pas seulement par l'écran.
   const refus = await page.evaluate(() => {
@@ -512,6 +521,78 @@ scenario('conditions générales : page servie, même version que celle envoyée
   await capture(page, '09-cgv');
 });
 
+scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du match réglés d\'un coup', async ({ page }) => {
+  await ouvrir(page);
+  await bankrollDeDepart(page, 1000);
+  await onglet(page, 'add');
+  const f = '#v-add [data-pane=manual] form';
+  // Le formulaire suit le sport : marchés du hockey, noms des équipes dans les menus.
+  await page.selectOption(f + ' [data-f=sport]', 'Hockey');
+  await page.fill(f + ' [data-f=comp]', 'NHL');
+  await page.fill(f + ' [data-f=event]', 'Rangers - Bruins');
+  await page.selectOption(f + ' [data-f=type]', 'winner');
+  assert.match(await texte(page, f + ' [data-f=type]'), /Vainqueur \(prolongation et TAB inclus\)/);
+  await page.selectOption(f + ' [data-f=side]', 'A');
+  assert.equal(await page.locator(f + ' [data-f=side] option[value=A]').innerText(), 'Rangers');
+  await page.fill(f + ' [data-f=odds]', '2,10');
+  await page.fill(f + ' input[name=stake]', '10');
+  await voir(page, 'Se règle d\'un geste', f);
+  await page.click(f + ' button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 1, null, 'pari hockey enregistré');
+  const hockey = await page.evaluate(() => BK.Store.state.bets[0]);
+  assert.equal(hockey.sport, 'Hockey');
+  assert.deepEqual(hockey.selections[0].mk, { type: 'winner', side: 'A' });
+  // D'autres paris, dont un combiné foot + NBA saisi « à l'envers » et un marché libre.
+  await page.evaluate(() => {
+    const t = BK.U.today();
+    const add = (sels) => BK.Store.addBet({ stake: 10, bookmaker: 'Betclic', eventDate: t, betDate: t, selections: sels });
+    add([{ sport: 'Hockey', comp: 'NHL', event: 'Rangers - Bruins', mk: { type: 'res', side: 'X' }, odds: 4.2 }]);
+    add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.8 }]);
+    add([{ sport: 'Football', comp: 'Ligue 1', event: 'OM - PSG', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 },
+      { sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'hcp', side: 'A', line: -5.5 }, odds: 1.9 }]);
+    add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'other' }, market: 'Buteur', pick: 'Dembélé', odds: 2.6 }]);
+    add([{ sport: 'MMA', comp: 'UFC', event: 'Jones - Aspinall', mk: { type: 'winner', side: 'B' }, odds: 2.5 }]);
+  });
+  await onglet(page, 'dash');
+  await voir(page, '⚡ Saisir les scores · 4 matchs joués', '#v-dash');
+  assert.match(await texte(page, '#v-dash .brow:has-text("Combiné") .flag'), /🧩/);
+  // Score d'un seul pari : tous les paris de ce match sont concernés.
+  const psg = await page.evaluate(() => BK.Store.state.bets.find(b => b.sport === 'Football' && b.selections[0].mk.type === 'res').id);
+  await page.click('#v-dash [data-act=score][data-id="' + psg + '"]');
+  await voir(page, 'Saisir le score', '#bk-modal [data-z=mtitle]');
+  const M = '#bk-modal .scoreform';
+  await page.fill(M + ' [data-f=a]', '2');
+  await page.fill(M + ' [data-f=b]', '1');
+  await voir(page, '3 paris concernés', M);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /PSG ✓ Gagné \+8,00 €/);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /1 ligne réglée, le reste en attente/);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /Dembélé à régler toi-même/);
+  await capture(page, '20-score-un-match', '#bk-modal .bk-mbox', true);
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '1 pari réglé par le score', '#bk-toasts');
+  await voir(page, 'Score saisi : 2-1. Marché libre', '#v-dash');
+  // Tous les matchs joués d'un coup : égalité au hockey → vainqueur après prolongation.
+  await page.click('#v-dash .sc-all');
+  await voir(page, 'Saisir les scores', '#bk-modal [data-z=mtitle]');
+  const ligne = nom => page.locator(M + ' .sc-m', { hasText: nom });
+  await ligne('Lakers').locator('[data-f=a]').fill('110');
+  await ligne('Lakers').locator('[data-f=b]').fill('100');
+  assert.equal(await ligne('Rangers').locator('.sc-ot').isVisible(), false, 'pas de prolongation sans égalité');
+  await ligne('Rangers').locator('[data-f=a]').fill('2');
+  await ligne('Rangers').locator('[data-f=b]').fill('2');
+  await ligne('Rangers').locator('[data-f=ot]').selectOption('A');
+  await ligne('Aspinall').locator('[data-w=B]').click();
+  await voir(page, '4 paris concernés', M);
+  await voir(page, '2-2 (Rangers après prol./TAB)', M);
+  await capture(page, '21-score-plusieurs-matchs', '#bk-modal .bk-mbox', true);
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '4 paris réglés par le score', '#bk-toasts');
+  const fin = await page.evaluate(() => BK.Store.state.bets.map(b => [b.sport, b.status]));
+  assert.deepEqual(fin, [['Hockey', 'won'], ['Hockey', 'won'], ['Football', 'won'], ['Multi-sports', 'won'], ['Football', 'pending'], ['MMA', 'won']]);
+  const g = await page.evaluate(() => BK.Stats.global(BK.Store.state).profit);
+  assert.equal(Math.round(g * 100) / 100, 11 + 32 + 8 + 26.1 + 15);
+});
+
 scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai, offre, connexion, chaque état du compte)', async ({ page, monde }) => {
   const base = page.viewportSize();
   const largeurs = [...new Set([base.width, 360, 320])];
@@ -551,6 +632,27 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   await verifier('visiteur, accueil');
   await bankrollDeDepart(page, 500);
   await vues('visiteur');
+  // Paris tous sports aux noms longs, puis la saisie des scores (retirés ensuite : l'essai compte 20 paris plus bas).
+  await page.evaluate(() => {
+    const t = BK.U.today();
+    const add = (sport, comp, event, mk, odds) => BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', eventDate: t, selections: [{ sport, comp, event, mk, odds }] });
+    add('Football', 'Ligue des champions', 'Borussia Mönchengladbach - Wolverhampton Wanderers', { type: 'hcp3', side: 'B', line: -1 }, 3.4);
+    add('Hockey', 'NHL', 'Columbus Blue Jackets - Vegas Golden Knights', { type: 'winner', side: 'A' }, 2.4);
+    add('MMA', 'UFC', 'Khamzat Chimaev - Dricus Du Plessis', { type: 'winner', side: 'A' }, 1.5);
+    add('Tennis', 'Roland-Garros', 'Alejandro Davidovich Fokina - Félix Auger-Aliassime', { type: 'games_ou', ou: 'over', line: 38.5 }, 1.9);
+  });
+  await vues('paris tous sports');
+  await onglet(page, 'dash');
+  await page.click('#v-dash .sc-all');
+  await voir(page, 'Saisir les scores', '#bk-modal [data-z=mtitle]');
+  const hockey = page.locator('#bk-modal .sc-m', { hasText: 'Columbus' });
+  await hockey.locator('[data-f=a]').fill('3');
+  await hockey.locator('[data-f=b]').fill('3');
+  await page.locator('#bk-modal .sc-m', { hasText: 'Chimaev' }).locator('[data-w=X]').click();
+  await page.locator('#bk-modal .sc-m', { hasText: 'Davidovich' }).locator('[data-f=sets]').fill('7-6(5) 4-6 6-7(11) 7-5 7-6(8)');
+  await verifier('saisie des scores');
+  await fermer();
+  await page.evaluate(() => BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id)));
   await onglet(page, 'add');
   await page.click('#v-add [data-act=mode][data-mode=prog]');
   await voir(page, 'Le programme tennis du jour, avec MatchUp Premium', '#v-add');

@@ -286,7 +286,14 @@
     var linked = 0;
     var sels = (d.selections && d.selections.length ? d.selections : [{}]).map(function (s) {
       var hit = mu() ? BK.MU.matchText(s.event, s.pick) : null;
-      if (!hit) return { event: s.event || '', market: s.market || '', pick: s.pick || '', odds: s.odds };
+      if (!hit) {
+        // Hors programme : sport lu sur le ticket, marché structuré si le
+        // libellé est reconnu sans ambiguïté (sinon texte, réglé à la main).
+        var sport = BK.Sports.canon(d.sport) || BK.Form.lastSport() || null;
+        var camps = BK.Sports.sides(s.event), mk = null;
+        if (sport && camps) mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], sport);
+        return { sport: sport, comp: d.competition || '', event: s.event || '', market: s.market || '', pick: s.pick || '', odds: s.odds, mk: mk || (s.market || s.pick ? { type: 'other' } : null) };
+      }
       linked++;
       var c = hit.card, mk = BK.Markets.parse(s.market, s.pick, c.pa, c.pb) || { type: 'other' };
       return { mu: BK.MU.snapshot(c), mk: mk, odds: s.odds, market: mk.type === 'other' ? [s.market, s.pick].filter(Boolean).join(' : ') : '' };
@@ -304,7 +311,7 @@
       selections: sels, bookmaker: d.bookmaker || '', stake: d.stake, totalOdds: d.totalOdds,
       isLive: d.isLive, isFreebet: d.isFreebet, isBoost: d.isBoost, baseOdds: d.baseOdds,
       status: ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1 ? d.status : 'pending',
-      cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || '', sport: d.sport || (linked ? 'Tennis' : ''),
+      cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || '',
       competition: d.competition || '', source: 'ocr'
     }, {
       full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), toast: BK.UI.toast,

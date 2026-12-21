@@ -1,0 +1,171 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Bankroll Manager — les sports (BK.Sports)
+
+   Un seul endroit pour tout ce qui change d'un sport à l'autre : icône,
+   unité du score, marchés proposés à la saisie, compétitions suggérées,
+   exemples dans les champs, et la FAMILLE du sport, qui dit comment un pari
+   se règle à partir du score (js/settle.js) :
+
+     tennis  — score en sets et jeux (« 6-4 3-6 7-5 ») : tennis, padel ;
+     buts    — score entier, nul possible au temps réglementaire : football,
+               rugby, handball, hockey (hockey : vainqueur après prolongation
+               ou tirs au but en plus, pour le marché « Vainqueur ») ;
+     points  — score final prolongations comprises, jamais de nul :
+               basket, football américain, baseball ;
+     sets    — score en sets, frames ou maps (« 3-1 ») : volley, fléchettes,
+               snooker, tennis de table, badminton, eSport ;
+     duel    — pas de score, un vainqueur (ou nul) : MMA, boxe ; golf, F1 et
+               cyclisme pour les face-à-face (le reste en texte libre).
+
+   Aucun accès au DOM ni au stockage : chargé tel quel par les bancs Node.
+   ══════════════════════════════════════════════════════════════════════════ */
+(function (BK) {
+  'use strict';
+
+  // Marchés proposés à la saisie, dans l'ordre du menu (le premier est le
+  // choix par défaut). Les libellés vivent dans js/markets.js.
+  var MK = {
+    foot: ['res', 'dc', 'total', 'btts', 'dnb', 'hcp3', 'hcp', 'team_total', 'score', 'odd_even', 'other'],
+    rugby: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'other'],
+    hand: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'other'],
+    hockey: ['res', 'winner', 'total', 'dc', 'dnb', 'hcp3', 'hcp', 'btts', 'team_total', 'score', 'odd_even', 'other'],
+    points: ['winner', 'hcp', 'total', 'team_total', 'odd_even', 'other'],
+    sets: ['winner', 'hcp', 'total', 'score', 'other'],
+    tennis: ['winner', 'set1', 'games_ou', 'games_hcp', 'sets_ou', 'sets_hcp', 'set_score', 'win_a_set', 'tiebreak', 'other'],
+    mma: ['winner', 'other'],
+    boxe: ['winner', 'res', 'other'],
+    libre: ['other', 'winner'],
+    autre: ['winner', 'res', 'total', 'hcp', 'score', 'other']
+  };
+
+  /* nom : [icône, famille, marchés, unité [1, plusieurs], côté, exemple A, exemple B,
+            ligne de total, ligne de handicap, compétitions suggérées] */
+  var DEF = {
+    'Football': ['⚽', 'buts', MK.foot, ['but', 'buts'], 'Équipe', 'PSG', 'OM', '2,5', '-1,5',
+      ['Ligue 1', 'Ligue 2', 'Premier League', 'Liga', 'Serie A', 'Bundesliga', 'Ligue des champions', 'Ligue Europa',
+        'Ligue Conférence', 'Coupe de France', 'Liga Portugal', 'Eredivisie', 'Pro League', 'Championship', 'Ligue des nations',
+        'Coupe du monde', 'Euro', 'MLS', 'Saudi Pro League', 'National']],
+    'Tennis': ['🎾', 'tennis', MK.tennis, ['jeu', 'jeux'], 'Joueur', 'Sinner', 'Alcaraz', '22,5', '-3,5',
+      ['Open d\'Australie', 'Roland-Garros', 'Wimbledon', 'US Open', 'Masters 1000', 'ATP 500', 'ATP 250', 'WTA 1000',
+        'WTA 500', 'WTA 250', 'Challenger', 'ITF', 'ATP Finals', 'WTA Finals', 'Coupe Davis', 'United Cup']],
+    'Basketball': ['🏀', 'points', MK.points, ['point', 'points'], 'Équipe', 'Lakers', 'Celtics', '220,5', '-5,5',
+      ['NBA', 'Euroligue', 'Betclic Élite', 'Eurocoupe', 'Liga ACB', 'WNBA', 'Coupe du monde FIBA', 'EuroBasket']],
+    'Rugby': ['🏉', 'buts', MK.rugby, ['point', 'points'], 'Équipe', 'Toulouse', 'La Rochelle', '45,5', '-7,5',
+      ['Top 14', 'Pro D2', 'Champions Cup', 'Challenge Cup', 'Tournoi des Six Nations', 'Coupe du monde', 'Premiership',
+        'United Rugby Championship', 'Super Rugby', 'Test-match']],
+    'Hockey': ['🏒', 'buts', MK.hockey, ['but', 'buts'], 'Équipe', 'Rangers', 'Bruins', '5,5', '-1,5',
+      ['NHL', 'Ligue Magnus', 'KHL', 'SHL', 'Liiga', 'DEL', 'Championnat du monde']],
+    'Handball': ['🤾', 'buts', MK.hand, ['but', 'buts'], 'Équipe', 'PSG', 'Montpellier', '58,5', '-3,5',
+      ['Starligue', 'Ligue des champions EHF', 'Ligue Butagaz Énergie', 'Championnat du monde', 'Euro']],
+    'Volleyball': ['🏐', 'sets', MK.sets, ['set', 'sets'], 'Équipe', 'Tours', 'Chaumont', '3,5', '-1,5',
+      ['Ligue A', 'Ligue des champions CEV', 'Ligue des nations', 'Championnat du monde', 'SuperLega']],
+    'Football US': ['🏈', 'points', MK.points, ['point', 'points'], 'Équipe', 'Chiefs', 'Eagles', '45,5', '-3,5',
+      ['NFL', 'NCAA']],
+    'Baseball': ['⚾', 'points', MK.points, ['point', 'points'], 'Équipe', 'Yankees', 'Dodgers', '8,5', '-1,5',
+      ['MLB', 'NPB', 'KBO']],
+    'MMA': ['🥊', 'duel', MK.mma, ['', ''], 'Combattant', 'Jones', 'Aspinall', '', '',
+      ['UFC', 'PFL', 'ARES', 'Hexagone MMA']],
+    'Boxe': ['🥊', 'duel', MK.boxe, ['', ''], 'Boxeur', 'Usyk', 'Joshua', '', '',
+      ['Championnat du monde', 'Gala']],
+    'Fléchettes': ['🎯', 'sets', MK.sets, ['set', 'sets'], 'Joueur', 'Littler', 'Humphries', '6,5', '-1,5',
+      ['PDC World Championship', 'Premier League', 'World Matchplay', 'Grand Slam of Darts', 'European Tour']],
+    'Snooker': ['🎱', 'sets', MK.sets, ['frame', 'frames'], 'Joueur', 'O\'Sullivan', 'Trump', '9,5', '-1,5',
+      ['Championnat du monde', 'UK Championship', 'Masters', 'Ranking event']],
+    'Tennis de table': ['🏓', 'sets', MK.sets, ['set', 'sets'], 'Joueur', 'Lebrun', 'Wang', '3,5', '-1,5',
+      ['WTT Champions', 'WTT Star Contender', 'Championnat du monde', 'Pro A']],
+    'Badminton': ['🏸', 'sets', MK.sets, ['set', 'sets'], 'Joueur', 'Popov', 'Axelsen', '2,5', '-1,5',
+      ['BWF World Tour', 'Championnat du monde']],
+    'Padel': ['🎾', 'tennis', MK.tennis, ['jeu', 'jeux'], 'Paire', 'Coello/Tapia', 'Galán/Chingotto', '20,5', '-3,5',
+      ['Premier Padel', 'Major', 'P1', 'P2']],
+    'eSport': ['🎮', 'sets', MK.sets, ['map', 'maps'], 'Équipe', 'Vitality', 'G2', '2,5', '-1,5',
+      ['Counter-Strike 2', 'League of Legends', 'Valorant', 'Dota 2', 'Rocket League', 'LEC', 'Worlds', 'Major CS2']],
+    'Golf': ['⛳', 'duel', MK.libre, ['', ''], 'Joueur', 'Scheffler', 'McIlroy', '', '',
+      ['Masters', 'PGA Championship', 'US Open', 'The Open', 'Ryder Cup', 'PGA Tour', 'DP World Tour']],
+    'F1': ['🏎️', 'duel', MK.libre, ['', ''], 'Pilote', 'Verstappen', 'Norris', '', '',
+      ['Grand Prix', 'Sprint', 'Qualifications']],
+    'Cyclisme': ['🚴', 'duel', MK.libre, ['', ''], 'Coureur', 'Pogačar', 'Vingegaard', '', '',
+      ['Tour de France', 'Giro', 'Vuelta', 'Classiques', 'Championnat du monde']],
+    'Autre': ['🎲', 'points', MK.autre, ['point', 'points'], 'Participant', 'Équipe A', 'Équipe B', '', '', []]
+  };
+  var LIST = Object.keys(DEF);
+  var MULTI = 'Multi-sports';
+
+  /* Anciens noms rencontrés dans des paris importés ou lus sur une capture. */
+  var ALIAS = {
+    foot: 'Football', soccer: 'Football', basket: 'Basketball', nba: 'Basketball', rugby: 'Rugby',
+    'hockey sur glace': 'Hockey', 'ice hockey': 'Hockey', nhl: 'Hockey', volley: 'Volleyball', 'volley-ball': 'Volleyball',
+    'football americain': 'Football US', 'american football': 'Football US', nfl: 'Football US', mlb: 'Baseball',
+    ufc: 'MMA', boxing: 'Boxe', darts: 'Fléchettes', flechettes: 'Fléchettes', 'ping-pong': 'Tennis de table',
+    'table tennis': 'Tennis de table', esport: 'eSport', 'e-sport': 'eSport', esports: 'eSport', 'formule 1': 'F1',
+    'formula 1': 'F1', cycling: 'Cyclisme', velo: 'Cyclisme', 'multi sports': MULTI, 'multi-sport': MULTI, multisport: MULTI
+  };
+  function sans(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+
+  /** Nom officiel d'un sport (« foot » → « Football »), ou null si inconnu. */
+  function canon(name) {
+    var n = String(name || '').trim();
+    if (!n) return null;
+    if (DEF[n] || n === MULTI) return n;
+    var s = sans(n);
+    for (var i = 0; i < LIST.length; i++) if (sans(LIST[i]) === s) return LIST[i];
+    return ALIAS[s] || null;
+  }
+
+  function def(name) { return DEF[canon(name)] || DEF.Autre; }
+  function info(name) {
+    var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre;
+    return {
+      name: c, icon: c === MULTI ? '🧩' : d[0], kind: d[1], markets: d[2].slice(), unit: d[3], side: d[4],
+      exA: d[5], exB: d[6], exTotal: d[7], exHcp: d[8], comps: d[9].slice(),
+      // Nul possible au temps réglementaire (résultat 1N2 proposé).
+      draw: d[1] === 'buts' || c === 'Boxe' || c === 'Autre',
+      // Hockey : prolongation puis tirs au but si égalité, le marché
+      // « Vainqueur » les compte, le 1N2 et les totaux non.
+      ot: c === 'Hockey'
+    };
+  }
+  function icon(name) { return name === MULTI ? '🧩' : def(name)[0]; }
+  function kind(name) { return def(name)[1]; }
+  function unit(name, n) { var u = def(name)[3]; return Math.abs(n) >= 2 ? u[1] : u[0]; }
+
+  /**
+   * Les deux camps d'un événement saisi (« PSG - OM », « Lakers vs Celtics »,
+   * « Jones contre Aspinall »). Trait d'union seul (« PSG-OM ») accepté s'il
+   * n'y en a qu'un. null si on ne sait pas couper.
+   */
+  function sides(event) {
+    var s = String(event || '').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    var m = s.match(/^(.+?)\s+(?:-|–|—|vs\.?|v\.?|contre|@)\s+(.+)$/i);
+    if (!m && (s.match(/-/g) || []).length === 1) m = s.match(/^(.+?)-(.+)$/);
+    if (!m) return null;
+    var a = m[1].trim(), b = m[2].trim();
+    return a && b && a.toLowerCase() !== b.toLowerCase() ? [a, b] : null;
+  }
+
+  /** Sport d'une ligne de pari : le sien, sinon celui du match MatchUp, sinon celui du pari. */
+  function ofSel(sel, bet) {
+    if (sel && sel.sport) return canon(sel.sport) || 'Autre';
+    if (sel && sel.mu) return 'Tennis';
+    if (sel && sel.ev && sel.ev.sport) return canon(sel.ev.sport) || 'Autre';
+    var b = bet && canon(bet.sport);
+    return b && b !== MULTI ? b : 'Autre';
+  }
+
+  /** Sport d'un pari d'après ses lignes : commun à toutes, sinon « Multi-sports ». */
+  function ofBet(sels, fallback) {
+    var seen = [];
+    (sels || []).forEach(function (s) {
+      var sp = s && (s.sport ? canon(s.sport) : s.mu ? 'Tennis' : s.ev && s.ev.sport ? canon(s.ev.sport) : null);
+      if (sp && seen.indexOf(sp) === -1) seen.push(sp);
+    });
+    if (seen.length === 1) return seen[0];
+    if (seen.length > 1) return MULTI;
+    return canon(fallback) || null;
+  }
+
+  BK.Sports = {
+    LIST: LIST, MULTI: MULTI, canon: canon, info: info, icon: icon, kind: kind, unit: unit,
+    sides: sides, ofSel: ofSel, ofBet: ofBet
+  };
+})(window.BK = window.BK || {});
