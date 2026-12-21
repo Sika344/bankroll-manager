@@ -553,8 +553,25 @@
 
   /* ── Compte et abonnement ─────────────────────────────────────────────── */
   function prix() { return (BK.CONF && BK.CONF.PRIX) || '5\u00a0€/mois'; }
+  function prixAn() { return (BK.CONF && BK.CONF.PRIX_AN) || '39\u00a0€/an'; }
+  function prixDe(formule) { return formule === 'annuel' ? prixAn() : prix(); }
+  /** « 5 €/mois ou 39 €/an » quand la formule annuelle est en vente. */
+  function prixOffre() { return BK.Store.annuel() ? prix() + ' ou ' + prixAn() : prix(); }
   var OFFRE = '<ul class="perks"><li>Paris illimités</li><li>Synchronisés sur tous tes appareils (téléphone, ordinateur)</li>' +
-    '<li>Sans engagement : tu résilies en deux clics, depuis Réglages</li></ul>';
+    '<li>Tu résilies en deux clics, depuis Réglages</li></ul>';
+  /** Choix de la formule (offre) : annuelle cochée, mensuelle à côté. */
+  function formulesHTML() {
+    if (!BK.Store.annuel()) return '';
+    var C = BK.CONF || {};
+    return '<div class="formules" role="radiogroup" aria-label="Formule">' +
+      '<label class="formule"><input type="radio" name="formule" value="annuel" checked>' +
+      '<span class="fm-t">Annuelle <em class="fm-eco">−' + esc(C.ECO_AN || '35\u00a0%') + '</em></span>' +
+      '<span class="fm-p">' + esc(prixAn()) + '</span>' +
+      '<span class="fm-s">soit ' + esc(C.PRIX_AN_MOIS || '3,25\u00a0€/mois') + ', payée en une fois. Rappel par e-mail avant chaque renouvellement.</span></label>' +
+      '<label class="formule"><input type="radio" name="formule" value="mensuel">' +
+      '<span class="fm-t">Mensuelle</span><span class="fm-p">' + esc(prix()) + '</span>' +
+      '<span class="fm-s">sans engagement, résiliable à tout moment</span></label></div>';
+  }
   var PREMIUM_PLUS = '<ul class="perks"><li>Le programme tennis du jour : un pari en deux touches</li><li>Cotes et analyse MatchUp au moment du pari (value, styles, proba)</li>' +
     '<li>Paris tennis réglés tout seuls après le match</li></ul>';
   /** « 19 janvier 2027 » (heure de Paris). */
@@ -572,8 +589,8 @@
       ? '<p class="hint">Essai gratuit terminé : <b>' + e.utilises + '</b> paris enregistrés sur cet appareil.</p>'
       : '<p class="hint">Essai gratuit : <b>' + e.utilises + '/' + e.limite + '</b> paris enregistrés sur cet appareil.</p>';
     if (!A.user) {
-      return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prix()) + '</b></p>' + OFFRE +
-        '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + esc(prix()) + '</button>' +
+      return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prixOffre()) + '</b></p>' + OFFRE +
+        '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + esc(prixOffre()) + '</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="login">J\'ai déjà un compte</button></div>' +
         '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p>';
     }
@@ -588,10 +605,12 @@
       }
     } else if (ab.actif) {
       var fin = jour(ab.fin);
-      etat = '<p class="acct-p"><span class="pos">Abonnement Bankroll Manager ✓</span> · ' + esc(prix()) + '</p>' +
+      var an = ab.formule === 'annuel';
+      etat = '<p class="acct-p"><span class="pos">Abonnement Bankroll Manager ✓</span> · ' + (an ? 'formule annuelle, ' : '') + esc(prixDe(ab.formule)) + '</p>' +
         '<p class="hint">' + (ab.resilie ? 'Résilié : ton accès continue jusqu\'au ' + esc(fin) + '.'
           : ab.statut === 'past_due' ? 'Le dernier prélèvement n\'est pas passé : mets ta carte à jour pour garder l\'accès.'
-            : fin ? 'Prochain prélèvement le ' + esc(fin) + '.' : '') + ' Paris illimités, synchronisés sur tous tes appareils.</p>';
+            : fin ? (an ? 'Renouvellement le ' + esc(fin) + ' (' + esc(prixAn()) + ') : un e-mail te le rappelle avant.' : 'Prochain prélèvement le ' + esc(fin) + '.') : '') +
+        ' Paris illimités, synchronisés sur tous tes appareils.</p>';
       btns.push('<button class="btn btn-ghost btn-sm" data-act="portail">' + (ab.resilie ? 'Reprendre mon abonnement' : ab.statut === 'past_due' ? 'Mettre ma carte à jour' : 'Gérer ou résilier') + '</button>');
       etat += '<p class="hint">Le programme tennis, les cotes et l\'analyse MatchUp ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>';
     } else if (!ac.connu) {
@@ -601,7 +620,7 @@
       // tout autre statut sans accès : abonnement fini.
       var fini = !!ab.statut && ab.statut !== 'incomplete';
       etat = '<p class="acct-p">' + (ab.statut === 'incomplete' ? 'Ton paiement n\'a pas abouti : tu peux réessayer.' : fini ? 'Ton abonnement est terminé.' : 'Compte sans abonnement.') + '</p>' + essaiTxt + OFFRE;
-      btns.push('<button class="btn btn-primary btn-sm" data-act="subscribe">' + (fini ? 'Me réabonner' : 'S\'abonner') + ' · ' + esc(prix()) + '</button>');
+      btns.push('<button class="btn btn-primary btn-sm" data-act="subscribe">' + (fini ? 'Me réabonner' : 'S\'abonner') + ' · ' + esc(prixOffre()) + '</button>');
       if (ab.client) btns.push('<button class="btn btn-ghost btn-sm" data-act="abo-refresh">J\'ai payé : actualiser</button>');
     }
     var offre = '';
@@ -624,7 +643,7 @@
       '<div data-z="loginmsg" class="loginmsg">' + (msg ? esc(msg) : '') + '</div>' +
       '<div class="form-end"><button class="btn btn-primary" type="submit">Se connecter</button>' +
       '<button type="button" class="lnk" data-act="forgot">Mot de passe oublié ?</button></div>' +
-      '<p class="hint">Pas encore de compte ? <button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prix()) + ')</button> : ton compte se crée en même temps.</p>' +
+      '<p class="hint">Pas encore de compte ? <button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prixOffre()) + ')</button> : ton compte se crée en même temps.</p>' +
       '</form>');
     // Curseur dans l'e-mail, sauf si un champ de la fenêtre l'a déjà (saisie ou
     // gestionnaire de mots de passe plus rapide) : sinon la suite de la saisie
@@ -639,28 +658,29 @@
     modal('Compte et abonnement', '<div class="acct-box">' + accountHTML() + '</div>');
   }
 
-  /** L'offre : 5 €/mois. raison 'essai' = essai terminé. Crée le compte si
+  /** L'offre : 5 €/mois, ou 39 €/an si le serveur la vend. raison 'essai' = essai terminé. Crée le compte si
    *  besoin, puis la page de paiement Stripe (app.js, formulaire « paywall »). */
   function paywall(raison) {
     var A = BK.Auth || {}, S = BK.Store, L = LINKS(), e = S.essai();
     if (caps().acces) { toast('Ton compte a déjà l\'accès illimité ✓', 'ok'); return; }
     var intro = raison === 'essai' && e
       ? '<p class="acct-p">Tes ' + e.utilises + ' paris enregistrés restent là : tu peux les consulter, les régler, les exporter. Pour ajouter les suivants :</p>'
-      : '<p class="acct-p">Garde un suivi complet de tes paris, pour ' + esc(prix()) + ' :</p>';
+      : '<p class="acct-p">Garde un suivi complet de tes paris, ' + (S.annuel() ? 'dès ' + esc((BK.CONF && BK.CONF.PRIX_AN_MOIS) || '3,25\u00a0€/mois') : 'pour ' + esc(prix())) + ' :</p>';
     var cgv = '<label class="cgv"><input type="checkbox" name="cgv"> <span>J\'accepte les <a href="' + esc(L.cgv) + '" target="_blank" rel="noopener">conditions générales de vente</a> ' +
       'et je demande que l\'abonnement commence tout de suite. Je garde 14 jours pour changer d\'avis et être remboursé.</span></label>';
+    var an = S.annuel();
     var form = A.user
-      ? '<form class="bk-form" data-form="paywall" data-step="checkout"><p class="hint">Compte : <b>' + esc(A.user.email || '') + '</b></p>' + cgv
-      : '<form class="bk-form" data-form="paywall" data-step="signup" autocomplete="on"><p class="hint">Crée ton compte pour t\'abonner, ou <button type="button" class="lnk" data-act="paywall-login">connecte-toi</button> si tu en as déjà un (MatchUp Tennis compris).</p>' +
+      ? '<form class="bk-form" data-form="paywall" data-step="checkout">' + formulesHTML() + '<p class="hint">Compte : <b>' + esc(A.user.email || '') + '</b></p>' + cgv
+      : '<form class="bk-form" data-form="paywall" data-step="signup" autocomplete="on">' + formulesHTML() + '<p class="hint">Crée ton compte pour t\'abonner, ou <button type="button" class="lnk" data-act="paywall-login">connecte-toi</button> si tu en as déjà un (MatchUp Tennis compris).</p>' +
         CHAMPS(true) + cgv;
     form += '<div data-z="pwmsg" class="loginmsg"></div>' +
       '<div class="form-end"><button class="btn btn-primary btn-cta" type="submit"><span>' + (A.user ? 'S\'abonner' : 'Créer mon compte et m\'abonner') + '</span>' +
-      '<span class="cta-sep">·</span><span class="cta-prix">' + esc(prix()) + '</span></button></div>' +
-      '<p class="hint">Paiement sécurisé par Stripe : tu vois le montant exact avant de payer. Sans engagement.</p></form>';
+      '<span class="cta-sep">·</span><span class="cta-prix">' + esc(an ? prixAn() : prix()) + '</span></button></div>' +
+      '<p class="hint">Paiement sécurisé par Stripe : tu vois le montant exact avant de payer.' + (an ? '' : ' Sans engagement.') + '</p></form>';
     var premium = '<div class="pw-prem"><p class="acct-p"><b>Abonné à MatchUp Premium ?</b> Le Bankroll Manager y est inclus, avec en plus :</p>' + PREMIUM_PLUS +
       '<div class="row-btns">' + (A.user ? '' : '<button class="btn btn-ghost btn-sm" data-act="paywall-login">Me connecter avec mon compte Premium</button>') +
       '<a class="btn btn-ghost btn-sm" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></div></div>';
-    modal(raison === 'essai' ? 'Ton essai gratuit est terminé' : 'Bankroll Manager · ' + prix(), '<div class="paywall">' + intro + OFFRE + form + premium + '</div>');
+    modal(raison === 'essai' ? 'Ton essai gratuit est terminé' : 'Bankroll Manager · ' + prixOffre(), '<div class="paywall">' + intro + OFFRE + form + premium + '</div>');
   }
 
   /* ── Réglages ─────────────────────────────────────────────────────────── */
@@ -721,6 +741,6 @@
     toast: toast, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
-    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo
+    modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe
   };
 })(window.BK = window.BK || {});

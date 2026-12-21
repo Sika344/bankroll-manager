@@ -50,7 +50,7 @@ function actif(ab) {
 }
 function resume(ab) {
   return { actif: actif(ab), statut: (ab && ab.statut) || null, fin: (ab && ab.fin) || null,
-    resilie: !!(ab && ab.resilie), client: !!(ab && ab.client) };
+    resilie: !!(ab && ab.resilie), client: !!(ab && ab.client), formule: (ab && ab.formule) || null };
 }
 /** Date ISO dans n jours (négatif = passé). */
 function dans(jours) { return new Date(Date.now() + jours * 24 * 3600e3).toISOString(); }
@@ -66,6 +66,7 @@ function creerMonde() {
     profilsEcrits: [],     // lignes profiles écrites par le navigateur
     bloquees: [],          // adresses non simulées
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
+    annuel: true,          // false : serveur d'avant la formule annuelle (ni « formules » ni écho)
     surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
     nVerifier: 0,
     retour: null,          // dernière adresse de retour reçue
@@ -169,7 +170,8 @@ async function apiBankroll(route, m) {
   if (!c || cl.exp * 1000 < Date.now()) return rep(401, { error: 'invalid_token' });
   const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
   const acces = () => premium || actif(c.abonnement);
-  const etat = () => ({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert });
+  const etat = () => Object.assign({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert },
+    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {});
 
   if (req.method() === 'GET') {
     const bets = Array.from(c.paris.values()).map(d => ({ id: d.id, data: d, updated_at: d.updatedAt || null }));
@@ -193,9 +195,13 @@ async function apiBankroll(route, m) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(corps.cgv || '')) || corps.acces_immediat !== true) {
       return rep(400, { error: 'cgv_requises', message: 'Accepte les conditions générales de vente pour t\'abonner.' });
     }
-    m.checkouts.push(Object.assign({ uid: c.id }, corps)); m.retour = corps.retour;
-    c.abonnement = Object.assign({ statut: null, fin: null, resilie: false }, c.abonnement, { client: true });
-    return rep(200, { url: 'https://checkout.stripe.com/c/pay/cs_test_' + m.checkouts.length });
+    // Serveur à jour : formule « mensuel » ou « annuel », renvoyée. Ancien
+    // serveur : champ ignoré, paiement MENSUEL, rien de renvoyé.
+    const formule = m.annuel ? String(corps.formule || 'mensuel') : 'mensuel';
+    if (m.annuel && formule !== 'mensuel' && formule !== 'annuel') return rep(400, { error: 'formule_invalide' });
+    m.checkouts.push(Object.assign({ uid: c.id, formuleVendue: formule }, corps)); m.retour = corps.retour;
+    c.abonnement = Object.assign({ statut: null, fin: null, resilie: false }, c.abonnement, { client: true, formule });
+    return rep(200, Object.assign({ url: 'https://checkout.stripe.com/c/pay/cs_test_' + m.checkouts.length }, m.annuel ? { formule } : {}));
   }
   if (!acces()) return rep(403, { error: 'acces_requis' });
   if (op === 'upsert') { corps.bets.forEach(p => c.paris.set(p.id, p.data)); return rep(200, { ok: true, saved: corps.bets.length }); }

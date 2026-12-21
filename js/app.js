@@ -126,10 +126,17 @@
     activer();
   }
 
-  async function allerAuPaiement(msg) {
+  async function allerAuPaiement(msg, formule) {
     if (msg) msg.textContent = 'Ouverture de la page de paiement…';
-    var url = await S.checkout();
+    var url = await S.checkout(formule);
     location.assign(url);
+  }
+  /** Formule annuelle pas (encore) en vente : l'offre passe à la mensuelle. */
+  function sansAnnuel(f) {
+    var box = f.querySelector('.formules');
+    if (box) box.remove();
+    var p = f.querySelector('.cta-prix');
+    if (p) p.textContent = BK.CONF.PRIX;
   }
 
   function ouvrirPortail() {
@@ -322,6 +329,8 @@
         var cg = f.querySelector('[name=cgv]');
         if (!cg || !cg.checked) { if (pmsg) pmsg.textContent = 'Coche la case pour accepter les conditions et commencer tout de suite.'; return; }
         if (pbtn) pbtn.disabled = true;
+        var choix = f.querySelector('input[name=formule]:checked');
+        var formule = choix ? choix.value : 'mensuel';
         var etape = f.dataset.step === 'signup'
           ? (pmsg.textContent = 'Création de ton compte…', BK.Auth.signUp(val('email'), val('password')).then(function () { return app.connexion; }))
           : Promise.resolve();
@@ -332,8 +341,15 @@
             UI.toast(C.premium ? 'Ton compte est MatchUp Premium : le Bankroll Manager est inclus ✓' : 'Ton abonnement est déjà actif ✓', 'ok');
             return;
           }
-          return allerAuPaiement(pmsg);
+          // Compte connu : si le serveur ne vend pas l'annuel, on le dit avant d'aller payer.
+          if (formule === 'annuel' && !S.annuel() && S.access.paiement !== false) {
+            var x = new Error('La formule annuelle n\'est pas encore ouverte : choisis la formule mensuelle.');
+            x.code = 'formule_indisponible';
+            throw x;
+          }
+          return allerAuPaiement(pmsg, formule);
         }).catch(function (err) {
+          if (err && err.code === 'formule_indisponible') sansAnnuel(f);
           if (pmsg) pmsg.textContent = messageAbo(err);
           if (pbtn) pbtn.disabled = false;
           if (err && err.status === 409) S.verifier().then(function () { majCaps(); renderAll(); }, function () {});
@@ -367,6 +383,12 @@
   }
 
   function onChange(e) {
+    // Offre : le prix du bouton suit la formule choisie.
+    if (e.target && e.target.name === 'formule') {
+      var fp = e.target.closest('form'), cp = fp && fp.querySelector('.cta-prix');
+      if (cp) cp.textContent = e.target.value === 'annuel' ? BK.CONF.PRIX_AN : BK.CONF.PRIX;
+      return;
+    }
     if (e.target && e.target.matches && e.target.matches('[data-z=import]')) {
       var file = e.target.files && e.target.files[0];
       e.target.value = '';

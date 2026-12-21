@@ -34,9 +34,15 @@
     // Essai gratuit : paris enregistrables sur l'appareil sans abonnement.
     ESSAI: 20,
     PRIX: '5\u00a0€/mois', // espace insécable : « 5 » et « € » jamais séparés
+    // Formule annuelle (39 €/an) : proposée seulement si le serveur l'annonce
+    // (formules du compte) ; avant connexion, sur la foi de ANNUEL.
+    ANNUEL: true,
+    PRIX_AN: '39\u00a0€/an',
+    PRIX_AN_MOIS: '3,25\u00a0€/mois',
+    ECO_AN: '35\u00a0%',
     // Version des CGV (cgv.html) : envoyée au paiement quand la case est
     // cochée, gardée par le serveur. À changer avec le texte des CGV.
-    CGV: '2026-12-20',
+    CGV: '2026-12-21',
     LINKS: {
       cgv: 'cgv.html',
       home: MU + '/',

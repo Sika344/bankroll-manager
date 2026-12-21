@@ -305,6 +305,19 @@ details.more[open] summary{margin-bottom:10px}
 .det-h img{width:84px;border-radius:8px;border:1px solid var(--border2)}
 .saved{color:var(--em);font-weight:700;padding:6px 0}
 
+/* ── Offre : formule annuelle ou mensuelle ── */
+.formules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:2px 0 4px}
+@media(max-width:420px){.formules{grid-template-columns:minmax(0,1fr)}}
+.formule{position:relative;display:flex;flex-direction:column;gap:2px;padding:12px 12px 12px 38px;border-radius:12px;cursor:pointer;
+  background:var(--s950);border:1px solid var(--border2);transition:border-color .15s,background .15s;min-width:0}
+.formule input{position:absolute;left:13px;top:15px;width:16px;height:16px;accent-color:var(--em);margin:0}
+.formule:has(input:checked){border-color:var(--emline);background:rgba(74,222,128,.06)}
+.formule:focus-within{outline:2px solid var(--em);outline-offset:2px}
+.fm-t{font-weight:800;font-size:14.5px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.fm-eco{font-style:normal;font-size:11px;font-weight:800;color:#08140c;background:var(--em);border-radius:5px;padding:1px 6px}
+.fm-p{font-family:var(--m);font-weight:800;font-size:17px}
+.fm-s{font-size:12px;color:var(--s400);line-height:1.4}
+
 /* ── Calendrier des gains (Analyse) ── */
 .cal-nav{display:flex;align-items:center;gap:10px;font-size:14px;text-transform:capitalize}
 .cal-nav .q:disabled{opacity:.35;cursor:default}

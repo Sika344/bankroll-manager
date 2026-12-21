@@ -75,7 +75,7 @@
     _listeners: []
   };
 
-  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false }; }
+  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null }; }
   function on(fn) { S._listeners.push(fn); }
   function emit(reason) { S._listeners.forEach(function (fn) { try { fn(reason); } catch (e) { console.error('[bk/store]', e); } }); }
 
@@ -566,7 +566,9 @@
       premium: !!r.premium,
       acces: r.acces != null ? !!r.acces : !!r.premium,
       abonnement: r.abonnement && typeof r.abonnement === 'object' ? r.abonnement : null,
-      paiement: r.paiement !== false
+      paiement: r.paiement !== false,
+      // Formules en vente ; null = serveur d'avant la formule annuelle (mensuel seul).
+      formules: Array.isArray(r.formules) ? r.formules.filter(function (f) { return f === 'mensuel' || f === 'annuel'; }) : null
     };
     emit('access');
   }
@@ -655,10 +657,27 @@
   function retour() {
     try { return location.origin + location.pathname; } catch (_) { return ''; }
   }
-  /** Ouvre la page de paiement Stripe (renvoie son adresse). */
-  async function checkout() {
-    var r = await api('POST', { op: 'checkout', cgv: BK.CONF.CGV, acces_immediat: true, retour: retour() });
+  /** La formule annuelle est-elle en vente ? Compte connu : le serveur le
+   *  dit (formules) ; sinon (visiteur) : BK.CONF.ANNUEL. */
+  function annuel() {
+    if (S.access && S.access.connu) return !!(S.access.formules && S.access.formules.indexOf('annuel') !== -1);
+    return !!(BK.CONF && BK.CONF.ANNUEL);
+  }
+  /** Ouvre la page de paiement Stripe (renvoie son adresse). formule :
+   *  'mensuel' (défaut) ou 'annuel'. Un serveur qui ne connaît pas l'annuel
+   *  ouvrirait un paiement MENSUEL : on vérifie la formule qu'il renvoie et
+   *  on ne va jamais payer autre chose que ce qui a été choisi. */
+  async function checkout(formule) {
+    var f = formule === 'annuel' ? 'annuel' : 'mensuel';
+    var r = await api('POST', { op: 'checkout', formule: f, cgv: BK.CONF.CGV, acces_immediat: true, retour: retour() });
     if (!r.url) throw new Error('Page de paiement indisponible : réessaie dans un instant.');
+    if (f === 'annuel' && r.formule !== 'annuel') {
+      S.access = Object.assign({}, S.access, { formules: ['mensuel'] });
+      emit('access');
+      var e = new Error('La formule annuelle n\'est pas encore ouverte : choisis la formule mensuelle.');
+      e.code = 'formule_indisponible';
+      throw e;
+    }
     return r.url;
   }
   /** Portail Stripe : factures, carte, résiliation (renvoie son adresse). */
@@ -851,7 +870,7 @@
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,
     addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet,
     saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData,
-    illimite: illimite, essai: essai, checkout: checkout, portail: portail, verifier: verifier,
+    illimite: illimite, essai: essai, checkout: checkout, annuel: annuel, portail: portail, verifier: verifier,
     _queue: queue, _indisponible: indisponible, _union: union
   });
 })(window.BK = window.BK || {});

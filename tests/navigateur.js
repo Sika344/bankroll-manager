@@ -211,7 +211,9 @@ scenario('abonnement : inscription, paiement Stripe, retour, activation, paris d
   assert.equal(monde.profilsEcrits[0].is_premium, false);
   assert.equal(monde.profilsEcrits[0].subscription_status, 'free');
   assert.equal(monde.checkouts.length, 1);
-  assert.equal(monde.checkouts[0].cgv, '2026-12-20');
+  assert.equal(monde.checkouts[0].cgv, '2026-12-21');
+  assert.equal(monde.checkouts[0].formule, 'annuel', 'formule annuelle cochée par défaut');
+  assert.equal(monde.checkouts[0].formuleVendue, 'annuel');
   assert.equal(monde.checkouts[0].acces_immediat, true);
   assert.equal(monde.checkouts[0].retour, SITE);
 
@@ -522,6 +524,44 @@ scenario('conditions générales : page servie, même version que celle envoyée
   assert.ok(await page.locator('a[href="https://matchup-tennis.fr/mentions-legales"]').count() > 0, 'lien vers l\'éditeur');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'débordement horizontal');
   await capture(page, '09-cgv');
+});
+
+scenario('formule annuelle : 39 €/an ou 5 €/mois au choix ; ancien serveur → jamais d\'annuel facturé au mois', async ({ page, monde }) => {
+  await ouvrir(page);
+  await page.evaluate(() => BK.UI.paywall());
+  await voir(page, 'Bankroll Manager · 5 €/mois ou 39 €/an', '#bk-modal [data-z=mtitle]');
+  assert.equal(await page.isChecked(PAYWALL + ' input[name=formule][value=annuel]'), true);
+  assert.equal(await texte(page, PAYWALL + ' .cta-prix'), '39 €/an');
+  await capture(page, '24-offre-annuelle', '#bk-modal .bk-mbox', true);
+  await page.check(PAYWALL + ' input[name=formule][value=mensuel]');
+  assert.equal(await texte(page, PAYWALL + ' .cta-prix'), '5 €/mois');
+  await page.check(PAYWALL + ' input[name=formule][value=annuel]');
+  assert.equal(await texte(page, PAYWALL + ' .cta-prix'), '39 €/an');
+  // Le serveur ne vend pas encore l'annuel : on le découvre à la création du compte.
+  monde.annuel = false;
+  await page.fill(PAYWALL + ' input[name=email]', 'annuel@exemple.fr');
+  await page.fill(PAYWALL + ' input[name=password]', 'motdepasse1');
+  await page.check(PAYWALL + ' input[name=cgv]');
+  await page.click(PAYWALL + ' button[type=submit]');
+  await voir(page, 'La formule annuelle n\'est pas encore ouverte', PAYWALL);
+  assert.equal(monde.checkouts.length, 0, 'aucun paiement ouvert');
+  assert.equal(await page.locator(PAYWALL + ' .formules').count(), 0, 'offre repliée sur le mensuel');
+  assert.equal(await texte(page, PAYWALL + ' .cta-prix'), '5 €/mois');
+  await Promise.all([page.waitForURL(/checkout\.stripe\.com/, { timeout: T }), page.click(PAYWALL + ' button[type=submit]')]);
+  assert.equal(monde.checkouts.length, 1);
+  assert.equal(monde.checkouts[0].formule, 'mensuel');
+  assert.equal(monde.checkouts[0].formuleVendue, 'mensuel');
+});
+
+scenario('formule annuelle : abonné annuel, renouvellement annoncé dans le compte', async ({ page, monde }) => {
+  monde.compte({ email: 'an@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(200), resilie: false, client: true, formule: 'annuel' },
+    reglages: { initialBankroll: 500, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'an@exemple.fr', 'secret12');
+  await attendre(page, () => BK.Store.mode === 'cloud', null, 'abonné branché');
+  await onglet(page, 'set');
+  await voir(page, 'Abonnement Bankroll Manager ✓ · formule annuelle, 39 €/an', '#bk-abo');
+  await voir(page, 'un e-mail te le rappelle avant', '#bk-abo');
 });
 
 scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du match réglés d\'un coup', async ({ page }) => {

@@ -175,7 +175,7 @@ essai('déconnexion : l\'accès connu est oublié', async () => {
   BK.Store.boot(null);
   await BK.Store.connect('u1');
   await BK.Store.disconnect();
-  assert.deepEqual(brut(BK.Store.access), { connu: false, premium: false, acces: false, abonnement: null, paiement: false });
+  assert.deepEqual(brut(BK.Store.access), { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null });
   assert.notEqual(BK.Store.essai(), null);
 });
 
@@ -185,8 +185,31 @@ essai('paiement : demande conforme (version des CGV, accès immédiat, page de r
   BK.Store.boot(null);
   assert.equal(await BK.Store.checkout(), 'https://checkout.stripe.com/c/pay/cs_test_1');
   const d = envois.find(e => e.corps && e.corps.op === 'checkout');
-  assert.deepEqual(d.corps, { op: 'checkout', cgv: '2026-12-20', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
+  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: '2026-12-21', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
   assert.equal(d.methode, 'POST');
+});
+
+essai('formule annuelle : proposée si le serveur la vend ; jamais un paiement mensuel à la place de l\'annuel', async () => {
+  let echo = true, formules = ['mensuel', 'annuel'];
+  const { BK, envois } = site((m, c) => {
+    if (c && c.op === 'checkout') return { status: 200, data: Object.assign({ url: 'https://checkout.stripe.com/c/pay/cs_test_9' }, echo ? { formule: c.formule } : {}) };
+    return { status: 200, data: Object.assign(etat(), formules ? { formules } : {}) };
+  });
+  BK.Store.boot(null);
+  assert.equal(BK.Store.annuel(), true, 'visiteur : selon BK.CONF.ANNUEL');
+  await BK.Store.connect('u1');
+  assert.equal(BK.Store.annuel(), true, 'compte : le serveur la vend');
+  assert.equal(await BK.Store.checkout('annuel'), 'https://checkout.stripe.com/c/pay/cs_test_9');
+  assert.equal(envois.filter(e => e.corps && e.corps.op === 'checkout').pop().corps.formule, 'annuel');
+  // Serveur qui ne renvoie pas la formule (ancienne version) : pas de redirection.
+  echo = false;
+  await assert.rejects(BK.Store.checkout('annuel'), e => e.code === 'formule_indisponible');
+  assert.equal(BK.Store.annuel(), false, 'offre repliée sur la formule mensuelle');
+  assert.equal(await BK.Store.checkout('mensuel'), 'https://checkout.stripe.com/c/pay/cs_test_9');
+  // Serveur sans « formules » : mensuel seulement.
+  formules = null;
+  await BK.Store.connect('u1');
+  assert.equal(BK.Store.annuel(), false);
 });
 
 essai('paiement : erreurs du serveur remontées avec leur code (409, 503) ; réponse sans adresse refusée', async () => {
