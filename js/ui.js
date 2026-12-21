@@ -344,7 +344,8 @@
       '<div><span>En jeu</span><b>' + money(g.exposure) + '</b><em>' + g.nPending + ' pari' + (g.nPending > 1 ? 's' : '') + '</em></div>' +
       '<div><span>Gain potentiel</span><b class="pos">+' + money(g.potential) + '</b></div></div></div>' +
       '<div class="kpis">' + k.join('') + '</div>' +
-      '<div class="card"><div class="card-h"><h3>Évolution de la bankroll</h3><span class="hint">' + g.nSettled + ' paris réglés</span></div>' +
+      '<div class="card"><div class="card-h"><h3>Évolution de la bankroll</h3><span class="card-hr"><span class="hint">' + g.nSettled + ' paris réglés</span>' +
+      (BK.Bilan && g.nSettled >= ST.MIN_PCT ? '<button type="button" class="btn btn-ghost btn-sm" data-act="bilan">📤 Partager mon bilan</button>' : '') + '</span></div>' +
       '<div class="chart-box"><canvas id="ch-bk"></canvas></div></div>' +
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>En attente</h3><span class="hint">' + (pending.length ? pending.length + ' · ' + money(g.exposure) + ' engagés' : '') + '</span></div>' +

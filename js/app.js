@@ -333,6 +333,7 @@
         }
         case 'mclose': UI.closeModal(); break;
         case 'pause': UI.pauseModal(b.dataset.j); break;
+        case 'bilan': BK.Bilan.ouvrir(); break;
         case 'pause-ok': {
           var pz = S.startPause(+b.dataset.j || 7);
           UI.closeModal();

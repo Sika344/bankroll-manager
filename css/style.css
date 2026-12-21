@@ -116,6 +116,10 @@ a{color:var(--em)}
 .card{background:var(--s900);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px}
 .card-h{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
 .card-h h3{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.card-hr{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bilan{display:flex;flex-direction:column;gap:12px}
+.bilan-img{background:var(--s900);border:1px solid var(--border2);border-radius:12px;padding:8px;display:flex;justify-content:center}
+.bilan-img canvas{display:block;width:100%;max-width:380px;height:auto;border-radius:8px}
 /* minmax(0,…) et non 1fr : un 1fr garde la largeur MINIMALE de son contenu
    (texte en nowrap, champs du ticket) et faisait déborder la page en 390 px. */
 .cols2{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}

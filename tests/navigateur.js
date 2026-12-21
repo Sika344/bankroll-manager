@@ -943,6 +943,66 @@ scenario('jeu responsable : « se refaire » signalé à la saisie, carte Discip
   assert.equal(await page.isVisible('#v-add .modes [data-mode=tous]'), true);
 });
 
+scenario('bilan partageable : image du mois en PNG, montants masqués d\'abord, période au choix ; « exemple fictif » sur l\'exemple', async ({ page, monde }) => {
+  const jour = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + d * 864e5));
+  const paris = [];
+  for (let i = 0; i < 9; i++) paris.push(sim.pari(i, { eventDate: jour(0), stake: 10, totalOdds: i % 3 ? 1.9 : 2.6, status: i % 3 === 2 ? 'lost' : 'won',
+    sport: i < 6 ? 'Football' : 'Basketball' }));
+  await abonneProgramme(page, monde, 'bilan@exemple.fr', { paris, reglages: { initialBankroll: 500, unitValue: 10, currency: 'EUR', initialized: true } });
+  await attendre(page, () => BK.Store.state.bets.length === 9, null, 'paris du compte');
+  await onglet(page, 'dash');
+  await capture(page, '41a-bilan-bouton', '#v-dash [data-act=bilan]');
+  await page.click('#v-dash [data-act=bilan]');
+  await voir(page, 'Partager mon bilan', '#bk-modal');
+  const etat = () => page.evaluate(() => Object.assign({}, BK.Bilan._etat.dernier));
+  let e = await etat();
+  assert.equal(e.n, 9);
+  assert.equal(e.euros, false, 'montants masqués par défaut');
+  assert.equal(e.demo, false);
+  assert.equal(await page.getAttribute('#bk-modal [data-b=p][data-k=mois]', 'aria-pressed'), 'true');
+  // L'image : 1080 × 1350, la marque en vert en haut à gauche.
+  const px = await page.evaluate(() => { const c = document.querySelector('#bk-modal canvas'); return [c.width, c.height].concat(Array.from(c.getContext('2d').getImageData(92, 92, 1, 1).data.slice(0, 3))); });
+  assert.deepEqual(px, [1080, 1350, 74, 222, 128]);
+  assert.match(await page.getAttribute('#bk-modal canvas', 'aria-label'), /yield \+\d+,\d %. sur 9 paris|yield [+−]\d+,\d\s%\ssur 9 paris/);
+  // Téléchargement : un vrai PNG, nommé d'après la période.
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bk-modal [data-b=dl]')]);
+  const nom = dl.suggestedFilename();
+  assert.match(nom, /^bilan-[a-z]+-\d{4}\.png$/);
+  const fichier = await dl.path();
+  assert.deepEqual([...fs.readFileSync(fichier).subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'signature PNG');
+  if (CAPTURES) fs.copyFileSync(fichier, path.join(CAPTURES, '41-bilan-' + (process.env.MOBILE ? 'tel' : 'bureau') + '.png'));
+  await capture(page, '41b-bilan-fenetre', '#bk-modal .bk-mbox', true);
+  // Montants en euros : l'image change.
+  const avant = await page.evaluate(() => document.querySelector('#bk-modal canvas').toDataURL());
+  await page.check('#bk-modal [data-z=beur]');
+  e = await etat();
+  assert.equal(e.euros, true);
+  assert.notEqual(await page.evaluate(() => document.querySelector('#bk-modal canvas').toDataURL()), avant);
+  // Période trop courte : pas d'image, la raison est dite.
+  await page.click('#bk-modal [data-b=p][data-k=mois-1]');
+  await voir(page, 'Pas encore 5 paris réglés sur cette période (0)', '#bk-modal');
+  assert.equal(await page.isVisible('#bk-modal [data-b=dl]'), false);
+  await page.click('#bk-modal [data-b=p][data-k=tout]');
+  assert.equal(await page.isVisible('#bk-modal [data-b=dl]'), true);
+  await page.click('#bk-modal [data-act=mclose]');
+});
+
+scenario('bilan partageable de l\'exemple du visiteur : marqué « Exemple fictif »', async ({ page }) => {
+  await ouvrir(page);
+  await page.click('#v-dash [data-act=demo]');
+  await voir(page, 'Exemple — données fictives', '#bk-sync');
+  await page.click('#v-dash [data-act=bilan]');
+  await voir(page, 'Partager mon bilan', '#bk-modal');
+  const e = await page.evaluate(() => Object.assign({}, BK.Bilan._etat.dernier));
+  assert.equal(e.demo, true);
+  assert.ok(e.n >= 5, 'assez de paris dans la période choisie');
+  // Le badge ambré est dessiné à droite du titre « Yield ».
+  const px = await page.evaluate(() => Array.from(document.querySelector('#bk-modal canvas').getContext('2d').getImageData(770, 197, 1, 1).data.slice(0, 3)));
+  assert.ok(px[0] > px[2] + 8, 'teinte ambrée : ' + px.join(','));
+  if (CAPTURES) await page.evaluate(() => document.querySelector('#bk-modal canvas').toDataURL('image/png'))
+    .then(u => fs.writeFileSync(path.join(CAPTURES, '42-bilan-exemple.png'), Buffer.from(u.split(',')[1], 'base64')));
+});
+
 scenario('conditions générales : page servie, même version que celle envoyée au paiement, lisible sur téléphone', async ({ page }) => {
   await ouvrir(page);
   const version = await page.evaluate(() => BK.CONF.CGV);

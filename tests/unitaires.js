@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import', 'ocr']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -963,6 +963,34 @@ essai('pause choisie : commence, se prolonge depuis sa fin, ne touche pas au res
   // Valeur illisible : écartée.
   BK.Store.saveSettings({ pauseUntil: 'demain' });
   assert.equal(BK.Store.state.settings.pauseUntil, null);
+});
+
+/* ── Bilan partageable ───────────────────────────────────────────────── */
+essai('bilan : périodes (mois, mois dernier en janvier, année), chiffres de la période seulement, garde-fou des 5 paris', () => {
+  const { BK } = site();
+  assert.deepEqual(brut(BK.Bilan.bornes('mois', '2026-12-21')), { de: '2026-12-01', a: '2026-12-21', nom: 'Décembre 2026' });
+  assert.deepEqual(brut(BK.Bilan.bornes('mois-1', '2027-01-15')), { de: '2026-12-01', a: '2026-12-31', nom: 'Décembre 2026' });
+  assert.equal(BK.Bilan.bornes('annee', '2026-12-21').de, '2026-01-01');
+  const p = (jour, statut, o) => Object.assign({ id: jour + statut + Math.random(), eventDate: jour, stake: 10, totalOdds: 2, status: statut, isFreebet: false,
+    sport: 'Football', selections: [{}] }, o || {});
+  const state = { settings: { unitValue: 5 }, bets: [
+    p('2026-12-02', 'won'), p('2026-12-05', 'won', { totalOdds: 3.5 }), p('2026-12-08', 'lost'), p('2026-12-10', 'won', { sport: 'Basketball' }),
+    p('2026-12-12', 'lost', { sport: 'Basketball' }), p('2026-12-15', 'void'),
+    p('2026-12-18', 'won', { isFreebet: true }),          // freebet : compté, mise non débitée
+    p('2026-12-20', 'pending'),                             // pas réglé
+    p('2026-11-28', 'won')                                  // mois dernier
+  ] };
+  const d = BK.Bilan.donnees(state, 'mois', '2026-12-21');
+  // Profits : +10, +25, −10, +10, −10, 0, +10 (freebet) = +35 ; misé 60 (le freebet ne coûte rien).
+  assert.deepEqual(brut([d.nom, d.n, d.profit, d.mise, +d.yield.toFixed(2), d.reussite, d.unites]), ['Décembre 2026', 7, 35, 60, 58.33, 66.66666666666666, 7]);
+  assert.deepEqual(brut(d.pts), [0, 10, 35, 25, 35, 25, 25, 35]);
+  assert.equal(BK.Stats.oddsOf(d.top), 3.5, 'plus belle cote gagnée');
+  assert.deepEqual(brut(d.sports.map(s => [s.nom, s.n, s.yield])), [['Football', 5, 87.5], ['Basketball', 2, null]], 'pas de % sous 5 paris');
+  assert.equal(BK.Bilan.donnees(state, 'mois-1', '2026-12-21').n, 1);
+  const tout = BK.Bilan.donnees(state, 'tout', '2026-12-21');
+  assert.deepEqual([tout.n, tout.nom], [8, 'Depuis le 28 novembre 2026']);
+  // Sous 5 paris : pas de yield.
+  assert.equal(BK.Bilan.donnees(state, 'mois-1', '2026-12-21').yield, null);
 });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */
