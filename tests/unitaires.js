@@ -2,8 +2,9 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Essais unitaires du magasin (js/store.js) : essai gratuit, accès, coupure
    d'accès, demandes de paiement ; et, tous sports, la lecture des tickets
-   (js/markets.js), le règlement par le score (js/settle.js) et l'import
-   d'un tableur (js/import.js). Sans
+   (js/markets.js), le règlement par le score (js/settle.js), l'import
+   d'un tableur (js/import.js) et le programme tous sports (js/prog.js :
+   cotes, juste prix, règlement au score final, cote de clôture). Sans
    navigateur ni dépendance :
      node tests/unitaires.js
    Les scripts du site sont exécutés tels quels dans un contexte isolé (vm),
@@ -44,14 +45,15 @@ function site(reponses, reglages, o) {
     location: { origin: 'https://sika344.github.io', pathname: '/bankroll-manager/' },
     fetch: async (url, init) => {
       const corps = init && init.body ? JSON.parse(init.body) : null;
-      envois.push({ url, methode: init.method, corps, jeton: init.headers && init.headers.Authorization });
-      const r = reponses ? reponses(init.method, corps) : { status: 404, data: { error: 'absent' } };
+      const methode = (init && init.method) || 'GET';
+      envois.push({ url, methode, corps, jeton: init.headers && init.headers.Authorization });
+      const r = reponses ? reponses(methode, corps, url) : { status: 404, data: { error: 'absent' } };
       return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.data };
     }
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'store', 'import']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -581,13 +583,218 @@ essai('import : nombres, cotes, dates et statuts dans tous leurs formats ; CSV d
   assert.equal(I.lireCSV('Événement\tCote\tMise\nPSG - Lyon\t1,5\t10').sep, '\t');
 });
 
+/* ── Programme tous sports (js/prog.js) ──────────────────────────────────── */
+/** Match tel que api/bankroll?programme=1 le rend. */
+function evProg(o) {
+  return Object.assign({ id: 'oa:psg-om', sport: 'Football', comp: 'Ligue 1', key: 'soccer_france_ligue_one', start: '2026-12-20T20:00:00Z',
+    a: 'Paris SG', b: 'Marseille',
+    odds: { h2h: [1.5, 4.4, 6.2], tot: { line: 2.5, over: 1.8, under: 2 }, hcp: { line: -1.5, a: 2.3, b: 1.62 }, pin: [1.53, 4.6, 6.9], n: 6, src: 'fr', at: '2026-12-20T18:00:00Z' },
+    close: null, done: false, score: null }, o);
+}
+/** Site d'un abonné dont le serveur rend ces matchs (fonction : relue à chaque lecture). */
+function siteProgramme(evenements, o) {
+  const lectures = [];
+  const r = site((methode, corps, url) => {
+    if (/[?&]programme=1/.test(url)) {
+      lectures.push(url);
+      if (o && o.statut) return { status: o.statut, data: { error: 'acces_requis' } };
+      const evs = typeof evenements === 'function' ? evenements() : evenements;
+      if (evs === 'panne') return { status: 500, data: { error: 'erreur' } };
+      return { status: 200, data: evs === null ? etat({ acces: true }) : { v: 1, at: '2026-12-20T18:00:00Z', events: evs } };
+    }
+    return { status: 404, data: {} };
+  });
+  r.BK.Caps = { acces: true, premium: false, mu: false };
+  r.BK.Store.boot(null);
+  r.lectures = lectures;
+  return r;
+}
+const juste = (t, i) => { const inv = t.map(x => (x ? 1 / x : 0)), s = inv.reduce((a, x) => a + x, 0); return 1 / (inv[i] / s); };
+
+essai('programme : lecture (heure de Paris), accès requis, ancien serveur, panne', async () => {
+  let evs = [evProg(), evProg({ id: 'oa:ete', start: '2026-07-01T18:30:00Z' }), evProg({ id: 'oa:nuit', start: '2026-12-20T23:30:00Z' }),
+    evProg({ id: '', a: 'X' }), evProg({ id: 'oa:mauvais', start: 'demain' }), evProg({ id: 'oa:curling', sport: 'Curling' }),
+    evProg({ id: 'oa:nba', sport: 'Basketball', comp: 'NBA', odds: { h2h: [1.7, 'x', 2.2], tot: { line: 'a' }, n: 4, src: 'eu' }, score: [101, '99'] })];
+  const { BK, lectures, envois } = siteProgramme(() => evs);
+  const P = BK.Prog;
+  BK.Caps = { acces: false };
+  await P.load();
+  assert.equal(lectures.length, 0, 'sans accès : pas une requête');
+  assert.equal(P.state.locked, true);
+  BK.Caps = { acces: true };
+  await P.load();
+  assert.equal(lectures.length, 1);
+  assert.equal(envois[0].jeton, 'Bearer jeton-u1');
+  eq(P.state.events.map(e => [e.id, e.day, e.time]), [['oa:ete', '2026-07-01', '20:30'], ['oa:psg-om', '2026-12-20', '21:00'],
+    ['oa:nba', '2026-12-20', '21:00'], ['oa:nuit', '2026-12-21', '00:30']]);
+  const nba = P.byId('oa:nba');
+  eq([nba.odds.h2h, nba.odds.tot, nba.odds.src, nba.score], [[1.7, null, 2.2], null, 'eu', null], 'cotes et score nettoyés');
+  await P.load();
+  assert.equal(lectures.length, 1, 'gardé quelques minutes');
+  evs = 'panne';
+  await P.load(true);
+  assert.equal(lectures.length, 2);
+  assert.equal(P.state.events.length, 4, 'serveur en panne : rien de perdu');
+  assert.ok(P.state.error, 'panne signalée');
+  evs = [evProg()];
+  await P.load(true);
+  eq([P.state.events.length, P.state.error], [1, null], 'relu après la panne');
+  const r403 = siteProgramme([evProg()], { statut: 403 });
+  await r403.BK.Prog.load();
+  assert.equal(r403.BK.Prog.state.locked, true);
+  eq(r403.BK.Prog.state.events, []);
+  const vieux = siteProgramme(null);
+  await vieux.BK.Prog.load();
+  assert.equal(vieux.BK.Prog.state.absent, true, 'serveur d\'avant le programme : rien à montrer');
+  await vieux.BK.Prog.load();
+  assert.equal(vieux.lectures.length, 1, 'ancien serveur : redemandé dans une heure, pas à chaque écran');
+});
+
+essai('programme : cote du marché joué et juste prix sans marge (Pinnacle d\'abord, même ligne seulement)', () => {
+  const { BK } = siteProgramme([]);
+  const P = BK.Prog, c = P.norm(evProg()).odds;
+  eq([{ type: 'res', side: 'A' }, { type: 'res', side: 'X' }, { type: 'winner', side: 'A' }, { type: 'total', ou: 'over', line: 2.5 },
+    { type: 'total', ou: 'over', line: 3.5 }, { type: 'hcp', side: 'A', line: -1.5 }, { type: 'hcp', side: 'B', line: 1.5 },
+    { type: 'hcp', side: 'B', line: -1.5 }, { type: 'btts', yes: true }].map(mk => P.oddsFor(c, mk)), [1.5, 4.4, null, 1.8, null, 2.3, 1.62, null, null]);
+  const pin = [1.53, 4.6, 6.9], inv = pin.map(x => 1 / x), s = inv[0] + inv[1] + inv[2], p = inv.map(x => x / s);
+  const f = mk => { const r = P.fairFor(c, mk); return r && [Math.round(r.odds * 1000) / 1000, r.src]; };
+  eq(f({ type: 'res', side: 'A' }), [+(1 / p[0]).toFixed(3), 'pin']);
+  eq(f({ type: 'dc', dc: '1X' }), [+(1 / (p[0] + p[1])).toFixed(3), 'pin']);
+  eq(f({ type: 'dnb', side: 'B' }), [+((p[0] + p[2]) / p[2]).toFixed(3), 'pin']);
+  eq(f({ type: 'total', ou: 'under', line: 2.5 }), [+juste([1.8, null, 2], 2).toFixed(3), 'fr']);
+  eq(f({ type: 'hcp', side: 'B', line: 1.5 }), [+juste([2.3, null, 1.62], 2).toFixed(3), 'fr']);
+  assert.equal(f({ type: 'winner', side: 'A' }), null, 'vainqueur (prolongation comprise) : pas tiré d\'un 1N2');
+  assert.equal(f({ type: 'total', ou: 'over', line: 3 }), null, 'autre ligne : pas de juste prix');
+  // Pinnacle à 2 issues quand la moyenne en a 3 : la moyenne.
+  const c2 = P.norm(evProg({ odds: { h2h: [2, 3.4, 3.9], pin: [1.4, null, 3.1], n: 3, src: 'eu' } })).odds;
+  eq(f.call(null, { type: 'res', side: 'B' }) && P.fairFor(c2, { type: 'res', side: 'B' }).src, 'eu');
+  // Bouton touché → marché ; ligne de l'autre camp au handicap.
+  const e = P.norm(evProg());
+  eq([P.fromBtn(e, 'h2h', 'X'), P.fromBtn(e, 'tot', '', 'under'), P.fromBtn(e, 'hcp', 'B')],
+    [{ type: 'res', side: 'X' }, { type: 'total', ou: 'under', line: 2.5 }, { type: 'hcp', side: 'B', line: 1.5 }]);
+  const nba = P.norm(evProg({ sport: 'Basketball', odds: { h2h: [1.6, null, 2.4], n: 5, src: 'fr' } }));
+  eq(P.fromBtn(nba, 'h2h', 'B'), { type: 'winner', side: 'B' });
+  const leg = P.legFromEvent(e, { type: 'total', ou: 'over', line: 2.5 }, Date.parse('2026-12-20T12:00:00Z'));
+  eq([leg.odds, leg.ev.id, leg.ev.comp, leg.ev.day, leg.ev.closing], [1.8, 'oa:psg-om', 'Ligue 1', '2026-12-20', null]);
+  assert.equal(P.legFromEvent(e, null, Date.parse('2026-12-20T20:30:00Z')).odds, null, 'match commencé : la cote se tape');
+});
+
+essai('programme : règlement au score final, prudent quand la prolongation est possible ; clôture et report', () => {
+  const T = Date.parse('2026-12-21T10:00:00Z');
+  const evs = {
+    l1: evProg({ id: 'oa:l1', start: '2026-12-20T20:00:00Z', done: true, score: [2, 1],
+      close: { h2h: [1.45, 4.6, 7], tot: { line: 2.5, over: 1.75, under: 2.05 }, pin: [1.5, 4.8, 7.4], n: 6, src: 'fr', at: '2026-12-20T19:40:00Z' } }),
+    cdc: evProg({ id: 'oa:cdc', comp: 'Ligue des champions', key: 'soccer_uefa_champs_league', start: '2027-03-10T20:00:00Z', done: true, score: [1, 0] }),
+    mai: evProg({ id: 'oa:mai', start: '2027-05-20T19:00:00Z', done: true, score: [0, 0] }),
+    nhl: evProg({ id: 'oa:nhl', sport: 'Hockey', comp: 'NHL', key: 'icehockey_nhl', a: 'Rangers', b: 'Bruins', start: '2026-12-20T00:00:00Z', done: true, score: [3, 2],
+      odds: { h2h: [1.9, null, 1.95], tot: { line: 5.5, over: 1.9, under: 1.9 }, n: 4, src: 'eu' } }),
+    nhl2: evProg({ id: 'oa:nhl2', sport: 'Hockey', comp: 'NHL', key: 'icehockey_nhl', a: 'Kings', b: 'Ducks', start: '2026-12-20T03:00:00Z', done: true, score: [5, 2] }),
+    nba: evProg({ id: 'oa:nba', sport: 'Basketball', comp: 'NBA', key: 'basketball_nba', a: 'Lakers', b: 'Celtics', start: '2026-12-20T01:00:00Z', done: true, score: [110, 105] }),
+    atp: evProg({ id: 'oa:atp', sport: 'Tennis', comp: 'ATP Brisbane', key: 'tennis_atp_brisbane', a: 'Sinner', b: 'Alcaraz', done: true, score: [2, 1], odds: { h2h: [1.8, null, 2], n: 3, src: 'fr' } }),
+    report: evProg({ id: 'oa:report', start: '2026-12-22T19:00:00Z' }),
+    t14: evProg({ id: 'oa:t14', sport: 'Rugby', comp: 'Top 14', key: 'rugbyunion_top_14', a: 'Toulouse', b: 'La Rochelle', start: '2026-12-20T15:00:00Z', done: true, score: [27, 20],
+      odds: { h2h: [1.4, 21, 3.1], tot: { line: 45.5, over: 1.9, under: 1.9 }, n: 4, src: 'fr' } }),
+    t14f: evProg({ id: 'oa:t14f', sport: 'Rugby', comp: 'Top 14', key: 'rugbyunion_top_14', a: 'Toulouse', b: 'Bordeaux', start: '2027-06-26T19:00:00Z', done: true, score: [31, 24],
+      odds: { h2h: [1.6, 20, 2.4], n: 4, src: 'fr' } }),
+    t14g: evProg({ id: 'oa:t14g', sport: 'Rugby', comp: 'Top 14', key: 'rugbyunion_top_14', a: 'Toulouse', b: 'Castres', start: '2027-06-12T19:00:00Z', done: true, score: [40, 12],
+      odds: { h2h: [1.2, 25, 4.5], n: 4, src: 'fr' } })
+  };
+  const { BK } = siteProgramme(Object.values(evs));
+  const P = BK.Prog, S = BK.Store;
+  return P.load().then(() => {
+    const e = id => P.byId('oa:' + id);
+    const avant = Date.parse('2026-12-19T12:00:00Z');
+    const mise = (legs, o) => S.addBet(Object.assign({ stake: 10, bookmaker: 'Winamax', source: 'prog',
+      selections: legs.map(([id, mk, odds]) => Object.assign(P.legFromEvent(e(id), mk, avant), odds ? { odds } : {})) }, o));
+    const b = {
+      res: mise([['l1', { type: 'res', side: 'A' }, 1.55]]),
+      over: mise([['l1', { type: 'total', ou: 'over', line: 2.5 }]]),
+      hcp: mise([['l1', { type: 'hcp', side: 'A', line: -1.5 }]]),
+      btts: mise([['l1', { type: 'btts', yes: true }, 1.7]]),
+      libre: mise([['l1', { type: 'other' }, 2.1]]),
+      cdc: mise([['cdc', { type: 'res', side: 'A' }, 1.8]]),
+      mai: mise([['mai', { type: 'res', side: 'X' }, 3.4]]),
+      nhlW: mise([['nhl', { type: 'winner', side: 'A' }]]),
+      nhlT: mise([['nhl', { type: 'total', ou: 'under', line: 5.5 }]]),
+      nhl2: mise([['nhl2', { type: 'total', ou: 'over', line: 5.5 }, 1.9]]),
+      nba: mise([['nba', { type: 'winner', side: 'A' }, 1.6], ['nba', { type: 'total', ou: 'over', line: 210.5 }, 1.9]]),
+      nbaRes: mise([['nba', { type: 'res', side: 'A' }, 1.8]]),
+      atp: mise([['atp', { type: 'winner', side: 'A' }]]),
+      combo: mise([['l1', { type: 'res', side: 'A' }, 1.55], ['report', { type: 'res', side: 'A' }, 1.5]]),
+      verrou: mise([['l1', { type: 'res', side: 'B' }, 6.2]], { manualLock: true }),
+      report: mise([['report', { type: 'res', side: 'A' }, 1.5]]),
+      reportDate: mise([['report', { type: 'res', side: 'A' }, 1.5]], { eventDate: '2026-12-20' }),
+      t14: mise([['t14', { type: 'res', side: 'A' }], ['t14', { type: 'total', ou: 'over', line: 45.5 }]]),
+      t14f: mise([['t14f', { type: 'res', side: 'A' }]]),
+      t14g: mise([['t14g', { type: 'res', side: 'A' }]])
+    };
+    assert.equal(S.state.bets.find(x => x.id === b.res.id).eventDate, '2026-12-20', 'jour du pari = jour du match');
+    // Le match reporté de 2 jours, avant son coup d'envoi.
+    P.state.byId['oa:report'] = P.norm(evProg({ id: 'oa:report', start: '2026-12-24T19:00:00Z' }));
+    const r = P.refresh(S.state.bets, T);
+    S.applyPatches(r.map(x => ({ id: x.id, patch: x.patch })));
+    const get = k => S.state.bets.find(x => x.id === b[k].id);
+    const st = k => [get(k).status, get(k).autoSettled];
+    eq([st('res'), st('over'), st('hcp'), st('btts')], [['won', true], ['won', true], ['lost', true], ['won', true]], 'Ligue 1, 2-1');
+    eq(get('res').selections[0].settle.score, 'Paris SG 2-1 Marseille');
+    eq(get('res').settledAt, '2026-12-20T21:00:00.000Z');
+    eq([get('libre').status, get('libre').selections[0].review], ['pending', { reason: 'libre', score: 'Paris SG 2-1 Marseille' }]);
+    eq([get('cdc').status, get('cdc').selections[0].review.reason], ['pending', 'prol'], 'coupe d\'Europe en mars : prolongation possible');
+    eq([get('mai').status, get('mai').selections[0].review.reason], ['pending', 'prol'], 'ligue fin mai : barrages possibles');
+    eq([st('nhlW'), get('nhlT').status, get('nhlT').selections[0].review.reason, st('nhl2')], [['won', true], 'pending', 'prol', ['won', true]],
+      'hockey : le vainqueur toujours, le reste avec 2 buts d\'écart');
+    eq([st('nba'), get('nbaRes').status], [['won', true], 'pending'], 'basket : prolongations comprises ; 1N2 jamais seul');
+    eq([get('atp').status, get('atp').selections[0].review], ['pending', null], 'tennis : jamais réglé seul');
+    eq([st('t14'), get('t14f').status, get('t14f').selections[0].review.reason, st('t14g')], [['won', true], 'pending', 'prol', ['won', true]],
+      'rugby : en phase finale, 15 points d\'écart ou on vérifie');
+    eq([get('combo').status, get('combo').selections.map(x => x.result)], ['pending', ['won', 'pending']], 'combiné : une ligne réglée, l\'autre attend');
+    eq([get('verrou').status, get('verrou').selections[0].ev.closing], ['pending', null], 'pari verrouillé à la main : pas touché');
+    const rep = get('report');
+    eq([rep.selections[0].ev.day, rep.selections[0].ev.time, rep.eventDate], ['2026-12-24', '20:00', '2026-12-24'], 'report suivi');
+    eq([get('reportDate').selections[0].ev.day, get('reportDate').eventDate], ['2026-12-24', '2026-12-20'], 'date tapée par l\'abonné : gardée');
+    const clo = get('res').selections[0].ev.closing;
+    eq([clo.pin, clo.src], [[1.5, 4.8, 7.4], 'fr'], 'clôture recopiée');
+    // Deuxième passage : rien de neuf (ni clôture réécrite, ni revue redite).
+    P.state.byId['oa:l1'] = P.norm(Object.assign(evs.l1, { close: { h2h: [1.2, 6, 11], n: 2, src: 'eu' } }));
+    eq(P.refresh(S.state.bets, T + 3600e3).map(x => x.id), [], 'idempotent');
+    // CLV au juste prix de clôture (Pinnacle), cote prise 1,55.
+    const clv = BK.Stats.clvOf(get('res'));
+    assert.ok(Math.abs(clv - (1.55 / juste([1.5, 4.8, 7.4], 0) - 1)) < 1e-3, 'CLV ' + clv);
+  });
+});
+
+essai('programme : cote de clôture (CLV) — tapée d\'abord, combiné = produit, live et boost exclus', () => {
+  const { BK } = siteProgramme([]);
+  const P = BK.Prog, S = BK.Store;
+  const avant = Date.parse('2026-12-20T12:00:00Z');
+  const close = { h2h: [1.8, 3.6, 4.4], tot: { line: 2.5, over: 1.9, under: 1.9 }, pin: null, n: 5, src: 'fr', at: '2026-12-20T19:50:00Z' };
+  const leg = (mk, odds, o) => {
+    const l = P.legFromEvent(P.norm(evProg({ odds: close })), mk, (o && o.pris) || avant);
+    l.ev.closing = close; l.odds = odds;
+    return l;
+  };
+  const add = (legs, o) => S.addBet(Object.assign({ stake: 10, bookmaker: 'Betclic', selections: legs }, o));
+  const fA = juste([1.8, 3.6, 4.4], 0), fO = juste([1.9, null, 1.9], 0);
+  const simple = add([leg({ type: 'res', side: 'A' }, 1.9)]);
+  assert.ok(Math.abs(BK.Stats.clvOf(simple) - (1.9 / fA - 1)) < 1e-3);
+  const tapee = add([leg({ type: 'res', side: 'A' }, 1.9)], { closingOdds: 1.7 });
+  assert.ok(Math.abs(BK.Stats.clvOf(tapee) - (1.9 / 1.7 - 1)) < 1e-9, 'la cote tapée par l\'abonné reste la sienne');
+  const combi = add([leg({ type: 'res', side: 'A' }, 1.9), leg({ type: 'total', ou: 'over', line: 2.5 }, 2)]);
+  assert.ok(Math.abs(BK.Stats.closeOf(combi) - fA * fO) < 2e-3, 'combiné : produit');
+  assert.ok(Math.abs(BK.Stats.clvOf(combi) - (3.8 / (fA * fO) - 1)) < 2e-3);
+  const live = add([leg({ type: 'res', side: 'A' }, 2.6, { pris: Date.parse('2026-12-20T20:30:00Z') })]);
+  assert.equal(BK.Stats.clvOf(live), null, 'pris en live : pas de CLV');
+  assert.equal(BK.Stats.clvOf(add([leg({ type: 'res', side: 'A' }, 2.2)], { isBoost: true, baseOdds: 1.9 })), null, 'cote boostée : pas de CLV');
+  assert.equal(BK.Stats.clvOf(add([leg({ type: 'total', ou: 'over', line: 3.5 }, 2.4)])), null, 'autre ligne : pas de CLV');
+});
+
 /* ── Lancement ───────────────────────────────────────────────────────────── */
 (async () => {
   let ok = 0;
   const ko = [];
   for (const e of essais) {
     try { await e.fn(); ok++; console.log('✓ ' + e.nom); }
-    catch (err) { ko.push(e.nom); console.log('✗ ' + e.nom + '\n    ' + String(err && err.stack || err).split('\n').slice(0, 4).join('\n    ')); }
+    catch (err) { ko.push(e.nom); console.log("✗ " + e.nom + "\n    " + String(err && err.stack || err).split("\n").slice(0, 14).join("\n    ")); }
     await attendre(5);
   }
   console.log('\n' + ok + ' réussi(s), ' + ko.length + ' échec(s)');

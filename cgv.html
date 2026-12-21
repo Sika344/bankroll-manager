@@ -61,7 +61,7 @@
   </ul>
 
   <h2 id="service">2. Le service</h2>
-  <p>Le Bankroll Manager est un outil de suivi de paris sportifs : tu enregistres tes paris (photo de ton ticket, lue sur ton appareil, ou saisie à la main, tous sports) et le site calcule ta bankroll, ton yield, tes séries, et te montre où tu gagnes et où tu perds. Il ne donne aucun pronostic et ne prend aucun pari.</p>
+  <p>Le Bankroll Manager est un outil de suivi de paris sportifs : tu enregistres tes paris (photo de ton ticket, lue sur ton appareil, saisie à la main ou, avec l'abonnement, choix d'un match dans le programme tous sports) et le site calcule ta bankroll, ton yield, tes séries, ta cote face à la clôture, et te montre où tu gagnes et où tu perds. Il ne donne aucun pronostic et ne prend aucun pari.</p>
 
   <h2 id="essai">3. Essai gratuit</h2>
   <p>Sans compte ni paiement, tu peux enregistrer <b>20 paris</b> sur ton appareil. Ils restent dans ton navigateur : rien n'est envoyé. Une fois les 20 paris atteints, tu peux toujours les consulter, les régler, les modifier et les exporter ; pour en ajouter d'autres, il faut l'abonnement.</p>
@@ -74,8 +74,9 @@
   <h2 id="abonnement">5. Abonnement : 5&nbsp;€ par mois ou 39&nbsp;€ par an</h2>
   <ul>
     <li><b>Prix</b> : au choix, <b>5&nbsp;€ par mois</b> (formule mensuelle) ou <b>39&nbsp;€ par an</b> (formule annuelle, payée en une fois pour douze mois), toutes taxes comprises (TVA non applicable, article 293 B du CGI). Stripe affiche le montant exact avant que tu valides le paiement.</li>
-    <li><b>Ce qu'il comprend</b> : des paris illimités, enregistrés sur ton compte et synchronisés sur tous tes appareils.</li>
-    <li><b>Ce qu'il ne comprend pas</b> : les données de MatchUp Tennis (programme tennis du jour, cotes, analyse, règlement automatique des paris tennis). Elles sont réservées à MatchUp Premium (voir l'article 8).</li>
+    <li><b>Ce qu'il comprend</b> : des paris illimités, enregistrés sur ton compte et synchronisés sur tous tes appareils ; le <b>programme tous sports</b> (matchs des prochains jours avec les cotes moyennes des bookmakers, pour ajouter un pari en deux touches) ; le <b>règlement automatique au score final</b> des paris pris dans ce programme, quand le score suffit à les régler ; la <b>cote de clôture</b> relevée pour ces paris (CLV).</li>
+    <li><b>Ce qu'il ne comprend pas</b> : les données de MatchUp Tennis (programme tennis MatchUp, analyse : value, styles, probabilités ; règlement des paris tennis à partir des résultats MatchUp). Elles sont réservées à MatchUp Premium (voir l'article 8).</li>
+    <li><b>Cotes et scores du programme</b> : ils viennent d'un fournisseur de données sportives et sont donnés à titre indicatif. Les cotes sont des moyennes relevées à intervalles : celle de ton bookmaker peut être différente, et c'est elle qui compte (mets-la dans ton ticket). Un match peut manquer, un score arriver en retard ou être corrigé. Un pari réglé automatiquement reste modifiable : s'il est mal réglé, corrige-le d'un geste. Quand le score final ne suffit pas (prolongation possible, marché que le site ne sait pas lire), le pari t'est montré « à vérifier » au lieu d'être réglé.</li>
     <li><b>Début</b> : dès la confirmation du paiement, parce que tu le demandes en cochant la case prévue au moment de t'abonner.</li>
     <li><b>Durée, formule mensuelle</b> : un mois, renouvelé automatiquement chaque mois à la même date, jusqu'à ce que tu résilies. Chaque mois est payé au début de la période.</li>
     <li><b>Durée, formule annuelle</b> : un an, renouvelé automatiquement pour un an à la même date, sauf si tu résilies avant. L'année est payée au début de la période.</li>
@@ -102,7 +103,7 @@
   </div>
 
   <h2 id="premium">8. MatchUp Premium</h2>
-  <p>Le Bankroll Manager est inclus, sans supplément, dans l'abonnement MatchUp Premium (conditions sur <a href="https://matchup-tennis.fr/mentions-legales" target="_blank" rel="noopener">matchup-tennis.fr ↗</a>). Connecte-toi avec ton compte MatchUp : paris illimités et synchronisés, plus le programme tennis du jour, les cotes et l'analyse MatchUp au moment du pari, et le règlement automatique de tes paris tennis.</p>
+  <p>Le Bankroll Manager est inclus, sans supplément, dans l'abonnement MatchUp Premium (conditions sur <a href="https://matchup-tennis.fr/mentions-legales" target="_blank" rel="noopener">matchup-tennis.fr ↗</a>). Connecte-toi avec ton compte MatchUp : tout ce que comprend l'abonnement Bankroll Manager (article 5), plus le programme tennis MatchUp, les cotes et l'analyse MatchUp au moment du pari, et le règlement automatique de tes paris tennis.</p>
   <p>Si tu paies aussi l'abonnement Bankroll Manager, il ne t'apporte rien de plus : le site te le signale et tu peux le résilier (et, dans les 14 jours, demander à être remboursé).</p>
 
   <h2 id="donnees">9. Tes données</h2>
@@ -110,7 +111,7 @@
     <li><b>Sans compte</b> : tes paris et réglages restent dans ton navigateur, sur ton appareil. Rien n'est envoyé. Les photos de tickets sont lues sur ton appareil et ne le quittent jamais. Vider les données du navigateur efface ces paris : exporte-les de temps en temps.</li>
     <li><b>Avec un compte</b> : ton adresse e-mail et ton mot de passe (gardé chiffré par Supabase) ; les paris et réglages enregistrés sur ton compte (pendant un abonnement ou avec MatchUp Premium) ; l'état de ton abonnement (identifiant client Stripe, statut, date de fin, version des conditions acceptées et date d'acceptation).</li>
     <li><b>À quoi elles servent</b> : uniquement à faire marcher le service (connexion, synchronisation, abonnement), c'est-à-dire à exécuter le contrat. Tes paris ne sont visibles que de toi. Rien n'est vendu ni partagé à des fins publicitaires.</li>
-    <li><b>Prestataires</b> : Supabase (base de données et connexion, Union européenne), Vercel (serveur de matchup-tennis.fr), Stripe (paiement), GitHub (pages du site).</li>
+    <li><b>Prestataires</b> : Supabase (base de données et connexion, Union européenne), Vercel (serveur de matchup-tennis.fr), Stripe (paiement), GitHub (pages du site). Les cotes et scores du programme viennent de The Odds API, interrogée par le serveur : elle ne reçoit aucune donnée te concernant.</li>
     <li><b>Durée</b> : tant que ton compte existe. Pour le supprimer avec tous tes paris, écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a> : ton abonnement est résilié en même temps.</li>
     <li><b>Tes droits</b> : accès, rectification, effacement, portabilité (l'export JSON te donne déjà tous tes paris), opposition. Écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>. Tu peux aussi saisir la CNIL (<a href="https://www.cnil.fr/" target="_blank" rel="noopener">cnil.fr ↗</a>).</li>
     <li><b>Cookies</b> : aucun cookie publicitaire, aucune mesure d'audience. Ton navigateur garde seulement ce qui fait marcher le site : ta session de connexion et tes paris.</li>

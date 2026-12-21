@@ -9,6 +9,7 @@
                   captures, règlement automatique. Premium SEULEMENT.
      acces      — paris illimités et synchro : abonné Bankroll ou Premium
      abonne     — abonnement Bankroll (5 €/mois) actif
+   Le programme tous sports (js/prog.js) suit « acces » : abonné ou Premium.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -72,7 +73,8 @@
       majCaps();
       renderAll();
       if (S.mode === 'device' && S.reason === 'pending') app.retry = setTimeout(function () { app.key = null; onAuth(BK.Auth); }, 60e3);
-      if (BK.Caps.mu) { BK.MU.load().catch(function () { /* affiché dans la vue */ }); autoSettle(true); }
+      if (BK.Caps.mu) BK.MU.load().catch(function () { /* affiché dans la vue */ });
+      if (BK.Caps.mu || BK.Caps.acces) autoSettle(true);
       if (A && A.ready) apresRetour();
     }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
@@ -144,11 +146,30 @@
   }
 
   /* ── Règlement automatique + horaires / clôtures depuis le programme ──── */
+  /** Programme tous sports : reports, clôtures, règlement au score final. */
+  async function passeProgramme() {
+    if (!S.state.bets.some(BK.Prog.attend)) return;
+    await BK.Prog.load();
+    var r = BK.Prog.refresh(S.state.bets);
+    if (!r.length) return;
+    S.applyPatches(r.map(function (x) { return { id: x.id, patch: x.patch }; }));
+    var regles = r.filter(function (x) { return x.regle; }).length;
+    var revues = r.filter(function (x) { return x.revue && !x.regle; }).length;
+    if (regles) UI.toast(regles + ' pari' + (regles > 1 ? 's réglés' : ' réglé') + ' automatiquement au score final', 'ok');
+    if (revues) UI.toast(revues + ' pari' + (revues > 1 ? 's' : '') + ' à vérifier (prolongation possible, marché libre…)', 'warn');
+  }
+
   async function autoSettle(force) {
-    // Programme et résultats MatchUp : Premium seulement (rien à lire sinon).
-    if (!BK.Caps.mu || !S.canWrite()) return;
+    var prog = !!(BK.Prog && BK.Prog.ok());
+    // Programme tous sports : abonnés et Premium. Programme et résultats
+    // MatchUp : Premium seulement. Rien à lire pour les autres.
+    if ((!BK.Caps.mu && !prog) || !S.canWrite()) return;
     if (!force && Date.now() - app.lastSettle < 4 * 60e3) return;
     app.lastSettle = Date.now();
+    if (prog) {
+      try { await passeProgramme(); } catch (e) { console.warn('[bk] programme tous sports', e); }
+    }
+    if (!BK.Caps.mu) return;
     try {
       if (S.state.bets.some(function (b) { return b.status === 'pending' && (b.selections || []).some(function (s) { return s.mu; }); })) {
         await BK.MU.load();
@@ -202,7 +223,7 @@
       return [b.eventDate, b.bookmaker, b.betType, parLigne(s, 'sport') || b.sport, parLigne(s, 'comp') || b.competition,
         s.map(function (x) { return x.event; }).join(' + '), s.map(function (x) { return x.market; }).join(' + '),
         s.map(function (x) { return x.pick; }).join(' + '), mu ? BK.MU.CIRCUIT[mu.circuit] : '',
-        mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : '', num(BK.Stats.oddsOf(b)), num(b.closingOdds), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
+        mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : '', num(BK.Stats.oddsOf(b)), num(BK.Stats.closeOf(b)), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
         num(BK.Stats.betProfit(b)), b.autoSettled ? 'oui' : 'non', f === true ? 'dans le sens' : f === false ? 'contre' : '',
         b.isFreebet ? 'oui' : '', b.isBoost ? 'oui' : '', b.isLive ? 'oui' : '', b.source, b.notes].map(q).join(';');
     });
@@ -215,7 +236,8 @@
     if (!b) return;
     UI.modal('Modifier le pari', function (body) {
       BK.Form.mount(body, b, {
-        full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Caps.mu ? BK.Add.linkPicker : null, toast: UI.toast,
+        full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Caps.mu ? BK.Add.linkPicker : null,
+        progPicker: BK.Prog && BK.Prog.ok() ? BK.Prog.picker : null, toast: UI.toast,
         onCancel: UI.closeModal,
         onSave: function (raw) { S.updateBet(id, raw, { manual: true }); UI.closeModal(); UI.toast('Pari modifié ✓', 'ok'); }
       });

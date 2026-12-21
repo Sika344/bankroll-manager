@@ -8,7 +8,8 @@
      - matchup-tennis.fr/horaire.js et drapeaux.js : versions minimales
        écrites ici (ce dépôt public ne lit rien des fichiers de MatchUp) ;
      - matchup-tennis.fr/api/bankroll : accès, abonnement, paris, avec la
-       même forme de réponse que le vrai serveur (api/bankroll.js) ;
+       même forme de réponse que le vrai serveur (api/bankroll.js) ; et
+       ?programme=1, le programme tous sports (cotes et scores) ;
      - matchup-tennis.fr/api/data/* : programme fictif. Chaque lecture est
        notée : sans Premium, il ne doit y en avoir AUCUNE ;
      - Supabase (connexion, inscription, table profiles) ;
@@ -69,6 +70,9 @@ function creerMonde() {
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
     horsLigne: false,      // true : plus aucune réponse (le réseau est coupé)
     annuel: true,          // false : serveur d'avant la formule annuelle (ni « formules » ni écho)
+    programme: undefined,  // matchs de ?programme=1 : tableau, fonction (relue à chaque lecture),
+                           // undefined = matchsTousSports(), null = serveur d'avant le programme
+    lecturesProgramme: 0,
     surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
     nVerifier: 0,
     retour: null,          // dernière adresse de retour reçue
@@ -126,6 +130,42 @@ function programme(fichier) {
   return [];
 }
 
+/* ── Programme tous sports (forme de api/bankroll?programme=1) ───────────── */
+/** Matchs autour de maintenant : à venir (foot, basket, hockey, rugby,
+ *  tennis, MMA), un commencé, un fini avec son score. o.decalage : heures
+ *  ajoutées à chaque coup d'envoi. */
+function matchsTousSports(o) {
+  const d = (o && o.decalage) || 0;
+  const h = n => new Date(Date.now() + (n + d) * 3600e3).toISOString();
+  const m = (id, sport, comp, key, a, b, debut, odds, x) => Object.assign({ id: 'oa:' + id, sport, comp, key, start: h(debut), a, b,
+    odds: Object.assign({ n: 6, src: 'fr', at: h(-1) }, odds), close: null, done: false, score: null }, x);
+  return [
+    m('l1-psg-om', 'Football', 'Ligue 1', 'soccer_france_ligue_one', 'Paris SG', 'Marseille', 3,
+      { h2h: [1.5, 4.4, 6.2], tot: { line: 2.5, over: 1.8, under: 2 }, hcp: { line: -1.5, a: 2.3, b: 1.62 }, pin: [1.53, 4.6, 6.9] }),
+    m('l1-ol-losc', 'Football', 'Ligue 1', 'soccer_france_ligue_one', 'Lyon', 'Lille', 1.5,
+      { h2h: [2.25, 3.4, 3.1], tot: { line: 2.5, over: 1.9, under: 1.9 }, pin: [2.32, 3.55, 3.25] }),
+    m('pl-ars-che', 'Football', 'Premier League', 'soccer_epl', 'Arsenal', 'Chelsea', 26,
+      { h2h: [1.95, 3.6, 3.9], tot: { line: 2.5, over: 1.75, under: 2.05 }, hcp: { line: -0.5, a: 1.95, b: 1.9 }, pin: [2, 3.75, 4.1], n: 7 }),
+    m('cl-rma-bay', 'Football', 'Ligue des champions', 'soccer_uefa_champs_league', 'Real Madrid', 'Bayern Munich', 27,
+      { h2h: [2.3, 3.6, 2.9], tot: { line: 3.5, over: 2.1, under: 1.7 }, n: 5 }),
+    m('uel-bmg-wol', 'Football', 'Ligue Europa', 'soccer_uefa_europa_league', 'Borussia Mönchengladbach', 'Wolverhampton Wanderers', 50,
+      { h2h: [2.45, 3.5, 2.75], tot: { line: 2.75, over: 1.95, under: 1.85 }, hcp: { line: 0.25, a: 1.85, b: 2 }, n: 6 }),
+    m('nba-lal-bos', 'Basketball', 'NBA', 'basketball_nba', 'Los Angeles Lakers', 'Boston Celtics', 4,
+      { h2h: [2.4, null, 1.6], tot: { line: 228.5, over: 1.9, under: 1.9 }, hcp: { line: 4.5, a: 1.9, b: 1.9 }, n: 5 }),
+    m('nhl-nyr-bos', 'Hockey', 'NHL', 'icehockey_nhl', 'New York Rangers', 'Boston Bruins', 5,
+      { h2h: [2.05, null, 1.8], tot: { line: 5.5, over: 1.95, under: 1.85 }, n: 4, src: 'eu' }),
+    m('t14-st-lr', 'Rugby', 'Top 14', 'rugbyunion_top_14', 'Toulouse', 'La Rochelle', 2,
+      { h2h: [1.4, 21, 3.1], tot: { line: 45.5, over: 1.9, under: 1.9 }, hcp: { line: -8.5, a: 1.9, b: 1.9 }, n: 4 }),
+    m('atp-sin-alc', 'Tennis', 'ATP Brisbane', 'tennis_atp_brisbane', 'Jannik Sinner', 'Carlos Alcaraz', 6, { h2h: [1.85, null, 1.95], n: 5 }),
+    m('ufc-gane-asp', 'MMA', 'MMA', 'mma_mixed_martial_arts', 'Ciryl Gane', 'Tom Aspinall', 28, { h2h: [3.4, null, 1.33], n: 3 }),
+    m('l1-om-ol', 'Football', 'Ligue 1', 'soccer_france_ligue_one', 'Monaco', 'Nice', -0.5,
+      { h2h: [1.9, 3.5, 4], tot: { line: 2.5, over: 1.85, under: 1.95 } },
+      { close: { h2h: [1.85, 3.6, 4.2], tot: { line: 2.5, over: 1.8, under: 2 }, pin: [1.9, 3.75, 4.4], n: 6, src: 'fr', at: h(-0.6) } }),
+    m('l1-rcl-fcn', 'Football', 'Ligue 1', 'soccer_france_ligue_one', 'Lens', 'Nantes', -20,
+      { h2h: [1.7, 3.7, 5] }, { done: true, score: [2, 1], close: { h2h: [1.65, 3.8, 5.4], pin: [1.7, 3.9, 5.6], n: 6, src: 'fr', at: h(-20.2) } })
+  ];
+}
+
 /* ── Scripts de MatchUp, réécrits au minimum ─────────────────────────────── */
 const HORAIRE = `window.MU_HORAIRE = (function () {
   var F = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -168,13 +208,24 @@ async function apiBankroll(route, m) {
   const cl = lireJeton(req.headers().authorization);
   const c = cl && m.parId(cl.sub);
   const corps = corpsDe(req);
-  m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id });
+  // ?programme=1 : un serveur d'avant le programme (m.programme === null)
+  // ne lit pas le paramètre et rend les paris, comme le vrai.
+  const prog = req.method() === 'GET' && new URL(req.url()).searchParams.get('programme') === '1' && m.programme !== null;
+  m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id, programme: prog });
   if (!c || cl.exp * 1000 < Date.now()) return rep(401, { error: 'invalid_token' });
   const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
   const acces = () => premium || actif(c.abonnement);
   const etat = () => Object.assign({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert },
     m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {});
 
+  if (prog) {
+    m.lecturesProgramme++;
+    if (!acces()) return rep(403, { error: 'acces_requis' });
+    let evs;
+    try { evs = typeof m.programme === 'function' ? m.programme() : m.programme || matchsTousSports(); }
+    catch (_) { return rep(500, { error: 'erreur' }); }
+    return rep(200, { v: 1, at: new Date().toISOString(), events: evs });
+  }
   if (req.method() === 'GET') {
     const bets = Array.from(c.paris.values()).map(d => ({ id: d.id, data: d, updated_at: d.updatedAt || null }));
     return rep(200, Object.assign(etat(), { bets, settings: c.reglages, total: bets.length, server_time: new Date().toISOString() }));
@@ -311,4 +362,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, actif, resume, lireJeton, programme };
+module.exports = { SITE, creerMonde, brancher, pari, dans, actif, resume, lireJeton, programme, matchsTousSports };

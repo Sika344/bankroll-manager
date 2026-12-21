@@ -187,13 +187,14 @@
       '</div>' + freeAuto(sel, mk, I) +
       '<div class="leg-actions">' +
       (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">🎾 Relier à un match MatchUp</button>' : '') +
+      (ctx.prog && !(lier && sport === 'Tennis') ? '<button type="button" class="lnk" data-act="leg-prog">📅 Relier à un match du programme</button>' : '') +
       '<button type="button" class="lnk muted" data-act="leg-del">Retirer la ligne</button>' +
       '</div></div>';
   }
 
   /** lier : le choix d'un match MatchUp est proposé (MatchUp Premium). */
   function legHTML(sel, i, lier, ctx) {
-    if (!sel.mu && !sel.ev) return freeLegHTML(sel, i, lier, ctx || { sport: null, comps: {}, fid: 'f', comp: '' });
+    if (!sel.mu && !sel.ev) return freeLegHTML(sel, i, lier, ctx || { sport: null, comps: {}, fid: 'f', comp: '', prog: false });
     if (sel.ev && BK.Prog) return BK.Prog.legHTML(sel, i, ctx);
     var mu = sel.mu, mk = sel.mk || { type: 'winner', side: 'A' };
     var need = M.NEEDS[mk.type] || [];
@@ -260,7 +261,8 @@
       });
       var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
       var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
-      return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '' };
+      return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
+        prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent) };
     }
     function leg(s, i) { return legHTML(s, i, !!opts.linkPicker, ctx()); }
 
@@ -347,6 +349,7 @@
           if (cx) cx.innerHTML = contextChips(s);
           if (st) st.outerHTML = autoLine(s.mk);
         } else if (s.ev && BK.Prog) {
+          if (cx) cx.innerHTML = BK.Prog.chips(s);
           if (st) st.outerHTML = BK.Prog.autoLine(s);
         } else if (st) {
           var I = SP.info(s.sport || 'Autre');
@@ -420,6 +423,16 @@
       if (row) {
         readLeg(row);
         var i0 = +row.dataset.i, s0 = d.selections[i0];
+        if (s0 && s0.ev && BK.Prog && ['type', 'side', 'ou', 'line', 'dc'].indexOf(e.target.dataset.f) !== -1) {
+          var quoi = BK.Prog.onField(s0, e.target.dataset.f);
+          if (quoi === 'render') row.outerHTML = leg(s0, i0);
+          else if (quoi === 'odds') {
+            var oi = row.querySelector('[data-f="odds"]');
+            if (oi) oi.value = s0.odds == null ? '' : String(s0.odds).replace('.', ',');
+          }
+          aids();
+          return;
+        }
         if (s0 && !s0.mu && !s0.ev && (e.target.dataset.f === 'sport' || e.target.dataset.f === 'type')) {
           var I0 = SP.info(s0.sport || 'Autre');
           if (e.target.dataset.f === 'sport') {
@@ -476,6 +489,21 @@
           d.selections[i] = { mu: BK.MU.snapshot(card), mk: mk, odds: s.odds || at(card.odds, mk.side || side), market: mk.type === 'other' ? s.market : '', result: 'pending' };
           render();
         }, d.selections[i]);
+      } else if (act === 'leg-prog' && opts.progPicker && BK.Prog) {
+        snapshotInputs();
+        var j = +row.dataset.i;
+        opts.progPicker(function (ev, mk) {
+          var s = d.selections[j] || {};
+          // Le marché saisi est relu avec les camps du programme (l'événement
+          // a pu être tapé à l'envers) ; sinon, celui de la cote touchée.
+          var camps = SP.sides(s.event);
+          var txt = s.mk && s.mk.type !== 'other' && camps && M.valid(s.mk) ? M.describe(s.mk, camps[0], camps[1], s.sport || ev.sport) : { market: s.market, pick: s.pick };
+          var mk2 = txt.market || txt.pick ? M.parseAny(txt.market, txt.pick, ev.a, ev.b, ev.sport) : null;
+          var l = BK.Prog.legFromEvent(ev, mk2 && M.valid(mk2) ? mk2 : mk);
+          if (U.num(s.odds)) { l.odds = U.num(s.odds); l.oddsAuto = null; }
+          d.selections[j] = l;
+          render();
+        }, d.selections[j]);
       } else if (act === 'cancel' && opts.onCancel) {
         opts.onCancel();
       }
@@ -575,7 +603,12 @@
       addEvent: function (ev, mk) {
         snapshotInputs();
         if (d.selections.length === 1 && !d.selections[0].mu && !d.selections[0].ev && !d.selections[0].event && !d.selections[0].pick && !U.num(d.selections[0].odds)) d.selections = [];
-        if (BK.Prog) d.selections.push(BK.Prog.legFromEvent(ev, mk));
+        if (!BK.Prog) return;
+        var l = BK.Prog.legFromEvent(ev, mk);
+        var k = d.selections.findIndex(function (s) { return s.ev && s.ev.id === ev.id && s.mk && l.mk && s.mk.type === l.mk.type; });
+        if (k !== -1) d.selections[k] = l; else d.selections.push(l);
+        // Match commencé : pari en live (la cote se tape, celle du programme ne vaut plus).
+        if (ev.start <= Date.now()) d.isLive = true;
         render();
       },
       count: function () { return d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick; }).length; }

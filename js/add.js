@@ -1,19 +1,30 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Bankroll Manager — vue « Ajouter » (BK.Add)
-   Trois entrées : le programme MatchUp, une capture d'écran, la saisie à la
-   main. Les trois aboutissent au même formulaire (BK.Form).
-   Programme, liaison des captures et « ＋ Match MatchUp » : MatchUp Premium
-   seulement (BK.Caps.mu). Sans Premium, l'onglet du programme présente
-   l'offre et la vue s'ouvre sur la saisie à la main.
+   Quatre entrées : le programme tous sports, le programme tennis MatchUp,
+   une capture d'écran, la saisie à la main. Toutes aboutissent au même
+   formulaire (BK.Form) ; les deux programmes partagent le même ticket (un
+   combiné peut mêler un match de tennis MatchUp et un match de football).
+   Programme tous sports (js/prog.js) : tout compte qui a l'accès (abonné
+   Bankroll ou Premium, BK.Prog.ok()). Programme tennis, liaison des
+   captures et « ＋ Match MatchUp » : MatchUp Premium seulement (BK.Caps.mu).
+   Sans accès, l'onglet présente l'offre et la vue s'ouvre sur la saisie à
+   la main.
    Essai gratuit terminé (BK.Store.essai().plein) : l'offre remplace les
    formulaires.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, esc = U.esc;
-  var A = { mode: null, modeAuto: true, day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false };
+  var A = { mode: null, modeAuto: true, day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false,
+    tday: 'today', tsport: '', tq: '' };
   function mu() { return !!(BK.Caps && BK.Caps.mu); }
   function lien() { return mu() ? BK.Add.linkPicker : null; }
+  /** Programme tous sports : tout compte qui a l'accès (abonné ou Premium). */
+  function progOk() { return !!(BK.Prog && BK.Prog.ok()); }
+  function choix() { return progOk() ? BK.Prog.picker : null; }
+  /** Droits avec lesquels un formulaire a été monté : un formulaire encore
+   *  vide est remonté quand ils changent (connexion, abonnement pris). */
+  function droits() { return (mu() ? 'm' : '') + (progOk() ? 'p' : ''); }
 
   function $(id) { return document.getElementById(id); }
   function z() { return $('v-add'); }
@@ -22,11 +33,12 @@
     var el = z();
     el.innerHTML =
       '<div class="modes" role="tablist">' +
-      '<button data-act="mode" data-mode="prog" role="tab">🎾 Programme MatchUp<span data-z="lock"></span></button>' +
+      '<button data-act="mode" data-mode="tous" role="tab">📅 Tous sports<span data-z="tlock"></span></button>' +
+      '<button data-act="mode" data-mode="prog" role="tab">🎾 Tennis MatchUp<span data-z="lock"></span></button>' +
       '<button data-act="mode" data-mode="ocr" role="tab">📸 Capture d\'écran</button>' +
       '<button data-act="mode" data-mode="manual" role="tab">✍️ À la main</button></div>' +
       '<div data-pane="prog"><div data-z="proglock" hidden></div><div class="addgrid" data-z="addgrid">' +
-      '<div class="prog"><div class="pfilters">' +
+      '<div class="prog"><div class="pfilters" data-z="pf-mu">' +
       '<div class="chips" data-z="days">' +
       '<button class="chip-b" data-act="day" data-day="today">Aujourd\'hui</button>' +
       '<button class="chip-b" data-act="day" data-day="tomorrow">Demain</button>' +
@@ -36,10 +48,18 @@
       }).join('') + '</div>' +
       '<input class="fin" data-z="q" placeholder="Joueur ou tournoi…" autocomplete="off">' +
       '<button class="btn btn-ghost btn-sm" data-act="reload" title="Recharger le programme">↻</button>' +
-      '</div><div data-z="plist" class="plist"></div></div>' +
+      '</div><div class="pfilters" data-z="pf-tous" hidden>' +
+      '<div class="chips" data-z="tdays">' +
+      '<button class="chip-b" data-act="tday" data-day="today">Aujourd\'hui</button>' +
+      '<button class="chip-b" data-act="tday" data-day="tomorrow">Demain</button>' +
+      '<button class="chip-b" data-act="tday" data-day="all">Tout</button></div>' +
+      '<div class="chips" data-z="tsports"></div>' +
+      '<input class="fin" data-z="tq" placeholder="Équipe, joueur ou compétition…" autocomplete="off">' +
+      '<button class="btn btn-ghost btn-sm" data-act="treload" title="Recharger le programme">↻</button>' +
+      '</div><div data-z="plist" class="plist"></div><div data-z="tlist" class="plist" hidden></div></div>' +
       '<aside class="slip" id="bk-slip"><div class="card"><div class="card-h"><h3>🎫 Ton ticket</h3>' +
       '<button class="lnk muted" data-act="slip-clear">Vider</button></div>' +
-      '<p class="hint" data-z="sliphint">Touche un joueur dans le programme pour l\'ajouter. Plusieurs lignes = combiné.</p>' +
+      '<p class="hint" data-z="sliphint">Touche une cote du programme pour l\'ajouter. Plusieurs lignes = combiné.</p>' +
       '<div data-z="slip"></div></div></aside>' +
       '</div><div class="slipbar" data-z="slipbar" hidden></div></div>' +
       '<div data-pane="ocr" hidden><div class="card">' +
@@ -62,14 +82,19 @@
     if (!z()) return;
     if (!z().dataset.ready) skeleton();
     var el = z();
-    // Mode par défaut : le programme pour un Premium, la main sinon (tant
-    // que l'utilisateur n'a pas choisi lui-même).
-    if (!A.mode || A.modeAuto) A.mode = mu() ? 'prog' : 'manual';
+    // Mode par défaut (tant que l'utilisateur n'a pas choisi lui-même) : le
+    // programme tennis pour un Premium, le programme tous sports pour un
+    // abonné, la main sinon.
+    // Une saisie à la main commencée n'est pas emportée par l'arrivée du compte.
+    if (A.modeAuto && A.mode === 'manual' && A.manual && A.manual.count() > 0) A.modeAuto = false;
+    if (!A.mode || A.modeAuto) A.mode = mu() ? 'prog' : progOk() ? 'tous' : 'manual';
+    var pane = A.mode === 'tous' ? 'prog' : A.mode;
     el.querySelector('[data-z=lock]').textContent = mu() ? '' : ' 🔒';
+    el.querySelector('[data-z=tlock]').textContent = progOk() ? '' : ' 🔒';
     el.querySelector('[data-z=ocrmu]').hidden = !mu();
-    el.querySelector('[data-z=manhint]').textContent = mu() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
+    el.querySelector('[data-z=manhint]').textContent = mu() || progOk() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
     el.querySelectorAll('[data-act=mode]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === A.mode)); });
-    el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== A.mode; });
+    el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== pane; });
     var ess = BK.Store.mode === 'device' ? BK.Store.essai() : null, ze = el.querySelector('[data-z=essai]');
     if (ess && ess.plein && BK.Store.canWrite()) {
       el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = true; });
@@ -87,6 +112,8 @@
     }
     var ro2 = el.querySelector('[data-z=ro]'); if (ro2) ro2.remove();
     if (A.mode === 'prog') { prog(); slip(); }
+    if (A.mode === 'tous') { tous(); slip(); }
+    if (A.mode === 'manual' && A.manual && A.manDroits !== droits() && !A.manual.count()) A.manual = null;
     if (A.mode === 'manual' && !A.manual) manual();
   }
 
@@ -116,9 +143,19 @@
       '<button class="btn btn-ghost" data-act="mode" data-mode="manual">Ajouter à la main</button></div></div>';
   }
 
+  /** Le panneau des programmes sert aux deux : filtres et liste du mode. */
+  function panneau(mode) {
+    var el = z(), t = mode === 'tous';
+    el.querySelector('[data-z=pf-mu]').hidden = t;
+    el.querySelector('[data-z=plist]').hidden = t;
+    el.querySelector('[data-z=pf-tous]').hidden = !t;
+    el.querySelector('[data-z=tlist]').hidden = !t;
+  }
+
   function prog() {
     var el = z(), st = BK.MU.state;
     var lock = el.querySelector('[data-z=proglock]'), grid = el.querySelector('[data-z=addgrid]');
+    panneau('prog');
     if (!mu()) {
       lock.hidden = false; grid.hidden = true; lock.innerHTML = progLock();
       var bar = el.querySelector('[data-z=slipbar]'); if (bar) bar.hidden = true;
@@ -164,6 +201,100 @@
     if (det) det.addEventListener('toggle', function () { A.startedOpen = det.open; });
   }
 
+  /* ── Programme tous sports ────────────────────────────────────────────── */
+  /** Sans accès (essai gratuit) : l'offre, sans une requête. */
+  function tousLock() {
+    var user = BK.Auth && BK.Auth.user, P = esc(BK.CONF.PRIX || '5\u00a0€/mois');
+    var an = BK.Store.annuel && BK.Store.annuel() ? ' ou ' + esc(BK.CONF.PRIX_AN || '39\u00a0€/an') : '';
+    return '<div class="card lockcard"><h3>📅 Le programme tous sports, avec l\'abonnement</h3>' +
+      '<p>Football, basket, hockey, rugby, NFL, MLB, MMA, boxe, tennis : touche une cote et ton pari est prêt (équipes, compétition, horaire, cote). ' +
+      'Il se règle tout seul au score final, et la cote de clôture est relevée pour mesurer si tu bats le marché (CLV).</p>' +
+      '<p class="hint">Inclus dans l\'abonnement Bankroll Manager (' + P + an + ') et dans MatchUp Premium.</p>' +
+      '<div class="row-btns"><button class="btn btn-primary" data-act="subscribe" data-raison="programme">S\'abonner · ' + P + '</button>' +
+      (user ? '' : '<button class="btn btn-ghost" data-act="paywall-login">J\'ai déjà un compte</button>') +
+      '<button class="btn btn-ghost" data-act="mode" data-mode="manual">Ajouter à la main</button></div></div>';
+  }
+
+  function tous() {
+    var el = z(), lock = el.querySelector('[data-z=proglock]'), grid = el.querySelector('[data-z=addgrid]');
+    panneau('tous');
+    var bar = el.querySelector('[data-z=slipbar]');
+    if (!progOk()) {
+      // Compte connecté dont l'abonnement est en cours de vérification : on
+      // attend la réponse plutôt que de proposer l'offre à un abonné.
+      var S = BK.Store, attente = BK.Auth && BK.Auth.user && !(S.access && S.access.connu) && S.reason !== 'unavailable';
+      lock.hidden = false; grid.hidden = true;
+      lock.innerHTML = attente ? '<div class="emptyline"><span class="spin"></span> Vérification de ton abonnement…</div>' : tousLock();
+      if (bar) bar.hidden = true;
+      return;
+    }
+    var st = BK.Prog.state, list = el.querySelector('[data-z=tlist]'), vu = st.at;
+    el.querySelectorAll('[data-act=tday]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.day === A.tday)); });
+    // Programme périmé : relu en douce, la liste se redessine à l'arrivée.
+    BK.Prog.load().then(function (s2) { if (A.mode === 'tous' && s2 && s2.at !== vu) tous(); }, function () {});
+    if (!st.at) {
+      lock.hidden = true; grid.hidden = false;
+      list.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>';
+      return;
+    }
+    if (st.locked) {
+      lock.hidden = false; grid.hidden = true; lock.innerHTML = tousLock();
+      if (bar) bar.hidden = true;
+      return;
+    }
+    lock.hidden = true; lock.innerHTML = ''; grid.hidden = false;
+    var sp = el.querySelector('[data-z=tsports]');
+    if (st.absent) {
+      sp.innerHTML = '';
+      list.innerHTML = '<div class="emptyline">Le programme tous sports arrive très bientôt sur ton compte. En attendant, <button class="lnk" data-act="mode" data-mode="manual">ajoute ton pari à la main</button> : il se règle d\'un geste avec le score.</div>';
+      return;
+    }
+    var now = Date.now(), today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.tq);
+    var evs = BK.Prog.visibles().filter(function (e) { return !e.done; });
+    var sports = [];
+    evs.forEach(function (e) { if (sports.indexOf(e.sport) === -1) sports.push(e.sport); });
+    sports.sort(function (a, b) { return BK.Sports.LIST.indexOf(a) - BK.Sports.LIST.indexOf(b); });
+    if (A.tsport && sports.indexOf(A.tsport) === -1) A.tsport = '';
+    sp.innerHTML = sports.length > 1 ? [''].concat(sports).map(function (x) {
+      return '<button class="chip-b" data-act="tsport" data-s="' + esc(x) + '" aria-pressed="' + (A.tsport === x) + '">' + (x ? BK.Sports.icon(x) + ' ' + esc(x) : 'Tous') + '</button>';
+    }).join('') : '';
+    var jour = function (e) { return A.tday === 'all' || e.day === (A.tday === 'today' ? today : tom); };
+    var choisis = evs.filter(function (e) { return (!A.tsport || e.sport === A.tsport) && jour(e) && BK.Prog.cherche(e, q); });
+    var avenir = choisis.filter(function (e) { return e.start > now; });
+    var commences = choisis.filter(function (e) { return e.start <= now; });
+    var demain = evs.some(function (e) { return e.day === tom && (!A.tsport || e.sport === A.tsport); });
+    var src = '<p class="hint prog-src" title="Relevées toutes les 3 h, toutes les 20 min avant le match">Cotes moyennes des bookmakers (français quand ils proposent le match) : mets celle de ton bookmaker dans le ticket.</p>';
+    var tennis = mu() && st.events.some(function (e) { return e.sport === 'Tennis'; })
+      ? '<p class="hint">🎾 Le tennis est dans l\'onglet <button class="lnk" data-act="mode" data-mode="prog">Tennis MatchUp</button>, avec l\'analyse.</p>' : '';
+    var err = st.error ? '<div class="warnline">Programme pas à jour (' + esc(st.error) + '). <button class="lnk" data-act="treload">Réessayer</button></div>' : '';
+    if (!choisis.length) {
+      list.innerHTML = err + '<div class="emptyline">' + (!evs.length ? 'Aucun match au programme pour le moment.'
+        : A.tday === 'today' && demain ? 'Aucun match aujourd\'hui avec ces filtres. <button class="lnk" data-act="tday" data-day="tomorrow">Voir demain →</button>'
+          : 'Aucun match avec ces filtres.') + ' <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button></div>' + tennis;
+      return;
+    }
+    var html = err + src + (avenir.length ? BK.Prog.groupsHTML(avenir, now, A.tday === 'all')
+      : '<div class="emptyline">Plus de match à venir ' + (A.tday === 'tomorrow' ? 'demain' : 'aujourd\'hui') + ' avec ces filtres.' +
+        (A.tday === 'today' && demain ? ' <button class="lnk" data-act="tday" data-day="tomorrow">Voir demain →</button>' : '') + '</div>');
+    if (commences.length) {
+      html += '<details class="started-box"' + (A.tStartedOpen ? ' open' : '') + '><summary>Déjà commencés · ' + commences.length +
+        ' match' + (commences.length > 1 ? 's' : '') + ' <span class="hint">(paris en live : tape ta cote)</span></summary>' + BK.Prog.groupsHTML(commences, now, A.tday === 'all') + '</details>';
+    }
+    list.innerHTML = html + tennis;
+    var det = list.querySelector('details.started-box');
+    if (det) det.addEventListener('toggle', function () { A.tStartedOpen = det.open; });
+  }
+
+  function tpick(ds) {
+    var e = BK.Prog.byId(ds.id);
+    if (!e || !A.slip) return;
+    var mk = BK.Prog.fromBtn(e, ds.m, ds.side, ds.ou);
+    if (!mk) return;
+    A.slip.addEvent(e, mk);
+    slipBar();
+    BK.UI.toast('Ajouté au ticket : ' + BK.Prog.libelle(e, mk), 'ok');
+  }
+
   function groupes(cards, now) {
     var groups = [], byKey = {};
     cards.forEach(function (c) {
@@ -200,16 +331,21 @@
   /* ── Ticket ───────────────────────────────────────────────────────────── */
   function slip() {
     var mount = z().querySelector('[data-z=slip]');
+    if (A.slip && A.slipDroits !== droits() && !A.slip.count()) A.slip = null;
     if (!A.slip) {
+      A.slipDroits = droits();
       A.slip = BK.Form.mount(mount, { selections: [], source: 'matchup' }, {
         allowEmpty: true,
         saveLabel: 'Enregistrer le pari',
         linkPicker: lien(),
+        progPicker: choix(),
         toast: BK.UI.toast,
         onSave: function (raw) {
-          raw.source = 'matchup';
+          raw.source = raw.selections.some(function (s) { return s.mu; }) ? 'matchup' : raw.selections.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
           var bet = BK.Store.addBet(raw);
-          var auto = BK.Caps && BK.Caps.autoSettle && bet.selections.some(function (s) { return s.mu && BK.Markets.valid(s.mk); });
+          var auto = bet.selections.every(function (s) {
+            return (s.mu && BK.Caps && BK.Caps.autoSettle && BK.Markets.valid(s.mk)) || (s.ev && BK.Prog && BK.Prog.regleSeul(s));
+          });
           BK.UI.toast('Pari enregistré ✓' + (auto ? ' — il se règlera tout seul après le match' : ''), 'ok');
           A.slip = null; slip();
         }
@@ -314,7 +450,7 @@
       cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || '',
       competition: d.competition || '', source: 'ocr'
     }, {
-      full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), toast: BK.UI.toast,
+      full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), progPicker: choix(), toast: BK.UI.toast,
       onSave: function (raw) {
         raw.source = 'ocr';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
@@ -328,10 +464,11 @@
   /* ── Saisie à la main ─────────────────────────────────────────────────── */
   function manual() {
     var mount = z().querySelector('[data-z=manual]');
+    A.manDroits = droits();
     A.manual = BK.Form.mount(mount, { selections: [{}], source: 'manual' }, {
-      full: true, saveLabel: 'Enregistrer le pari', linkPicker: lien(), toast: BK.UI.toast,
+      full: true, saveLabel: 'Enregistrer le pari', linkPicker: lien(), progPicker: choix(), toast: BK.UI.toast,
       onSave: function (raw) {
-        raw.source = 'manual';
+        raw.source = raw.selections.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
         BK.Store.addBet(raw);
         BK.UI.toast('Pari enregistré ✓', 'ok');
@@ -385,6 +522,14 @@
     }
     if (act === 'reload') { BK.MU.load(true).then(prog); return true; }
     if (act === 'pick') { pick(b.dataset.key, b.dataset.side); return true; }
+    if (act === 'tday') { A.tday = b.dataset.day; tous(); return true; }
+    if (act === 'tsport') { A.tsport = b.dataset.s || ''; tous(); return true; }
+    if (act === 'treload') {
+      var apres = function () { if (A.mode === 'tous') tous(); };
+      BK.Prog.load(true).then(apres, apres);
+      return true;
+    }
+    if (act === 'tpick') { tpick(b.dataset); return true; }
     if (act === 'slip-clear') { A.slip = null; slip(); return true; }
     if (act === 'slip-scroll') { $('bk-slip').scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
     return false;
@@ -398,8 +543,12 @@
       if (A.q !== e.target.value) { A.q = e.target.value; prog(); }
       return true;
     }
+    if (e.target && e.target.dataset && e.target.dataset.z === 'tq' && z().contains(e.target)) {
+      if (A.tq !== e.target.value) { A.tq = e.target.value; tous(); }
+      return true;
+    }
     return false;
   }
 
-  BK.Add = { A: A, render: render, prog: prog, onClick: onClick, onInput: onInput, linkPicker: linkPicker, _detected: detected };
+  BK.Add = { A: A, render: render, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, _detected: detected };
 })(window.BK = window.BK || {});

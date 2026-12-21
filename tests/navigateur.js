@@ -92,8 +92,9 @@ async function capture(page, nom, cible, seul) {
 }
 /** Ce qui déborde, exécuté dans la page : la page plus large que l'écran, ou
  *  un bouton, champ, lien, texte… qui sort du cadre intérieur (marges
- *  comprises) d'un de ses parents. Les zones tronquées exprès (…) et les
- *  éléments positionnés en absolu sont laissés de côté. */
+ *  comprises) d'un de ses parents. Les zones tronquées exprès (…), celles
+ *  qui défilent (on y fait glisser le doigt) et les éléments positionnés en
+ *  absolu sont laissés de côté. */
 function debordements() {
   const out = [], de = document.documentElement;
   if (de.scrollWidth > de.clientWidth + 1) out.push('la page fait ' + de.scrollWidth + ' px de large pour ' + de.clientWidth);
@@ -110,7 +111,8 @@ function debordements() {
       const cs = getComputedStyle(a);
       if (cs.display === 'inline' || cs.display === 'contents') continue;
       const coupe = cs.overflowX !== 'visible';
-      if (!(coupe && cs.textOverflow === 'ellipsis')) {
+      const defile = cs.overflowX === 'auto' || cs.overflowX === 'scroll';
+      if (!(coupe && (cs.textOverflow === 'ellipsis' || defile))) {
         const ar = a.getBoundingClientRect();
         const g = ar.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
         const d = ar.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
@@ -216,6 +218,15 @@ scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu 
   await capture(page, '02-programme-verrouille', '#v-add .modes');
   await page.click('#v-add .lockcard [data-mode=manual]');
   await voir(page, 'Saisie à la main', '#v-add');
+  // Le programme tous sports : l'offre, avec l'abonnement.
+  assert.match(await texte(page, '#v-add [data-act=mode][data-mode=tous]'), /🔒/);
+  await page.click('#v-add .modes [data-mode=tous]');
+  await voir(page, 'Le programme tous sports, avec l\'abonnement', '#v-add');
+  assert.equal(await page.locator('#v-add .lockcard [data-act=subscribe][data-raison=programme]').count(), 1);
+  await capture(page, '02b-tous-sports-verrouille', '#v-add .modes');
+  await page.click('#v-add .lockcard [data-mode=manual]');
+  await voir(page, 'Saisie à la main', '#v-add');
+  assert.equal(await page.locator('#v-add [data-act=leg-prog]').count(), 0, 'pas de « Relier au programme » sans abonnement');
   assert.equal(await page.locator('#v-add [data-act=add-linked]').count(), 0, 'pas de « ＋ Match MatchUp » sans Premium');
   assert.equal(await page.locator('#v-add [data-act=leg-link]').count(), 0, 'pas de « Relier » sans Premium');
   await page.click('#v-add .modes [data-mode=ocr]');
@@ -363,6 +374,13 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   const p = Array.from(c.paris.values())[0];
   assert.ok(p && p.selections[0].mu && p.selections[0].mu.id === 'A1', 'pari relié au match A1');
   assert.equal(p.source, 'matchup');
+  // Le programme tous sports est compris ; son tennis reste dans l'onglet MatchUp (avec l'analyse).
+  await page.click('#v-add .modes [data-mode=tous]');
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Paris SG', '#v-add');
+  await voir(page, 'Le tennis est dans l\'onglet', '#v-add');
+  assert.equal(await page.locator('#v-add [data-act=tpick][data-id="oa:atp-sin-alc"]').count(), 0, 'pas le tennis en double');
+  assert.equal(await page.locator('#v-add [data-act=tsport][data-s=Tennis]').count(), 0);
   await onglet(page, 'set');
   await voir(page, 'MatchUp Premium ✓', '#bk-abo');
   assert.equal(await page.locator('#bk-abo [data-act=subscribe]').count(), 0);
@@ -540,7 +558,7 @@ scenario('« J\'ai payé : actualiser » et paiement pas abouti', async ({ page,
   await voir(page, 'Abonnement Bankroll Manager ✓', '#bk-abo');
 });
 
-scenario('abonné Bankroll : programme toujours réservé à Premium, copie locale au rechargement', async ({ page, monde }) => {
+scenario('abonné Bankroll : programme tous sports ouvert par défaut, tennis MatchUp réservé à Premium, copie locale au rechargement', async ({ page, monde }) => {
   monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true },
     paris: [sim.pari(1), sim.pari(2), sim.pari(3)], reglages: { initialBankroll: 400, currency: 'EUR', initialized: true } });
   await ouvrir(page);
@@ -548,14 +566,203 @@ scenario('abonné Bankroll : programme toujours réservé à Premium, copie loca
   await voir(page, 'Connecté · abonnement actif ✓');
   await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 3, null, 'synchro');
   await onglet(page, 'add');
-  assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=manual]', 'aria-selected'), 'true');
+  assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=tous]', 'aria-selected'), 'true');
+  assert.doesNotMatch(await texte(page, '#v-add [data-act=mode][data-mode=tous]'), /🔒/);
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Paris SG', '#v-add');
   await page.click('#v-add .modes [data-mode=prog]');
   await voir(page, 'Ton abonnement Bankroll Manager ne comprend pas les données MatchUp.', '#v-add');
   assert.deepEqual(monde.data, [], 'aucune donnée MatchUp');
+  assert.ok(monde.requetes.some(r => r.programme), 'programme tous sports lu');
   // Rechargement : les paris s'affichent avant la réponse du serveur.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await attendre(page, () => window.BK && BK.Store && BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 3, null, 'copie locale affichée');
   await attendre(page, () => BK.Store.sync.status === 'synced', null, 'synchro après rechargement');
+});
+
+/** Abonné Bankroll connecté, vue « Ajouter » ouverte sur le programme, tous les jours. */
+async function abonneProgramme(page, monde, email, o) {
+  const c = monde.compte(Object.assign({ email, abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true },
+    reglages: { initialBankroll: 1000, currency: 'EUR', initialized: true } }, o));
+  await ouvrir(page);
+  await seConnecter(page, email, 'secret12');
+  await voir(page, 'Connecté · abonnement actif ✓');
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte branché');
+  await onglet(page, 'add');
+  return c;
+}
+/** Le programme du serveur, un match modifié. */
+function programmeAvec(id, modif) {
+  return () => sim.matchsTousSports().map(e => (e.id === id ? Object.assign(e, typeof modif === 'function' ? modif(e) : modif) : e));
+}
+
+scenario('programme tous sports : une cote touchée, le ticket prêt, la cote suit le marché ; réglé tout seul au score final, CLV relevée', async ({ page, monde }) => {
+  const c = await abonneProgramme(page, monde, 'multi@exemple.fr');
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Paris SG', '#v-add');
+  for (const sp of ['Football', 'Basketball', 'Hockey', 'Rugby', 'Tennis', 'MMA']) {
+    assert.equal(await page.locator(`#v-add [data-act=tsport][data-s="${sp}"]`).count(), 1, 'puce ' + sp);
+  }
+  await voir(page, 'Cotes moyennes des bookmakers', '#v-add');
+  // Tennis et MMA : les noms sur les boutons ; football : 1 N 2, plus/moins, handicap.
+  assert.match(await texte(page, '#v-add [data-act=tpick][data-id="oa:atp-sin-alc"][data-side=A]'), /Jannik Sinner\s*1,85/);
+  assert.match(await texte(page, '#v-add [data-act=tpick][data-id="oa:l1-psg-om"][data-side=X]'), /N\s*4,40/);
+  assert.match(await texte(page, '#v-add [data-act=tpick][data-id="oa:l1-psg-om"][data-ou=over]'), /Plus 2,5\s*1,80/);
+  // Fini : absent ; commencé : rangé à part, replié.
+  assert.equal(await page.locator('#v-add [data-id="oa:l1-rcl-fcn"]').count(), 0, 'match fini absent');
+  await voir(page, 'Déjà commencés · 1 match', '#v-add');
+  assert.equal(await page.isVisible('#v-add [data-act=tpick][data-id="oa:l1-om-ol"][data-side=A]'), false, 'commencé : replié');
+  await capture(page, '30-programme-tous-sports', '#v-add .modes');
+  // Filtres : sport, puis recherche (mots dans le désordre).
+  await page.click('#v-add [data-act=tsport][data-s=Basketball]');
+  await voir(page, 'Los Angeles Lakers', '#v-add');
+  assert.equal(await page.locator('#v-add [data-act=tpick][data-id="oa:l1-psg-om"]').count(), 0, 'filtré par sport');
+  await page.click('#v-add [data-act=tsport][data-s=""]');
+  await page.fill('#v-add [data-z=tq]', 'marseille paris');
+  await attendre(page, () => document.querySelectorAll('#v-add [data-z=tlist] .mrow.ev').length === 1, null, 'recherche « marseille paris »');
+  // Une cote touchée : la ligne du ticket est prête.
+  await page.click('#v-add [data-act=tpick][data-id="oa:l1-psg-om"][data-m=h2h][data-side=A]');
+  await voir(page, 'Ajouté au ticket');
+  const leg = '#bk-slip .leg.ev';
+  assert.equal(await page.inputValue(leg + ' [data-f=odds]'), '1,5');
+  assert.match(await texte(page, leg + ' .leg-title'), /Paris SG – Marseille/);
+  assert.match(await texte(page, leg + ' .leg-ctx'), /Juste prix/);
+  // Le marché change : la cote du programme suit, à la ligne du programme.
+  await page.selectOption(leg + ' [data-f=type]', 'total');
+  await attendre(page, () => document.querySelector('#bk-slip .leg.ev [data-f=odds]').value === '1,8', null, 'cote du « plus de 2,5 »');
+  assert.equal(await page.inputValue(leg + ' [data-f=line]'), '2,5');
+  await page.selectOption(leg + ' [data-f=ou]', 'under');
+  await attendre(page, () => document.querySelector('#bk-slip .leg.ev [data-f=odds]').value === '2', null, 'cote du « moins de 2,5 »');
+  await page.selectOption(leg + ' [data-f=ou]', 'over');
+  // Sa propre cote : gardée, l'écart au juste prix affiché.
+  await page.fill(leg + ' [data-f=odds]', '1,85');
+  await page.locator(leg + ' [data-f=odds]').blur();
+  await voir(page, 'Ta cote', leg);
+  assert.match(await texte(page, leg), /réglé automatiquement/i);
+  await page.fill('#bk-slip input[name=stake]', '20');
+  await page.selectOption('#bk-slip select[name=bookmaker]', 'Winamax');
+  await capture(page, '31-ticket-programme', '#bk-slip');
+  await page.click('#bk-slip button[type=submit]');
+  await voir(page, 'il se règlera tout seul après le match');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoi du pari');
+  const p = Array.from(c.paris.values())[0];
+  assert.equal(p.source, 'prog');
+  assert.deepEqual(p.selections[0].mk, { type: 'total', ou: 'over', line: 2.5 });
+  assert.equal(p.selections[0].odds, 1.85);
+  assert.equal(p.selections[0].ev.id, 'oa:l1-psg-om');
+  assert.deepEqual([p.sport, p.competition, p.selections[0].pick], ['Football', 'Ligue 1', 'Plus de 2,5 buts']);
+  // Tableau de bord : le pari attend, il se réglera seul.
+  await onglet(page, 'dash');
+  await voir(page, 'réglé automatiquement au score final', '#v-dash');
+  // Le match est joué : 3-1, clôture relevée par le serveur.
+  const debut = new Date(Date.now() - 3 * 3600e3).toISOString();
+  monde.programme = programmeAvec('oa:l1-psg-om', { start: debut, done: true, score: [3, 1],
+    close: { h2h: [1.45, 4.6, 7], tot: { line: 2.5, over: 1.7, under: 2.15 }, pin: [1.5, 4.8, 7.4], n: 6, src: 'fr', at: debut } });
+  await page.evaluate(() => { BK.Prog.invalidate(); return BK.App.autoSettle(true); });
+  await voir(page, '1 pari réglé automatiquement au score final');
+  const b = await page.evaluate(() => { const b = BK.Store.state.bets[0]; return { st: b.status, auto: b.autoSettled, score: b.selections[0].settle.score, clv: BK.Stats.clvOf(b) }; });
+  assert.deepEqual([b.st, b.auto, b.score], ['won', true, 'Paris SG 3-1 Marseille']);
+  const juste = 1 / ((1 / 1.7) / (1 / 1.7 + 1 / 2.15));
+  assert.ok(Math.abs(b.clv - (1.85 / juste - 1)) < 1e-3, 'CLV au juste prix de clôture : ' + b.clv);
+  await attendre(page, () => BK.Store.sync.pending === 0 && BK.Store.sync.status === 'synced', null, 'règlement envoyé');
+  assert.equal(Array.from(c.paris.values())[0].status, 'won', 'réglé sur le compte aussi');
+  await onglet(page, 'hist');
+  await page.locator('#v-hist .badge.b-auto').first().waitFor({ state: 'visible', timeout: T });
+  await capture(page, '32-regle-au-score-final', '#v-hist');
+  // Analyse : le pari compte dans la CLV, sans cote de clôture tapée.
+  await onglet(page, 'ana');
+  await voir(page, '1 pari avec clôture', '#v-ana');
+});
+
+scenario('programme tous sports : match commencé (live, cote tapée), report suivi, prolongation possible → à vérifier', async ({ page, monde }) => {
+  await abonneProgramme(page, monde, 'live@exemple.fr');
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Déjà commencés · 1 match', '#v-add');
+  await page.click('#v-add .started-box summary');
+  await page.click('#v-add [data-act=tpick][data-id="oa:l1-om-ol"][data-m=h2h][data-side=A]');
+  const leg = '#bk-slip .leg.ev';
+  assert.equal(await page.inputValue(leg + ' [data-f=odds]'), '', 'en live : la cote se tape');
+  assert.equal(await page.isChecked('#bk-slip input[name=isLive]'), true, 'pari en live coché');
+  await page.fill(leg + ' [data-f=odds]', '2,6');
+  // Deuxième ligne : un match de NHL (vainqueur, prolongation comprise).
+  await page.click('#v-add [data-act=tpick][data-id="oa:nhl-nyr-bos"][data-m=h2h][data-side=B]');
+  assert.equal(await page.locator('#bk-slip .leg.ev').count(), 2);
+  assert.equal(await page.locator('#bk-slip .leg.ev').nth(1).locator('[data-f=odds]').inputValue(), '1,8');
+  await page.fill('#bk-slip input[name=stake]', '10');
+  await page.selectOption('#bk-slip select[name=bookmaker]', 'Betclic');
+  await page.click('#bk-slip button[type=submit]');
+  await voir(page, 'Pari enregistré ✓');
+  // Le match de NHL est reporté de 2 jours ; Monaco-Nice finit 1-1… en coupe ? Non : en Ligue 1, réglé.
+  monde.programme = () => sim.matchsTousSports().map(e => {
+    if (e.id === 'oa:nhl-nyr-bos') return Object.assign(e, { start: new Date(Date.now() + 53 * 3600e3).toISOString() });
+    if (e.id === 'oa:l1-om-ol') return Object.assign(e, { done: true, score: [1, 1] });
+    return e;
+  });
+  await page.evaluate(() => { BK.Prog.invalidate(); return BK.App.autoSettle(true); });
+  await attendre(page, () => {
+    const b = BK.Store.state.bets[0];
+    return b && b.selections[0].result === 'lost' && b.selections[1].ev.start > Date.now() + 50 * 3600e3;
+  }, null, 'ligne live perdue (1-1), match de NHL reporté');
+  const b = await page.evaluate(() => BK.Store.state.bets[0]);
+  assert.equal(b.status, 'lost', 'combiné perdu dès la première ligne');
+  assert.equal(b.isLive, true);
+  assert.equal(await page.evaluate(() => BK.Stats.clvOf(BK.Store.state.bets[0])), null, 'pris en live : pas de CLV');
+
+  // Match de coupe d'Europe en mars (prolongation possible) : à vérifier.
+  const mars = '2027-03-10T20:00:00Z';
+  await page.evaluate(m => {
+    const e = { id: 'oa:cl-mars', sport: 'Football', comp: 'Ligue des champions', key: 'soccer_uefa_champs_league', start: Date.parse(m), day: '2027-03-10', time: '21:00',
+      a: 'Real Madrid', b: 'Bayern Munich', odds: { h2h: [2.3, 3.6, 2.9], n: 5, src: 'fr' }, at: '2027-03-09T12:00:00.000Z', closing: null };
+    BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', source: 'prog', selections: [{ ev: e, mk: { type: 'res', side: 'A' }, odds: 2.3, result: 'pending' }] });
+  }, mars);
+  monde.programme = () => sim.matchsTousSports().concat([{ id: 'oa:cl-mars', sport: 'Football', comp: 'Ligue des champions', key: 'soccer_uefa_champs_league',
+    start: mars, a: 'Real Madrid', b: 'Bayern Munich', odds: { h2h: [2.3, 3.6, 2.9], n: 5, src: 'fr' }, close: null, done: true, score: [2, 1] }]);
+  await page.evaluate(() => { BK.Prog.invalidate(); return BK.App.autoSettle(true); });
+  await voir(page, '1 pari à vérifier');
+  await onglet(page, 'hist');
+  await voir(page, 'prolongation', '#v-hist');
+  await capture(page, '33-a-verifier-prolongation', '#v-hist');
+});
+
+scenario('programme tous sports : ligne libre reliée au programme ; ancien serveur et panne sans rien casser', async ({ page, monde }) => {
+  monde.programme = null;   // serveur d'avant le programme
+  await abonneProgramme(page, monde, 'lien@exemple.fr');
+  await voir(page, 'Le programme tous sports arrive très bientôt sur ton compte.', '#v-add');
+  await page.click('#v-add [data-z=tlist] [data-mode=manual]');
+  await voir(page, 'Saisie à la main', '#v-add');
+  // Le serveur est mis à jour : la saisie à la main propose de relier la ligne.
+  monde.programme = undefined;
+  await page.evaluate(() => { BK.Prog.invalidate(); BK.Prog.state.absent = false; return BK.Prog.load(true); });
+  await page.click('#v-add .modes [data-mode=tous]');
+  await page.click('#v-add .modes [data-mode=manual]');
+  const f = '#v-add [data-pane=manual] form';
+  await page.selectOption(f + ' [data-f=sport]', 'Football');
+  await page.fill(f + ' [data-f=event]', 'Lyon - Lille');
+  await page.selectOption(f + ' [data-f=type]', 'res');
+  await page.selectOption(f + ' [data-f=side]', 'A');
+  await page.fill(f + ' [data-f=odds]', '2,35');
+  await page.click(f + ' [data-act=leg-prog]');
+  await voir(page, 'Choisir un match du programme', '#bk-modal');
+  assert.equal(await page.inputValue('#bk-modal [data-z=pq]'), 'Lyon');
+  await capture(page, '34-relier-au-programme', '#bk-modal .bk-mbox', true);
+  await page.click('#bk-modal [data-act=tpick][data-id="oa:l1-ol-losc"][data-side=A]');
+  await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fenêtre fermée');
+  const leg = f + ' .leg.ev';
+  assert.match(await texte(page, leg + ' .leg-title'), /Lyon – Lille/);
+  assert.equal(await page.inputValue(leg + ' [data-f=odds]'), '2,35', 'la cote tapée reste');
+  await page.fill(f + ' input[name=stake]', '15');
+  await page.selectOption(f + ' select[name=bookmaker]', 'Unibet');
+  await page.click(f + ' button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 1, null, 'pari enregistré');
+  const b = await page.evaluate(() => BK.Store.state.bets[0]);
+  assert.deepEqual([b.source, b.selections[0].ev.id, b.selections[0].mk, b.selections[0].odds], ['prog', 'oa:l1-ol-losc', { type: 'res', side: 'A' }, 2.35]);
+  // Serveur en panne : la liste reste, un message propose de réessayer.
+  monde.programme = () => { throw new Error('panne'); };
+  await page.evaluate(() => BK.Prog.load(true));
+  await page.click('#v-add .modes [data-mode=tous]');
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Programme pas à jour', '#v-add');
+  await voir(page, 'Paris SG', '#v-add');
 });
 
 scenario('visiteur : photo de ticket lue sur l\'appareil, sans programme MatchUp', async ({ page, ctx, monde }) => {
@@ -1179,6 +1386,16 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
     await verifier(email + ', réglages');
     await onglet(page, 'add');
     await verifier(email + ', ajout');
+    if (await page.evaluate(() => BK.Caps.acces)) {
+      // Programme tous sports (noms longs, ligne asiatique), un match commencé ouvert, une ligne au ticket.
+      await page.click('#v-add [data-act=mode][data-mode=tous]');
+      await page.click('#v-add [data-act=tday][data-day=all]');
+      await page.locator('#v-add [data-z=tlist] .mrow.ev').first().waitFor({ state: 'visible', timeout: T });
+      await page.click('#v-add .started-box summary');
+      await page.click('#v-add [data-act=tpick][data-id="oa:uel-bmg-wol"][data-m=hcp][data-side=B]');
+      await verifier(email + ', programme tous sports et ticket');
+      await page.click('#bk-slip [data-act=slip-clear]');
+    }
     await page.click('#bk-acct');
     await verifier(email + ', fenêtre du compte');
     await fermer();

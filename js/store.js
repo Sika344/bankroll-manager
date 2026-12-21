@@ -200,7 +200,7 @@
       createdAt: b.createdAt || now,
       updatedAt: now,
       betDate: str(b.betDate, 10) || today,
-      eventDate: str(b.eventDate, 10) || (sels[0].mu && sels[0].mu.day) || str(b.betDate, 10) || today,
+      eventDate: str(b.eventDate, 10) || (sels[0].mu && sels[0].mu.day) || (sels[0].ev && str(sels[0].ev.day, 10)) || str(b.betDate, 10) || today,
       // Sport du pari : celui de ses lignes (« Multi-sports » si elles diffèrent).
       sport: BK.Sports.ofBet(sels) || cleanSport(b.sport) || 'Autre',
       competition: (sels.every(function (x) { return x.mu; }) ? str(b.competition, 120).replace(QUALIF_RX, '') : str(b.competition, 120)) || compDe(sels),
@@ -224,7 +224,7 @@
       settledAt: b.settledAt || null,
       autoSettled: !!b.autoSettled,
       manualLock: !!b.manualLock,
-      source: ['matchup', 'ocr', 'manual', 'import'].indexOf(b.source) !== -1 ? b.source : 'manual'
+      source: ['matchup', 'prog', 'ocr', 'manual', 'import'].indexOf(b.source) !== -1 ? b.source : 'manual'
     };
     if (bet.betType === 'simple' && sels.length > 1) bet.betType = 'combine';
     if (!bet.totalOdds) {

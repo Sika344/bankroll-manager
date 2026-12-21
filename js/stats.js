@@ -93,16 +93,45 @@
   /** Proba du marché (Pinnacle) du joueur choisi au moment de l'ajout. */
   function pMarket(sel) { return sideVal(sel.mu, side(sel), 'pMkt'); }
 
-  /** CLV : cote obtenue / cote de clôture du marché − 1 (marché vainqueur seulement). */
-  function clvOf(b) {
-    var sel = single(b), s = side(sel);
-    if (sel && s && sel.mk.type === 'winner' && sel.mu && sel.mu.closing) {
-      var close = sideVal(sel.mu.closing, s, 'mkt') || sideVal(sel.mu.closing, s, 'odds');
-      var taken = U.num(sel.odds) || oddsOf(b);
-      if (close > 1 && taken > 1 && !b.isBoost) return taken / close - 1;
+  /** Cote de clôture relevée d'une ligne : juste prix (sans marge) du
+   *  marché joué, programme tous sports (js/prog.js) ou MatchUp (vainqueur). */
+  function legClose(sel) {
+    if (!sel || !sel.mk) return null;
+    if (sel.ev && sel.ev.closing && BK.Prog) {
+      // Pari pris après le coup d'envoi (live) : la clôture d'avant-match ne dit rien.
+      var pris = Date.parse(sel.ev.at || '');
+      if (isFinite(pris) && sel.ev.start && pris >= sel.ev.start) return null;
+      var f = BK.Prog.fairFor(sel.ev.closing, sel.mk);
+      return f ? f.odds : null;
     }
-    var c = U.num(b.closingOdds), t = oddsOf(b);
-    return c > 1 && t > 1 ? t / c - 1 : null;
+    if (sel.mu && sel.mu.closing && sel.mk.type === 'winner') {
+      var s = side(sel);
+      return sideVal(sel.mu.closing, s, 'mkt') || sideVal(sel.mu.closing, s, 'odds');
+    }
+    return null;
+  }
+  /** Cote de clôture du pari : celle que l'abonné a tapée, sinon celle
+   *  relevée (combiné : produit des lignes, toutes connues), sinon null. */
+  function closeOf(b) {
+    var c = U.num(b && b.closingOdds);
+    if (c > 1) return c;
+    if (!b || b.isBoost || !b.selections || !b.selections.length) return null;
+    var p = 1;
+    for (var i = 0; i < b.selections.length; i++) {
+      var x = legClose(b.selections[i]);
+      if (!(x > 1)) return null;
+      p *= x;
+    }
+    return +p.toFixed(3);
+  }
+  /** CLV : cote obtenue / cote de clôture − 1. Clôture relevée : la cote
+   *  prise au départ (totale), une ligne remboursée ne change rien. */
+  function clvOf(b) {
+    var close = closeOf(b);
+    if (!(close > 1)) return null;
+    var tapee = U.num(b.closingOdds) > 1, sel = single(b);
+    var t = tapee ? oddsOf(b) : (sel && U.num(sel.odds)) || U.num(b.totalOdds) || oddsOf(b);
+    return t > 1 ? t / close - 1 : null;
   }
 
   var SURF = { Hard: 'Dur', Clay: 'Terre battue', Grass: 'Gazon', Carpet: 'Moquette' };
@@ -186,7 +215,7 @@
         // Libellé du sport (« Nombre de buts », « Total de points »…) ; marché libre : son texte.
         if (s0.mk && s0.mk.type !== 'other') return BK.Markets.label(s0.mk.type, s0.mu ? 'Tennis' : BK.Sports.ofSel(s0, b));
         return s0.market || 'Autre';
-      case 'source': return { matchup: 'Programme MatchUp', ocr: 'Capture d\'écran', manual: 'Saisie manuelle', import: 'Import' }[b.source] || 'Saisie manuelle';
+      case 'source': return { matchup: 'Programme MatchUp', prog: 'Programme tous sports', ocr: 'Capture d\'écran', manual: 'Saisie manuelle', import: 'Import' }[b.source] || 'Saisie manuelle';
       default: return 'Autre';
     }
   }
@@ -306,7 +335,7 @@
     MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE,
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks,
-    follows: follows, side: side, clvOf: clvOf, key: key, split: split, global: global, oddsRange: oddsRange,
+    follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
     calMonths: calMonths, calendar: calendar, jourDe: jourDe
   };
 })(window.BK = window.BK || {});
