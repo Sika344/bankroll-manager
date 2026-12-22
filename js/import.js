@@ -44,7 +44,11 @@
     ['tipster', 'Tipster', ['tipster', 'tipsters', 'pronostiqueur', 'conseil', 'source du prono']],
     ['notes', 'Notes', ['notes', 'note', 'commentaire', 'commentaires', 'comment', 'comments', 'remarque', 'remarques', 'analyse']],
     ['ticket', 'N° de ticket', ['id', 'ticket', 'n ticket', 'no ticket', 'n de ticket', 'numero', 'numero de ticket', 'ref', 'reference', 'bet id', 'id pari', 'ticket id', 'betslip', 'coupon']],
-    ['type', 'Simple / combiné', ['type', 'simple combine', 'type de ticket', 'formule', 'ticket type', 'simple ou combine']]
+    ['type', 'Simple / combiné', ['type', 'simple combine', 'type de ticket', 'formule', 'ticket type', 'simple ou combine']],
+    ['tags', 'Stratégies', ['strategies', 'strategie', 'strategy', 'tags', 'tag', 'etiquette', 'etiquettes', 'label', 'labels']],
+    ['cashback', 'Cashback', ['cashback', 'cash back', 'montant cashback', 'montant rembourse']],
+    ['conf', 'Confiance', ['confiance', 'confidence', 'niveau de confiance', 'etoiles']],
+    ['proba', 'Ta proba (%)', ['ma proba', 'proba', 'probabilite', 'ma probabilite', 'probability', 'proba estimee', 'estimated probability']]
   ];
   var LIB = {};
   CHAMPS.forEach(function (c) { LIB[c[0]] = c[1]; });
@@ -521,7 +525,9 @@
       }
       // Montants du ticket : écrits sur sa première ligne, ou répétés sur chacune.
       var premier = function (k) { for (var i = 0; i < g.length; i++) { var n = nombre(cellule(g[i].l, carte, k)); if (n != null) return n; } return null; };
-      var prTot = premier('profit'), gTot = premier('payout'), cash = premier('cash');
+      var prTot = premier('profit'), gTot = premier('payout'), cash = premier('cash'), cb = premier('cashback');
+      // Le profit de l'export de ce site compte déjà le cashback : on le retire pour lire le résultat du pari.
+      if (cb > 0 && prTot != null) prTot = +(prTot - cb).toFixed(2);
       // Statut : le même sur toutes les lignes = celui du ticket ; des statuts
       // différents = un par sélection (le combiné est réglé comme sur le site).
       var sts = g.map(function (x) { return statut(cellule(x.l, carte, 'status'), alpha); }), connus = sts.filter(Boolean);
@@ -563,7 +569,9 @@
         closingOdds: cote(cellule(l0, carte, 'closing')),
         isLive: oui(cellule(l0, carte, 'live')), isFreebet: free, isBoost: oui(cellule(l0, carte, 'boost')),
         tipster: txt(cellule(l0, carte, 'tipster'), 60) || undefined, notes: txt(cellule(l0, carte, 'notes'), 2000),
-        source: 'import', manualLock: ferme, selections: sels
+        source: 'import', manualLock: ferme, selections: sels,
+        tags: txt(cellule(l0, carte, 'tags'), 300).split(/[,;|]/), cashback: cb > 0 ? cb : null,
+        confidence: nombre(cellule(l0, carte, 'conf')), estimatedProb: nombre(cellule(l0, carte, 'proba'))
       };
       if (bet.status === 'cashout' && !(bet.cashoutAmount >= 0)) return err('cash-out sans montant');
       // Identifiant tiré du contenu : le même pari importé deux fois reste un seul pari.

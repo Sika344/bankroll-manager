@@ -42,7 +42,7 @@
 
   /** Chiffres d'une période : paris réglés dont le match tombe dans la période. */
   function donnees(state, k, today) {
-    var b = bornes(k, today), unit = U.num(state.settings && state.settings.unitValue) || 0;
+    var b = bornes(k, today);
     var bets = state.bets.filter(function (x) { var j = ST.jourDe(x); return ST.isSettled(x) && j >= b.de && j <= b.a; })
       .sort(function (x, y) { return (ST.jourDe(x) + ST.sortKey(x)).localeCompare(ST.jourDe(y) + ST.sortKey(y)); });
     var profit = 0, mise = 0, gagnes = 0, decides = 0, cotes = [], pts = [0], clv = [], sports = {}, top = null;
@@ -60,7 +60,7 @@
     var assez = function (n) { return n >= ST.MIN_PCT; };
     return {
       k: k, nom: k === 'tout' && bets.length ? 'Depuis le ' + jourLong(ST.jourDe(bets[0])) : b.nom,
-      n: bets.length, profit: profit, mise: mise, unites: unit > 0 ? profit / unit : null,
+      n: bets.length, profit: profit, mise: mise, unites: ST.profitUnites(state, bets),
       yield: mise > 0 && assez(bets.length) ? profit / mise * 100 : null,
       reussite: assez(decides) ? gagnes / decides * 100 : null,
       cote: moy(cotes), clv: assez(clv.length) ? moy(clv) * 100 : null,
@@ -96,11 +96,9 @@
     return f;
   }
 
-  /** L'image, sur un canvas 1080 × 1350. o : {euros, cur, demo}.
-      De haut en bas : en-tête, yield en vedette, quatre tuiles, courbe, sports,
-      pied. Le pied est posé en bas, les sports juste au-dessus, et la courbe
-      prend la hauteur qui reste : rien ne se chevauche, de 0 à 3 sports. */
-  function dessiner(cv, d, o) {
+  /** Le cadre de toutes nos images : fond, marque à gauche, `droite` (période, date…) à droite,
+      et le pied (d'où vient l'image, puis le message de jeu responsable). Rend le haut du pied. */
+  function cadre(cv, droite) {
     cv.width = W; cv.height = H;
     var x = cv.getContext('2d'), lw = W - 2 * M;
     x.textBaseline = 'alphabetic';
@@ -108,24 +106,40 @@
     var halo = x.createRadialGradient(W / 2, -120, 20, W / 2, -120, 760);
     halo.addColorStop(0, 'rgba(74,222,128,.11)'); halo.addColorStop(1, 'rgba(74,222,128,0)');
     x.fillStyle = halo; x.fillRect(0, 0, W, 700);
-
-    // En-tête : la marque à gauche, la période à droite.
     rrect(x, M, M, 46, 46, 13); x.fillStyle = C.em; x.fill();
     texte(x, 'Bankroll', M + 64, M + 36, '800 40px ' + SANS, C.txt);
     var marque = 64 + x.measureText('Bankroll').width + 16;
     texte(x, 'MANAGER', M + marque, M + 35, '700 22px ' + SANS, C.em);
     marque += x.measureText('MANAGER').width;
     x.font = '600 30px ' + SANS;
+    texte(x, tient(x, droite, lw - marque - 40), W - M, M + 35, '600 30px ' + SANS, C.txt2, 'right');
+    var pied = H - 172, ligne1 = '18+ · Jouer comporte des risques : endettement, isolement, dépendance.',
+      ligne2 = 'Pour être aidé, appelez le 09 74 75 13 13 (appel non surtaxé).';
+    x.fillStyle = C.bord; x.fillRect(M, pied, lw, 2);
+    x.font = '600 24px ' + SANS;
+    texte(x, tient(x, 'Suivi avec Bankroll Manager' + (site() ? ' · ' + site() : ''), lw), M, pied + 46, '600 24px ' + SANS, C.txt2);
+    texte(x, ligne1, M, pied + 90, police(x, ligne1, lw, 500, 22), C.txt3);
+    texte(x, ligne2, M, pied + 122, police(x, ligne2, lw, 500, 22), C.txt3);
+    return pied;
+  }
+  /** « Exemple fictif », en haut à droite : les paris d'exemple ne passent pas pour vrais. */
+  function fictif(x, y) {
+    rrect(x, W - M - 250, y, 250, 44, 10); x.fillStyle = 'rgba(251,191,36,.14)'; x.fill();
+    texte(x, 'Exemple fictif', W - M - 125, y + 30, '700 24px ' + SANS, C.amber, 'center');
+  }
+
+  /** L'image, sur un canvas 1080 × 1350. o : {euros, cur, demo}.
+      De haut en bas : en-tête, yield en vedette, quatre tuiles, courbe, sports,
+      pied. Le pied est posé en bas, les sports juste au-dessus, et la courbe
+      prend la hauteur qui reste : rien ne se chevauche, de 0 à 3 sports. */
+  function dessiner(cv, d, o) {
     // Plusieurs bankrolls : son nom devant la période.
-    texte(x, tient(x, (o.bk ? o.bk + ' · ' : '') + d.nom, lw - marque - 40), W - M, M + 35, '600 30px ' + SANS, C.txt2, 'right');
+    var pied = cadre(cv, (o.bk ? o.bk + ' · ' : '') + d.nom), x = cv.getContext('2d'), lw = W - 2 * M;
 
     // Vedette : le yield ; sur l'exemple, « Exemple fictif » à droite de son titre.
     var y0 = M + 70;
     texte(x, 'Yield', M, y0 + 66, '600 32px ' + SANS, C.txt2);
-    if (o.demo) {
-      rrect(x, W - M - 250, y0 + 33, 250, 44, 10); x.fillStyle = 'rgba(251,191,36,.14)'; x.fill();
-      texte(x, 'Exemple fictif', W - M - 125, y0 + 63, '700 24px ' + SANS, C.amber, 'center');
-    }
+    if (o.demo) fictif(x, y0 + 33);
     texte(x, signe(d.yield, 1) + ' %', M - 6, y0 + 190, '800 140px ' + SANS, couleur(d.yield));
     var sous = [];
     if (o.euros) sous.push(U.signMoney(d.profit, o.cur, 2) + ' de profit sur ' + montant(d.mise, o.cur, 0) + ' misés');
@@ -154,15 +168,6 @@
         texte(x, tient(x, t[2], tw - 56 - wv - 14), tx + 28 + wv + 14, yy + 102, '500 24px ' + SANS, C.txt2);
       }
     });
-
-    // Pied, posé en bas : d'où vient l'image, puis le message de jeu responsable.
-    var pied = H - 172, ligne1 = '18+ · Jouer comporte des risques : endettement, isolement, dépendance.',
-      ligne2 = 'Pour être aidé, appelez le 09 74 75 13 13 (appel non surtaxé).';
-    x.fillStyle = C.bord; x.fillRect(M, pied, lw, 2);
-    x.font = '600 24px ' + SANS;
-    texte(x, tient(x, 'Suivi avec Bankroll Manager' + (site() ? ' · ' + site() : ''), lw), M, pied + 46, '600 24px ' + SANS, C.txt2);
-    texte(x, ligne1, M, pied + 90, police(x, ligne1, lw, 500, 22), C.txt3);
-    texte(x, ligne2, M, pied + 122, police(x, ligne2, lw, 500, 22), C.txt3);
 
     // Sports, juste au-dessus du pied (un seul sport « Autre » n'apprend rien : on le tait).
     var sp = d.sports.length === 1 && d.sports[0].nom === 'Autre' ? [] : d.sports, pas = 48;
@@ -219,22 +224,46 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
 
+  /** Les boutons sous une image, et ce qu'ils font (partager, télécharger, copier). */
+  function boutons() {
+    return (navigator.share ? '<button type="button" class="btn btn-primary" data-b="share">Partager</button>' : '') +
+      '<button type="button" class="btn ' + (navigator.share ? 'btn-ghost' : 'btn-primary') + '" data-b="dl">Télécharger l\'image</button>' +
+      (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write ? '<button type="button" class="btn btn-ghost" data-b="copy">Copier</button>' : '');
+  }
+  function agir(quoi, cv, nom, titre) {
+    blob(cv).then(function (bl) {
+      if (!bl) return;
+      if (quoi === 'dl') { telecharger(bl, nom); return; }
+      if (quoi === 'copy') {
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]).then(function () { BK.UI.toast('Image copiée ✓', 'ok'); },
+          function () { BK.UI.toast('Copie refusée par le navigateur : télécharge l\'image', 'err'); });
+        return;
+      }
+      var f = new File([bl], nom, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        navigator.share({ files: [f], title: titre }).catch(function (err) { if (!err || err.name !== 'AbortError') telecharger(bl, nom); });
+      } else telecharger(bl, nom);
+    });
+  }
+  /** Nom de la bankroll affichée quand il y en a plusieurs ('' : la seule, ou le total). */
+  function nomScope() {
+    var sc = BK.Store.scope();
+    return BK.Store.multi() && sc !== '*' ? (BK.Store.bankrolls().find(function (b) { return b.id === sc; }) || {}).nom || '' : '';
+  }
+
   function ouvrir() {
     var body = BK.UI.modal('Partager mon bilan', '<div class="bilan">' +
       '<div class="chips" data-z="bper">' + PERIODES.map(function (p) { return '<button type="button" class="chip-b" data-b="p" data-k="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<div class="checks"><label><input type="checkbox" data-z="beur"> Montrer les montants en euros</label></div>' +
       '<div class="bilan-img"><canvas data-z="bcv" width="' + W + '" height="' + H + '" role="img"></canvas></div>' +
       '<p class="hint" data-z="bmsg"></p>' +
-      '<div class="row-btns" data-z="bact">' +
-      (navigator.share ? '<button type="button" class="btn btn-primary" data-b="share">Partager</button>' : '') +
-      '<button type="button" class="btn ' + (navigator.share ? 'btn-ghost' : 'btn-primary') + '" data-b="dl">Télécharger l\'image</button>' +
-      (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write ? '<button type="button" class="btn btn-ghost" data-b="copy">Copier</button>' : '') +
+      '<div class="row-btns" data-z="bact">' + boutons() +
       '</div><p class="hint">L\'image est faite sur ton appareil ; rien n\'est envoyé.</p></div>');
     if (!body) return;
     var cv = body.querySelector('[data-z=bcv]'), msg = body.querySelector('[data-z=bmsg]'), eur = body.querySelector('[data-z=beur]'), d = null;
     eur.checked = etat.euros;
     function rendre() {
-      var S = BK.Store.vue(), sc = BK.Store.scope();
+      var S = BK.Store.vue();
       d = donnees(S, etat.p);
       body.querySelectorAll('[data-b=p]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === etat.p)); });
       var ok = d.n >= ST.MIN_PCT;
@@ -243,8 +272,7 @@
       msg.hidden = ok;
       msg.textContent = ok ? '' : 'Pas encore ' + ST.MIN_PCT + ' paris réglés sur cette période (' + d.n + ') : choisis une période plus longue.';
       if (!ok) return;
-      var o = { euros: etat.euros, cur: S.settings.currency, demo: BK.Store.mode === 'demo',
-        bk: BK.Store.multi() && sc !== '*' ? (BK.Store.bankrolls().find(function (b) { return b.id === sc; }) || {}).nom || '' : '' };
+      var o = { euros: etat.euros, cur: S.settings.currency, demo: BK.Store.mode === 'demo', bk: nomScope() };
       dessiner(cv, d, o);
       etat.dernier = { nom: d.nom, n: d.n, euros: o.euros, demo: o.demo };
       cv.setAttribute('aria-label', 'Bilan ' + d.nom + ' : yield ' + U.pct(d.yield) + ' sur ' + d.n + ' paris');
@@ -253,19 +281,7 @@
       var b = e.target.closest('[data-b]');
       if (!b) return;
       if (b.dataset.b === 'p') { etat.p = b.dataset.k; rendre(); return; }
-      blob(cv).then(function (bl) {
-        if (!bl) return;
-        if (b.dataset.b === 'dl') { telecharger(bl, nomFichier(d)); return; }
-        if (b.dataset.b === 'copy') {
-          navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]).then(function () { BK.UI.toast('Image copiée ✓', 'ok'); },
-            function () { BK.UI.toast('Copie refusée par le navigateur : télécharge l\'image', 'err'); });
-          return;
-        }
-        var f = new File([bl], nomFichier(d), { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [f] })) {
-          navigator.share({ files: [f], title: 'Mon bilan · ' + d.nom }).catch(function (err) { if (!err || err.name !== 'AbortError') telecharger(bl, nomFichier(d)); });
-        } else telecharger(bl, nomFichier(d));
-      });
+      agir(b.dataset.b, cv, nomFichier(d), 'Mon bilan · ' + d.nom);
     });
     eur.addEventListener('change', function () { etat.euros = eur.checked; rendre(); });
     // Une période trop courte : on prend la première qui a assez de paris.
@@ -277,5 +293,10 @@
     polices().then(function () { if (cv.isConnected && d && d.n >= ST.MIN_PCT) rendre(); });
   }
 
-  BK.Bilan = { donnees: donnees, bornes: bornes, dessiner: dessiner, ouvrir: ouvrir, PERIODES: PERIODES, _etat: etat };
+  BK.Bilan = {
+    donnees: donnees, bornes: bornes, dessiner: dessiner, ouvrir: ouvrir, PERIODES: PERIODES, _etat: etat,
+    // Pour les autres images du site (js/profil.js) et les fichiers (js/rapport.js).
+    dessin: { W: W, H: H, M: M, C: C, SANS: SANS, cadre: cadre, fictif: fictif, rrect: rrect, texte: texte, tient: tient, police: police, signe: signe, couleur: couleur, polices: polices },
+    boutons: boutons, agir: agir, telecharger: telecharger, nomScope: nomScope
+  };
 })(window.BK = window.BK || {});

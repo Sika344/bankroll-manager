@@ -262,7 +262,8 @@ create or replace function potes.regle(st text) returns boolean language sql imm
   select coalesce(st in ('won', 'lost', 'halfwon', 'halflost', 'void', 'cashout'), false)
 $$;
 
-/* Mise et gain : les mêmes calculs que le site (js/stats.js, betProfit et realStake). */
+/* Mise et gain : les mêmes calculs que le site (js/stats.js, betProfit et realStake),
+   remboursement offert par le bookmaker (« cashback ») compris une fois le pari réglé. */
 create or replace function potes.mise(d jsonb) returns numeric language sql immutable as $$
   select case when potes.vrai(d -> 'isFreebet') then 0 else greatest(coalesce(potes.num(d -> 'stake'), 0), 0) end
 $$;
@@ -273,7 +274,7 @@ create or replace function potes.gain(d jsonb) returns numeric language sql immu
     when 'halfwon'  then x.s * (x.o - 1) / 2
     when 'halflost' then -x.r / 2
     when 'cashout'  then coalesce(potes.num(d -> 'cashoutAmount'), 0) - x.r
-    else 0 end
+    else 0 end + case when potes.regle(d ->> 'status') then greatest(coalesce(potes.num(d -> 'cashback'), 0), 0) else 0 end
   from (select greatest(coalesce(potes.num(d -> 'stake'), 0), 0) as s, potes.mise(d) as r,
                coalesce(nullif(potes.num(d -> 'settledOdds'), 0), nullif(potes.num(d -> 'totalOdds'), 0), 0) as o) x
 $$;

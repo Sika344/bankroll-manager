@@ -803,7 +803,7 @@
     // Passé par le magasin : un pari venu d'ailleurs n'apporte que des champs connus.
     var sels = S.normalizeBet({ selections: c.sel.map(reprendre) }).selections, s = S.state.settings;
     var prod = c.sel.reduce(function (a, l) { return a * (l.odds || NaN); }, 1);
-    var d = { selections: sels, bookmaker: s.defaultBook || '', stake: s.unitValue > 0 ? s.unitValue : '', eventDate: c.jour || '',
+    var d = { selections: sels, bookmaker: s.defaultBook || '', stake: BK.Stats.unite(S.vue()) || '', eventDate: c.jour || '',
       totalOdds: c.sel.length > 1 && c.cote > 1 && !(Math.abs(prod - c.cote) < 0.02 * c.cote) ? c.cote : null };
     UI.modal('Ajouter à ma bankroll', function (body) {
       body.innerHTML = '<p class="hint pt-copie">Même pari que <b>' + esc(x.pseudo) + '</b>\u00a0: mets ta cote et ta mise. C\'est ton suivi, aucun pari n\'est placé chez un bookmaker.</p><div data-z="f"></div>';

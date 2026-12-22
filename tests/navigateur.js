@@ -935,7 +935,7 @@ scenario('jeu responsable : « se refaire » signalé à la saisie, carte Discip
   assert.equal(await page.locator(f + ' .warnline.chase').count(), 0, 'mise ordinaire : rien');
   // Analyse : la carte Discipline.
   await onglet(page, 'ana');
-  await voir(page, 'Discipline', '#v-ana');
+  await sousOnglet(page, 'disc');
   const disc = await texte(page, '#v-ana .disc');
   assert.match(disc, /Mises en hausse après une perte 1 au moins 2 fois ta mise habituelle \(10,00 €\) · −30,00 €, yield −100,0 %/i);
   assert.match(disc, /Mise après une perte 12,22 € après un gain : 10,00 € \(× 1,22\)/i);
@@ -1784,7 +1784,7 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   assert.ok(ex.coherent, 'chaque issue colle au score affiché');
   assert.deepEqual(ex.joueurs, Array(6).fill(true), 'chaque pari sur un joueur colle à ce qu\'il a fait');
   assert.ok(!ex.enregistre || !JSON.parse(ex.enregistre).bets.length, 'rien d\'enregistré');
-  assert.match(await texte(page, '#v-dash'), /Yield \+4,5 % sur 640 € misés/i);
+  assert.match(await texte(page, '#v-dash'), /Yield \+5,2 % sur 640 € misés/i);
   await capture(page, '26-exemple-tableau-de-bord');
   await onglet(page, 'hist');
   // Historique en deux sous-onglets : en cours d'abord (le prochain match en tête), puis terminés.
@@ -1795,17 +1795,17 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   assert.equal(await page.isVisible('#v-hist [data-h=status]'), false, 'pas de filtre de résultat pour les paris en cours');
   await capture(page, '55-historique-en-cours');
   await sousHist(page, 'fini');
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +28,48 €');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +33,48 €');
   assert.equal(await page.locator('#v-hist .hrow').count(), 30, 'par pages de 30');
   await page.click('#v-hist [data-act=more]');
   assert.equal(await page.locator('#v-hist .hrow').count(), 54);
   const sports = await page.$$eval('#v-hist [data-h=sport] option', o => o.map(x => x.textContent));
   assert.ok(sports.length >= 7, 'filtre par sport : ' + sports.join(', '));
   await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
-  assert.match(await texte(page, '#v-hist [data-z=count]'), /^6 paris · \+\d+,\d\d € Effacer les filtres$/);
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^6 paris · \+\d+,\d\d € · yield \+\d+,\d % Effacer les filtres$/);
   assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 6 ✓']);
   await page.click('#v-hist [data-act=hreset]');
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +28,48 €');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +33,48 €');
   assert.equal(await page.inputValue('#v-hist [data-h=sport]'), '');
   // Depuis l'accueil, « Historique → » ouvre les terminés.
   await onglet(page, 'dash');
@@ -1814,7 +1814,7 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   await onglet(page, 'ana');
   // Analyse en sous-onglets : le résumé d'abord, un seul sous-onglet affiché à la fois.
   assert.deepEqual(await page.$$eval('#v-ana [data-act=anav]', b => b.map(x => x.textContent + (x.getAttribute('aria-selected') === 'true' ? ' ✓' : ''))),
-    ['Résumé ✓', 'Calendrier', 'Découpages', 'MatchUp']);
+    ['Résumé ✓', 'Profil', 'Discipline', 'Calendrier', 'Découpages', 'MatchUp']);
   await voir(page, 'Profit factor', '#v-ana');
   assert.equal(await page.locator('#v-ana .card.cal, #v-ana [data-z=classic], #v-ana canvas').count(), 0, 'rien des autres sous-onglets');
   // Aucun texte coupé dans les tuiles (nom du pire pari, clôture battue…).
@@ -1920,8 +1920,8 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
   assert.deepEqual(await noms(), ['Résultat (1N2)', 'Nombre de buts', 'Handicap asiatique', 'Les deux équipes marquent', 'Buteur', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul', 'Tirs cadrés d\'un joueur']);
   assert.deepEqual(await noms('.on'), ['Résultat (1N2)']);
   assert.match(await panneau('Résultat (1N2)'), new RegExp('^Gagnés 3/5 Réussite 60 % Cote moy\\. 2,1[78] Mise moy\\. 13,33 € Derniers paris P P C G G G ' +
-    'Ce que tu joues 3 sur 6 Paris Saint-Germain 1 pari \\+11 € Marseille 1 pari \\+6 € Lyon 1 pari −15 € ' +
-    'Compétitions Ligue 1 4 paris \\+14 € Ligue des champions 1 pari −15 € Premier League 1 pari \\+13 € Voir ces 6 paris dans l\'historique$', 'i'));
+    'Ce que tu joues 3 sur 6 Paris Saint-Germain 1 pari \\+11 € Marseille 1 pari \\+6 € Lyon 1 pari −10 € ' +
+    'Compétitions Ligue 1 4 paris \\+19 € Ligue des champions 1 pari −15 € Premier League 1 pari \\+13 € Voir ces 6 paris dans l\'historique$', 'i'));
   await capture(page, '57-exemple-types-de-paris', D);
 
   // Un autre nom s'ouvre sur place, le premier se referme ; un pari seul se montre lui-même.
@@ -1934,7 +1934,7 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
 
   // Classer : ce qui rapporte, ce qui coûte ; un type joué une seule fois après les autres, même s'il coûte plus.
   await page.click(D + ' [data-act=fdtri][data-v=best]');
-  assert.deepEqual(await noms(), ['Les deux équipes marquent', 'Handicap asiatique', 'Résultat (1N2)', 'Buteur']);
+  assert.deepEqual(await noms(), ['Les deux équipes marquent', 'Résultat (1N2)', 'Handicap asiatique', 'Buteur']);
   await page.click(D + ' [data-act=fdtri][data-v=worst]');
   assert.deepEqual(await noms(), ['Nombre de buts', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul', 'Tirs cadrés d\'un joueur']);
   assert.match(await texte(page, D + ' .fd-sep'), /^Joués une seule fois$/i);
@@ -1946,7 +1946,7 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
   // Les autres axes du sport, sans refermer (à la souris, puis au clavier) : le classement choisi reste.
   await page.click(D + ' [data-act=fdaxe][data-v=who]');
   assert.equal(await titre(), 'Tes équipes ⚽ Football · 11 paris simples · 7 équipes');
-  assert.deepEqual([await rangee('fdtri'), await noms()], [['Les plus jouées', 'Te rapportent', 'Te coûtent ✓'], ['Real Madrid', 'Marseille', 'Lyon', 'Atlético Madrid']]);
+  assert.deepEqual([await rangee('fdtri'), await noms()], [['Les plus jouées', 'Te rapportent', 'Te coûtent ✓'], ['Real Madrid', 'Marseille', 'Atlético Madrid', 'Lyon']]);
   await page.focus(D + ' [data-act=fdaxe][data-v=who]');
   await page.keyboard.press('ArrowRight');
   assert.equal(await titre(), 'Tes joueurs ⚽ Football · 3 paris simples · 1 joueur');
@@ -2008,12 +2008,12 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
   await page.click('#v-ana .fav[data-axe=book]');
   assert.match(await panneau('Winamax'), /Voir ces 9 paris dans l'historique$/);
   await ligne('Winamax').locator('[data-act=fdh]').click();
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '9 paris simples · +61,00 € Effacer les filtres');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '9 paris simples · +61,00 € · yield +50,8 % Effacer les filtres');
   await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
   assert.equal(await page.isVisible('#v-hist [data-z=hfav]'), false);
   assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 6 ✓']);
   await page.click('#v-hist [data-act=hreset]');
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +28,48 €');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +33,48 €');
 
   // Tes propres paris : au-delà de dix noms, « Afficher plus ».
   await page.click('#bk-gate [data-act=demo-stop]');

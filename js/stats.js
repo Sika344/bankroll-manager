@@ -18,10 +18,13 @@
   function isSettled(b) { return SETTLED.indexOf(b.status) !== -1; }
   function oddsOf(b) { return U.num(b.settledOdds) || U.num(b.totalOdds) || 0; }
 
-  /** Profit net. Freebet : la mise n'est pas débitée (perdu = 0, gagné = mise × (cote − 1)). */
-  function betProfit(b) {
-    var s = U.num(b.stake) || 0, o = oddsOf(b);
-    switch (b.status) {
+  /** Profit net. Freebet : la mise n'est pas débitée (perdu = 0, gagné = mise × (cote − 1)).
+   *  Un remboursement offert par le site (cashback) s'ajoute une fois le pari réglé. */
+  function betProfit(b) { return isSettled(b) ? profitNu(b) + (U.num(b.cashback) || 0) : 0; }
+  /** Le même sans le cashback ; statut : le résultat à supposer (défaut : le sien). */
+  function profitNu(b, statut) {
+    var s = U.num(b.stake) || 0, o = statut ? U.num(b.totalOdds) || 0 : oddsOf(b);
+    switch (statut || b.status) {
       case 'won': return s * (o - 1);
       case 'lost': return b.isFreebet ? 0 : -s;
       case 'halfwon': return s * (o - 1) / 2;
@@ -32,6 +35,32 @@
     }
   }
   function realStake(b) { return b.isFreebet ? 0 : (U.num(b.stake) || 0); }
+
+  /* ── Unités ───────────────────────────────────────────────────────────
+     Une somme fixe, ou un pourcentage de la bankroll : dans ce cas l'unité
+     d'un pari est celle du jour où il a été pris (bankrollBefore). */
+  function enPct(s) { return !!s && s.unitMode === 'pct' && U.num(s.unitPct) > 0; }
+  /** Ce que vaut une unité aujourd'hui (€), ou 0 : pas réglée. */
+  function unite(state) {
+    var s = state.settings || {};
+    if (enPct(s)) { var bk = currentBankroll(state); return bk > 0 ? +(bk * U.num(s.unitPct) / 100).toFixed(2) : 0; }
+    return Math.max(0, U.num(s.unitValue) || 0);
+  }
+  /** Ce qu'elle valait pour ce pari. */
+  function uniteDe(b, s, actuelle) {
+    if (!enPct(s)) return Math.max(0, U.num(s && s.unitValue) || 0);
+    var bk = U.num(b.bankrollBefore);
+    return bk > 0 ? bk * U.num(s.unitPct) / 100 : actuelle || 0;
+  }
+  /** Profit d'une liste de paris réglés, en unités ; null : pas d'unité. */
+  function profitUnites(state, bets) {
+    var u = unite(state);
+    if (!(u > 0)) return null;
+    return (bets || state.bets).filter(isSettled).reduce(function (a, b) {
+      var x = uniteDe(b, state.settings, u);
+      return x > 0 ? a + betProfit(b) / x : a;
+    }, 0);
+  }
   function sortKey(b) { return String(b.settledAt || b.eventDate || b.betDate || b.createdAt || ''); }
 
   function initial(state) { return U.num(state.settings && state.settings.initialBankroll) || 0; }
@@ -81,6 +110,31 @@
     return { value: mdd, pct: pct };
   }
 
+  /** Plus forte montée depuis un plus bas, due aux paris seulement (l'inverse de maxDrawdown). */
+  function maxRise(pts) {
+    var bas = Infinity, best = 0, pct = 0;
+    pts.forEach(function (p) {
+      if (p.flux) { bas += p.flux; return; }
+      if (p.value < bas) bas = p.value;
+      var h = p.value - bas;
+      if (h > best) { best = h; pct = bas > 0 ? h / bas * 100 : 0; }
+    });
+    return { value: best, pct: pct };
+  }
+
+  /** La courbe depuis `jours` jours (null : tout) : son point de départ est la
+   *  bankroll de la veille. {pts, gain : dû aux paris seulement, n : paris réglés}. */
+  function courbeDepuis(pts, jours, auj) {
+    var de = jours ? U.addDays(auj || U.today(), -(jours - 1)) : null, avant = null, out = [];
+    pts.forEach(function (p) {
+      if (de && (!p.date || p.date < de)) avant = p; else out.push(p);
+    });
+    if (de && avant) out.unshift({ value: avant.value, date: null, bet: null });
+    var g = 0, n = 0;
+    out.forEach(function (p) { if (p.bet) { g += betProfit(p.bet); n++; } });
+    return { pts: out, gain: +g.toFixed(2), n: n, de: de };
+  }
+
   function streaks(state) {
     var bestW = 0, bestL = 0, cur = 0, type = null;
     state.bets.filter(function (b) { return DECIDED.indexOf(b.status) !== -1; })
@@ -110,6 +164,7 @@
     var v = mu[arrKey][s === 'A' ? 0 : 1];
     return v == null ? null : v;
   }
+  function autre(s) { return s === 'A' ? 'B' : s === 'B' ? 'A' : null; }
   /** Proba du marché (Pinnacle) du joueur choisi au moment de l'ajout. */
   function pMarket(sel) { return sideVal(sel.mu, side(sel), 'pMkt'); }
 
@@ -156,7 +211,7 @@
 
   var SURF = { Hard: 'Dur', Clay: 'Terre battue', Grass: 'Gazon', Carpet: 'Moquette' };
   var NON_VISIBLE = 'Analyse non visible';
-  var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch'];
+  var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch', 'muOpp', 'muDuel'];
   var ROUND_ORDER = ['Qualifications', 'Premiers tours', 'Quarts', 'Demies', 'Finale', 'Tour inconnu'];
 
   function muKey(b, dim) {
@@ -198,6 +253,11 @@
       }
       case 'muMarket': return sel.mk ? (BK.Markets.LABEL[sel.mk.type] || 'Autre marché') : 'Autre marché';
       case 'muArch': return sideVal(mu, side(sel), 'arch') || (side(sel) ? 'Style inconnu' : 'Marché sans côté (totaux…)');
+      case 'muOpp': return sideVal(mu, autre(side(sel)), 'arch') || (side(sel) ? 'Style inconnu' : 'Marché sans côté (totaux…)');
+      case 'muDuel': {
+        var moi = sideVal(mu, side(sel), 'arch'), lui = sideVal(mu, autre(side(sel)), 'arch');
+        return moi && lui ? moi + ' contre ' + lui : side(sel) ? 'Style inconnu' : 'Marché sans côté (totaux…)';
+      }
       default: return 'Autre';
     }
   }
@@ -214,8 +274,53 @@
     return '≥ 5,00';
   }
 
+  /* Découpages où un pari peut compter dans plusieurs groupes (deux
+     étiquettes, plusieurs raisons) : la somme des groupes dépasse alors le total. */
+  var MULTI = {
+    tag: function (b) { return b.tags && b.tags.length ? b.tags : [SANS_TAG]; },
+    base: function (b) { return b.journal && b.journal.base ? b.journal.base.map(function (x) { return U.JOURNAL.base[x]; }) : []; }
+  };
+  var SANS_TAG = 'Sans stratégie';
+  /** Fiche tournoi d'un pari simple de tennis {surface, cat, circuit}, ou null (autre sport, combiné). */
+  function tennis(b) {
+    var s = single(b);
+    return s && BK.Tournois && BK.Sports.ofSel(s, b) === 'Tennis' ? BK.Tournois.fiche(s) : null;
+  }
+  /* Ce qui ne s'applique pas à un pari ('' : il ne compte pas dans ce découpage). */
+  function optionnel(b, dim) {
+    var t, j = b.journal || {};
+    switch (dim) {
+      case 'surface': t = tennis(b); return t ? U.SURFACES[t.surface] || 'Surface inconnue' : '';
+      case 'cat': t = tennis(b); return t ? BK.Tournois.CAT[t.cat] || 'Niveau inconnu' : '';
+      case 'circuit': t = tennis(b); return t ? BK.Tournois.CIRCUIT[t.circuit] || 'Circuit inconnu' : '';
+      case 'pq': return U.JOURNAL.pq[j.pq] || '';
+      case 'prep': return U.JOURNAL.prep[j.prep] || '';
+      case 'recul': return U.JOURNAL.recul[j.recul] || '';
+      case 'favori': {
+        var sf = single(b), of = U.num(b.totalOdds);
+        return sf && sf.mk && ['winner', 'res', 'dnb'].indexOf(sf.mk.type) !== -1 && campJoue(sf) && of > 1 ? ORDRE.favori[of < 2 ? 0 : 1] : '';
+      }
+      case 'edge': t = edgeDe(b); return t == null ? '' : t >= 0.05 ? 'Value nette (5 % et plus)' : t > 0 ? 'Petite value (0 à 5 %)' : 'Sans value';
+      default: return null;
+    }
+  }
+  /** Avantage annoncé : ta proba × la cote − 1 ; null sans proba notée. */
+  function edgeDe(b) {
+    var p = U.num(b.estimatedProb), o = U.num(b.totalOdds);
+    if (!(p > 0) || !(o > 1)) return null;
+    return (p > 1 ? p / 100 : p) * o - 1;
+  }
+  /** Les groupes d'un pari dans un découpage (souvent un seul, parfois aucun). */
+  function cles(b, dim) {
+    if (MULTI[dim]) return MULTI[dim](b);
+    var k = key(b, dim);
+    return k === '' ? [] : [k];
+  }
+
   function key(b, dim) {
     if (dim.indexOf('mu') === 0) return muKey(b, dim);
+    var libre = optionnel(b, dim);
+    if (libre != null) return libre;
     var s0 = (b.selections || [])[0] || {};
     switch (dim) {
       case 'bookmaker': return b.bookmaker || 'Autre';
@@ -261,16 +366,30 @@
     return g;
   }
 
+  function rang(l, k) { var i = l.indexOf(k); return i === -1 ? 99 : i; }
+  /* Découpages dont les groupes gardent un ordre naturel. */
+  var ORDRE = {
+    favori: ['Favoris (cote sous 2,00)', 'Outsiders (2,00 et plus)'],
+    edge: ['Value nette (5 % et plus)', 'Petite value (0 à 5 %)', 'Sans value'],
+    recul: Object.keys(U.JOURNAL.recul).map(function (k) { return U.JOURNAL.recul[k]; }),
+    prep: Object.keys(U.JOURNAL.prep).map(function (k) { return U.JOURNAL.prep[k]; })
+  };
+  if (BK.Tournois) ORDRE.cat = Object.keys(BK.Tournois.CAT).map(function (k) { return BK.Tournois.CAT[k]; });
+
   function split(state, dim, filter) {
     var groups = {};
     state.bets.filter(isSettled).filter(filter || function () { return true; }).forEach(function (b) {
-      var k = key(b, dim);
-      compter(groups[k] || (groups[k] = groupe(k)), b);
+      cles(b, dim).forEach(function (nom) {
+        // Étiquettes : « Outsiders » et « outsiders » sont la même.
+        var k = dim === 'tag' ? BK.Store.cleTag(nom) : nom;
+        compter(groups[k] || (groups[k] = groupe(nom)), b);
+      });
     });
     var arr = Object.keys(groups).map(function (k) { return decorate(groups[k]); });
     if (dim === 'month') arr.sort(function (a, b) { return a.key.localeCompare(b.key); });
     else if (dim === 'weekday') arr.sort(function (a, b) { return WEEKDAYS.indexOf(a.key) - WEEKDAYS.indexOf(b.key); });
     else if (dim === 'oddsRange') arr.sort(function (a, b) { return ODDS_ORDER.indexOf(a.key) - ODDS_ORDER.indexOf(b.key); });
+    else if (ORDRE[dim]) arr.sort(function (a, b) { return rang(ORDRE[dim], a.key) - rang(ORDRE[dim], b.key); });
     else if (dim === 'muRound') arr.sort(function (a, b) { return ROUND_ORDER.indexOf(a.key) - ROUND_ORDER.indexOf(b.key); });
     else arr.sort(function (a, b) { return b.n - a.n || b.profit - a.profit; });
     return arr;
@@ -455,6 +574,87 @@
     return out;
   }
 
+  /* ── Filtrer ──────────────────────────────────────────────────────────── */
+  /** Bornes d'une période : 'j7', 'j30', 'j90', 'j365', 'm:2026-12', 'an:2026', 'du:2026-10-01:2026-10-31' ; '' = tout. */
+  function bornes(p, auj) {
+    auj = auj || U.today();
+    var m = String(p || '').match(/^j(\d+)$/);
+    if (m) return { de: U.addDays(auj, -(+m[1] - 1)), a: null };
+    m = String(p || '').match(/^m:(\d{4}-\d{2})$/);
+    if (m) return { de: m[1] + '-01', a: m[1] + '-31' };
+    m = String(p || '').match(/^an:(\d{4})$/);
+    if (m) return { de: m[1] + '-01-01', a: m[1] + '-12-31' };
+    m = String(p || '').match(/^du:(\d{4}-\d{2}-\d{2})?:(\d{4}-\d{2}-\d{2})?$/);
+    if (m) return { de: m[1] || null, a: m[2] || null };
+    return { de: null, a: null };
+  }
+  /** Sports qu'un pari contient (un combiné peut en mêler plusieurs). */
+  function sportsDe(b) { return (b.selections || []).map(function (s) { return BK.Sports.ofSel(s, b); }).concat(b.sport || []); }
+  /** Un pari est-il dans ce tri ? f : {periode, sport, tag, surface…} ('' ou absent : pas de tri). */
+  function passe(b, f) {
+    if (f.periode) {
+      var x = bornes(f.periode), j = isSettled(b) ? jourDe(b) : String(b.eventDate || b.betDate || '').slice(0, 10);
+      if ((x.de && j < x.de) || (x.a && j > x.a)) return false;
+    }
+    if (f.sport && sportsDe(b).indexOf(f.sport) === -1) return false;
+    if (f.tag) {
+      var k = BK.Store.cleTag(f.tag), sans = f.tag === SANS_TAG;
+      if (sans ? (b.tags || []).length : !(b.tags || []).some(function (t) { return BK.Store.cleTag(t) === k; })) return false;
+    }
+    if (f.comp && compDe(b) !== f.comp) return false;
+    return true;
+  }
+  /** Compétition d'un pari, telle qu'on la trie : celle du pari, sinon celle de son unique ligne. */
+  function compDe(b) { var s = single(b); return b.competition || (s && (s.comp || (s.mu && s.mu.tournament))) || ''; }
+  /** Le même état, avec seulement les paris du tri (rien à trier : l'état lui-même). */
+  function filtrer(state, f) {
+    if (!f || !Object.keys(f).some(function (k) { return f[k]; })) return state;
+    return Object.assign({}, state, { bets: state.bets.filter(function (b) { return passe(b, f); }), mvts: [], filtre: true });
+  }
+
+  /* ── Cash-out et cashback : ce qu'ils ont changé ──────────────────────── */
+  /** {n, encaisse : profit réel, connus, sans : profit si tu les avais laissés courir, ecart (connus seulement), attente : paris sans réponse}. */
+  function cashouts(state) {
+    var l = state.bets.filter(function (b) { return b.status === 'cashout'; }).sort(recents);
+    var o = { n: l.length, encaisse: 0, connus: 0, encaisseConnus: 0, sans: 0, ecart: 0, attente: [], gagnants: 0 };
+    l.forEach(function (b) {
+      var p = betProfit(b);
+      o.encaisse += p;
+      if (!b.sansCashout) { o.attente.push(b); return; }
+      var s = profitNu(b, b.sansCashout) + (U.num(b.cashback) || 0);
+      o.connus++; o.encaisseConnus += p; o.sans += s;
+      if (p > s) o.gagnants++;
+    });
+    o.ecart = o.encaisseConnus - o.sans;
+    return o;
+  }
+  /** {n, total, profit : tout compris, sans : le profit sans ces remboursements}. */
+  function cashbacks(state) {
+    var l = state.bets.filter(function (b) { return isSettled(b) && U.num(b.cashback) > 0; });
+    var t = l.reduce(function (a, b) { return a + U.num(b.cashback); }, 0);
+    var p = state.bets.filter(isSettled).reduce(function (a, b) { return a + betProfit(b); }, 0);
+    return { n: l.length, total: t, profit: p, sans: p - t };
+  }
+
+  /** Ta proba face à la réalité : par tranche annoncée, {k, n, annonce, reel} (en %), paris gagnés ou perdus seulement. */
+  function calibration(state) {
+    var T = [[0, 40, 'Moins de 40 %'], [40, 50, '40 à 50 %'], [50, 60, '50 à 60 %'], [60, 70, '60 à 70 %'], [70, 101, '70 % et plus']];
+    var out = T.map(function (t) { return { k: t[2], n: 0, annonce: 0, gagnes: 0 }; }), n = 0, a = 0, g = 0;
+    state.bets.forEach(function (b) {
+      var p = U.num(b.estimatedProb);
+      if (!(p > 0) || DECIDED.indexOf(b.status) === -1) return;
+      if (p <= 1) p *= 100;
+      var i = T.findIndex(function (t) { return p >= t[0] && p < t[1]; });
+      if (i === -1) return;
+      var w = b.status === 'won' || b.status === 'halfwon' ? 1 : 0;
+      out[i].n++; out[i].annonce += p; out[i].gagnes += w; n++; a += p; g += w;
+    });
+    return {
+      n: n, annonce: n ? a / n : null, reel: n ? g / n * 100 : null,
+      rows: out.filter(function (x) { return x.n; }).map(function (x) { return { k: x.k, n: x.n, annonce: x.annonce / x.n, reel: x.gagnes / x.n * 100 }; })
+    };
+  }
+
   /* ── Vue d'ensemble ───────────────────────────────────────────────────── */
   function global(state) {
     var bets = state.bets, settled = bets.filter(isSettled);
@@ -502,7 +702,7 @@
       potential: pending.reduce(function (a, b) { return a + (U.num(b.stake) || 0) * ((U.num(b.totalOdds) || 1) - 1); }, 0),
       evPerBet: mean, stdDev: Math.sqrt(variance),
       profitFactor: grossL < 0 ? grossW / -grossL : (grossW > 0 ? Infinity : null),
-      maxDD: dd, streaks: streaks(state), curve: pts, best: best, worst: worst,
+      maxDD: dd, maxUp: maxRise(pts), units: profitUnites(state, settled), streaks: streaks(state), curve: pts, best: best, worst: worst,
       clvAvg: clvs.length ? clvs.reduce(function (a, v) { return a + v; }, 0) / clvs.length * 100 : null,
       clvBeat: clvs.length ? clvs.filter(function (v) { return v > 0; }).length / clvs.length * 100 : null,
       clvN: clvs.length,
@@ -572,6 +772,10 @@
   BK.Stats = {
     MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE,
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
+    unite: unite, uniteDe: uniteDe, profitUnites: profitUnites, profitNu: profitNu,
+    bornes: bornes, passe: passe, filtrer: filtrer, compDe: compDe, sportsDe: sportsDe, tennis: tennis, cles: cles, edgeDe: edgeDe, SANS_TAG: SANS_TAG,
+    cashouts: cashouts, cashbacks: cashbacks, calibration: calibration, courbeDepuis: courbeDepuis, maxRise: maxRise,
+    enOrdre: enOrdre, groupe: groupe, compter: compter, decorate: decorate,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks, flux: flux, fluxOf: fluxOf,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
     calMonths: calMonths, calendar: calendar, jourDe: jourDe, recents: recents, campJoue: campJoue,

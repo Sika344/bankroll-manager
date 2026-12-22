@@ -206,6 +206,16 @@
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
     return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés</div>';
   }
+  /** Tennis saisi à la main : la surface et le niveau se lisent dans le nom du tournoi, et se corrigent d'un menu. */
+  function terrainHTML(sel) {
+    var l = BK.Tournois.lire(sel.comp) || {}, C = BK.Tournois.CAT;
+    // Lu dans le nom du tournoi : la première ligne le dit, et l'étiquette « auto » le signale.
+    function menu(f, nom, choix, auto) {
+      return '<label class="f"><span>' + nom + '<em data-auto="' + f + '">' + (auto && !sel[f] ? ' · auto' : '') + '</em></span><select data-f="' + f + '">' + opt('', auto || 'Non précisé', !sel[f]) +
+        Object.keys(choix).map(function (k) { return opt(k, choix[k], sel[f] === k); }).join('') + '</select></label>';
+    }
+    return menu('surface', 'Surface', U.SURFACES, U.SURFACES[l.surface]) + menu('cat', 'Niveau', C, C[l.cat]);
+  }
   function freeLegHTML(sel, i, lier, ctx) {
     var sport = SP.canon(sel.sport) || ctx.sport || lastSport() || 'Football';
     var I = SP.info(sport), mk = mkOf(sel, I), c = camps(sel, I);
@@ -226,6 +236,7 @@
           '<label class="f"><span>Sélection</span><input data-f="pick" value="' + esc(sel.pick) + '" placeholder="' + esc(ex[1]) + '" autocomplete="off"></label>'
         : mkFields(mk, I, c[0], c[1], ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
+      (sport === 'Tennis' ? terrainHTML(sel) : '') +
       '</div>' + freeAuto(sel, mk, I) +
       '<div class="leg-actions">' +
       (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">' + ico('tennis') + ' Relier à un match MatchUp</button>' : '') +
@@ -288,6 +299,46 @@
     // Plusieurs bankrolls : celle du pari (édité), sinon l'affichée.
     d.bk = d.id || d.bk != null ? BK.Store.bkDe(d) : BK.Store.bkParDefaut();
     var fid = 'f' + Math.random().toString(36).slice(2, 8);
+    // Stratégie et journal : replié la première fois, puis comme tu l'as laissé.
+    var R = BK.Regles, jouvert = !!((d.tags || []).length || d.journal);
+    try { jouvert = jouvert || localStorage.getItem('bk_journal') === '1'; } catch (_) { /* pas gardé */ }
+    /** La bankroll du pari (plusieurs bankrolls) et ce qu'y vaut une unité. */
+    function vueBk() { return BK.Store.vue(F('bk') ? F('bk').value : d.bk); }
+    function miseTapee() { return U.num(F('stake') && F('stake').value) || 0; }
+    function poserMise(v) {
+      var x = F('stake');
+      if (!x) return;
+      x.value = String(+v.toFixed(2)).replace('.', ',');
+      d.stake = x.value;
+      aids();
+    }
+    /** ½, 1, 2 et 3 unités d'un geste, et le calculateur, déjà rempli. */
+    function misesHTML() {
+      var u = BK.Stats.unite(vueBk());
+      return (u > 0 ? [0.5, 1, 2, 3].map(function (n) {
+        return '<button type="button" class="chip-b" data-act="mise-u" data-u="' + n + '" title="' + esc(U.money(n * u, settings.currency)) + '">' + (n === 0.5 ? '½' : n) + '\u00a0u</button>';
+      }).join('') : '') + (BK.Outils ? '<button type="button" class="lnk" data-act="mise-calc">' + ico('calc') + ' ' + (u > 0 ? 'Calculer' : 'Calculer ma mise') + '</button>' : '');
+    }
+    function journalHTML() {
+      if (!R) return '';
+      var dit = (d.tags || []).concat(d.journal && d.journal.pq ? [U.JOURNAL.pq[d.journal.pq]] : []);
+      return '<details class="more jr" data-z="journal"' + (jouvert ? ' open' : '') + '><summary>Stratégie et journal<em>' + esc(dit.length ? ' · ' + dit.join(', ') : ' · 10 secondes') + '</em></summary><div data-z="jr">' + jrDedans() + '</div></details>';
+    }
+    function jrDedans() { return R.champTags(d) + R.champJournal(d.journal, !!opts.full && d.status && d.status !== 'pending'); }
+    /** Une réponse ou une étiquette touchée : seul ce bloc est redessiné, la saisie autour ne bouge pas. */
+    function jrMaj(sel) {
+      var z = el.querySelector('[data-z=jr]');
+      if (!z) return;
+      z.innerHTML = jrDedans();
+      var f = sel && z.querySelector(sel);
+      if (f) f.focus({ preventScroll: true });
+      aids();
+    }
+    function ajouterTag(nom) {
+      nom = String(nom || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!nom) return;
+      d.tags = (d.tags || []).filter(function (t) { return BK.Store.cleTag(t) !== BK.Store.cleTag(nom); }).concat([nom]).slice(-6);
+    }
 
     function books() {
       var list = U.books(settings);
@@ -341,6 +392,7 @@
         (BK.Store.multi() && BK.Store.canWrite() ? '<label class="f"><span>Bankroll</span><select name="bk"' + (d.bkTouche ? ' data-touche="1"' : '') + '>' +
           BK.Store.bankrolls().map(function (b) { return opt(b.id, b.nom, b.id === d.bk); }).join('') + '</select></label>' : '') +
         '</div>' +
+        '<div class="mises" data-z="mises"></div>' +
         '<div class="aid" data-z="aid"></div>' +
         '<div class="checks">' +
         '<label><input type="checkbox" name="isLive"' + (d.isLive ? ' checked' : '') + '> Live</label>' +
@@ -355,7 +407,9 @@
           '<label class="f' + (st === 'cashout' ? '' : ' hide') + '" data-z="cashout"><span>Montant du cashout</span><input name="cashoutAmount" inputmode="decimal" value="' + esc(num(d.cashoutAmount)) + '"></label>' +
           '<label class="f"><span>Date du pari</span><input type="date" name="betDate" value="' + esc(d.betDate || U.today()) + '"></label>' +
           '<label class="f"><span>Date de l\'événement</span><input type="date" name="eventDate" value="' + esc(d.eventDate || '') + '"></label>' +
+          '<label class="f' + (st === 'pending' ? ' hide' : '') + '" data-z="cashback"><span>Cashback reçu</span><input name="cashback" inputmode="decimal" value="' + esc(num(d.cashback)) + '" placeholder="remboursé par le site"></label>' +
           '</div>' : '') +
+        journalHTML() +
         '<details class="more"' + (d.notes || d.tipster && d.tipster !== 'Perso' || d.estimatedProb || d.baseOdds || d.closingOdds ? ' open' : '') + '><summary>Plus d\'options (source, confiance, notes…)</summary>' +
         '<div class="grid3">' +
         '<label class="f"><span>Source / tipster</span><input name="tipster" value="' + esc(d.tipster || 'Perso') + '" list="' + fid + '-t"><datalist id="' + fid + '-t">' +
@@ -370,6 +424,9 @@
         '<button type="submit" class="btn btn-primary">' + esc(opts.saveLabel || 'Enregistrer le pari') + '</button>' +
         (opts.onCancel ? '<button type="button" class="btn btn-ghost" data-act="cancel">' + esc(opts.cancelLabel || 'Annuler') + '</button>' : '') +
         '</div></form>';
+      el.querySelector('[data-z=mises]').innerHTML = misesHTML();
+      var dj = el.querySelector('[data-z=journal]');
+      if (dj) dj.addEventListener('toggle', function () { jouvert = dj.open; try { localStorage.setItem('bk_journal', dj.open ? '1' : '0'); } catch (_) { /* pas gardé */ } });
       fbZone();
       aids();
     }
@@ -401,7 +458,7 @@
       var t = F('totalOdds');
       if (t) t.placeholder = autoOdds() ? U.odds(autoOdds()) + ' (auto)' : 'auto';
       // Bankroll du pari (plusieurs bankrolls) : son montant, sa limite par pari.
-      var idBk = F('bk') ? F('bk').value : d.bk, bk = BK.Stats.currentBankroll(BK.Store.vue(idBk)), cur = settings.currency;
+      var idBk = F('bk') ? F('bk').value : d.bk, vb = BK.Store.vue(idBk), bk = BK.Stats.currentBankroll(vb), un = BK.Stats.unite(vb), cur = settings.currency;
       var nomBk = BK.Store.multi() ? (BK.Store.bankrolls().find(function (b) { return b.id === BK.Store.bkDe({ bk: idBk }); }) || {}).nom : '';
       var parts = [], fbOn = F('isFreebet') && F('isFreebet').checked;
       // Freebet : la mise n'est pas prise sur la bankroll (ni %, ni garde-fou).
@@ -409,7 +466,7 @@
       else if (stake > 0 && bk > 0) {
         var pc = stake / bk * 100;
         parts.push('<b>' + U.fr(pc, 2) + ' %</b> de ' + (nomBk ? '« ' + esc(nomBk) + ' »' : 'ta bankroll') + ' (' + U.money(bk, cur) + ')');
-        if (settings.unitValue > 0) parts.push(U.fr(stake / settings.unitValue, 1) + ' u');
+        if (un > 0) parts.push(U.fr(stake / un, 1) + ' u');
       }
       if (stake > 0 && tot > 1) parts.push('gain potentiel <b>' + U.money(fbOn ? stake * (tot - 1) : stake * tot, cur) + '</b>');
       // Site suivi (js/soldes.js) : son solde, et une mise qui le dépasse.
@@ -434,6 +491,11 @@
       if (ch) {
         warn += '<div class="warnline chase">✋ Tu as perdu ' + U.money(ch.perte, cur) + ' depuis hier, et cette mise fait ' + U.fr(ch.ratio, 1) +
           ' fois ta mise habituelle (' + U.money(ch.habituelle, cur) + '). Miser plus pour se refaire, c\'est le piège classique : prends le temps d\'y repenser.</div>';
+      }
+      // Tes règles : black list, stratégies choisies, part de bankroll en jeu, paris du jour (js/regles.js).
+      if (R) {
+        warn += R.alertes({ id: d.id, betDate: F('betDate') && F('betDate').value, selections: d.selections, stake: stake, totalOdds: tot, isLive: !!(F('isLive') && F('isLive').checked), isFreebet: !!fbOn, tags: d.tags,
+          bankroll: bk, attente: vb.bets.reduce(function (a, b) { return b.status === 'pending' ? a + BK.Stats.realStake(b) : a; }, 0) });
       }
       if (!(bk > 0) && !settings.initialized) warn += '<div class="hintline">Renseigne ta bankroll de départ dans Réglages pour voir le % engagé.</div>';
       z.innerHTML = (parts.length ? (stake > 0 && fbOn ? '' : '= ') + parts.join(' · ') : '') + warn;
@@ -487,6 +549,7 @@
       } else {
         s.sport = get('sport') || s.sport;
         s.comp = get('comp') || '';
+        if (get('surface') != null) { s.surface = get('surface') || null; s.cat = get('cat') || null; }
         s.event = get('event') || '';
         var t = get('type');
         if (t === 'other' || !t) { s.mk = { type: 'other' }; s.market = get('market') || ''; s.pick = get('pick') || ''; }
@@ -512,6 +575,14 @@
       if (row) {
         var s0 = readLeg(row);
         if (s0 && !s0.mu && !s0.ev && e.target.dataset.f === 'event') relabel(row, s0);
+        // Tournoi tapé : la surface et le niveau devinés suivent dans les menus.
+        if (s0 && !s0.mu && !s0.ev && e.target.dataset.f === 'comp' && row.querySelector('[data-f=surface]')) {
+          var tl = BK.Tournois.lire(s0.comp) || {};
+          [['surface', U.SURFACES[tl.surface]], ['cat', BK.Tournois.CAT[tl.cat]]].forEach(function (x) {
+            row.querySelector('[data-f=' + x[0] + '] option').textContent = x[1] || 'Non précisé';
+            row.querySelector('[data-auto=' + x[0] + ']').textContent = x[1] && !s0[x[0]] ? ' · auto' : '';
+          });
+        }
       }
       aids();
     });
@@ -557,6 +628,10 @@
       if (e.target.name === 'status') {
         var c = el.querySelector('[data-z=cashout]');
         if (c) c.classList.toggle('hide', e.target.value !== 'cashout');
+        var cbk = el.querySelector('[data-z=cashback]');
+        if (cbk) cbk.classList.toggle('hide', e.target.value === 'pending');
+        d.status = e.target.value;
+        jrMaj();
       }
       if (e.target.name === 'fbId') {
         d.fbId = e.target.value;
@@ -573,14 +648,30 @@
       }
       if (e.target.name === 'isFreebet' || e.target.name === 'bookmaker') fbZone();
       // Bankroll choisie à la main : elle ne suit plus la bankroll affichée.
-      if (e.target.name === 'bk') { d.bk = e.target.value; d.bkTouche = true; e.target.dataset.touche = '1'; }
+      if (e.target.name === 'bk') { d.bk = e.target.value; d.bkTouche = true; e.target.dataset.touche = '1'; el.querySelector('[data-z=mises]').innerHTML = misesHTML(); }
       aids();
     });
     el.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]');
       if (!b || !el.contains(b)) return;
       var act = b.dataset.act, row = b.closest('.leg');
-      if (act === 'leg-del') {
+      if (act === 'mise-u') {
+        poserMise(BK.Stats.unite(vueBk()) * +b.dataset.u);
+      } else if (act === 'mise-calc') {
+        snapshotInputs();
+        var pr = U.num(d.estimatedProb);
+        BK.Outils.ouvrir({ feuille: true, bk: d.bk, mise: miseTapee() || null, cote: U.num(d.totalOdds) || autoOdds(), proba: pr, onglet: pr > 0 ? 'kelly' : 'mise', utiliser: poserMise });
+      } else if (act === 'tag-on') {
+        var tk = BK.Store.cleTag(b.dataset.t), avait = (d.tags || []).some(function (t) { return BK.Store.cleTag(t) === tk; });
+        if (avait) d.tags = d.tags.filter(function (t) { return BK.Store.cleTag(t) !== tk; }); else ajouterTag(b.dataset.t);
+        jrMaj('[data-act=tag-on][data-t="' + (window.CSS && CSS.escape ? CSS.escape(b.dataset.t) : b.dataset.t) + '"]');
+      } else if (act === 'tag-plus') {
+        ajouterTag(el.querySelector('[data-z=tagn]').value);
+        jrMaj('[data-z=tagn]');
+      } else if (act === 'journal') {
+        d.journal = R.repondre(d.journal, b.dataset.c, b.dataset.v);
+        jrMaj('[data-act=journal][data-c="' + b.dataset.c + '"][data-v="' + b.dataset.v + '"]');
+      } else if (act === 'leg-del') {
         snapshotInputs();
         d.selections.splice(+row.dataset.i, 1);
         if (!d.selections.length && !opts.allowEmpty) d.selections.push({});
@@ -636,8 +727,18 @@
         opts.onCancel();
       }
     });
+    // Une étiquette tapée : Entrée l'ajoute (et n'enregistre pas le pari).
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || !e.target.matches || !e.target.matches('[data-z=tagn]')) return;
+      e.preventDefault();
+      ajouterTag(e.target.value);
+      jrMaj('[data-z=tagn]');
+    });
     el.addEventListener('submit', function (e) {
       e.preventDefault();
+      // Une étiquette restée dans le champ compte aussi.
+      var reste = el.querySelector('[data-z=tagn]');
+      if (reste && reste.value.trim()) ajouterTag(reste.value);
       snapshotInputs();
       var raw = collect();
       var err = validate(raw);
@@ -657,7 +758,7 @@
     /** Relit tous les champs dans le brouillon (avant un nouveau rendu). */
     function snapshotInputs() {
       el.querySelectorAll('.leg').forEach(readLeg);
-      ['bookmaker', 'stake', 'totalOdds', 'bk', 'status', 'cashoutAmount', 'betDate', 'eventDate',
+      ['bookmaker', 'stake', 'totalOdds', 'bk', 'status', 'cashoutAmount', 'cashback', 'betDate', 'eventDate',
         'tipster', 'confidence', 'estimatedProb', 'baseOdds', 'closingOdds', 'notes'].forEach(function (n) {
         var x = F(n); if (x) d[n] = x.value;
       });
@@ -673,6 +774,7 @@
         else {
           o.sport = s.sport || ctx().sport || 'Autre'; o.comp = s.comp || '';
           o.event = s.event; o.market = s.market; o.pick = s.pick;
+          o.surface = s.surface || null; o.cat = s.cat || null;
           if (s.mk && s.mk.type !== 'other') o.mk = s.mk;
         }
         return o;
@@ -684,7 +786,8 @@
         totalOdds: U.num(d.totalOdds) || null,
         isLive: !!d.isLive, isFreebet: !!d.isFreebet, isBoost: !!d.isBoost, prive: !!d.prive,
         tipster: d.tipster, confidence: U.num(d.confidence), estimatedProb: U.num(d.estimatedProb),
-        baseOdds: U.num(d.baseOdds), closingOdds: U.num(d.closingOdds), notes: d.notes || ''
+        baseOdds: U.num(d.baseOdds), closingOdds: U.num(d.closingOdds), notes: d.notes || '',
+        tags: d.tags || [], journal: d.journal || null
       });
       if (F('bk')) raw.bk = F('bk').value;
       // Freebet du portefeuille : '' = aucun ; absent = rien à changer (js/store.js).
@@ -696,6 +799,7 @@
       if (opts.full) {
         raw.status = d.status || 'pending';
         raw.cashoutAmount = U.num(d.cashoutAmount);
+        raw.cashback = raw.status === 'pending' ? null : U.num(d.cashback);
         raw.betDate = d.betDate; raw.eventDate = d.eventDate;
       }
       // Sport et compétition du pari : déduits de ses lignes (js/store.js).

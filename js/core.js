@@ -119,7 +119,20 @@
     cashout: ['Cashout', 'b-violet', '💸']
   };
 
+  /* Journal d'un pari (js/regles.js) : des réponses d'un geste, jamais obligatoires.
+     pq : pourquoi ce pari ; prep : quand il a été décidé ; base : sur quoi il repose
+     (plusieurs réponses) ; recul : avec le recul, une fois le match fini. */
+  var JOURNAL = {
+    pq: { analyse: 'Analyse', value: 'Cote trop haute', intuition: 'Intuition', suivi: 'Parieur suivi', fun: 'Pour vibrer' },
+    prep: { prepare: 'Prévu à l\'avance', moment: 'Sur le moment' },
+    base: { forme: 'Forme', h2h: 'Face-à-face', terrain: 'Surface, terrain', stats: 'Stats', infos: 'Blessures, compos', vu: 'Je l\'ai vu jouer', matchup: 'MatchUp' },
+    recul: { oui: 'Je le referais', non: 'Hors de mon plan', emotion: 'Coup de l\'émotion' }
+  };
+  /* Surfaces d'un match de tennis, telles qu'on les choisit et les affiche. */
+  var SURFACES = { Hard: 'Dur', HardIn: 'Dur (salle)', Clay: 'Terre battue', Grass: 'Gazon', Carpet: 'Moquette' };
+
   BK.U = {
+    JOURNAL: JOURNAL, SURFACES: SURFACES,
     esc: esc, uid: uid, num: num, money: money, signMoney: signMoney, pct: pct, odds: odds, fr: fr,
     cls: cls, pcls: pcls, today: today, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
     normName: normName, lastName: lastName, BOOKS: BOOKS, books: books, SPORTS: SPORTS, STATUS: STATUS

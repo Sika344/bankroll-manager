@@ -13,6 +13,11 @@
    tennis portent la photo du match MatchUp (ce que Premium ajoute), et le
    segment « dans le sens de la value MatchUp » ne compte que 3 paris, donc
    aucun pourcentage n'est affiché : une démo ne fabrique pas de track record.
+
+   Le parieur de l'exemple tient aussi un journal : deux stratégies avec leurs
+   règles, des étiquettes, le pourquoi de ses paris, une petite black list.
+   Tout aussi fictif : choisi pour un cas parlant (les paris préparés font un
+   peu mieux que ceux pris sur le moment).
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -51,8 +56,9 @@
   // score : « 2-1 » ; égalité tranchée en prolongation / aux tirs au but : « 3-3 A » ;
   // duel (MMA…) : « A », « B » ou « X » (nul) ; null : match à venir.
   // o : clôture (cote de clôture), live, boost (cote d'origine), cash (montant
-  // encaissé), capture (ajouté par capture d'écran), joueur (pari sur un joueur :
-  // ce qu'il a fait, {oui} ou {n}).
+  // encaissé), sans (ce que le pari encaissé aurait donné), cashback (remboursé
+  // par le site), capture (ajouté par capture d'écran), joueur (pari sur un
+  // joueur : ce qu'il a fait, {oui} ou {n}).
   // [jour, sport, compétition, événement, score, marché, cote, mise, bookmaker, o]
   var DEMBELE = 'Ousmane Dembélé', WEMBY = 'Victor Wembanyama';
   var AUTRES = [
@@ -77,11 +83,11 @@
     [-35, 'Football', 'Ligue 1', 'Rennes - Nice', '1-1', { type: 'res', side: 'X' }, 3.30, 5, 'PMU', { cloture: 3.10 }],
     [-33, 'MMA', 'UFC', 'Benoît Saint-Denis - Renato Moicano', 'A', { type: 'winner', side: 'A' }, 1.50, 15, 'Winamax'],
     [-31, 'Football', 'Liga', 'Atlético Madrid - Villarreal', '1-0', { type: 'team_total', side: 'A', ou: 'over', line: 1.5 }, 2.20, 10, 'Betclic', { capture: 1 }],
-    [-28, 'Football', 'Ligue 1', 'Marseille - Rennes', '2-2', { type: 'res', side: 'A' }, 2.00, 15, 'Winamax', { cash: 21 }],
+    [-28, 'Football', 'Ligue 1', 'Marseille - Rennes', '2-2', { type: 'res', side: 'A' }, 2.00, 15, 'Winamax', { cash: 21, sans: 'lost' }],
     [-27, 'Football', 'Premier League', 'Tottenham - Newcastle', '1-3', { type: 'btts', yes: true }, 1.65, 15, 'Unibet', { cloture: 1.70 }],
     [-26, 'Hockey', 'NHL', 'Edmonton Oilers - Colorado Avalanche', '2-4', { type: 'res', side: 'A' }, 2.10, 10, 'Betclic'],
     [-25, 'Basketball', 'NBA', 'Golden State Warriors - Phoenix Suns', '121-117', { type: 'total', ou: 'over', line: 229.5 }, 1.90, 10, 'Winamax', { cloture: 1.95, live: 1 }],
-    [-22, 'Football', 'Ligue 1', 'Lyon - Strasbourg', '2-2', { type: 'res', side: 'A' }, 1.80, 15, 'PMU', { cloture: 1.86 }],
+    [-22, 'Football', 'Ligue 1', 'Lyon - Strasbourg', '2-2', { type: 'res', side: 'A' }, 1.80, 15, 'PMU', { cloture: 1.86, cashback: 5 }],
     [-21, 'Basketball', 'NBA', 'San Antonio Spurs - Houston Rockets', '114-106', { type: 'p_pts', player: WEMBY, ou: 'over', line: 24.5 }, 1.87, 10, 'Unibet', { cloture: 1.80, joueur: { n: 31 } }],
     [-20, 'Rugby', 'Top 14', 'Stade Français - Toulon', '18-23', { type: 'res', side: 'B' }, 2.25, 10, 'Betclic', { cloture: 2.10 }],
     [-17, 'Football', 'Bundesliga', 'Borussia Dortmund - RB Leipzig', '2-1', { type: 'total', ou: 'over', line: 3.5 }, 2.40, 10, 'Unibet', { cloture: 2.30 }],
@@ -147,6 +153,8 @@
       source: o.capture ? 'ocr' : 'manual', selections: legs
     };
     if (o.cloture) b.closingOdds = o.cloture;
+    if (o.cashback) b.cashback = o.cashback;
+    if (o.sans) b.sansCashout = o.sans;
     if (o.live) b.isLive = true;
     if (o.boost) { b.isBoost = true; b.baseOdds = o.boost; }
     if (o.cash && agg) { b.status = 'cashout'; b.cashoutAmount = o.cash; b.selections = legs.map(function (s) { return Object.assign({}, s, { result: 'pending', settle: null }); }); }
@@ -187,6 +195,37 @@
     };
   }
 
+  /* ── Journal, stratégies, black list ──────────────────────────────────── */
+  function fiches(today) {
+    var f = function (id, j, o) { return Object.assign({ kind: 'mvt', id: 'demo-fiche-' + id, date: U.addDays(today, j), createdAt: U.addDays(today, j) + 'T09:00:00.000Z' }, o); };
+    return [
+      f('foot', -60, { type: 'strat', nom: 'Favoris foot', sport: 'Football', max: 2.1, mise: 2, simple: true, avant: true, but: 50, note: 'Le favori à moins de 2,10, jamais plus de 2 unités.' }),
+      f('tennis', -60, { type: 'strat', nom: 'Outsiders tennis', sport: 'Tennis', min: 2.1, mise: 1, simple: true, avant: true, but: 50, note: 'Quand la surface avantage l\'outsider.' }),
+      f('real', -7, { type: 'noir', nom: 'Real Madrid', sport: 'Football', note: 'Je le surcote à chaque fois' }),
+      f('rune', -10, { type: 'noir', nom: 'Holger Rune', sport: 'Tennis', min: 2.5, note: 'Seulement si la cote paie le risque' })
+    ];
+  }
+  // Paris AUTRES (par leur rang) pris sur le moment, suivis d'un tipster, sans journal ; regrets et coups de l'émotion.
+  var MOMENT = [1, 6, 7, 15, 16, 19, 20, 23, 24, 26, 30, 31, 32, 34, 35, 36, 37, 39, 40], SUIVI = [3, 10, 17, 30, 35], MUET = [0, 5], EMOTION = [15, 34], REGRET = [23, 30, 32, 36];
+  /** Étiquettes, journal et proba d'un pari de l'exemple. genre : 'tennis', 'sport' ou 'combi' ; i : son rang. */
+  function journal(b, genre, i) {
+    var s = b.selections[0], mk = s.mk || {}, sport = genre === 'sport', cote = b.totalOdds || s.odds, dans = function (l) { return sport && l.indexOf(i) !== -1; };
+    var foot = sport && s.sport === 'Football', vite = genre === 'combi' || dans(MOMENT), tags = [];
+    if (foot && ['res', 'dc', 'dnb', 'hcp'].indexOf(mk.type) !== -1 && (!vite || mk.type === 'dnb') && cote < 2.3 + (vite ? 1 : 0)) tags.push('Favoris foot');
+    if (genre === 'tennis' && mk.type === 'winner' && cote >= 2.1) tags.push('Outsiders tennis');
+    if (mk.player) tags.push('Joueurs');
+    if (foot && (mk.type === 'total' || mk.type === 'btts')) tags.push('Buts');
+    if (tags.length) b.tags = tags;
+    if (dans(SUIVI)) b.tipster = 'Tipster basket';
+    if (dans(MUET) || genre === 'tennis' && i === 4) return;
+    var pq = dans(SUIVI) ? 'suivi' : b.isLive || genre === 'combi' ? 'fun' : vite ? 'intuition' : tags[0] === 'Outsiders tennis' ? 'value' : 'analyse';
+    b.journal = { pq: pq, prep: vite ? 'moment' : 'prepare',
+      base: genre === 'tennis' ? ['terrain', 'matchup'] : mk.player ? ['forme'] : foot ? (i % 2 ? ['forme', 'infos'] : ['stats', 'h2h']) : ['stats'] };
+    if (b.status !== 'pending' && (i % 2 === 0 || dans(REGRET) || dans(EMOTION))) b.journal.recul = dans(EMOTION) ? 'emotion' : dans(REGRET) ? 'non' : 'oui';
+    // Sa proba, sur les paris analysés : celle de la cote, plus ou moins quelques points.
+    if (pq === 'analyse' || pq === 'value') b.estimatedProb = Math.min(85, Math.round(100 / cote + [3, -1, 5, 1, 2][i % 5]));
+  }
+
   function build() {
     var today = U.today(), now = Date.now(), bets = [];
     TENNIS.forEach(function (p, i) { bets.push(tennis(p, i, today, now)); });
@@ -213,7 +252,16 @@
       mv('fw', -20, 'freebet', 'Winamax', 10, 'Offre de bienvenue', { expire: U.addDays(today, 9) }),
       mv('fu', -3, 'freebet', 'Unibet', 5, 'Pari remboursé', { expire: U.addDays(today, 2) })
     ];
-    return { settings: { initialBankroll: 500, unitValue: 10, currency: 'EUR', initialized: true, maxStakePct: 5, lossStreakAlert: 5 }, bets: bets, mvts: mvts };
+    bets.forEach(function (b) { var m = /^demo-(\w+)-(\d+)$/.exec(b.id); journal(b, m[1], +m[2]); });
+    // La bankroll juste avant chaque pari : la mise en % de l'époque, pas d'aujourd'hui.
+    var ordre = bets.slice().sort(function (a, b) { return a.betDate.localeCompare(b.betDate); });
+    ordre.forEach(function (b) {
+      var avant = ordre.filter(function (x) { return x.settledAt && x.betDate < b.betDate; }).map(BK.Store.normalizeBet);
+      var bk = 500 + mvts.filter(function (m) { return m.date < b.betDate; }).reduce(function (a, m) { return a + BK.Stats.fluxOf(m); }, 0) + avant.reduce(function (a, x) { return a + BK.Stats.betProfit(x); }, 0);
+      b.bankrollBefore = +bk.toFixed(2);
+      b.stakePercent = +(b.stake / bk * 100).toFixed(2);
+    });
+    return { settings: { initialBankroll: 500, unitValue: 10, currency: 'EUR', initialized: true, maxStakePct: 5, lossStreakAlert: 5 }, bets: bets, mvts: mvts.concat(fiches(today)) };
   }
 
   BK.Demo = { build: build };

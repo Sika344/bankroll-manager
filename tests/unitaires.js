@@ -24,7 +24,7 @@ const brut = x => JSON.parse(JSON.stringify(x));
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Charge config, core, sports, markets, settle, stats, prog, store, import et ocr. reponses(methode, corps) →
+ * Charge les scripts qui se passent d'écran (du calcul et du magasin). reponses(methode, corps) →
  * {status, data} : le faux serveur. Renvoie {BK, envois, ls}.
  */
 function site(reponses, reglages, o) {
@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -1619,6 +1619,332 @@ essai('plusieurs bankrolls : chiffres de chacune, vue d\'ensemble = somme, nouve
   const vide = S.addBankroll({ nom: 'Essai', initial: 50 });
   S.deleteBankroll(vide.id);
   assert.deepEqual([S.multi(), S.state.settings.initialBankroll], [false, 1250]);
+});
+
+/* ── Unités, étiquettes, journal, cash-out, cashback ─────────────────────── */
+/** Un pari de tennis ou de foot, réglé ou non, pour les essais ci-dessous. */
+const tennis = (id, qui, contre, cote, statut, jour, o) => Object.assign({ id, betDate: jour, eventDate: jour, bookmaker: 'Winamax', stake: 10, status: statut, settledAt: statut === 'pending' ? null : jour + 'T20:00:00.000Z',
+  selections: [{ sport: 'Tennis', comp: 'Rome', event: qui + ' - ' + contre, pick: qui, market: 'Vainqueur du match', mk: { type: 'winner', side: 'A' }, odds: cote }] }, o);
+const rond = (x, n) => +(+x).toFixed(n == null ? 2 : n);
+
+essai('unité en % de la bankroll : elle suit la bankroll, et chaque pari garde celle de son époque', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 1000, unitValue: 25 });
+  assert.equal(ST.unite(S.state), 25, 'par défaut : une somme fixe');
+  assert.equal(ST.profitUnites({ settings: {}, bets: [], mvts: [] }), null, 'pas d\'unité réglée : pas de chiffre');
+  S.saveSettings({ unitMode: 'pct', unitPct: '1' });
+  assert.equal(ST.unite(S.state), 10, '1 % de 1 000 €');
+  S.addBet(tennis('unite0001', 'Alcaraz', 'Ruud', 2, 'won', '2026-12-01', { stake: 100 }));
+  assert.equal(ST.unite(S.state), 11, '1 % de 1 100 €');
+  assert.equal(S.state.bets[0].bankrollBefore, 1000, 'photo de la bankroll à la prise du pari');
+  assert.equal(rond(ST.profitUnites(S.state)), 10, '+100 € quand l\'unité valait 10 €');
+  // Réglages propres : bornes, valeurs absurdes.
+  S.saveSettings({ unitMode: 'n\'importe', unitPct: -3, maxExposurePct: 250, maxBetsDay: 2.4 });
+  const r = S.state.settings;
+  assert.deepEqual(brut([r.unitMode, r.unitPct, r.maxExposurePct, r.maxBetsDay]), ['fixe', 1, 100, 2]);
+  S.saveSettings({ maxExposurePct: 0, maxBetsDay: '' });
+  assert.deepEqual(brut([S.state.settings.maxExposurePct, S.state.settings.maxBetsDay]), [null, null], 'vide : pas de limite');
+});
+
+essai('pari : étiquettes, journal, cashback et « sans cash-out » sont gardés propres ; un vieux pari ne gagne aucun champ', () => {
+  const { BK } = site(), S = BK.Store;
+  S.boot(null);
+  const n = S.normalizeBet(tennis('champs001', 'Zverev', 'Musetti', 1.8, 'lost', '2026-12-01', {
+    tags: ['  Terre   battue ', 'terre battue', 'Value', '', null, 'a', 'b', 'c', 'd'], cashback: '5,5', sansCashout: 'won',
+    journal: { pq: 'analyse', prep: 'demain', base: ['forme', 'forme', 'lune', 'h2h'], recul: 'oui', autre: 1 } }));
+  assert.deepEqual(brut(n.tags), ['Terre battue', 'Value', 'a', 'b', 'c', 'd'], 'sans doublon, six au plus');
+  assert.equal(n.cashback, 5.5);
+  assert.equal(n.sansCashout, undefined, 'seulement pour un pari encaissé avant la fin');
+  assert.deepEqual(brut(n.journal), { pq: 'analyse', base: ['forme', 'h2h'], recul: 'oui' }, 'réponses connues seulement');
+  assert.equal(S.normalizeBet(tennis('champs002', 'A', 'B', 2, 'cashout', '2026-12-01', { cashoutAmount: 12, sansCashout: 'lost' })).sansCashout, 'lost');
+  const nu = S.normalizeBet(tennis('champs003', 'A', 'B', 2, 'lost', '2026-12-01', { cashback: 0, journal: {}, tags: [] }));
+  assert.deepEqual(['tags', 'journal', 'cashback', 'sansCashout'].filter(k => k in nu), []);
+  // Une ligne à la main garde sa surface et son niveau ; ailleurs qu'au tennis, ces mots n'ont pas de sens.
+  const sel = o => S.normalizeBet({ selections: [Object.assign({ sport: 'Tennis', event: 'A - B', odds: 2 }, o)] }).selections[0];
+  assert.deepEqual([sel({ surface: 'Clay', cat: 'C' }).surface, sel({ surface: 'Clay', cat: 'C' }).cat], ['Clay', 'C']);
+  assert.ok(!sel({ surface: 'Lune' }).surface && !sel({ sport: 'Football', surface: 'Clay' }).surface);
+});
+
+essai('cashback et cash-out : le profit les compte, et le site sait dire ce qu\'il aurait été sans', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 100 });
+  S.addBet(tennis('cash00001', 'A', 'B', 2, 'lost', '2026-12-01', { cashback: 4 }));
+  S.addBet(tennis('cash00002', 'A', 'B', 2, 'won', '2026-12-02'));
+  S.addBet(tennis('cash00003', 'A', 'B', 3, 'pending', '2026-12-03', { cashback: 9 }));
+  assert.equal(ST.betProfit(S.state.bets.find(b => b.id === 'cash00001')), -6, 'perdu 10 €, 4 € rendus');
+  assert.equal(ST.betProfit(S.state.bets.find(b => b.id === 'cash00003')), 0, 'rien tant qu\'il n\'est pas réglé');
+  assert.equal(ST.currentBankroll(S.state), 104);
+  assert.deepEqual(brut(ST.cashbacks(S.state)), { n: 1, total: 4, profit: 4, sans: 0 });
+  // Deux cash-out : un qui sauve la mise, un qui coûte ; un troisième sans réponse n'entre pas dans l'écart.
+  S.addBet(tennis('cash00004', 'A', 'B', 2, 'cashout', '2026-12-04', { cashoutAmount: 12, sansCashout: 'lost' }));
+  S.addBet(tennis('cash00005', 'A', 'B', 3, 'cashout', '2026-12-05', { cashoutAmount: 15, sansCashout: 'won' }));
+  S.addBet(tennis('cash00006', 'A', 'B', 3, 'cashout', '2026-12-06', { cashoutAmount: 11 }));
+  const c = ST.cashouts(S.state);
+  assert.deepEqual(brut([c.n, c.encaisse, c.connus, c.sans, c.ecart, c.gagnants, c.attente.map(b => b.id)]), [3, 8, 2, 10, -3, 1, ['cash00006']]);
+});
+
+essai('fiches (black list, stratégies) : gardées avec le compte, jamais comptées comme de l\'argent ; renommer une stratégie renomme ses paris', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 200 });
+  const z = S.saveFiche({ type: 'noir', nom: '  Alexander   Zverev ', sport: 'tennis', min: '1,60', note: 'Je le surcote' });
+  assert.deepEqual(brut([z.kind, z.type, z.nom, z.sport, z.min, z.note]), ['mvt', 'noir', 'Alexander Zverev', 'Tennis', 1.6, 'Je le surcote']);
+  const t = S.saveFiche({ type: 'strat', nom: 'Terre battue', sport: 'Tennis', surface: 'Clay', min: 2.5, max: 1.5, mise: '1', but: 50, simple: true });
+  assert.deepEqual(brut([t.surface, t.min, t.max, t.mise, t.but, t.simple, t.avant]), ['Clay', 1.5, 2.5, 1, 50, true, false], 'cotes à l\'envers : remises dans l\'ordre');
+  assert.equal(S.saveFiche({ type: 'strat', nom: 'Foot', sport: 'Football', surface: 'Clay' }).surface, null);
+  assert.throws(() => S.saveFiche({ type: 'noir', nom: '  ' }), e => e.code === 'nom');
+  assert.throws(() => S.saveFiche({ type: 'depot', nom: 'x' }));
+  assert.deepEqual([S.fiches('noir').length, S.fiches('strat').length, S.vraisMvts(S.state.mvts).length], [1, 2, 0]);
+  assert.equal(ST.currentBankroll(S.state), 200);
+  assert.equal(S.essai().utilises, 0);
+  // Modifiée : même fiche, même date d'ajout.
+  const z2 = S.saveFiche({ id: z.id, min: null, note: 'Jamais en finale' });
+  assert.deepEqual(brut([z2.id, z2.createdAt, z2.nom, z2.min, S.fiches('noir').length]), [z.id, z.createdAt, 'Alexander Zverev', null, 1]);
+  S.addBet(tennis('tags00001', 'A', 'B', 2, 'won', '2026-12-01', { tags: ['terre BATTUE', 'Value'] }));
+  S.addBet(tennis('tags00002', 'A', 'B', 2, 'won', '2026-12-01', { tags: ['Value'] }));
+  assert.equal(S.renommerTag('Terre battue', 'Ocre'), 1);
+  assert.deepEqual(brut(S.state.bets.find(b => b.id === 'tags00001').tags), ['Ocre', 'Value']);
+  assert.equal(S.renommerTag('value', ''), 2, 'vers rien : l\'étiquette disparaît');
+  assert.deepEqual(brut(S.state.bets.map(b => b.tags || [])), [['Ocre'], []]);
+  // Sauvegarde et reprise : les fiches suivent, sans doublon.
+  const sauv = JSON.parse(JSON.stringify(S.exportData()));
+  const b2 = site().BK;
+  b2.Store.boot(null);
+  b2.Store.importData(sauv); b2.Store.importData(sauv);
+  assert.deepEqual(brut([b2.Store.fiches('noir').map(f => f.nom), b2.Store.fiches('strat').map(f => f.nom).sort()]), [['Alexander Zverev'], ['Foot', 'Terre battue']]);
+});
+
+essai('fiches et compte : envoyées dans la même file que les mouvements, relues à l\'identique', async () => {
+  const compte = {};
+  const { BK } = site((methode, corps) => {
+    if (methode === 'GET') return { status: 200, data: etat({ acces: true, bets: [], mouvements: Object.keys(compte).map(id => ({ id, data: compte[id] })) }) };
+    if (corps.op === 'upsert') corps.bets.forEach(x => { compte[x.id] = x.data; });
+    if (corps.op === 'delete') corps.ids.forEach(id => { delete compte[id]; });
+    return { status: 200, data: { ok: true } };
+  }), S = BK.Store;
+  S.boot(null);
+  await S.connect('u1');
+  const f = S.saveFiche({ type: 'noir', nom: 'Real Madrid', sport: 'Football' }), t = S.saveFiche({ type: 'strat', nom: 'Ocre', sport: 'Tennis', max: 2 });
+  await S.flush();
+  assert.deepEqual(brut(Object.keys(compte).map(id => [compte[id].kind, compte[id].type, compte[id].nom]).sort()), [['mvt', 'noir', 'Real Madrid'], ['mvt', 'strat', 'Ocre']]);
+  // Un autre appareil les retrouve, sans qu'elles comptent comme des mouvements d'argent.
+  const b = site(m => (m === 'GET' ? { status: 200, data: etat({ acces: true, bets: [], mouvements: Object.keys(compte).map(id => ({ id, data: compte[id] })) }) } : { status: 200, data: { ok: true } })).BK.Store;
+  b.boot(null);
+  await b.connect('u1');
+  assert.deepEqual(brut([b.fiches('noir').map(x => x.nom), b.fiches('strat').map(x => [x.nom, x.max]), b.vraisMvts(b.state.mvts).length]), [['Real Madrid'], [['Ocre', 2]], 0]);
+  S.deleteMvt(f.id);
+  await S.flush();
+  assert.deepEqual(Object.keys(compte), [t.id]);
+});
+
+/* ── Tournois de tennis ──────────────────────────────────────────────────── */
+essai('tournois : surface, niveau et circuit lus dans le nom ; ce qui n\'est pas sûr reste vide', () => {
+  const { BK } = site(), T = BK.Tournois, l = n => { const x = T.lire(n); return [x.surface, x.cat, x.circuit]; };
+  assert.deepEqual(brut(l('Roland-Garros')), ['Clay', 'G', null]);
+  assert.deepEqual(brut(l('Wimbledon 2026')), ['Grass', 'G', null]);
+  assert.deepEqual(brut(l('ATP Rome')), ['Clay', 'M', 'ATP']);
+  assert.deepEqual(brut(l('Rolex Paris Masters')), ['HardIn', 'M', 'ATP']);
+  assert.deepEqual(brut(l('China Open - Beijing')), ['Hard', null, null], '500 chez les hommes, 1000 chez les femmes : pas deviné');
+  assert.deepEqual(brut(l('WTA China Open')), ['Hard', 'M', 'WTA']);
+  assert.deepEqual(brut(l('Mercedes Cup - Stuttgart')), [null, null, null], 'gazon chez les hommes, terre chez les femmes');
+  assert.deepEqual(brut(l('ATP Stuttgart')), ['Grass', '250', 'ATP']);
+  assert.deepEqual(brut(l('W35 Pune')), [null, 'I', 'ITF']);
+  assert.deepEqual(brut(l('Brest Challenger')), [null, 'C', 'CH']);
+  assert.deepEqual(brut(l('ATP 250 de Lyon')), [null, '250', 'ATP']);
+  assert.deepEqual(brut(l('Rome')), ['Clay', 'M', null]);
+  assert.deepEqual(brut(l('')), [null, null, null]);
+  assert.deepEqual(brut(l('Ligue 1')), [null, null, null]);
+  // Une ligne : la photo MatchUp, puis le choix de l'abonné, puis le nom du tournoi.
+  const f = s => T.fiche(s);
+  assert.equal(f({ mu: { surface: 'Hard', indoor: true, tournament: 'Swiss Indoors Basel', circuit: 'ATP' } }).surface, 'HardIn');
+  assert.equal(f({ comp: 'Rome', surface: 'Hard' }).surface, 'Hard');
+  assert.equal(f({ comp: 'Rome' }).surface, 'Clay');
+});
+
+/* ── Statistiques nouvelles ──────────────────────────────────────────────── */
+essai('découpages : surface, niveau, favori ou outsider, étiquettes, journal, value annoncée', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats;
+  S.boot(null);
+  S.addBet(tennis('coupe0001', 'A', 'B', 1.6, 'won', '2026-12-01', { tags: ['Ocre', 'Value'], journal: { pq: 'analyse', prep: 'prepare', base: ['forme', 'h2h'] }, estimatedProb: 70 }));
+  S.addBet(tennis('coupe0002', 'A', 'B', 2.4, 'lost', '2026-12-02', { tags: ['Ocre'], journal: { pq: 'intuition', prep: 'moment' }, estimatedProb: 40 }));
+  S.addBet({ id: 'coupe0003', betDate: '2026-12-03', stake: 10, status: 'won', selections: [{ sport: 'Football', comp: 'Ligue 1', event: 'Paris SG - Lyon', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 }] });
+  const d = k => ST.split(S.state, k).map(r => [r.key, r.n]);
+  assert.deepEqual(brut(d('surface')), [['Terre battue', 2]], 'le foot n\'a pas de surface');
+  assert.deepEqual(brut(d('cat')), [['Masters / WTA 1000', 2]]);
+  assert.deepEqual(brut(d('favori')), [['Favoris (cote sous 2,00)', 1], ['Outsiders (2,00 et plus)', 1]], 'un total de buts n\'est ni l\'un ni l\'autre');
+  assert.deepEqual(brut(d('tag')).sort(), [['Ocre', 2], [ST.SANS_TAG, 1], ['Value', 1]].sort());
+  assert.deepEqual(brut(d('pq')), [['Analyse', 1], ['Intuition', 1]]);
+  assert.deepEqual(brut(d('base')).sort(), [['Face-à-face', 1], ['Forme', 1]]);
+  assert.deepEqual(brut(d('edge')), [['Value nette (5 % et plus)', 1], ['Sans value', 1]]);
+  assert.equal(rond(ST.edgeDe({ estimatedProb: 0.5, totalOdds: 2.2 })), 0.1, 'une proba notée 0,5 ou 50 : la même chose');
+});
+
+essai('tri par période, sport, stratégie et compétition ; courbe sur 7 jours, 30 jours…', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats, J = BK.U.today(), avant = n => BK.U.addDays(J, -n);
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 100 });
+  S.addBet(tennis('per000001', 'A', 'B', 2, 'won', avant(40), { tags: ['Ocre'] }));
+  S.addBet(tennis('per000002', 'A', 'B', 2, 'lost', avant(10)));
+  S.addBet(tennis('per000003', 'A', 'B', 3, 'won', avant(2), { tags: ['Ocre'] }));
+  const n = f => ST.filtrer(S.state, f).bets.map(b => b.id.slice(-1)).sort().join('');
+  assert.equal(n({}), '123');
+  assert.equal(n({ periode: 'j7' }), '3');
+  assert.equal(n({ periode: 'j30' }), '23');
+  assert.equal(n({ periode: 'du:' + avant(41) + ':' + avant(10) }), '12');
+  assert.equal(n({ periode: 'du::' + avant(39) }), '1', 'une seule borne suffit');
+  assert.equal(n({ tag: 'ocre' }), '13');
+  assert.equal(n({ tag: ST.SANS_TAG }), '2');
+  assert.equal(n({ sport: 'Football' }), '');
+  assert.equal(n({ comp: 'Rome', periode: 'j7' }), '3');
+  assert.deepEqual(brut(ST.bornes('m:2026-02')), { de: '2026-02-01', a: '2026-02-31' });
+  assert.deepEqual(brut(ST.bornes('j7', '2026-12-22')), { de: '2026-12-16', a: null }, 'sept jours, aujourd\'hui compris');
+  const c = ST.curve(S.state), k = x => { const r = ST.courbeDepuis(c, x); return [r.n, r.gain, r.pts.map(p => p.value)]; };
+  assert.deepEqual(brut(k(0)), [3, 20, [100, 110, 100, 120]]);
+  assert.deepEqual(brut(k(7)), [1, 20, [100, 120]], 'la bankroll juste avant, puis les sept jours');
+  assert.deepEqual(brut(k(1)), [0, 0, [120]]);
+  assert.deepEqual(brut(ST.maxRise(c)), { value: 20, pct: 20 });
+});
+
+essai('ta proba face à la réalité : par tranche annoncée, paris gagnés ou perdus seulement', () => {
+  const { BK } = site(), S = BK.Store;
+  S.boot(null);
+  [[55, 'won'], [52, 'lost'], [0.58, 'won'], [75, 'lost'], [60, 'void'], [null, 'won'], [30, 'pending']].forEach((x, i) =>
+    S.addBet(tennis('calib000' + i, 'A', 'B', 2, x[1], '2026-12-0' + (i + 1), { estimatedProb: x[0] })));
+  const c = BK.Stats.calibration(S.state);
+  assert.deepEqual(brut([c.n, c.annonce, c.reel]), [4, 60, 50]);
+  assert.deepEqual(brut(c.rows.map(r => [r.k, r.n, rond(r.annonce), rond(r.reel)])), [['50 à 60 %', 3, 55, 66.67], ['70 % et plus', 1, 75, 0]]);
+});
+
+/* ── Black list, stratégies, discipline ──────────────────────────────────── */
+essai('black list : le bon nom et lui seul, une cote minimale, et les paris pris malgré la liste', () => {
+  const { BK } = site(), S = BK.Store, R = BK.Regles;
+  S.boot(null);
+  S.saveFiche({ type: 'noir', nom: 'Zverev', sport: 'Tennis', min: 1.8, date: '2026-12-10' });
+  S.saveFiche({ type: 'noir', nom: 'PSG', sport: 'Football', date: '2026-12-10' });
+  const de = (sel, o) => { const x = R.noirDe(sel, o || {}); return x && [x.f.nom, x.ok]; };
+  const joue = (qui, cote, contre) => ({ sport: 'Tennis', event: qui + ' - ' + (contre || 'Musetti'), mk: { type: 'winner', side: 'A' }, odds: cote });
+  assert.deepEqual(brut(de(joue('Alexander Zverev', 1.5))), ['Zverev', false]);
+  assert.deepEqual(brut(de(joue('Zverev A.', 1.9))), ['Zverev', true], 'la cote atteint le minimum');
+  assert.equal(de(joue('Musetti', 1.5, 'Alexander Zverev')), null, 'jouer CONTRE lui est permis');
+  assert.equal(de({ sport: 'Football', event: 'Zverev FC - Lyon', mk: { type: 'res', side: 'A' }, odds: 2 }), null, 'autre sport');
+  assert.deepEqual(brut(de({ sport: 'Football', event: 'Paris Saint-Germain - Lyon', mk: { type: 'res', side: 'A' }, odds: 1.4 })), ['PSG', false], 'surnom d\'une équipe');
+  assert.equal(de({ sport: 'Football', event: 'Paris FC - Lyon', mk: { type: 'res', side: 'A' }, odds: 1.4 }), null);
+  assert.equal(de({ sport: 'Football', event: 'Paris Saint-Germain - Lyon', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.7 }), null, 'un total ne joue aucun camp');
+  // Prénoms : l'initiale doit être la bonne.
+  assert.equal(R.memeNom('Mischa Zverev', 'Alexander Zverev', 'Tennis'), false);
+  assert.equal(R.memeNom('A. Zverev', 'Alexander Zverev', 'Tennis'), true);
+  // Pris après l'ajout à la liste (jour du pari), sous la cote mini ; les paris d'avant ne comptent pas, même rentrés plus tard.
+  S.addBet(tennis('noir00001', 'Alexander Zverev', 'Ruud', 1.5, 'lost', '2026-12-05'));
+  S.addBet(tennis('noir00002', 'Alexander Zverev', 'Ruud', 1.5, 'lost', '2026-12-12'));
+  S.addBet(tennis('noir00003', 'Alexander Zverev', 'Ruud', 1.9, 'won', '2026-12-13'));
+  const b = R.bilanNoir(S.fiches('noir').find(f => f.nom === 'Zverev'), S.state);
+  assert.deepEqual(brut([b.g.n, rond(b.g.profit), b.malgre.n, rond(b.malgre.profit)]), [3, -11, 1, -10]);
+});
+
+essai('alertes à la saisie : black list, règles d\'une stratégie, part de bankroll en jeu, paris du jour', () => {
+  const { BK } = site(), S = BK.Store, R = BK.Regles, J = BK.U.today();
+  BK.UI = { ico: () => '' };
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 1000, unitValue: 10, maxExposurePct: 10, maxBetsDay: 2 });
+  S.saveFiche({ type: 'noir', nom: 'Zverev', sport: 'Tennis', min: 1.8, note: 'Je le <b>surcote</b>' });
+  S.saveFiche({ type: 'strat', nom: 'Terre battue', sport: 'Tennis', surface: 'Clay', min: 1.5, max: 2.5, mise: 1, simple: true, avant: true });
+  const txt = d => R.alertes(Object.assign({ bankroll: 1000, attente: 0, tags: [], stake: 10, betDate: J }, d)).replace(/<[^>]*>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  const sel = o => [Object.assign({ sport: 'Tennis', comp: 'Rome', event: 'Zverev - Musetti', mk: { type: 'winner', side: 'A' }, odds: 1.6 }, o)];
+  assert.match(txt({ selections: sel() }), /^Zverev est sur ta black list sous 1,80 \(ici 1,60\)\./);
+  assert.ok(R.alertes({ selections: sel(), tags: [] }).includes('&lt;b&gt;surcote'), 'une note n\'est jamais du code');
+  assert.match(txt({ selections: sel({ odds: 1.85 }) }), /mais la cote atteint ton minimum de 1,80/);
+  assert.equal(txt({ selections: sel({ mk: { type: 'winner', side: 'B' } }) }), '');
+  const bon = sel({ mk: { type: 'winner', side: 'B' }, odds: 2 });
+  assert.equal(txt({ selections: bon, tags: ['terre battue'], totalOdds: 2 }), '', 'dans les règles : silence');
+  assert.match(txt({ selections: sel({ mk: { type: 'winner', side: 'B' }, comp: 'Wimbledon' }), tags: ['Terre battue'], totalOdds: 3, stake: 25, isLive: true }),
+    /^⚠️ Hors de « Terre battue » : gazon au lieu de terre battue, cote 3,00 au-dessus de ton maximum de 2,50, mise de 2,5 u au lieu de 1 u au plus, pari en live\.$/);
+  assert.match(txt({ selections: bon, stake: 30, attente: 80 }), /11 % de ta bankroll serait en jeu en même temps \(ta limite : 10 %\)/);
+  // Deux paris pris aujourd'hui : le troisième est signalé ; rentrer un vieux pari, non.
+  S.addBet(tennis('jour00001', 'A', 'B', 2, 'pending', J)); S.addBet(tennis('jour00002', 'A', 'B', 2, 'pending', J));
+  S.addBet(tennis('jour00003', 'A', 'B', 2, 'won', '2026-01-05'));
+  assert.match(txt({ selections: bon }), /Ce serait ton 3ᵉ pari du jour\. Ta limite : 2 paris\./);
+  assert.equal(txt({ selections: bon, betDate: '2026-01-06' }), '');
+  assert.equal(txt({ selections: bon, id: 'jour00001' }), '', 'corriger un pari ne déclenche rien');
+});
+
+essai('stratégie : résultats dans et hors des règles ; indice de discipline expliqué ligne par ligne, rien sous 15 paris', () => {
+  const { BK } = site(), S = BK.Store, R = BK.Regles;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 1000, unitValue: 10, maxStakePct: 5 });
+  S.saveFiche({ type: 'strat', nom: 'Ocre', sport: 'Tennis', max: 2.2, mise: 1, simple: true });
+  const J = n => BK.U.addDays('2026-10-01', n);
+  for (let i = 0; i < 14; i++) S.addBet(tennis('indice' + (1000 + i), 'A', 'B', i === 3 ? 3 : 2, i % 2 ? 'won' : 'lost', J(i), { tags: ['Ocre'], journal: { prep: i < 10 ? 'prepare' : 'moment', recul: i === 5 ? 'emotion' : 'oui' } }));
+  assert.equal(R.indice(S.state), null, '14 paris : pas encore');
+  S.addBet(tennis('indice2000', 'A', 'B', 2, 'lost', J(20), { stake: 40, tags: ['Ocre'] }));
+  const b = R.bilanTag('ocre', S.state);
+  assert.deepEqual(brut([b.n, b.dedans.n, b.dehors.n, rond(b.dehors.profit)]), [15, 13, 2, -20], 'une cote trop haute (+20), une mise trop forte (−40)');
+  const x = R.indice(S.state), l = k => x.lignes.find(y => y.k === k);
+  assert.equal(x.n, 15);
+  assert.deepEqual(brut([l('mises').note, l('prep').note, l('strat').note, l('recul').note, l('limite').note]), [73, 71, 87, 82, 100]);
+  assert.equal(l('noir'), undefined, 'pas de liste : pas de ligne');
+  assert.match(l('mises').dit.replace(/\u00a0/g, ' '), /^1 mise à plus de 3 fois ta mise habituelle/);
+  const p = x.lignes.reduce((a, y) => a + y.poids, 0);
+  assert.equal(x.note, Math.round(x.lignes.reduce((a, y) => a + y.note * y.poids, 0) / p), 'la note est la moyenne pondérée des lignes montrées');
+  assert.deepEqual([R.verdict(90), R.verdict(72), R.verdict(50), R.verdict(20)], ['Carré', 'Solide', 'À surveiller', 'Ça dérape']);
+});
+
+essai('journal : une réponse touchée s\'ajoute, touchée une deuxième fois s\'enlève', () => {
+  const { BK } = site(), R = BK.Regles;
+  let j = R.repondre(null, 'pq', 'analyse');
+  j = R.repondre(j, 'base', 'forme'); j = R.repondre(j, 'base', 'h2h');
+  assert.deepEqual(brut(j), { pq: 'analyse', base: ['forme', 'h2h'] });
+  j = R.repondre(j, 'base', 'forme'); j = R.repondre(j, 'pq', 'intuition');
+  assert.deepEqual(brut(j), { pq: 'intuition', base: ['h2h'] });
+  assert.equal(R.repondre(R.repondre(j, 'base', 'h2h'), 'pq', 'intuition'), null, 'vide : plus de journal');
+});
+
+/* ── Calculateur ─────────────────────────────────────────────────────────── */
+essai('calculateur : value, Kelly, cotes sans marge, mise répartie au centime, conversions de cotes', () => {
+  const { BK } = site(), O = BK.Outils;
+  assert.equal(rond(O.edge(0.53, 2.1), 3), 0.113);
+  assert.equal(rond(O.kelly(0.55, 2), 4), 0.1);
+  assert.equal(rond(O.kelly(0.55, 2, 0.25), 4), 0.025);
+  assert.deepEqual([O.kelly(0.4, 2), O.kelly(0, 2), O.kelly(1, 2), O.kelly(0.5, 1)], [0, 0, 0, 0], 'pas de value, ou des chiffres impossibles : pas de mise');
+  const m = O.sansMarge([1.9, 1.9]);
+  assert.deepEqual(brut([rond(m.marge, 4), m.probas]), [0.0526, [0.5, 0.5]]);
+  assert.equal(O.sansMarge([1.9]), null);
+  const r = O.repartir(10, [3, 4, 6]);
+  assert.equal(rond(r.mises.reduce((a, x) => a + x, 0)), 10, 'pas un centime de perdu');
+  assert.deepEqual(brut([r.mises, rond(r.retour), rond(r.gain)]), [[4.45, 3.33, 2.22], 13.33, 3.33]);
+  assert.equal(O.repartir(10, [3, 1]), null);
+  assert.deepEqual([O.fraction(2.5), O.fraction(1.8), O.fraction(1.01), O.americaine(2.5), O.americaine(1.5)], ['3/2', '4/5', '1/100', '+150', '−200']);
+  assert.deepEqual([O.lireCote('3/2', 'frac'), O.lireCote('+150', 'us'), O.lireCote('-200', 'us'), O.lireCote('40', 'pct'), O.lireCote('2,5')], [2.5, 2.5, 1.5, 2.5, 2.5]);
+  assert.deepEqual([O.lireCote('abc'), O.lireCote('3/0', 'frac'), O.lireCote('+50', 'us'), O.lireCote('100', 'pct'), O.lireCote('1')], [null, null, null, null, null]);
+});
+
+/* ── Mon profil de parieur ───────────────────────────────────────────────── */
+essai('profil : rien sous 15 paris réglés ; le type suit la façon de jouer ; un point fort dit s\'il est confirmé', () => {
+  const profil = f => {
+    const { BK } = site(), S = BK.Store;
+    S.boot(null);
+    S.saveSettings({ initialBankroll: 1000 });
+    S.importData({ bets: f(n => BK.U.addDays('2026-06-01', n)) });
+    return { BK, x: BK.Profil.lire(S.state, false), S };
+  };
+  const serie = (n, o) => jour => Array.from({ length: n }, (_, i) => { const x = o(i); return tennis('profil' + (1000 + i), x.qui || 'Alcaraz', 'Ruud', x.cote || 1.9, x.st || (i % 2 ? 'won' : 'lost'), jour(i), Object.assign({ stake: 10, stakePercent: 1 }, x.b)); });
+  assert.equal(profil(serie(14, () => ({}))).x.assez, false);
+  const type = f => profil(serie(20, f)).x.type.k;
+  assert.equal(type(() => ({})), 'specialiste', 'toujours le même sport');
+  assert.equal(type(() => ({ b: { stakePercent: 6 } })), 'fonceur');
+  assert.equal(type(() => ({ b: { isLive: true } })), 'reactif');
+  assert.equal(type(() => ({ cote: 3.2 })), 'chasseur');
+  assert.equal(type(() => ({ cote: 1.35 })), 'prudent');
+  // Alcaraz gagne presque toujours, Sinner presque jamais : les deux ressortent, dans le bon sens.
+  const { BK, x, S } = profil(serie(60, i => ({ qui: i % 2 ? 'Alcaraz' : 'Sinner', st: (i % 2 ? i % 10 !== 1 : i % 10 === 0) ? 'won' : 'lost' })));
+  assert.deepEqual(brut([x.forts[0].nom, x.forts[0].sur, x.forts[0].yield > 0, x.faibles[0].nom, x.faibles[0].sur, x.faibles[0].yield < 0]), ['Alcaraz', true, true, 'Sinner', true, true]);
+  // La force d'un point fort a toujours le signe de son yield, même quand les mises diffèrent.
+  BK.Profil.groupes(S.state, false).forEach(g => assert.ok(Math.abs(g.yield) < 1e-9 || Math.sign(g.t) === Math.sign(g.yield), g.nom));
+  const mixte = profil(serie(30, i => ({ st: i % 3 ? 'lost' : 'won', cote: i % 2 ? 1.6 : 2.4, b: { stake: i % 3 ? 5 : 40 } })));
+  mixte.BK.Profil.groupes(mixte.S.state, false).forEach(g => assert.ok(Math.sign(g.t) === Math.sign(g.yield), g.nom + ' ' + g.t + ' ' + g.yield));
+  // Un groupe qui réunit tous les paris n'apprend rien.
+  assert.ok(!BK.Profil.groupes(S.state, false).some(g => g.dim === 'sport' || g.dim === 'surface'));
 });
 
 (async () => {

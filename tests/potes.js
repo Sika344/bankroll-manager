@@ -58,7 +58,7 @@ function pari(o) {
   return Object.assign({ v: 2, id: 'pari' + String(++n).padStart(6, '0'), createdAt: t, updatedAt: t, betDate: jour(Date.now()), eventDate: jour(Date.now()), sport: 'Football', competition: 'Ligue 1',
     bookmaker: 'Winamax', betType: 'simple', selections: (o && o.sels) || [s], totalOdds: s.odds, settledOdds: null, stake: 20, stakePercent: 2, bankrollBefore: 1000,
     isLive: false, isFreebet: false, isBoost: false, baseOdds: null, status: 'pending', cashoutAmount: null, closingOdds: null, tipster: 'Secret-Tipster', confidence: 4, estimatedProb: 61,
-    notes: 'note-secrete', settledAt: null, autoSettled: false, manualLock: false, source: 'manual' }, Object.assign({}, o, { sel: undefined, sels: undefined }));
+    notes: 'note-secrete', tags: ['Strategie-secrete'], journal: { pq: 'intuition', prep: 'moment', base: ['forme'] }, settledAt: null, autoSettled: false, manualLock: false, source: 'manual' }, Object.assign({}, o, { sel: undefined, sels: undefined }));
 }
 /** Match du programme tous sports, dans h heures. */
 const ev = h => ({ id: 'oa:m' + h, sport: 'Football', comp: 'Ligue 1', key: 'soccer', start: Date.now() + h * H, day: jour(Date.now() + h * H), time: '21:00', a: 'PSG', b: 'Marseille', odds: { h2h: [1.5, 4.4, 6.2], pin: [1.53, 4.6, 6.9] }, at: iso(Date.now()), closing: null });
@@ -191,16 +191,19 @@ essai('partir : tout ce qu\'on a écrit s\'en va, le plus ancien reprend le grou
 });
 
 /* ── Le fil ──────────────────────────────────────────────────────────────── */
-essai('fil : ce qui sort d\'un pari, et rien d\'autre (notes, tipster, analyse MatchUp, euros)', async () => {
+essai('fil : ce qui sort d\'un pari, et rien d\'autre (notes, journal, stratégies, black list, tipster, analyse MatchUp, euros)', async () => {
   const a = await pote('Ana'), b = await pote('Bob'), g = await groupe('Discret', a, b);
   await B.reglages(a.id, { unitValue: 10, currency: 'EUR', initialBankroll: 98765 });
   const mu = { id: 'A1', src: 'atp', full: true, circuit: 'ATP', tournament: 'Paris Indoor', start: Date.now() + 5 * H, day: jour(Date.now() + 5 * H), pa: 'Lucas Martin', pb: 'Paolo Rossi', odds: [1.85, 1.95], mkt: [1.9, 1.92],
     pModel: [0.5612, 0.4388], pMkt: [0.51, 0.49], pElo: [0.55, 0.45], signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.0512, arch: ['Serveur', 'Contreur'], styleEdge: [0.034, -0.034], rank: [31, 44], closing: null };
   await a.pari({ sel: { mu, mk: { type: 'winner', side: 'A' }, event: 'Lucas Martin - Paolo Rossi', market: 'Vainqueur', pick: 'Lucas Martin', odds: 1.85, sport: 'Tennis', comp: 'Paris Indoor' }, stake: 25, sport: 'Tennis' });
   await a.pari({ sel: { ev: ev(4) }, stake: 15 });
-  const f = await b.cartes(g.id), texte = JSON.stringify(f);
+  await B.ecrire(a.id, 'noir000001', { kind: 'mvt', id: 'noir000001', type: 'noir', nom: 'Nom-en-liste-noire', sport: 'Football', note: 'note-de-liste', date: jour(Date.now()) });
+  await B.ecrire(a.id, 'strat00001', { kind: 'mvt', id: 'strat00001', type: 'strat', nom: 'Strategie-secrete', date: jour(Date.now()) });
+  const f = await b.cartes(g.id), texte = JSON.stringify(await b.fil(g.id));
   assert.equal(f.length, 2);
-  for (const mot of ['note-secrete', 'Secret-Tipster', '98765', 'MODERATE', '0.5612', '0.0512', 'Serveur', '0.034', 'valueSide', '4.4', '6.9', 'Winamax', 'bankroll', 'estimated', 'confidence']) assert.ok(!texte.includes(mot), mot);
+  for (const mot of ['Strategie-secrete', 'Nom-en-liste-noire', 'note-de-liste', 'journal', 'intuition', 'tags', 'cashback', 'sansCashout']) assert.ok(!texte.includes(mot), mot);
+  for (const mot of ['note-secrete', 'Secret-Tipster', '98765', 'MODERATE', '0.5612', '0.0512', 'Serveur', '0.034', 'valueSide', '4.4', '6.9', 'Winamax', 'bankroll', 'estimated', 'confidence']) assert.ok(!JSON.stringify(f).includes(mot), mot);
   const [foot, tennis] = f;
   assert.deepEqual([tennis.cote, tennis.mise, tennis.eur, tennis.book], [1.85, 2.5, undefined, undefined]);
   assert.deepEqual(tennis.sel[0], { event: 'Lucas Martin - Paolo Rossi', market: 'Vainqueur', pick: 'Lucas Martin', sport: 'Tennis', comp: 'Paris Indoor', result: 'pending', odds: 1.85, mk: { type: 'winner', side: 'A' }, debut: mu.start, ref: 'mu:atp:A1' });
@@ -486,7 +489,7 @@ essai('classement et profil : les mêmes chiffres que le site (js/stats.js), cac
   for (let i = 0; i < 90; i++) {
     const s = st[Math.floor(alea() * st.length)], cote = +(1.2 + alea() * 4).toFixed(2), jourMatch = i % 9 === 8 ? jour(Date.now() - 45 * J) : mois + '-' + String(1 + Math.floor(alea() * 28)).padStart(2, '0');
     paris.push(await b.pari({ status: s, settledAt: s === 'pending' ? null : iso(Date.now() - Math.floor(alea() * 1e6)), eventDate: jourMatch, stake: +(2 + alea() * 40).toFixed(2), totalOdds: cote, sel: { odds: cote },
-      settledOdds: alea() < 0.1 ? +(cote * 0.7).toFixed(2) : null, isFreebet: alea() < 0.15, cashoutAmount: s === 'cashout' ? +(alea() * 60).toFixed(2) : null, prive: alea() < 0.2, source: alea() < 0.2 ? 'import' : 'manual',
+      settledOdds: alea() < 0.1 ? +(cote * 0.7).toFixed(2) : null, isFreebet: alea() < 0.15, cashoutAmount: s === 'cashout' ? +(alea() * 60).toFixed(2) : null, cashback: alea() < 0.2 ? +(alea() * 8).toFixed(2) : null, prive: alea() < 0.2, source: alea() < 0.2 ? 'import' : 'manual',
       sport: ['Football', 'Tennis', 'Basketball'][Math.floor(alea() * 3)] }));
   }
   const du = paris.filter(x => BK.Stats.jourDe(x).slice(0, 7) === mois), G = BK.Stats.global({ settings: {}, bets: du, mvts: [] });

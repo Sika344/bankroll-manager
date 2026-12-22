@@ -27,7 +27,7 @@
   function cur() { return (BK.Store.state.settings || {}).currency; }
   function money(v, dec) { return U.money(v, cur(), dec); }
   function smoney(v, dec) { return U.signMoney(v, cur(), dec); }
-  function mvts(state) { return state.mvts || []; }
+  function mvts(state) { return BK.Store.vraisMvts(state.mvts); }
   function parDate(a, b) { return String(a.date).localeCompare(String(b.date)) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')); }
   function nul(v) { return Math.abs(v) < 0.005; }
 

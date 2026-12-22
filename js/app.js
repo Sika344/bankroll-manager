@@ -37,6 +37,8 @@
   /* ── Navigation ───────────────────────────────────────────────────────── */
   function go(v, push) {
     if (VIEWS.indexOf(v) === -1) v = 'dash';
+    // Changer d'onglet (bouton « retour » du téléphone compris) referme la fiche ouverte.
+    if (v !== app.view) UI.fermerFeuille();
     app.view = v;
     document.querySelectorAll('.bk-tabs [data-view]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.view === v)); });
     document.querySelectorAll('.bk-view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
@@ -231,9 +233,11 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
-  function exportCSV() {
+  /** liste : seulement ces paris (ceux affichés dans l'historique) ; sinon tous, du plus ancien au plus récent. */
+  function exportCSV(liste, partiel) {
     var cols = ['Date', 'Bookmaker', 'Type', 'Sport', 'Compétition', 'Événement', 'Marché', 'Sélection', 'Circuit', 'Surface', 'Cote', 'Cote de clôture', 'Mise', 'Statut', 'Profit',
-      'Réglé automatiquement', 'Value MatchUp', 'Freebet', 'Boost', 'Live', 'Source', 'Notes'];
+      'Réglé automatiquement', 'Value MatchUp', 'Freebet', 'Boost', 'Live', 'Source', 'Notes',
+      'Niveau', 'Tipster', 'Confiance', 'Ma proba (%)', 'Stratégies', 'Cashback', 'Pourquoi', 'Préparation', 'Appui', 'Avec le recul'];
     // Une cellule de TEXTE qui commence par = + - @ serait lue comme une formule
     // par Excel (injection CSV, via un fichier importé par exemple) : on la
     // préfixe d'une apostrophe. Les nombres (« -15,00 ») restent des nombres.
@@ -251,15 +255,18 @@
     };
     // « Points + rebonds » dans un combiné : sans espaces, pour ne pas passer pour deux sélections.
     var textes = function (s, k) { return s.map(function (x) { return s.length > 1 ? String(x[k] || '').replace(/ \+ /g, '+') : x[k]; }).join(' + '); };
-    var rows = S.state.bets.slice().sort(function (a, b) { return String(a.eventDate).localeCompare(String(b.eventDate)); }).map(function (b) {
+    var rows = (Array.isArray(liste) ? liste : S.state.bets.slice().sort(function (a, b) { return String(a.eventDate).localeCompare(String(b.eventDate)); })).map(function (b) {
+      var J = U.JOURNAL, j = b.journal || {}, tn = BK.Stats.tennis(b) || {};
       var s = b.selections || [], mu = s[0] && s[0].mu, f = s.length === 1 ? BK.Stats.follows(s[0]) : null;
       return [b.eventDate, b.bookmaker, b.betType, parLigne(s, 'sport') || b.sport, parLigne(s, 'comp') || b.competition,
-        textes(s, 'event'), textes(s, 'market'), textes(s, 'pick'), mu ? BK.MU.CIRCUIT[mu.circuit] : '',
-        mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : '', num(BK.Stats.oddsOf(b)), num(BK.Stats.closeOf(b)), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
+        textes(s, 'event'), textes(s, 'market'), textes(s, 'pick'), mu ? BK.MU.CIRCUIT[mu.circuit] : BK.Tournois.CIRCUIT[tn.circuit] || '',
+        mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : U.SURFACES[tn.surface] || '', num(BK.Stats.oddsOf(b)), num(BK.Stats.closeOf(b)), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
         num(BK.Stats.betProfit(b)), b.autoSettled ? 'oui' : 'non', f === true ? 'dans le sens' : f === false ? 'contre' : '',
-        b.isFreebet ? 'oui' : '', b.isBoost ? 'oui' : '', b.isLive ? 'oui' : '', b.source, b.notes].map(q).join(';');
+        b.isFreebet ? 'oui' : '', b.isBoost ? 'oui' : '', b.isLive ? 'oui' : '', b.source, b.notes,
+        BK.Tournois.CAT[tn.cat] || '', b.tipster === 'Perso' ? '' : b.tipster, b.confidence, num(b.estimatedProb), (b.tags || []).join(', '), num(b.cashback),
+        J.pq[j.pq], J.prep[j.prep], (j.base || []).map(function (x) { return J.base[x]; }).join(', '), J.recul[j.recul]].map(q).join(';');
     });
-    download('bankroll-' + U.today() + '.csv', '﻿' + cols.map(q).join(';') + '\n' + rows.join('\n'), 'text/csv;charset=utf-8');
+    download('bankroll-' + (partiel ? 'selection-' : '') + U.today() + '.csv', '﻿' + cols.map(q).join(';') + '\n' + rows.join('\n'), 'text/csv;charset=utf-8');
   }
 
   /* ── Actions ──────────────────────────────────────────────────────────── */
@@ -296,8 +303,13 @@
     var act = b.dataset.act;
     if (!act) return;
     try {
+      if (BK.Fiche.onClick(b) || BK.Regles.onClick(b) || (BK.Rapport && BK.Rapport.onClick(b))) return;
       switch (act) {
         case 'go':
+          UI.fermerFeuille();
+          if (b.closest('.bk-modal')) UI.closeModal();
+          // Vers un sous-onglet précis de l'Analyse (« Mon profil »).
+          if (b.dataset.ana) UI.choixAna(b.dataset.ana);
           // Vers un sous-onglet précis de l'historique (« Voir les paris en attente », « Historique »).
           if (b.dataset.htab) { UI.H.tab = b.dataset.htab; UI.H.limit = 30; }
           go(b.dataset.view);
@@ -347,12 +359,18 @@
           UI.toast(st === 'won' ? 'Pari gagné ✓' : st === 'lost' ? 'Pari perdu' : 'Pari remboursé', st === 'won' ? 'ok' : 'info');
           break;
         }
-        case 'edit': edit(b.dataset.id); break;
+        case 'edit': UI.fermerFeuille(); edit(b.dataset.id); break;
         case 'score': BK.Score.open(b.dataset.id || null); break;
         case 'del':
           if (confirm('Supprimer définitivement ce pari ?')) { S.deleteBet(b.dataset.id); UI.toast('Pari supprimé', 'info'); }
           break;
         case 'more': UI.H.limit += 60; UI.hist(); break;
+        case 'hexport': UI.histExport(); break;
+        case 'courbe': UI.setCourbe(b.dataset.v); break;
+        case 'calcul': BK.Outils.ouvrir({ onglet: 'mise' }); break;
+        case 'anareset': UI.anaReset(); break;
+        case 'profil-carte': BK.Profil.carte(); break;
+        case 'fclose': UI.fermerFeuille(); break;
         case 'hnav': UI.setHistTab(b.dataset.v); break;
         case 'hreset': UI.histReset(); break;
         case 'hfavx': UI.histSansFav(); break;
@@ -419,6 +437,7 @@
     if (BK.Potes.onSubmit(f)) return;
     var val = function (n) { var x = f.querySelector('[name="' + n + '"]'); return x ? x.value : null; };
     try {
+      if (BK.Regles.onSubmit(f)) return;
       if (f.dataset.form === 'login') {
         var btn = f.querySelector('button[type=submit]'), msg = f.querySelector('[data-z=loginmsg]');
         if (btn) btn.disabled = true;
@@ -478,7 +497,11 @@
         S.saveSettings({ initialBankroll: ini, unitValue: U.num(val('unitValue')) || 0 });
         UI.toast('Bankroll enregistrée ✓', 'ok');
       } else if (f.dataset.form === 'bankroll') {
-        S.saveSettings({ initialBankroll: U.num(val('initialBankroll')) || 0, unitValue: U.num(val('unitValue')) || 0,
+        // Unité en % : sa valeur du jour est gardée aussi (mode potes, et retour à une somme fixe).
+        var reg = { initialBankroll: U.num(val('initialBankroll')) || 0, unitMode: val('unitMode') || 'fixe', unitPct: U.num(val('unitPct')) };
+        var auj = reg.unitMode === 'pct' ? BK.Stats.unite(Object.assign({}, S.vue(), { settings: Object.assign({}, S.vue().settings, reg) })) : 0;
+        S.saveSettings({ initialBankroll: reg.initialBankroll, unitValue: auj || U.num(val('unitValue')) || 0,
+          unitMode: reg.unitMode, unitPct: reg.unitPct,
           currency: val('currency') || 'EUR', defaultBook: val('defaultBook') || '',
           customBooks: String(val('customBooks') || '').split(/[,;\n]/) });
         UI.toast('Réglages enregistrés ✓', 'ok');
@@ -495,7 +518,7 @@
         }
       } else if (f.dataset.form === 'guard') {
         S.saveSettings({ maxStakePct: U.num(val('maxStakePct')), monthlyLossLimit: U.num(val('monthlyLossLimit')),
-          lossStreakAlert: U.num(val('lossStreakAlert')) });
+          lossStreakAlert: U.num(val('lossStreakAlert')), maxExposurePct: U.num(val('maxExposurePct')), maxBetsDay: U.num(val('maxBetsDay')) });
         UI.toast('Garde-fous enregistrés ✓', 'ok');
       }
     } catch (err) { UI.toast(err.message || 'Enregistrement impossible', 'err'); }
@@ -505,9 +528,19 @@
     if (BK.Add.onInput(e)) return;
     var h = e.target && e.target.dataset && e.target.dataset.h;
     if (h && UI.H[h] !== e.target.value) { UI.H[h] = e.target.value; UI.H.limit = 30; UI.hist(); }
+    var a = e.target && e.target.dataset && e.target.dataset.a;
+    if (a) UI.setAnaFiltre(a, e.target.value);
   }
 
   function onChange(e) {
+    if (BK.Regles.onChange(e)) return;
+    // Réglages : une unité fixe, ou un pourcentage de la bankroll.
+    if (e.target && e.target.name === 'unitMode') {
+      var uf = e.target.closest('form'), pct = e.target.value === 'pct';
+      uf.querySelector('[data-z=ufixe]').classList.toggle('hide', pct);
+      uf.querySelector('[data-z=upct]').classList.toggle('hide', !pct);
+      return;
+    }
     // Offre : le prix du bouton suit la formule choisie.
     if (e.target && e.target.name === 'formule') {
       var fp = e.target.closest('form'), cp = fp && fp.querySelector('.cta-prix');
@@ -552,7 +585,7 @@
     document.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT') onInput(e); });
     document.addEventListener('change', onChange);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !$('bk-modal').hidden) UI.closeModal();
+      if (e.key === 'Escape' && !UI.fermerFeuille() && !$('bk-modal').hidden) UI.closeModal();
       // Sous-onglets de l'Analyse : les flèches passent de l'un à l'autre.
       var t = e.target;
       if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && t && t.matches && t.matches('.anav [role=tab]')) {
@@ -577,6 +610,7 @@
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }
       BK.Potes.paris(reason);
+      BK.Fiche.maj();
       majCaps();
       renderAll();
     });
