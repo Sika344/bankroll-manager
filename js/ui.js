@@ -838,32 +838,33 @@
     var f = FEM.indexOf(nom) !== -1;
     return (f && !/^[aeiouéèêh]/i.test(nom) ? 'ta ' : 'ton ') + nom.toLowerCase() + (f ? ' préférée' : ' préféré');
   }
-  // Les grands sports sont toujours au choix, joués ou pas : un compte tout tennis
-  // voit aussi où iront ses préférés foot, basket ou rugby.
-  var FAV_BASE = ['Football', 'Tennis', 'Basketball', 'Rugby'];
+  /** Les sports où tu as parié, du plus joué au moins joué ; en dernier, ceux où tout est encore en cours. */
   function favSports(S) {
     var joues = ST.split(S, 'sport').filter(function (r) { return r.key !== BK.Sports.MULTI; });
-    var vus = joues.map(function (r) { return r.key; });
-    return joues.concat(FAV_BASE.filter(function (k) { return vus.indexOf(k) === -1; }).map(function (k) { return { key: k, n: 0, vide: true }; }));
+    var vus = joues.map(function (r) { return r.key; }), attente = {};
+    S.bets.forEach(function (b) {
+      var k = b.sport || 'Autre';
+      if (b.status === 'pending' && k !== BK.Sports.MULTI && vus.indexOf(k) === -1) attente[k] = (attente[k] || 0) + 1;
+    });
+    return joues.concat(Object.keys(attente).sort(function (a, b) { return attente[b] - attente[a]; }).map(function (k) { return { key: k, n: 0, enCours: attente[k] }; }));
   }
   function favCard(S) {
     var sports = favSports(S);
-    if (!sports.length || sports[0].vide) return '';
+    if (!sports.length) return '';
     if (!sports.some(function (r) { return r.key === favSport; })) favSport = sports[0].key;
     return '<div class="card favc"><div class="card-h"><h3>' + ico('star') + 'Tes préférés</h3><span class="hint">sport par sport</span></div>' +
       '<div class="tabs2" role="group" aria-label="Sport">' + sports.map(function (r) {
-        return '<button type="button" data-act="favsport" data-sport="' + esc(r.key) + '" aria-pressed="' + (r.key === favSport) + '"' +
-          (r.vide ? ' class="vide" title="Pas encore de pari réglé en ' + esc(r.key) + '"' : '') + '>' + BK.Sports.icon(r.key) + ' ' + esc(r.key) + '</button>';
+        return '<button type="button" data-act="favsport" data-sport="' + esc(r.key) + '" aria-pressed="' + (r.key === favSport) + '">' + BK.Sports.icon(r.key) + ' ' + esc(r.key) + '</button>';
       }).join('') + '</div>' +
       '<div data-z="fav">' + favBody(S, sports.filter(function (r) { return r.key === favSport; })[0]) + '</div>' +
       '<p class="hint">Sur tes paris simples réglés (un combiné mélange plusieurs matchs). Touche un nom pour retrouver ses paris dans l\'historique.</p></div>';
   }
   function favBody(S, r) {
     var sp = r.key, I = BK.Sports.info(sp);
-    if (r.vide) {
-      return '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span><span>pas encore de pari réglé</span></div>' +
+    if (r.enCours) {
+      return '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span><span>' + r.enCours + ' pari' + (r.enCours > 1 ? 's' : '') + ' en cours</span></div>' +
         '<p class="emptyline">Dès 2 paris simples réglés sur le même nom, tu verras ici ' + tonPrefere(I.side) + ', ' + tonPrefere(I.compName) +
-        ', ton pari et ton bookmaker préférés.' + (writable() ? ' <button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button>' : '') + '</p>';
+        ', ton pari et ton bookmaker préférés.</p>';
     }
     var f = ST.favorites(S, sp);
     var tete = '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span>' +

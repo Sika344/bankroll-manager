@@ -687,22 +687,23 @@ scenario('programme tous sports : une cote touchée, le ticket prêt, la cote su
   // Analyse : le pari compte dans la CLV, sans cote de clôture tapée.
   await onglet(page, 'ana');
   await voir(page, '1 pari avec clôture', '#v-ana');
-  // Tes préférés avec un seul sport joué : le choix du sport quand même, les grands sports pas encore joués en pointillé.
-  const pastilles = () => page.$$eval('#v-ana [data-act=favsport]', b => b.map(x => x.dataset.sport + (x.classList.contains('vide') ? ' (vide)' : '') + (x.getAttribute('aria-pressed') === 'true' ? ' ✓' : '')));
-  assert.deepEqual(await pastilles(), ['Football ✓', 'Tennis (vide)', 'Basketball (vide)', 'Rugby (vide)']);
+  // Tes préférés : seulement les sports où il y a des paris (ici un seul, le football).
+  const pastilles = () => page.$$eval('#v-ana [data-act=favsport]', b => b.map(x => x.dataset.sport + (x.getAttribute('aria-pressed') === 'true' ? ' ✓' : '')));
+  assert.deepEqual(await pastilles(), ['Football ✓']);
   await voir(page, 'il faut au moins 2 paris simples réglés sur le même nom', '#v-ana .favc');
-  await page.click('#v-ana [data-act=favsport][data-sport=Tennis]');
-  assert.deepEqual(await pastilles(), ['Football', 'Tennis (vide) ✓', 'Basketball (vide)', 'Rugby (vide)']);
-  await voir(page, 'pas encore de pari réglé', '#v-ana .favc');
   // Un seul pari, gagnant : le « pire pari » est un gain, donc vert.
   assert.deepEqual(await page.$$eval('#v-ana .kpi', k => k.filter(x => /^(Meilleur|Pire) pari$/i.test(x.querySelector('.kpi-l').innerText.trim()))
     .map(x => x.querySelector('.kpi-v').innerText.trim().replace(/\s+/g, ' ') + ' ' + (x.querySelector('.kpi-v').classList.contains('pos') ? 'vert' : x.querySelector('.kpi-v').classList.contains('neg') ? 'rouge' : 'neutre'))), ['+17 € vert', '+17 € vert']);
-  await voir(page, 'tu verras ici ton joueur préféré, ton tournoi préféré, ton pari et ton bookmaker préférés', '#v-ana .favc');
-  await page.click('#v-ana .favc [data-act=go][data-view=add]');
-  await page.waitForSelector('#v-add:not([hidden])');
-  await onglet(page, 'ana');
+  // Un sport joué mais pas encore réglé a sa pastille aussi, avec ce qui viendra.
+  await page.evaluate(() => {
+    BK.Store.addBet({ eventDate: BK.U.today(), bookmaker: 'Betclic', stake: 10, totalOdds: 1.8, status: 'pending', selections: [{ sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'winner', side: 'A' }, odds: 1.8 }] });
+    BK.UI.ana();
+  });
+  assert.deepEqual(await pastilles(), ['Football ✓', 'Basketball']);
   await page.click('#v-ana [data-act=favsport][data-sport=Basketball]');
-  await voir(page, 'ton équipe préférée, ta compétition préférée', '#v-ana .favc');
+  assert.deepEqual(await pastilles(), ['Football', 'Basketball ✓']);
+  await voir(page, '1 pari en cours', '#v-ana .favc');
+  await voir(page, 'tu verras ici ton équipe préférée, ta compétition préférée, ton pari et ton bookmaker préférés', '#v-ana .favc');
 });
 
 scenario('programme tous sports : match commencé (live, cote tapée), report suivi, prolongation possible → à vérifier', async ({ page, monde }) => {

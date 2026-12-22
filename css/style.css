@@ -465,8 +465,6 @@ a{color:var(--em)}
 
 /* Tes préférés, sport par sport (Analyse, Résumé) */
 .favc .tabs2{margin-bottom:12px}
-.favc .tabs2 button.vide{border-style:dashed;opacity:.62}
-.favc .tabs2 button.vide[aria-pressed="true"]{opacity:1}
 .fav-tag{font-weight:800}
 .fav-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:2px 2px 12px;font-size:13.5px;font-weight:700;color:var(--s400);font-variant-numeric:tabular-nums}
 .fav-h .fav-sp{font-size:15.5px;font-weight:800;color:var(--txt);letter-spacing:-.01em}
