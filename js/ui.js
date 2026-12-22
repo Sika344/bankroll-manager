@@ -751,6 +751,7 @@
     muTab = t;
     var z = $('v-ana'); if (!z) return;
     z.querySelectorAll('[data-act=mutab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === t)); });
+    centrer(z, true);
     var box = z.querySelector('[data-z=mu]');
     if (box) box.innerHTML = muTable(BK.Store.vue(), t);
   }
@@ -768,6 +769,15 @@
         ico(t[2]) + '<span>' + t[1] + '</span></button>';
     }).join('') + '</div><div id="ana-pane" role="tabpanel"></div>';
     anaPane(S, g);
+  }
+  /** Sur téléphone, une rangée de pastilles défile de côté : la choisie se place en entier à l'écran. */
+  function centrer(z, doux) {
+    z.querySelectorAll('.tabs2').forEach(function (r) {
+      var b = r.querySelector('[aria-pressed="true"]');
+      if (!b || r.scrollWidth <= r.clientWidth) return;
+      var x = r.getBoundingClientRect(), y = b.getBoundingClientRect();
+      r.scrollTo({ left: r.scrollLeft + y.left - x.left - (x.width - y.width) / 2, behavior: doux ? 'auto' : 'instant' });
+    });
   }
   /** Le contenu du sous-onglet choisi (les graphiques ne sont dessinés que là où ils se voient). */
   function anaPane(S, g) {
@@ -799,6 +809,7 @@
         kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + (g.clvN >= ST.MIN_PCT ? '' : ' avec clôture'), g.clvN >= ST.MIN_PCT ? U.pcls(g.clvAvg) : '') +
         '</div>' + favCard(S) + discCard(S);
     }
+    centrer(p);
   }
   function setAnaVue(v) {
     if (!ANAV.some(function (t) { return t[0] === v; })) return;
@@ -903,6 +914,7 @@
     var r = favSports(S).filter(function (x) { return x.key === sp; })[0], box = z.querySelector('[data-z=fav]');
     if (!r || !box) return;
     z.querySelectorAll('[data-act=favsport]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sport === sp)); });
+    centrer(z, true);
     box.innerHTML = favBody(S, r);
   }
   /** Discipline : mise après une perte / après un gain, mises en hausse pour « se refaire », limite par pari. */
@@ -930,6 +942,7 @@
     anaTab = t;
     var z = $('v-ana'); if (!z) return;
     z.querySelectorAll('[data-act=anatab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === t)); });
+    centrer(z, true);
     var c = z.querySelector('[data-z=classic]');
     if (c) c.innerHTML = SPLIT_HEAD + splitRows(ST.split(BK.Store.vue(), t));
   }

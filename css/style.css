@@ -520,6 +520,7 @@ button.fav:focus-visible{outline:2px solid var(--em);outline-offset:2px}
   .tabs2::-webkit-scrollbar{display:none}
   .tabs2 button{flex:0 0 auto}
 }
+@media(prefers-reduced-motion:no-preference){.tabs2{scroll-behavior:smooth}}
 
 /* ── Réglages ───────────────────────────────────────────────────────────── */
 .row-btns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}

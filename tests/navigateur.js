@@ -1538,6 +1538,27 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
     await page.click('#v-ana [data-act=favsport][data-sport=' + sp + ']');
     assert.ok(await page.$eval('#v-ana .fav-h', e => e.offsetHeight) < 34, sp + ' : ses chiffres sur une ligne');
   }
+  // Téléphone : une pastille touchée alors qu'elle est à moitié cachée se place en entier à l'écran, et y est encore en revenant.
+  const entiere = sel => page.waitForFunction(s => {
+    const r = document.querySelector('#v-ana .tabs2'), b = r.querySelector(s + '[aria-pressed="true"]');
+    if (!b) return false;
+    const x = r.getBoundingClientRect(), y = b.getBoundingClientRect();
+    return y.left >= Math.max(x.left, 0) && y.right <= Math.min(x.right, innerWidth);
+  }, sel, { timeout: T }).catch(() => { throw new Error('pastille coupée ou pas choisie : ' + sel); });
+  const toucher = sel => page.$eval('#v-ana ' + sel, b => b.click()); // sans le défilement automatique de Playwright
+  await toucher('[data-act=favsport][data-sport=MMA]');
+  await entiere('[data-sport=MMA]');
+  await onglet(page, 'dash');
+  await onglet(page, 'ana');
+  await entiere('[data-sport=MMA]');
+  await sousOnglet(page, 'cuts');
+  await toucher('[data-act=anatab][data-tab=weekday]');
+  await entiere('[data-tab=weekday]');
+  await toucher('[data-act=anatab][data-tab=bookmaker]');
+  await entiere('[data-tab=bookmaker]');
+  await sousOnglet(page, 'resume');
+  await toucher('[data-act=favsport][data-sport=Football]');
+  await entiere('[data-sport=Football]');
   // PSG est le préféré et celui qui rapporte le plus : dit sur sa case, pas en double.
   assert.match(await fav(), /Équipe préférée (?:· )?te rapporte le plus Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
   assert.match(await fav(), /Compétition préférée Ligue 1 8 paris/i);
