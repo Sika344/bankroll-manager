@@ -230,8 +230,14 @@
    *   linkPicker(cb) — ouvre le choix d'un match MatchUp, cb(card, side)
    *   toast(msg, type)
    */
-  function mount(el, draft, opts) {
+  function mount(hote, draft, opts) {
     opts = opts || {};
+    // Un cadre neuf à chaque fois : les écouteurs du formulaire d'avant partent
+    // avec lui. Posés sur l'hôte, ils répondaient encore après un premier pari,
+    // et le suivant gardait la mise, le bookmaker et même le match du premier.
+    var el = document.createElement('div');
+    hote.textContent = '';
+    hote.appendChild(el);
     var d = JSON.parse(JSON.stringify(draft || {}));
     d.selections = d.selections && d.selections.length ? d.selections : (opts.allowEmpty ? [] : [{}]);
     var settings = BK.Store.state.settings;

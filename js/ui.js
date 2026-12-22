@@ -1285,8 +1285,10 @@
     var m = $('bk-modal'); if (!m) return null;
     retour = null;
     m.querySelector('[data-z=mtitle]').textContent = titleTxt;
-    var body = m.querySelector('[data-z=mbody]');
-    body.innerHTML = '';
+    // Un corps neuf à chaque ouverture : les écouteurs de la fenêtre d'avant partent avec l'ancien
+    // (sinon un pari modifié en touchait un autre, un dépôt pouvait être noté deux fois).
+    var avant = m.querySelector('[data-z=mbody]'), body = avant.cloneNode(false);
+    avant.replaceWith(body);
     m.hidden = false;
     document.body.classList.add('bk-noscroll');
     if (typeof build === 'string') body.innerHTML = build; else if (build) build(body);

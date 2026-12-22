@@ -1464,6 +1464,71 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   assert.match(await texte(page, '#v-ana [data-z=classic]'), /NHL 2/);
 });
 
+scenario('plusieurs paris à la suite : chacun avec son match, sa mise et son bookmaker (à la main, depuis le programme)', async ({ page, monde }) => {
+  await abonneProgramme(page, monde, 'suite@exemple.fr');
+  const paris = () => page.evaluate(() => BK.Store.state.bets.map(b => [b.selections.map(s => s.event).join(' + '), b.selections[0].pick, b.stake, b.bookmaker]));
+  // Trois tickets pris dans le programme, sans recharger la page.
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Paris SG', '#v-add');
+  const ticket = async (id, side, mise, book, n) => {
+    await page.click('#v-add [data-act=tpick][data-id="' + id + '"][data-m=h2h][data-side=' + side + ']');
+    await page.locator('#bk-slip .leg.ev').waitFor({ timeout: T });
+    assert.equal(await page.locator('#bk-slip .leg.ev').count(), 1, 'un ticket neuf à chaque fois');
+    await page.fill('#bk-slip input[name=stake]', mise);
+    await page.selectOption('#bk-slip select[name=bookmaker]', book);
+    await page.click('#bk-slip button[type=submit]');
+    await attendre(page, n => BK.Store.state.bets.length === n && !document.querySelector('#bk-slip .leg'), n, 'ticket ' + n + ' enregistré, puis vidé');
+  };
+  await ticket('oa:l1-psg-om', 'A', '20', 'Winamax', 1);
+  await ticket('oa:atp-sin-alc', 'A', '35', 'Betclic', 2);
+  await ticket('oa:l1-psg-om', 'B', '5', 'Unibet', 3);
+  assert.deepEqual(await paris(), [
+    ['Paris SG - Marseille', 'Paris SG', 20, 'Winamax'], ['Jannik Sinner - Carlos Alcaraz', 'Jannik Sinner', 35, 'Betclic'], ['Paris SG - Marseille', 'Marseille', 5, 'Unibet']]);
+  // Puis trois paris tapés à la main.
+  await page.click('#v-add .modes [data-mode=manual]');
+  const f = '#v-add [data-pane=manual] form';
+  const main = async (sport, ev, mise, book, n) => {
+    if (sport) await page.selectOption(f + ' [data-f=sport]', sport);
+    await page.fill(f + ' [data-f=event]', ev);
+    await page.fill(f + ' [data-f=odds]', '1,9');
+    await page.fill(f + ' input[name=stake]', mise);
+    await page.selectOption(f + ' select[name=bookmaker]', book);
+    await page.click(f + ' button[type=submit]');
+    await attendre(page, n => BK.Store.state.bets.length === n && !document.querySelector('#v-add [data-pane=manual] [data-f=event]').value, n, 'pari ' + n + ' enregistré, puis formulaire vidé');
+  };
+  await main('Football', 'Lens - Lille', '10', 'Betclic', 4);
+  await main(null, 'Nice - Lyon', '25', 'Winamax', 5);
+  await main('Hockey', 'Rangers - Bruins', '40', 'PMU', 6);
+  assert.deepEqual((await paris()).slice(3), [['Lens - Lille', 'Lens', 10, 'Betclic'], ['Nice - Lyon', 'Nice', 25, 'Winamax'], ['Rangers - Bruins', 'Rangers', 40, 'PMU']]);
+  assert.doesNotMatch(await texte(page, '#bk-toasts'), /Ajoute au moins une ligne|Indique ta mise/, 'aucun message d\'erreur');
+  // Deux paris modifiés à la suite : chacun garde le sien.
+  await onglet(page, 'dash');
+  const modifier = async (id, mise) => {
+    await page.click('#v-dash [data-act=edit][data-id="' + id + '"]');
+    await voir(page, 'Modifier le pari', '#bk-modal [data-z=mtitle]');
+    await page.fill('#bk-modal input[name=stake]', mise);
+    await page.click('#bk-modal button[type=submit]');
+    await page.locator('#bk-modal').waitFor({ state: 'hidden', timeout: T });
+  };
+  const ids = await page.evaluate(() => BK.Store.state.bets.map(b => b.id));
+  await modifier(ids[4], '26');
+  await modifier(ids[5], '41');
+  await modifier(ids[4], '27');
+  assert.deepEqual(await paris(), [
+    ['Paris SG - Marseille', 'Paris SG', 20, 'Winamax'], ['Jannik Sinner - Carlos Alcaraz', 'Jannik Sinner', 35, 'Betclic'], ['Paris SG - Marseille', 'Marseille', 5, 'Unibet'],
+    ['Lens - Lille', 'Lens', 10, 'Betclic'], ['Nice - Lyon', 'Nice', 27, 'Winamax'], ['Rangers - Bruins', 'Rangers', 41, 'PMU']]);
+  // Un dépôt commencé, abandonné, puis refait : noté une seule fois.
+  for (const fin of ['abandon', 'noté']) {
+    await page.evaluate(() => BK.Soldes.ouvrir());
+    await page.click('#bk-modal [data-s=depot]');
+    await page.fill('#bk-modal [name=montant]', '50');
+    if (fin === 'abandon') await page.click('#bk-modal [data-act=mclose]');
+    else await page.click('#bk-modal button[type=submit]');
+  }
+  await voir(page, 'Dépôt noté', '#bk-toasts');
+  assert.equal(await page.evaluate(() => BK.Store.state.mvts.filter(m => m.type === 'depot' && m.montant === 50).length), 1, 'un seul dépôt');
+});
+
 scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistrés', async ({ page }) => {
   await ouvrir(page);
   await page.click('#v-dash [data-act=demo]');
