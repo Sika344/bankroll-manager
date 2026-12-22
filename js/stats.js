@@ -270,6 +270,66 @@
     return arr;
   }
 
+  /* ── Tes préférés, sport par sport ────────────────────────────────────── */
+  // Marchés où l'on joue un camp (l'équipe, le joueur…). Le nul (« X ») n'en
+  // est pas un, ni un total ou « les deux équipes marquent ».
+  var CAMP_TYPES = ['winner', 'set1', 'win_a_set', 'games_hcp', 'sets_hcp', 'set_score', 'res', 'dnb', 'hcp', 'hcp3', 'team_total'];
+  /** Le camp joué sur une ligne (« PSG », « Sinner »), ou null. */
+  function campJoue(sel) {
+    var mk = sel && sel.mk, s = null;
+    if (mk && CAMP_TYPES.indexOf(mk.type) !== -1) s = mk.side;
+    else if (mk && mk.type === 'dc') s = mk.dc === '1X' ? 'A' : mk.dc === 'X2' ? 'B' : null;
+    if (s !== 'A' && s !== 'B') return null;
+    var c = BK.Settle.campsOf(sel);
+    return c && c[s === 'A' ? 0 : 1] ? String(c[s === 'A' ? 0 : 1]).trim() : null;
+  }
+  /**
+   * Tes préférés dans un sport, sur tes paris SIMPLES réglés : un combiné
+   * mélange plusieurs matchs, son gain ne se partage pas entre eux. Pour
+   * chaque axe (camp joué, compétition, marché, bookmaker) : le plus joué
+   * (top, à partir de 2 paris), celui qui rapporte le plus (best) et celui
+   * qui coûte le plus (worst), ces deux-là à partir de 2 paris aussi.
+   * Les noms se regroupent sans tenir compte des majuscules ni des accents.
+   */
+  function favorites(state, sport) {
+    var ax = { who: {}, comp: {}, market: {}, book: {} }, n = 0;
+    function add(m, name, b) {
+      name = String(name || '').trim();
+      var k = U.normName(name);
+      if (!k) return;
+      var g = m[k] || (m[k] = { key: name, n: 0, won: 0, decided: 0, staked: 0, profit: 0 });
+      g.n++;
+      g.staked += realStake(b);
+      g.profit += betProfit(b);
+      if (DECIDED.indexOf(b.status) !== -1) {
+        g.decided++;
+        if (b.status === 'won' || b.status === 'halfwon') g.won++;
+      }
+    }
+    state.bets.filter(isSettled).forEach(function (b) {
+      var s = b.selections && b.selections.length === 1 ? b.selections[0] : null;
+      if (!s || BK.Sports.ofSel(s, b) !== sport) return;
+      n++;
+      add(ax.who, campJoue(s), b);
+      add(ax.comp, s.comp || (s.mu && s.mu.tournament) || b.competition, b);
+      var mk = key(b, 'market');
+      if (mk !== 'Autre' && mk !== 'Autre marché') add(ax.market, mk, b);
+      add(ax.book, b.bookmaker, b);
+    });
+    function lire(m) {
+      var arr = Object.keys(m).map(function (k) { return decorate(m[k]); });
+      var deux = arr.filter(function (g) { return g.n >= 2; });
+      return {
+        n: arr.length,
+        // À égalité de paris : celui où tu as misé le plus.
+        top: deux.slice().sort(function (a, b) { return b.n - a.n || b.staked - a.staked || b.profit - a.profit || a.key.localeCompare(b.key); })[0] || null,
+        best: deux.filter(function (g) { return g.profit >= 0.005; }).sort(function (a, b) { return b.profit - a.profit || b.n - a.n; })[0] || null,
+        worst: deux.filter(function (g) { return g.profit <= -0.005; }).sort(function (a, b) { return a.profit - b.profit || b.n - a.n; })[0] || null
+      };
+    }
+    return { sport: sport, n: n, who: lire(ax.who), comp: lire(ax.comp), market: lire(ax.market), book: lire(ax.book) };
+  }
+
   /* ── Calendrier des gains ─────────────────────────────────────────────── */
   /** Jour d'un pari pour le calendrier : celui du match (sinon du règlement). */
   function jourDe(b) { return String(b.eventDate || sortKey(b)).slice(0, 10); }
@@ -415,7 +475,7 @@
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks, flux: flux, fluxOf: fluxOf,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
-    calMonths: calMonths, calendar: calendar, jourDe: jourDe,
+    calMonths: calMonths, calendar: calendar, jourDe: jourDe, campJoue: campJoue, favorites: favorites,
     miseHabituelle: miseHabituelle, chasing: chasing, discipline: discipline
   };
 })(window.BK = window.BK || {});

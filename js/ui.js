@@ -428,9 +428,9 @@
       '<span class="hint">' + (pending.length ? money(g.exposure) + ' engagés' : '') + '</span></div>' +
       (aSaisir >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + 'Saisir les scores · ' + aSaisir + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
-        (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-filter="pending">Voir les ' + pending.length + ' paris en attente →</button>' : '')
+        (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-htab="cours">Voir les ' + pending.length + ' paris en attente →</button>' : '')
         : '<div class="emptyline">Aucun pari en cours. <button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button></div>') + '</div>' +
-      '<div class="card"><div class="card-h"><h3>' + ico('history') + 'Derniers résultats</h3><button class="lnk" data-act="go" data-view="hist">Historique →</button></div>' +
+      '<div class="card"><div class="card-h"><h3>' + ico('history') + 'Derniers résultats</h3><button class="lnk" data-act="go" data-view="hist" data-htab="fini">Historique →</button></div>' +
       (recent.length ? recent.map(function (b) { return betRow(b); }).join('') : '<div class="emptyline">Pas encore de pari réglé.</div>') + '</div>' +
       '</div>' +
       // Les sites gardent l'argent de toutes les bankrolls : leur carte va avec le total.
@@ -468,25 +468,68 @@
   var kpisOuverts = false;
 
   /* ── Historique ───────────────────────────────────────────────────────── */
-  var H = { q: '', status: '', sport: '', book: '', circuit: '', period: '', auto: '', limit: 60 };
+  var H = { q: '', status: '', sport: '', book: '', circuit: '', period: '', auto: '', limit: 30, tab: null };
 
+  // Sous-onglets de l'Historique : les paris en cours (le prochain match
+  // d'abord, avec de quoi les régler) et les terminés (le plus récent d'abord).
+  var HNAV = [['cours', 'En cours'], ['fini', 'Terminés']];
+  var HLIM = 30;
+  /** Un filtre de l'historique est-il posé (en cours : recherche, sport, bookmaker, circuit) ? */
+  function hFiltre(tab) {
+    return !!(H.q || H.sport || H.book || H.circuit || (tab === 'fini' && (H.status || H.period || H.auto)));
+  }
+  function histReset() {
+    H.q = ''; H.status = ''; H.sport = ''; H.book = ''; H.circuit = ''; H.period = ''; H.auto = ''; H.limit = HLIM;
+    hist();
+  }
+  /** Depuis « Tes préférés » : les paris terminés d'un nom (recherche) ou d'un bookmaker. */
+  function histFind(d) {
+    H.q = d.q || ''; H.book = d.book || ''; H.sport = d.sport || '';
+    H.status = ''; H.circuit = ''; H.period = ''; H.auto = ''; H.tab = 'fini'; H.limit = HLIM;
+  }
+  function setHistTab(v) {
+    if (!HNAV.some(function (t) { return t[0] === v; })) return;
+    H.tab = v; H.limit = HLIM;
+    hist();
+  }
   function hist() {
     var z = $('v-hist'); if (!z) return;
     var S = BK.Store.vue();
+    if (!S.bets.length) {
+      z.innerHTML = '<div class="empty"><div class="empty-ico">' + ico('history') + '</div><h3>Ton historique est vide</h3>' +
+        '<p>Chaque pari ajouté arrive ici : dans « En cours » jusqu\'au résultat, puis dans « Terminés ».</p>' +
+        (writable() ? '<div class="empty-cta"><button type="button" class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button></div>' : '') + '</div>';
+      return;
+    }
     var books = Array.from(new Set(S.bets.map(function (b) { return b.bookmaker; }).filter(Boolean))).sort();
-    if (!z.querySelector('.filters')) {
-      z.innerHTML = '<div class="filters" role="search">' +
+    if (!$('hist-pane')) {
+      z.innerHTML = '<div class="anav" role="tablist" aria-label="Historique">' + HNAV.map(function (t) {
+        return '<button type="button" role="tab" id="hnav-' + t[0] + '" data-act="hnav" data-v="' + t[0] + '" aria-controls="hist-pane">' +
+          '<span>' + t[1] + '</span><span class="cnt" data-n="' + t[0] + '"></span></button>';
+      }).join('') + '</div>' +
+        '<div id="hist-pane" role="tabpanel"><div class="filters" role="search">' +
         '<input class="fin" type="search" data-h="q" placeholder="Équipe, joueur, compétition…" aria-label="Rechercher dans tes paris" enterkeyhint="search" autocomplete="off" value="' + esc(H.q) + '">' +
         '<div class="fsels">' +
-        '<select class="fsel" data-h="status" aria-label="Statut"><option value="">Tous les statuts</option>' + Object.keys(U.STATUS).map(function (k) { return '<option value="' + k + '"' + (H.status === k ? ' selected' : '') + '>' + esc(U.STATUS[k][0]) + '</option>'; }).join('') + '</select>' +
+        '<select class="fsel" data-h="status" aria-label="Résultat"><option value="">Tous les résultats</option>' + Object.keys(U.STATUS).filter(function (k) { return k !== 'pending'; }).map(function (k) { return '<option value="' + k + '">' + esc(U.STATUS[k][0]) + '</option>'; }).join('') + '</select>' +
         '<select class="fsel" data-h="period" aria-label="Période"><option value="">Toute la période</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">3 derniers mois</option><option value="365">12 derniers mois</option></select>' +
         '<select class="fsel" data-h="sport" aria-label="Sport"><option value="">Tous les sports</option></select>' +
         '<select class="fsel" data-h="book" aria-label="Bookmaker"><option value="">Tous les bookmakers</option></select>' +
         '<select class="fsel" data-h="circuit" aria-label="Circuit"><option value="">Tous les circuits</option><option value="ATP">ATP</option><option value="CH">Challenger</option><option value="WTA">WTA</option><option value="ITF">ITF</option><option value="none">Hors MatchUp</option></select>' +
         '<select class="fsel" data-h="auto" aria-label="Règlement"><option value="">Tous les règlements</option><option value="1">Réglés tout seuls</option><option value="0">Réglés à la main</option></select>' +
-        '</div></div><div class="hist-count" data-z="count"></div><div data-z="list"></div>';
+        '</div></div><div class="hist-count" data-z="count"></div><div data-z="list"></div></div>';
     }
+    // Un statut « en attente » d'avant les sous-onglets : c'est l'onglet En cours.
+    if (H.status === 'pending') { H.status = ''; H.tab = 'cours'; }
+    var nCours = S.bets.filter(function (b) { return b.status === 'pending'; }).length;
+    // Sans choix de ta part : En cours s'il y a des paris à suivre, sinon Terminés.
+    var tab = H.tab || (nCours ? 'cours' : 'fini');
+    z.querySelectorAll('[data-act=hnav]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.v === tab)); });
+    $('hist-pane').setAttribute('aria-labelledby', 'hnav-' + tab);
+
+    var fin = z.querySelector('[data-h=q]');
+    if (fin.value !== H.q) fin.value = H.q;
     var bs = z.querySelector('[data-h=book]');
+    if (H.book && books.indexOf(H.book) === -1) books.push(H.book);
     bs.innerHTML = '<option value="">Tous les bookmakers</option>' + books.map(function (b) { return '<option' + (H.book === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('');
     // Sports présents (un combiné compte pour chacun de ses sports).
     var SPx = BK.Sports, sports = [];
@@ -499,39 +542,70 @@
     // Circuits du tennis MatchUp : seulement s'il y a des paris reliés au programme.
     var avecMu = S.bets.some(function (b) { return (b.selections || []).some(function (x) { return x.mu; }); });
     z.querySelector('[data-h=circuit]').classList.toggle('hide', !avecMu && !H.circuit);
+    // Résultat, période et règlement n'ont de sens que pour les paris terminés.
+    ['status', 'period', 'auto'].forEach(function (k) { z.querySelector('[data-h=' + k + ']').classList.toggle('hide', tab !== 'fini'); });
     ['status', 'circuit', 'period', 'auto'].forEach(function (k) { var x = z.querySelector('[data-h=' + k + ']'); if (x) x.value = H[k]; });
 
     var q = U.normName(H.q), today = U.today();
-    var list = S.bets.filter(function (b) {
-      if (H.status && b.status !== H.status) return false;
+    function commun(b) {
       if (H.book && b.bookmaker !== H.book) return false;
       if (H.sport && !(b.selections || []).some(function (x) { return SPx.ofSel(x, b) === H.sport; })) return false;
-      if (H.auto === '1' && !b.autoSettled) return false;
-      if (H.auto === '0' && (b.autoSettled || b.status === 'pending')) return false;
       if (H.circuit) {
         var mu = (b.selections || [])[0] && b.selections[0].mu;
         if (H.circuit === 'none' ? mu : (!mu || mu.circuit !== H.circuit)) return false;
-      }
-      if (H.period) {
-        var d = String(b.eventDate || b.betDate || '').slice(0, 10);
-        if (!d || U.dayDiff(d, today) > +H.period) return false;
       }
       if (q) {
         var hay = U.normName([b.bookmaker, b.competition, b.sport, b.notes, b.tipster].concat((b.selections || []).map(function (s) { return [s.event, s.pick, s.market, s.comp, s.sport, s.mu && s.mu.tournament].join(' '); })).join(' '));
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
-    }).sort(function (a, b) { return String(b.eventDate || b.betDate).localeCompare(String(a.eventDate || a.betDate)) || String(b.createdAt).localeCompare(String(a.createdAt)); });
-
-    var prof = list.filter(ST.isSettled).reduce(function (a, b) { return a + ST.betProfit(b); }, 0);
-    z.querySelector('[data-z=count]').innerHTML = list.length + ' pari' + (list.length > 1 ? 's' : '') + (list.length ? ' · <span class="' + U.cls(prof) + '">' + smoney(prof) + '</span>' : '');
-    // Groupés par jour (du match), le résultat du jour en face, comme un relevé de compte.
+    }
+    function termine(b) {
+      if (H.status && b.status !== H.status) return false;
+      if (H.auto === '1' && !b.autoSettled) return false;
+      if (H.auto === '0' && b.autoSettled) return false;
+      if (H.period) {
+        var d = String(b.eventDate || b.betDate || '').slice(0, 10);
+        if (!d || U.dayDiff(d, today) > +H.period) return false;
+      }
+      return true;
+    }
+    var jourDe = function (b) { return String(b.eventDate || b.betDate || '').slice(0, 10); };
+    // Heure du premier match d'un pari (programme MatchUp ou tous sports), pour l'ordre du jour.
+    var heure = function (b) {
+      var t = (b.selections || []).map(function (s) { return +(s.mu && s.mu.start || s.ev && s.ev.start) || 0; }).filter(Boolean);
+      return t.length ? Math.min.apply(null, t) : Infinity;
+    };
+    var cours = S.bets.filter(function (b) { return b.status === 'pending' && commun(b); }).sort(function (a, b) {
+      return (jourDe(a) || '9999').localeCompare(jourDe(b) || '9999') || heure(a) - heure(b) || String(a.createdAt).localeCompare(String(b.createdAt));
+    });
+    var finis = S.bets.filter(function (b) { return ST.isSettled(b) && commun(b) && termine(b); }).sort(function (a, b) {
+      return jourDe(b).localeCompare(jourDe(a)) || String(b.settledAt || '').localeCompare(String(a.settledAt || '')) || String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+    z.querySelector('[data-n=cours]').textContent = cours.length;
+    z.querySelector('[data-n=fini]').textContent = finis.length;
+    var list = tab === 'cours' ? cours : finis, filtre = hFiltre(tab);
+    var effacer = filtre ? ' <button type="button" class="lnk" data-act="hreset">Effacer les filtres</button>' : '';
+    if (tab === 'cours') {
+      var engage = list.reduce(function (a, b) { return a + ST.realStake(b); }, 0);
+      var pot = list.reduce(function (a, b) { return a + (U.num(b.stake) || 0) * ((U.num(b.totalOdds) || 1) - 1); }, 0);
+      z.querySelector('[data-z=count]').innerHTML = list.length + ' pari' + (list.length > 1 ? 's' : '') + ' en cours' +
+        (list.length ? ' · ' + money(engage) + ' engagé' + (engage >= 2 ? 's' : '') + ' · gain potentiel <span class="pos">+' + money(pot) + '</span>' : '') + effacer;
+    } else {
+      var prof = list.reduce(function (a, b) { return a + ST.betProfit(b); }, 0);
+      z.querySelector('[data-z=count]').innerHTML = list.length + ' pari' + (list.length > 1 ? 's' : '') + (list.length ? ' · <span class="' + U.cls(prof) + '">' + smoney(prof) + '</span>' : '') + effacer;
+    }
+    // Groupés par jour (du match) ; pour les terminés, le résultat du jour en face, comme un relevé de compte.
     var w = writable(), jours = [];
     list.slice(0, H.limit).forEach(function (b) {
-      var d = String(b.eventDate || b.betDate || '').slice(0, 10), j = jours[jours.length - 1];
+      var d = jourDe(b), j = jours[jours.length - 1];
       if (!j || j.d !== d) jours.push(j = { d: d, paris: [] });
       j.paris.push(b);
     });
+    var vide = tab === 'cours'
+      ? (filtre ? 'Aucun pari en cours ne correspond à ces filtres.' + effacer
+        : 'Aucun pari en cours : tout est réglé. ' + (finis.length ? '<button type="button" class="lnk" data-act="hnav" data-v="fini">Voir les terminés →</button>' : w ? '<button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button>' : ''))
+      : (filtre ? 'Aucun pari terminé ne correspond à ces filtres.' + effacer : 'Pas encore de pari terminé : un pari arrive ici dès qu\'il est réglé.');
     z.querySelector('[data-z=list]').innerHTML = list.length
       ? jours.map(function (j) {
         var regles = j.paris.filter(ST.isSettled), p = regles.reduce(function (a, b) { return a + ST.betProfit(b); }, 0);
@@ -543,7 +617,7 @@
                 '<button type="button" class="q" data-act="del" data-id="' + esc(b.id) + '" title="Supprimer" aria-label="Supprimer">' + ico('trash') + '</button></span>' : '') + '</div></div>';
           }).join('') + '</div>';
       }).join('') + (list.length > H.limit ? '<button class="btn btn-ghost btn-sm more-btn" data-act="more">Afficher plus (' + (list.length - H.limit) + ')</button>' : '')
-      : '<div class="emptyline">Aucun pari ne correspond à ces filtres.</div>';
+      : '<div class="emptyline">' + vide + '</div>';
   }
   var JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   /** « Aujourd'hui », « Hier », « Demain », sinon « sam. 12 déc. » (et l'année si ce n'est pas la même). */
@@ -722,7 +796,7 @@
         kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', 'pos') +
         kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', 'neg') +
         kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
-        '</div>' + discCard(S);
+        '</div>' + favCard(S) + discCard(S);
     }
   }
   function setAnaVue(v) {
@@ -751,6 +825,60 @@
       datasets: [{ data: odds.map(function (r) { return +(r.yield || 0).toFixed(1); }), backgroundColor: odds.map(function (r) { return (r.yield || 0) >= 0 ? 'rgba(74,222,128,.7)' : 'rgba(239,68,68,.7)'; }), borderRadius: 4 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (it) { var r = odds[it.dataIndex]; return ' yield ' + U.pct(r.yield) + ' sur ' + r.n + ' paris'; } } } },
         scales: { x: { grid: { display: false } }, y: { grid: GRID, ticks: { callback: function (v) { return v + ' %'; } } } } } });
+  }
+  /* Tes préférés, sport par sport : le camp (équipe, joueur, pilote…), la
+     compétition, le pari et le bookmaker que tu joues le plus, et le camp qui
+     te rapporte (ou te coûte) le plus. Paris simples réglés (js/stats.js). */
+  var favSport = null;
+  var FEM = ['Équipe', 'Paire', 'Compétition', 'Course', 'Organisation'];
+  function prefere(nom) { return nom + (FEM.indexOf(nom) !== -1 ? ' préférée' : ' préféré'); }
+  function favCard(S) {
+    var sports = ST.split(S, 'sport').filter(function (r) { return r.key !== BK.Sports.MULTI; });
+    if (!sports.length) return '';
+    if (!sports.some(function (r) { return r.key === favSport; })) favSport = sports[0].key;
+    return '<div class="card favc"><div class="card-h"><h3>' + ico('star') + 'Tes préférés</h3><span class="hint">sport par sport</span></div>' +
+      (sports.length > 1 ? '<div class="tabs2" role="group" aria-label="Sport">' + sports.map(function (r) {
+        return '<button type="button" data-act="favsport" data-sport="' + esc(r.key) + '" aria-pressed="' + (r.key === favSport) + '">' + BK.Sports.icon(r.key) + ' ' + esc(r.key) + '</button>';
+      }).join('') + '</div>' : '') +
+      '<div data-z="fav">' + favBody(S, sports.filter(function (r) { return r.key === favSport; })[0]) + '</div>' +
+      '<p class="hint">Sur tes paris simples réglés (un combiné mélange plusieurs matchs). Touche un nom pour retrouver ses paris dans l\'historique.</p></div>';
+  }
+  function favBody(S, r) {
+    var sp = r.key, I = BK.Sports.info(sp), f = ST.favorites(S, sp);
+    var tete = '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span>' +
+      '<span>' + r.n + ' pari' + (r.n > 1 ? 's' : '') + '</span>' +
+      '<span class="mono ' + U.cls(r.profit) + '">' + smoney(r.profit) + '</span>' +
+      (r.brut ? '' : '<span>yield <b class="mono ' + U.cls(r.yield) + (r.fragile ? ' fragile' : '') + '">' + U.pct(r.yield) + '</b></span>') + '</div>';
+    // [libellé, groupe, lien vers ses paris dans l'historique : par recherche (q) ou par bookmaker (book)]
+    var cases = [
+      [prefere(I.side), f.who.top, 'q'],
+      [prefere(I.compName), f.comp.top, 'q'],
+      ['Pari préféré', f.market.top, null],
+      ['Bookmaker préféré', f.book.top, 'book'],
+      // Déjà dit par la première case si c'est le même nom.
+      ['Te rapporte le plus', f.who.best && (!f.who.top || f.who.best.key !== f.who.top.key) ? f.who.best : null, 'q'],
+      ['Te coûte le plus', f.who.worst && (!f.who.top || f.who.worst.key !== f.who.top.key) ? f.who.worst : null, 'q']
+    ].filter(function (c) { return c[1]; });
+    if (!cases.length) {
+      return tete + '<p class="emptyline">' + (f.n
+        ? 'Pas encore de préféré en ' + esc(sp) + ' : il faut au moins 2 paris simples réglés sur le même nom.'
+        : 'Pas encore de pari simple réglé en ' + esc(sp) + ' : les combinés ne comptent pas ici.') + '</p>';
+    }
+    return tete + '<div class="fav-g">' + cases.map(function (c) {
+      var g = c[1], lien = c[2] === 'q' ? ' data-q="' + esc(g.key) + '" data-sport="' + esc(sp) + '"' : c[2] === 'book' ? ' data-book="' + esc(g.key) + '" data-sport="' + esc(sp) + '"' : '';
+      var corps = '<span class="fav-l">' + esc(c[0]) + '</span><b class="fav-v">' + esc(g.key) + '</b>' +
+        '<span class="fav-s"><span class="fav-n">' + g.n + ' paris</span><span class="fav-sep"> · </span><span class="fav-p mono ' + U.cls(g.profit) + '">' + smoney(g.profit, 0) + '</span></span>';
+      return lien ? '<button type="button" class="fav" data-act="hfind"' + lien + ' title="Voir ces paris dans l\'historique">' + corps + ico('chev') + '</button>'
+        : '<div class="fav">' + corps + '</div>';
+    }).join('') + '</div>';
+  }
+  function setFavSport(sp) {
+    favSport = sp;
+    var z = $('v-ana'), S = BK.Store.vue(); if (!z) return;
+    var r = ST.split(S, 'sport').filter(function (x) { return x.key === sp; })[0], box = z.querySelector('[data-z=fav]');
+    if (!r || !box) return;
+    z.querySelectorAll('[data-act=favsport]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sport === sp)); });
+    box.innerHTML = favBody(S, r);
   }
   /** Discipline : mise après une perte / après un gain, mises en hausse pour « se refaire », limite par pari. */
   function discCard(S) {
@@ -1010,7 +1138,7 @@
 
   BK.UI = {
     toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
-    syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab,
+    syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFind: histFind, ana: ana, setFavSport: setFavSport, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,
     scopeBar: scopeBar, bankrollModal: bankrollModal

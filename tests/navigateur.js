@@ -54,6 +54,15 @@ async function sousOnglet(page, v) {
   await page.click('#v-ana [data-act=anav][data-v=' + v + ']');
   await page.locator('#v-ana [data-act=anav][data-v=' + v + '][aria-selected=true]').waitFor({ timeout: T });
 }
+/** Un sous-onglet de l'Historique : cours (en cours), fini (terminés). */
+async function sousHist(page, v) {
+  await page.click('#v-hist [role=tab][data-v=' + v + ']');
+  await page.locator('#v-hist [role=tab][data-v=' + v + '][aria-selected=true]').waitFor({ timeout: T });
+}
+/** Les sous-onglets de l'Historique, avec leur nombre de paris (✓ : celui affiché). */
+async function histOnglets(page) {
+  return page.$$eval('#v-hist [role=tab]', b => b.map(x => x.innerText.replace(/\s+/g, ' ').trim() + (x.getAttribute('aria-selected') === 'true' ? ' ✓' : '')));
+}
 /** n paris ajoutés par le magasin (comme le formulaire, en plus rapide). */
 async function ajouterParis(page, n) {
   await page.evaluate(n => {
@@ -672,6 +681,7 @@ scenario('programme tous sports : une cote touchée, le ticket prêt, la cote su
   await attendre(page, () => BK.Store.sync.pending === 0 && BK.Store.sync.status === 'synced', null, 'règlement envoyé');
   assert.equal(Array.from(c.paris.values())[0].status, 'won', 'réglé sur le compte aussi');
   await onglet(page, 'hist');
+  await sousHist(page, 'fini');
   await page.locator('#v-hist .badge.b-auto').first().waitFor({ state: 'visible', timeout: T });
   await capture(page, '32-regle-au-score-final', '#v-hist');
   // Analyse : le pari compte dans la CLV, sans cote de clôture tapée.
@@ -1416,11 +1426,14 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   assert.equal(Math.round(g * 100) / 100, 11 + 32 + 8 + 26.1 + 15);
   // Historique : filtre par sport (un combiné compte pour chacun de ses sports).
   await onglet(page, 'hist');
+  assert.deepEqual(await histOnglets(page), ['En cours 1 ✓', 'Terminés 5'], 'un pari à suivre : En cours d\'abord');
   assert.equal(await page.isVisible('#v-hist [data-h=circuit]'), false, 'pas de circuits tennis sans pari MatchUp');
+  await sousHist(page, 'fini');
   await page.selectOption('#v-hist [data-h=sport]', 'Hockey');
-  assert.match(await texte(page, '#v-hist [data-z=count]'), /^2 paris · \+43,00 €$/);
+  assert.deepEqual(await histOnglets(page), ['En cours 0', 'Terminés 2 ✓'], 'les nombres suivent le filtre');
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^2 paris · \+43,00 € Effacer les filtres$/);
   await page.selectOption('#v-hist [data-h=sport]', 'Basketball');
-  assert.match(await texte(page, '#v-hist [data-z=count]'), /^1 pari · \+26,10 €$/);
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^1 pari · \+26,10 € Effacer les filtres$/);
   await capture(page, '22-historique-sport');
   // Analyse : calendrier des gains du mois, découpage par compétition.
   await onglet(page, 'ana');
@@ -1466,16 +1479,63 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   assert.match(await texte(page, '#v-dash'), /Yield \+4,3 % sur 585 € misés/i);
   await capture(page, '26-exemple-tableau-de-bord');
   await onglet(page, 'hist');
+  // Historique en deux sous-onglets : en cours d'abord (le prochain match en tête), puis terminés.
+  assert.deepEqual(await histOnglets(page), ['En cours 5 ✓', 'Terminés 48']);
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '5 paris en cours · 60,00 € engagés · gain potentiel +50,70 €');
+  assert.equal(await page.locator('#v-hist .hrow').count(), 5);
+  assert.deepEqual(await page.$$eval('#v-hist .hday', d => d.map(x => x.innerText.trim().toLowerCase())), ['aujourd\'hui', 'demain']);
+  assert.equal(await page.isVisible('#v-hist [data-h=status]'), false, 'pas de filtre de résultat pour les paris en cours');
+  await capture(page, '55-historique-en-cours');
+  await sousHist(page, 'fini');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '48 paris · +25,04 €');
+  assert.equal(await page.locator('#v-hist .hrow').count(), 30, 'par pages de 30');
+  await page.click('#v-hist [data-act=more]');
+  assert.equal(await page.locator('#v-hist .hrow').count(), 48);
   const sports = await page.$$eval('#v-hist [data-h=sport] option', o => o.map(x => x.textContent));
   assert.ok(sports.length >= 7, 'filtre par sport : ' + sports.join(', '));
   await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
-  assert.match(await texte(page, '#v-hist [data-z=count]'), /^\d+ paris/);
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^5 paris · \+\d+,\d\d € Effacer les filtres$/);
+  assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 5 ✓']);
+  await page.click('#v-hist [data-act=hreset]');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '48 paris · +25,04 €');
+  assert.equal(await page.inputValue('#v-hist [data-h=sport]'), '');
+  // Depuis l'accueil, « Historique → » ouvre les terminés.
+  await onglet(page, 'dash');
+  await page.click('#v-dash [data-act=go][data-view=hist][data-htab=fini]');
+  assert.deepEqual(await histOnglets(page), ['En cours 5', 'Terminés 48 ✓']);
   await onglet(page, 'ana');
   // Analyse en sous-onglets : le résumé d'abord, un seul sous-onglet affiché à la fois.
   assert.deepEqual(await page.$$eval('#v-ana [data-act=anav]', b => b.map(x => x.textContent + (x.getAttribute('aria-selected') === 'true' ? ' ✓' : ''))),
     ['Résumé ✓', 'Calendrier', 'Découpages', 'MatchUp']);
   await voir(page, 'Profit factor', '#v-ana');
   assert.equal(await page.locator('#v-ana .card.cal, #v-ana [data-z=classic], #v-ana canvas').count(), 0, 'rien des autres sous-onglets');
+  // Tes préférés, sport par sport (paris simples réglés), avec le mot de chaque sport.
+  assert.deepEqual(await page.$$eval('#v-ana [data-act=favsport]', b => b.map(x => x.dataset.sport)), ['Football', 'Tennis', 'Basketball', 'Rugby', 'Hockey', 'MMA']);
+  // Sur téléphone, une ligne par préféré : le « · » entre nombre et montant n'y est pas.
+  const fav = async () => texte(page, '#v-ana [data-z=fav]');
+  assert.match(await fav(), /Équipe préférée Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
+  assert.match(await fav(), /Compétition préférée Ligue 1 8 paris/i);
+  assert.match(await fav(), /Te coûte le plus Real Madrid 2 paris (?:· )?−25 €/i);
+  assert.doesNotMatch(await fav(), /Te rapporte le plus/i, 'pas deux fois le même nom (PSG est déjà le préféré)');
+  await capture(page, '56-exemple-preferes', '#v-ana .favc');
+  await page.click('#v-ana [data-act=favsport][data-sport=Tennis]');
+  assert.match(await fav(), /Joueur préféré Jannik Sinner 2 paris/i);
+  assert.match(await fav(), /Tournoi préféré Swiss Indoors Basel 3 paris/i);
+  assert.match(await fav(), /Te coûte le plus Ugo Humbert 2 paris (?:· )?−20 €/i);
+  await page.click('#v-ana [data-act=favsport][data-sport=MMA]');
+  assert.match(await fav(), /Organisation préférée UFC 2 paris/i);
+  await page.click('#v-ana [data-act=favsport][data-sport=Hockey]');
+  assert.doesNotMatch(await fav(), /préférée? (Toronto|Edmonton)/i, 'aucune équipe jouée deux fois');
+  // Un nom mène à ses paris terminés dans l'historique.
+  await page.click('#v-ana [data-act=favsport][data-sport=Football]');
+  await page.click('#v-ana .fav[data-q="Paris Saint-Germain"]');
+  await attendre(page, () => !document.getElementById('v-hist').hidden, null, 'historique affiché');
+  assert.deepEqual(await histOnglets(page), ['En cours 0', 'Terminés 3 ✓']);
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '3 paris · +13,00 € Effacer les filtres');
+  assert.deepEqual([await page.inputValue('#v-hist [data-h=q]'), await page.inputValue('#v-hist [data-h=sport]')], ['Paris Saint-Germain', 'Football']);
+  await page.click('#v-hist [data-act=hreset]');
+  assert.equal(await page.inputValue('#v-hist [data-h=q]'), '');
+  await onglet(page, 'ana');
   await sousOnglet(page, 'cuts');
   assert.equal(await page.locator('#v-ana .kpis').count(), 0, 'le résumé laisse la place');
   await page.click('#v-ana [data-act=anatab][data-tab=sport]');
@@ -1832,9 +1892,12 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   const vues = async quoi => {
     for (const v of ['dash', 'add', 'hist', 'ana', 'set']) {
       await onglet(page, v);
-      if (v !== 'ana' || !(await page.locator('#v-ana [data-act=anav]').count())) { await verifier(quoi + ', onglet ' + v); continue; }
-      for (const t of ['resume', 'cal', 'cuts', 'mu']) { await sousOnglet(page, t); await verifier(quoi + ', analyse ' + t); }
-      await sousOnglet(page, 'resume');
+      if (v === 'ana' && await page.locator('#v-ana [data-act=anav]').count()) {
+        for (const t of ['resume', 'cal', 'cuts', 'mu']) { await sousOnglet(page, t); await verifier(quoi + ', analyse ' + t); }
+        await sousOnglet(page, 'resume');
+      } else if (v === 'hist' && await page.locator('#v-hist [role=tab]').count()) {
+        for (const t of ['cours', 'fini']) { await sousHist(page, t); await verifier(quoi + ', historique ' + t); }
+      } else await verifier(quoi + ', onglet ' + v);
     }
   };
   const fermer = async () => { await page.click('#bk-modal [data-act=mclose]'); await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fermeture'); };

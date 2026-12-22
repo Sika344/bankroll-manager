@@ -20,12 +20,13 @@
 
   /* ── Tennis, depuis le programme MatchUp ──────────────────────────────── */
   // [joueur A, joueur B, tournoi, surface, salle, circuit, style A, style B, pays]
+  // Sinner et Humbert reviennent : un vrai parieur a ses joueurs (« Tes préférés »).
   var MATCHS = [
     ['Jannik Sinner', 'Alexander Zverev', 'Rolex Paris Masters', 'Hard', true, 'ATP', 'Attaquant de Fond (Power)', 'Big Server + Baseliner', 'FRA'],
-    ['Carlos Alcaraz', 'Taylor Fritz', 'Rolex Paris Masters', 'Hard', true, 'ATP', 'All-Court Élite', 'Big Server', 'FRA'],
+    ['Jannik Sinner', 'Taylor Fritz', 'Rolex Paris Masters', 'Hard', true, 'ATP', 'Attaquant de Fond (Power)', 'Big Server', 'FRA'],
     ['Arthur Fils', 'Holger Rune', 'Swiss Indoors Basel', 'Hard', true, 'ATP', 'Attaquant de Fond (Power)', 'Attaquant Irrégulier', 'SUI'],
     ['Ugo Humbert', 'Alex de Minaur', 'Erste Bank Open - Vienna', 'Hard', true, 'ATP', 'Attaquant de Fond (Power)', 'Counter Puncher Offensif', 'AUT'],
-    ['Joao Fonseca', 'Lorenzo Musetti', 'Swiss Indoors Basel', 'Hard', true, 'ATP', 'Attaquant de Fond (Power)', 'Attaquant de Fond (Lift)', 'SUI'],
+    ['Ugo Humbert', 'Lorenzo Musetti', 'Swiss Indoors Basel', 'Hard', true, 'ATP', 'Attaquant de Fond (Power)', 'Attaquant de Fond (Lift)', 'SUI'],
     ['Aryna Sabalenka', 'Coco Gauff', 'WTA Finals - Riyadh', 'Hard', true, 'WTA', 'Attaquante de Fond (Plat)', 'Contre-Attaquante', 'KSA'],
     ['Iga Swiatek', 'Elena Rybakina', 'WTA Finals - Riyadh', 'Hard', true, 'WTA', 'Attaquante de Fond (Lift)', 'Serveuse-Puncheuse', 'KSA'],
     ['Mirra Andreeva', 'Jessica Pegula', 'Ningbo Open - Ningbo', 'Hard', false, 'WTA', 'Solide Polyvalente', 'Contre-Attaquante', 'CHN'],

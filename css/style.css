@@ -457,6 +457,39 @@ a{color:var(--em)}
   .anav button .i{display:none}
 }
 @media(max-width:380px){.anav{gap:2px}.anav button{padding:0 4px;font-size:12.5px}}
+/* Nombre de paris dans un sous-onglet (Historique : En cours, Terminés) */
+.anav .cnt{min-width:20px;height:20px;padding:0 6px;font-size:11.5px}
+.anav .cnt:empty{display:none}
+.anav button[aria-selected="true"] .cnt{background:rgba(74,222,128,.16);color:var(--em)}
+.hist-count .lnk{margin-left:6px;font-size:13px}
+
+/* Tes préférés, sport par sport (Analyse, Résumé) */
+.favc .tabs2{margin-bottom:12px}
+.fav-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:2px 2px 12px;font-size:13.5px;font-weight:700;color:var(--s400);font-variant-numeric:tabular-nums}
+.fav-h .fav-sp{font-size:15.5px;font-weight:800;color:var(--txt);letter-spacing:-.01em}
+.fav-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.fav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:12px 14px;border-radius:15px;
+  background:rgba(255,255,255,.03);border:1px solid var(--border);color:inherit;font:inherit;text-align:left}
+button.fav{cursor:pointer;padding-right:32px;transition:background .15s,border-color .15s}
+button.fav:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.14)}
+button.fav:focus-visible{outline:2px solid var(--em);outline-offset:2px}
+.fav>.i{position:absolute;right:11px;top:50%;transform:translateY(-50%) rotate(-90deg);font-size:15px;color:var(--s500)}
+.fav-l{max-width:100%;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--s400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-v{max-width:100%;font-size:16.5px;font-weight:800;letter-spacing:-.015em;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-s{max-width:100%;font-size:12.5px;font-weight:600;color:var(--s500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-sep{white-space:pre}
+/* Téléphone : une ligne par préféré (le nom en entier, ses chiffres à droite). */
+@media(max-width:759.98px){
+  .fav-g{grid-template-columns:minmax(0,1fr);gap:6px}
+  .fav{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;align-items:center;padding:10px 12px}
+  .fav{padding-right:30px}
+  .fav>.i{right:9px}
+  .fav-l{grid-column:1;grid-row:1}
+  .fav-v{grid-column:1;grid-row:2;font-size:15.5px;white-space:normal;overflow-wrap:anywhere}
+  .fav-s{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+  .fav-sep{display:none}
+  .fav-p{font-size:14.5px;font-weight:800}
+}
 .disclaimer{font-size:12.5px;color:var(--s500);margin:-4px 0 14px}
 .mu-t{font-size:15px;font-weight:800;letter-spacing:-.01em;margin:4px 0 2px}
 .mu-t+.hint{margin-bottom:10px}

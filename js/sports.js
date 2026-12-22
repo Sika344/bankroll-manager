@@ -87,6 +87,11 @@
       ['Tour de France', 'Giro', 'Vuelta', 'Classiques', 'Championnat du monde']],
     'Autre': ['🎲', 'points', MK.autre, ['point', 'points'], 'Participant', 'Équipe A', 'Équipe B', '', '', []]
   };
+  // Le nom de la compétition dans chaque sport (« Tournoi préféré », « Course préférée »…).
+  var COMP = {
+    'Tennis': 'Tournoi', 'Padel': 'Tournoi', 'Golf': 'Tournoi', 'Fléchettes': 'Tournoi', 'Snooker': 'Tournoi',
+    'Tennis de table': 'Tournoi', 'Badminton': 'Tournoi', 'F1': 'Course', 'Cyclisme': 'Course', 'MMA': 'Organisation'
+  };
   var LIST = Object.keys(DEF);
   var MULTI = 'Multi-sports';
 
@@ -116,7 +121,7 @@
     var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre;
     return {
       name: c, icon: c === MULTI ? '🧩' : d[0], kind: d[1], markets: d[2].slice(), unit: d[3], side: d[4],
-      exA: d[5], exB: d[6], exTotal: d[7], exHcp: d[8], comps: d[9].slice(),
+      exA: d[5], exB: d[6], exTotal: d[7], exHcp: d[8], comps: d[9].slice(), compName: COMP[c] || 'Compétition',
       // Nul possible au temps réglementaire (résultat 1N2 proposé).
       draw: d[1] === 'buts' || c === 'Boxe' || c === 'Autre',
       // Hockey : prolongation puis tirs au but si égalité, le marché

@@ -270,7 +270,8 @@
     try {
       switch (act) {
         case 'go':
-          if (b.dataset.filter) { UI.H.status = b.dataset.filter; }
+          // Vers un sous-onglet précis de l'historique (« Voir les paris en attente », « Historique »).
+          if (b.dataset.htab) { UI.H.tab = b.dataset.htab; UI.H.limit = 30; }
           go(b.dataset.view);
           var ancre = b.dataset.ancre && document.getElementById(b.dataset.ancre);
           if (ancre) ancre.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -322,7 +323,12 @@
         case 'del':
           if (confirm('Supprimer définitivement ce pari ?')) { S.deleteBet(b.dataset.id); UI.toast('Pari supprimé', 'info'); }
           break;
-        case 'more': UI.H.limit += 100; UI.hist(); break;
+        case 'more': UI.H.limit += 60; UI.hist(); break;
+        case 'hnav': UI.setHistTab(b.dataset.v); break;
+        case 'hreset': UI.histReset(); break;
+        // « Tes préférés » → les paris terminés de ce nom (ou de ce bookmaker) dans l'historique.
+        case 'hfind': UI.histFind(b.dataset); go('hist'); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+        case 'favsport': UI.setFavSport(b.dataset.sport); break;
         case 'anatab': UI.setAnaTab(b.dataset.tab); break;
         case 'anav': UI.setAnaVue(b.dataset.v); break;
         case 'mutab': UI.setMuTab(b.dataset.tab); break;
@@ -460,7 +466,7 @@
   function onInput(e) {
     if (BK.Add.onInput(e)) return;
     var h = e.target && e.target.dataset && e.target.dataset.h;
-    if (h && UI.H[h] !== e.target.value) { UI.H[h] = e.target.value; UI.H.limit = 60; UI.hist(); }
+    if (h && UI.H[h] !== e.target.value) { UI.H[h] = e.target.value; UI.H.limit = 30; UI.hist(); }
   }
 
   function onChange(e) {
