@@ -3,10 +3,10 @@
 
    Fictives, signalées comme telles à l'écran (« Exemple — données fictives »),
    jamais enregistrées. Deux mois d'un parieur TOUS SPORTS : football, tennis,
-   basket, rugby, hockey, MMA, des combinés, un cash-out, une cote boostée,
-   du live. Les paris tous sports sont réglés par leur score, par le moteur
-   du site lui-même (BK.Settle) : chaque issue est cohérente avec le score
-   affiché.
+   basket, rugby, hockey, MMA, des paris sur des joueurs, des combinés, un
+   cash-out, une cote boostée, du live. Les paris tous sports sont réglés par
+   leur score (ou par ce qu'a fait le joueur), par le moteur du site lui-même
+   (BK.Settle) : chaque issue est cohérente avec le score affiché.
 
    Le profil est volontairement MODESTE (yield de quelques %, un creux d'une
    dizaine de %) : c'est un exemple de l'outil, pas une promesse. Les paris
@@ -51,14 +51,18 @@
   // score : « 2-1 » ; égalité tranchée en prolongation / aux tirs au but : « 3-3 A » ;
   // duel (MMA…) : « A », « B » ou « X » (nul) ; null : match à venir.
   // o : clôture (cote de clôture), live, boost (cote d'origine), cash (montant
-  // encaissé), capture (ajouté par capture d'écran).
+  // encaissé), capture (ajouté par capture d'écran), joueur (pari sur un joueur :
+  // ce qu'il a fait, {oui} ou {n}).
   // [jour, sport, compétition, événement, score, marché, cote, mise, bookmaker, o]
+  var DEMBELE = 'Ousmane Dembélé', WEMBY = 'Victor Wembanyama';
   var AUTRES = [
     [-58, 'Football', 'Ligue 1', 'Paris Saint-Germain - Lyon', '3-1', { type: 'res', side: 'A' }, 1.55, 20, 'Winamax', { cloture: 1.50 }],
+    [-58, 'Football', 'Ligue 1', 'Paris Saint-Germain - Lyon', '3-1', { type: 'p_sot', player: DEMBELE, ou: 'over', line: 1.5 }, 1.90, 5, 'Betclic', { joueur: { n: 1 } }],
     [-57, 'Football', 'Premier League', 'Arsenal - Chelsea', '1-1', { type: 'total', ou: 'over', line: 2.5 }, 1.85, 10, 'Betclic', { cloture: 1.92, capture: 1 }],
     [-55, 'Basketball', 'NBA', 'Boston Celtics - Milwaukee Bucks', '118-109', { type: 'winner', side: 'A' }, 1.60, 15, 'Unibet', { cloture: 1.55 }],
     [-54, 'Football', 'Ligue des champions', 'Inter Milan - FC Barcelone', '2-2', { type: 'btts', yes: true }, 1.70, 15, 'Winamax', { cloture: 1.66 }],
     [-52, 'Rugby', 'Top 14', 'Toulouse - La Rochelle', '27-20', { type: 'res', side: 'A' }, 1.45, 20, 'Betclic'],
+    [-52, 'Rugby', 'Top 14', 'Toulouse - La Rochelle', '27-20', { type: 'p_try', player: 'Antoine Dupont' }, 2.75, 5, 'Winamax', { joueur: { oui: true } }],
     [-50, 'Football', 'Liga', 'Real Madrid - Séville', '1-0', { type: 'hcp', side: 'A', line: -1.5 }, 2.05, 10, 'Unibet', { cloture: 1.98, capture: 1 }],
     [-48, 'Football', 'Ligue 1', 'Marseille - Lens', '0-1', { type: 'dc', dc: '1X' }, 1.30, 20, 'PMU', { cloture: 1.33 }],
     [-46, 'Football', 'Serie A', 'Naples - Juventus', '1-0', { type: 'total', ou: 'under', line: 2.5 }, 1.75, 15, 'Winamax', { cloture: 1.68 }],
@@ -68,6 +72,7 @@
     [-41, 'Football', 'Ligue 1', 'Monaco - Lille', '1-0', { type: 'total', ou: 'over', line: 2.5 }, 1.90, 10, 'Winamax', { capture: 1 }],
     [-39, 'Rugby', 'Champions Cup', 'Leinster - Bordeaux-Bègles', '24-26', { type: 'hcp', side: 'A', line: -7.5 }, 1.90, 10, 'Betclic'],
     [-38, 'Football', 'Ligue des champions', 'Bayern Munich - Paris Saint-Germain', '2-1', { type: 'dnb', side: 'B' }, 2.40, 10, 'Winamax', { cloture: 2.55 }],
+    [-38, 'Football', 'Ligue des champions', 'Bayern Munich - Paris Saint-Germain', '2-1', { type: 'p_goal', player: DEMBELE }, 2.60, 10, 'Winamax', { cloture: 2.50, capture: 1, joueur: { oui: true } }],
     [-36, 'Basketball', 'Euroleague', 'Real Madrid - AS Monaco', '88-84', { type: 'total', ou: 'over', line: 165.5 }, 1.85, 10, 'Unibet', { cloture: 1.80 }],
     [-35, 'Football', 'Ligue 1', 'Rennes - Nice', '1-1', { type: 'res', side: 'X' }, 3.30, 5, 'PMU', { cloture: 3.10 }],
     [-33, 'MMA', 'UFC', 'Benoît Saint-Denis - Renato Moicano', 'A', { type: 'winner', side: 'A' }, 1.50, 15, 'Winamax'],
@@ -77,18 +82,22 @@
     [-26, 'Hockey', 'NHL', 'Edmonton Oilers - Colorado Avalanche', '2-4', { type: 'res', side: 'A' }, 2.10, 10, 'Betclic'],
     [-25, 'Basketball', 'NBA', 'Golden State Warriors - Phoenix Suns', '121-117', { type: 'total', ou: 'over', line: 229.5 }, 1.90, 10, 'Winamax', { cloture: 1.95, live: 1 }],
     [-22, 'Football', 'Ligue 1', 'Lyon - Strasbourg', '2-2', { type: 'res', side: 'A' }, 1.80, 15, 'PMU', { cloture: 1.86 }],
+    [-21, 'Basketball', 'NBA', 'San Antonio Spurs - Houston Rockets', '114-106', { type: 'p_pts', player: WEMBY, ou: 'over', line: 24.5 }, 1.87, 10, 'Unibet', { cloture: 1.80, joueur: { n: 31 } }],
     [-20, 'Rugby', 'Top 14', 'Stade Français - Toulon', '18-23', { type: 'res', side: 'B' }, 2.25, 10, 'Betclic', { cloture: 2.10 }],
     [-17, 'Football', 'Bundesliga', 'Borussia Dortmund - RB Leipzig', '2-1', { type: 'total', ou: 'over', line: 3.5 }, 2.40, 10, 'Unibet', { cloture: 2.30 }],
     [-15, 'MMA', 'UFC', 'Cyril Gane - Alexander Volkov', 'B', { type: 'winner', side: 'A' }, 1.70, 15, 'Winamax', { cloture: 1.62 }],
     [-14, 'Basketball', 'Betclic Élite', 'ASVEL - Paris Basketball', '84-80', { type: 'winner', side: 'B' }, 2.15, 10, 'Betclic', { capture: 1 }],
     [-12, 'Football', 'Ligue 1', 'Paris Saint-Germain - Monaco', '4-1', { type: 'hcp', side: 'A', line: -1.5 }, 2.20, 10, 'Winamax', { boost: 1.95 }],
+    [-12, 'Football', 'Ligue 1', 'Paris Saint-Germain - Monaco', '4-1', { type: 'p_goal', player: DEMBELE }, 1.95, 10, 'Betclic', { cloture: 1.98, joueur: { oui: false } }],
     [-9, 'Rugby', 'Top 14', 'Clermont - Racing 92', '30-25', { type: 'total', ou: 'over', line: 48.5 }, 1.85, 10, 'Unibet'],
     [-8, 'Football', 'Ligue des champions', 'Real Madrid - Manchester City', '1-2', { type: 'res', side: 'A' }, 2.10, 15, 'Betclic', { cloture: 2.20 }],
     [-6, 'Basketball', 'NBA', 'Oklahoma City Thunder - Dallas Mavericks', '104-108', { type: 'hcp', side: 'A', line: -6.5 }, 1.90, 10, 'Winamax', { cloture: 1.97 }],
+    [-5, 'Basketball', 'NBA', 'San Antonio Spurs - Denver Nuggets', '109-117', { type: 'p_reb', player: WEMBY, ou: 'over', line: 11.5 }, 1.85, 15, 'Betclic', { joueur: { n: 9 } }],
     [-4, 'Football', 'Premier League', 'Arsenal - Aston Villa', '2-0', { type: 'total', ou: 'under', line: 2.5 }, 2.05, 10, 'Unibet', { live: 1 }],
     [-2, 'Football', 'Ligue 1', 'Lille - Nantes', '2-0', { type: 'hcp', side: 'A', line: -1 }, 1.95, 15, 'Winamax', { cloture: 1.86, capture: 1 }],
     // À venir
     [0, 'Football', 'Ligue 1', 'Lens - Marseille', null, { type: 'res', side: 'A' }, 2.40, 10, 'Winamax'],
+    [0, 'Football', 'Ligue 1', 'Lens - Marseille', null, { type: 'p_goal', player: 'Amine Gouiri' }, 2.60, 5, 'Winamax'],
     [0, 'Basketball', 'NBA', 'Los Angeles Lakers - Boston Celtics', null, { type: 'total', ou: 'over', line: 224.5 }, 1.90, 10, 'Betclic'],
     [1, 'Rugby', 'Top 14', 'Bordeaux-Bègles - Toulouse', null, { type: 'hcp', side: 'B', line: 2.5 }, 1.85, 10, 'Unibet']
   ];
@@ -113,10 +122,15 @@
     var m = /^(\d+)-(\d+)(?: ([AB]))?$/.exec(score);
     return { a: +m[1], b: +m[2], ot: m[3] || null };
   }
-  /** Ligne tous sports, réglée par son score s'il est connu. */
-  function ligne(day, sport, comp, event, score, mk, odds) {
+  /** Ligne tous sports, réglée par son score s'il est connu (joueur : ce qu'il a fait). */
+  function ligne(day, sport, comp, event, score, mk, odds, joueur) {
     var sel = { sport: sport, comp: comp, event: event, mk: mk, odds: odds };
     if (score == null) return sel;
+    if (joueur) {
+      sel.result = BK.Settle.evaluatePlayer(mk, joueur);
+      sel.settle = { by: 'joueur', at: day + 'T21:00:00.000Z', score: BK.Markets.constat(mk, joueur), date: day };
+      return sel;
+    }
     var r = lire(score, sport), camps = BK.Sports.sides(event);
     sel.result = BK.Settle.evaluateAny(mk, r, sport) || 'void';
     sel.settle = { by: 'score', at: day + 'T21:00:00.000Z', score: BK.Settle.resultText(r, sport, camps[0], camps[1]), date: day };
@@ -178,7 +192,7 @@
     TENNIS.forEach(function (p, i) { bets.push(tennis(p, i, today, now)); });
     AUTRES.forEach(function (p, i) {
       var day = U.addDays(today, p[0]);
-      bets.push(pariScore('demo-sport-' + i, day, [ligne(day, p[1], p[2], p[3], p[4], p[5], p[6])], p[7], p[8], p[9]));
+      bets.push(pariScore('demo-sport-' + i, day, [ligne(day, p[1], p[2], p[3], p[4], p[5], p[6], (p[9] || {}).joueur)], p[7], p[8], p[9]));
     });
     COMBINES.forEach(function (c, i) {
       var day = U.addDays(today, c[0]);

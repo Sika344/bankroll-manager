@@ -7,6 +7,8 @@
    automatique) et le contexte du match. Une ligne SAISIE choisit son sport
    (js/sports.js) puis un marché guidé (1N2, buts, handicap…) : elle se règle
    ensuite d'un geste en tapant le score ; « Autre marché » garde le texte.
+   Sports d'équipe : le pari porte sur le match ou sur un joueur (buteur,
+   points d'un basketteur…), avec le nom du joueur.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -99,7 +101,7 @@
   /* ── Ligne saisie (tous sports) ─────────────────────────────────────── */
   /** Exemples de marché libre, par famille de sport. */
   var LIBRE = {
-    buts: ['Buteur', 'Mbappé'], points: ['Points du joueur', 'Wembanyama plus de 24,5'], sets: ['Vainqueur 1er set', 'Vitality'],
+    buts: ['Résultat à la mi-temps', 'Match nul'], points: ['1er quart-temps', 'Plus de 55,5 points'], sets: ['Vainqueur 1er set', 'Vitality'],
     tennis: ['Aces de Sinner', 'Plus de 9,5'], duel: ['Méthode de victoire', 'Jones par KO']
   };
   /** Camps de la ligne : d'après l'événement saisi, sinon « Équipe 1 / 2 ». */
@@ -124,7 +126,44 @@
     if (need.indexOf('dc') !== -1) mk.dc = '1X';
     if (need.indexOf('par') !== -1) mk.par = 'even';
     if (type === 'set_score') mk.score = '2-0';
+    // Le joueur reste d'un marché à l'autre (« Dembélé » buteur → passeur).
+    if (need.indexOf('player') !== -1) mk.player = (prev && prev.player) || '';
+    if (need.indexOf('texte') !== -1) mk.texte = (prev && prev.texte) || '';
     return mk;
+  }
+
+  /* ── Pari sur un joueur (sports d'équipe) ───────────────────────────── */
+  /** Le choix du marché : sur le match ou sur un joueur, puis lequel. types : [[type, libellé]…]. */
+  function marcheHTML(types, mk, I) {
+    var j = M.surJoueur(mk), l = I.joueurs ? types.filter(function (t) { return M.surJoueur(t[0]) === j; }) : types;
+    return (I.joueurs ? '<div class="f wide sur"><span>Pari sur</span><div class="anav" role="group" aria-label="Pari sur">' + [['match', 'Le match'], ['joueur', 'Un joueur']].map(function (x) {
+      return '<button type="button" data-act="leg-sur" data-v="' + x[0] + '" aria-pressed="' + ((x[0] === 'joueur') === j) + '">' + x[1] + '</button>';
+    }).join('') + '</div></div>' : '') +
+      '<label class="f wide"><span>Marché</span><select data-f="type">' + l.map(function (t) { return opt(t[0], t[1], t[0] === mk.type); }).join('') + '</select></label>';
+  }
+  /** Le nom du joueur, avec ceux que tu as déjà joués dans ce sport en suggestion. */
+  function joueurHTML(mk, I, ctx, i) {
+    var id = ((ctx && ctx.fid) || 'f') + '-j' + (i || 0), noms = (ctx && ctx.joueurs && ctx.joueurs[I.name]) || [];
+    return '<label class="f jr"><span>Joueur</span><input data-f="player" value="' + esc(mk.player || '') + '" list="' + id + '" placeholder="' + esc(I.joueurs ? I.joueurs.ex : '') + '" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false">' +
+      '<datalist id="' + id + '">' + noms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>';
+  }
+  /** Nom du joueur et texte du pari, tels qu'ils sont tapés dans la ligne. */
+  function lireJoueur(mk, s, get) {
+    var need = M.NEEDS[mk.type] || [], pv = s.mk || {}, v = get('player'), t = get('texte');
+    if (need.indexOf('player') === -1) return;
+    mk.player = v != null ? v.trim() : pv.player || s.joueur || '';
+    if (mk.player) s.joueur = mk.player;
+    if (need.indexOf('texte') !== -1) mk.texte = t != null ? t.trim() : pv.texte || '';
+  }
+  /** Sous la ligne : ce qui manque, sinon comment le pari se règle. */
+  function autoJoueur(mk) {
+    var J = M.JOUEUR[mk.type], nom = String(mk.player || '').trim();
+    var manque = nom.length < 2 ? 'Écris le nom du joueur' : M.valid(mk) ? '' : J.unite ? 'Ajoute la ligne de ton ticket, par exemple ' + J.ex : 'Écris ton pari sur ' + nom;
+    if (manque) return '<div class="leg-auto warn">' + esc(manque) + '</div>';
+    if (J.unite && mk.line % 1 === 0) {
+      return '<div class="leg-auto warn">' + esc(mk.line + ' tout rond : remboursé.' + (mk.ou === 'over' ? ' Si ton ticket dit « ' + mk.line + ' ou plus », écris ' + String(mk.line - 0.5).replace('.', ',') + '.' : '')) + '</div>';
+    }
+    return '<div class="leg-auto ok">✓ ' + esc('Se règle d\'un geste après le match : ' + (J.unite ? 'tu tapes son nombre de ' + J.unite[1] : J.oui ? 'tu dis si ' + nom + ' ' + J.oui : 'tu dis si c\'est passé')) + '</div>';
   }
   function sportOptions(sport) {
     var list = SP.LIST.slice();
@@ -137,9 +176,9 @@
   function dcOpts(mk, A, B) {
     return opt('1X', A + ' ou nul', mk.dc === '1X') + opt('12', A + ' ou ' + B, mk.dc === '12') + opt('X2', 'Nul ou ' + B, mk.dc === 'X2');
   }
-  /** Champs propres au marché (côté, sens, ligne, score…). */
-  function mkFields(mk, I, A, B) {
-    var need = M.NEEDS[mk.type] || [], h = '';
+  /** Champs propres au marché (joueur, côté, sens, ligne, score…). */
+  function mkFields(mk, I, A, B, ctx, i) {
+    var need = M.NEEDS[mk.type] || [], h = need.indexOf('player') !== -1 ? joueurHTML(mk, I, ctx, i) : '', J = M.JOUEUR[mk.type];
     var lineVal = mk.line == null ? '' : String(mk.line).replace('.', ',');
     var tennis = I.kind === 'tennis';
     if (need.indexOf('side') !== -1) h += '<label class="f"><span>' + esc(I.side) + '</span><select data-f="side">' + sideOpts(mk, A, B, false) + '</select></label>';
@@ -147,10 +186,11 @@
     if (need.indexOf('dc') !== -1) h += '<label class="f wide"><span>Pari</span><select data-f="dc">' + dcOpts(mk, A, B) + '</select></label>';
     if (need.indexOf('ou') !== -1) h += '<label class="f"><span>Sens</span><select data-f="ou">' + opt('over', 'Plus de', mk.ou !== 'under') + opt('under', 'Moins de', mk.ou === 'under') + '</select></label>';
     if (need.indexOf('line') !== -1 || need.indexOf('iline') !== -1) {
-      var ph = mk.type === 'hcp3' ? '-1' : /hcp/.test(mk.type) ? (tennis ? (mk.type === 'games_hcp' ? '-3,5' : '+1,5') : I.exHcp || '-1,5')
+      var ph = J ? (I.joueurs && I.joueurs.lignes[mk.type]) || J.ex : mk.type === 'hcp3' ? '-1' : /hcp/.test(mk.type) ? (tennis ? (mk.type === 'games_hcp' ? '-3,5' : '+1,5') : I.exHcp || '-1,5')
         : tennis ? (mk.type === 'sets_ou' ? '2,5' : '22,5') : mk.type === 'team_total' ? (I.kind === 'points' ? '110,5' : '1,5') : I.exTotal || '2,5';
       h += '<label class="f sm"><span>' + (/hcp/.test(mk.type) ? 'Handicap' + (mk.type === 'hcp3' ? ' de ' + esc(A) : '') : 'Ligne') + '</span><input data-f="line" inputmode="decimal" value="' + esc(lineVal) + '" placeholder="' + esc(ph) + '"></label>';
     }
+    if (need.indexOf('texte') !== -1) h += '<label class="f wide"><span>Ton pari sur ce joueur</span><input data-f="texte" value="' + esc(mk.texte || '') + '" placeholder="' + esc((I.joueurs && I.joueurs.lignes.p_other) || 'plus de 2,5 fautes') + '" maxlength="120" autocomplete="off"></label>';
     if (need.indexOf('score') !== -1) h += '<label class="f sm"><span>Score</span><select data-f="score">' + M.SCORES.map(function (x) { return opt(x, x, mk.score === x); }).join('') + '</select></label>';
     if (need.indexOf('gscore') !== -1) h += '<label class="f sm"><span>Score (' + esc(A) + ' d\'abord)</span><input data-f="gscore" inputmode="numeric" value="' + esc(mk.score || '') + '" placeholder="' + (I.kind === 'sets' ? '3-1' : '2-1') + '"></label>';
     if (need.indexOf('yes') !== -1) h += '<label class="f sm"><span>' + (mk.type === 'tiebreak' ? 'Tie-break' : 'Pari') + '</span><select data-f="yes">' + opt('1', 'Oui', mk.yes !== false) + opt('0', 'Non', mk.yes === false) + '</select></label>';
@@ -160,7 +200,8 @@
   /** Ce qui se passera au règlement d'une ligne saisie. */
   function freeAuto(sel, mk, I) {
     if (mk.type === 'other') return '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
-    if (!SP.sides(sel.event)) return '<div class="leg-auto warn">Écris l\'événement avec ses deux camps (« ' + esc(I.exA + ' - ' + I.exB) + ' ») pour le régler par le score</div>';
+    if (!SP.sides(sel.event)) return '<div class="leg-auto warn">Écris l\'événement avec ses deux camps (« ' + esc(I.exA + ' - ' + I.exB) + ' »)' + (M.surJoueur(mk) ? '' : ' pour le régler par le score') + '</div>';
+    if (M.surJoueur(mk)) return autoJoueur(mk);
     if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
     return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés</div>';
@@ -170,7 +211,6 @@
     var I = SP.info(sport), mk = mkOf(sel, I), c = camps(sel, I);
     // Ce qui est affiché est ce qui sera enregistré, même sans toucher aux menus.
     sel.sport = sport; sel.mk = mk;
-    var types = M.typesFor(sport).map(function (t) { return opt(t[0], t[1], t[0] === mk.type); }).join('');
     var ex = LIBRE[I.kind] || LIBRE.buts;
     var comps = I.comps.concat(ctx.comps[sport] || []).filter(function (x, k, a) { return x && a.indexOf(x) === k; });
     var dl = ctx.fid + '-c' + i;
@@ -180,11 +220,11 @@
       '<label class="f"><span>Compétition</span><input data-f="comp" value="' + esc(sel.comp || ctx.comp || '') + '" list="' + dl + '" placeholder="' + esc(I.comps[0] || 'facultatif') + '" autocomplete="off">' +
       '<datalist id="' + dl + '">' + comps.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
       '<label class="f wide"><span>Événement</span><input data-f="event" value="' + esc(sel.event) + '" placeholder="' + esc(I.exA + ' - ' + I.exB) + '" autocomplete="off"></label>' +
-      '<label class="f wide"><span>Marché</span><select data-f="type">' + types + '</select></label>' +
+      marcheHTML(M.typesFor(sport), mk, I) +
       (mk.type === 'other'
         ? '<label class="f"><span>Marché (texte)</span><input data-f="market" value="' + esc(sel.market) + '" placeholder="' + esc(ex[0]) + '" autocomplete="off"></label>' +
           '<label class="f"><span>Sélection</span><input data-f="pick" value="' + esc(sel.pick) + '" placeholder="' + esc(ex[1]) + '" autocomplete="off"></label>'
-        : mkFields(mk, I, c[0], c[1])) +
+        : mkFields(mk, I, c[0], c[1], ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
       '</div>' + freeAuto(sel, mk, I) +
       '<div class="leg-actions">' +
@@ -260,13 +300,17 @@
     }
     function num(v) { return v == null ? '' : String(v).replace('.', ','); }
 
-    /** Contexte des lignes saisies : sport par défaut, compétitions déjà
-     *  utilisées par sport (suggestions), compétition du pari édité. */
+    /** Contexte des lignes saisies : sport par défaut, compétitions et joueurs
+     *  déjà joués par sport (suggestions), compétition du pari édité. */
     function ctx() {
-      var comps = {};
+      var comps = {}, joueurs = {};
       BK.Store.state.bets.slice(-400).forEach(function (b) {
         (b.selections || []).forEach(function (x) {
-          var sp = SP.ofSel(x, b), c = x.comp || (b.selections.length === 1 ? b.competition : '');
+          var sp = SP.ofSel(x, b), c = x.comp || (b.selections.length === 1 ? b.competition : ''), j = x.mk && x.mk.player;
+          if (j) {
+            // Le dernier joué en tête, chaque nom une fois.
+            joueurs[sp] = [j].concat((joueurs[sp] || []).filter(function (n) { return M.cleJoueur(n) !== M.cleJoueur(j); })).slice(0, 60);
+          }
           if (!c) return;
           (comps[sp] = comps[sp] || []);
           if (comps[sp].indexOf(c) === -1 && comps[sp].length < 40) comps[sp].push(c);
@@ -274,7 +318,7 @@
       });
       var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
       var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
-      return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
+      return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, joueurs: joueurs, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
         prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent) };
     }
     function leg(s, i) { return legHTML(s, i, !!opts.linkPicker, ctx()); }
@@ -454,6 +498,7 @@
           if (nd.indexOf('yes') !== -1) nk.yes = get('yes') !== '0';
           if (nd.indexOf('dc') !== -1) nk.dc = get('dc') || '1X';
           if (nd.indexOf('par') !== -1) nk.par = get('par') || 'even';
+          lireJoueur(nk, s, get);
           s.mk = nk;
         }
       }
@@ -488,7 +533,7 @@
           if (e.target.dataset.f === 'sport') {
             // Marché gardé s'il existe dans le nouveau sport, sinon le premier.
             var garde = s0.mk && I0.markets.indexOf(s0.mk.type) !== -1;
-            if (!garde && !(s0.market || s0.pick)) s0.mk = seedMk(I0.markets[0], s0.mk);
+            if (!garde && !(s0.market || s0.pick)) s0.mk = seedMk(M.surJoueur(s0.mk) && I0.joueurs ? I0.joueurs.markets[0] : I0.markets[0], s0.mk);
             else if (!garde) s0.mk = null;
           } else if (s0.mk) s0.mk = seedMk(s0.mk.type, d.selections[i0].mk);
           row.outerHTML = leg(s0, i0);
@@ -538,6 +583,21 @@
         d.selections.splice(+row.dataset.i, 1);
         if (!d.selections.length && !opts.allowEmpty) d.selections.push({});
         render();
+      } else if (act === 'leg-sur') {
+        // « Le match » / « Un joueur » : le premier marché de ce côté, ou celui qui y était déjà choisi.
+        snapshotInputs();
+        var js = +row.dataset.i, sj = d.selections[js], Ij = SP.info(sj.ev ? sj.ev.sport : sj.sport), vj = b.dataset.v === 'joueur';
+        if (M.surJoueur(sj.mk) !== vj) {
+          var ancien = sj.mk, avant = sj.surAvant && Ij.markets.concat('other').indexOf(sj.surAvant.type) !== -1 ? sj.surAvant : null;
+          sj.mk = avant || seedMk(vj ? Ij.joueurs.markets[0] : Ij.markets[0], ancien);
+          if (vj) sj.mk.player = sj.joueur || sj.mk.player || '';
+          sj.surAvant = ancien;
+          if (sj.ev && BK.Prog) BK.Prog.onField(sj, avant ? 'side' : 'type');
+          row.outerHTML = leg(sj, js);
+          var suite = el.querySelector('.leg[data-i="' + js + '"] [data-act=leg-sur][data-v="' + b.dataset.v + '"]');
+          if (suite) suite.focus({ preventScroll: true });
+          aids();
+        }
       } else if (act === 'add-free') {
         snapshotInputs(); d.selections.push({}); render();
       } else if (act === 'add-prog' && opts.progPicker) {
@@ -647,6 +707,11 @@
       if (!raw.bookmaker || raw.bookmaker === '') return 'Choisis le bookmaker';
       var missing = raw.selections.some(function (s) { return !(s.odds > 1); });
       if (missing && !(raw.totalOdds > 1) && raw.status !== 'void') return 'Indique la cote de chaque ligne (ou la cote totale)';
+      var jo = raw.selections.find(function (s) { return M.surJoueur(s.mk) && !M.valid(s.mk); });
+      if (jo) {
+        var nm = 'Complète le marché « ' + M.label(jo.mk.type, jo.sport) + ' » : ';
+        return nm + (String(jo.mk.player || '').trim().length < 2 ? 'écris le nom du joueur' : jo.mk.type === 'p_other' ? 'écris ton pari sur ce joueur' : 'il manque la ligne (par exemple ' + M.JOUEUR[jo.mk.type].ex + ')');
+      }
       var bad = raw.selections.find(function (s) { return (s.mu || s.ev) && s.mk && s.mk.type !== 'other' && !M.valid(s.mk); });
       if (bad) return 'Complète le marché « ' + M.label(bad.mk.type, bad.mu ? 'Tennis' : bad.sport) + ' » (ligne ou score manquant)';
       var libre = raw.selections.filter(function (s) { return !s.mu && !s.ev && s.mk; });
@@ -690,5 +755,6 @@
   }
 
   BK.Form = { mount: mount, legFromCard: legFromCard, contextChips: contextChips, when: when, short: short,
-    rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt };
+    rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt,
+    marcheHTML: marcheHTML, lireJoueur: lireJoueur, autoJoueur: autoJoueur };
 })(window.BK = window.BK || {});

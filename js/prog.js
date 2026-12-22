@@ -257,7 +257,7 @@
 
   /** Le pari se réglera-t-il tout seul au score final ? (selon le sport) */
   function auto(sport) { var k = SP().kind(sport); return k === 'buts' || k === 'points'; }
-  function regleSeul(sel) { return !!(sel && sel.ev && auto(sel.ev.sport) && M().valid(sel.mk)); }
+  function regleSeul(sel) { return !!(sel && sel.ev && auto(sel.ev.sport) && M().valid(sel.mk) && !M().surJoueur(sel.mk)); }
 
   /* ── Photo du match et ligne de ticket ────────────────────────────────── */
   function snapshot(e, t) {
@@ -279,8 +279,11 @@
    *  l'abonné n'a pas tapé la sienne. */
   function onField(s, f) {
     if (!s || !s.ev) return null;
-    var c = s.ev.odds, mk = s.mk || {};
-    if (f === 'type') s.mk = mk = seed(s.ev, mk.type, s.mkAvant || mk);
+    var c = s.ev.odds, mk = s.mk || {}, nom = mk.player;
+    if (f === 'type') {
+      s.mk = mk = seed(s.ev, mk.type, s.mkAvant || mk);
+      if (M().surJoueur(mk)) mk.player = nom || s.joueur || '';
+    }
     if (f === 'side' && mk.type === 'hcp' && c && c.hcp && mk.line != null) {
       // Changement de camp sur la ligne du programme : la ligne de l'autre camp.
       if (mk.side === 'B' && mk.line === c.hcp.line) mk.line = -c.hcp.line || 0;
@@ -305,6 +308,7 @@
     if (nd.indexOf('yes') !== -1) mk.yes = get('yes') !== '0';
     if (nd.indexOf('dc') !== -1) mk.dc = get('dc') || pv.dc || '1X';
     if (nd.indexOf('par') !== -1) mk.par = get('par') || pv.par || 'even';
+    BK.Form.lireJoueur(mk, s, get);
     s.mk = mk;
     return s;
   }
@@ -313,6 +317,7 @@
   function autoLine(sel) {
     var ev = sel.ev, mk = sel.mk, k = SP().kind(ev.sport);
     if (!mk || mk.type === 'other') return '<div class="leg-auto">✍️ Marché libre : tu le régleras d\'un geste après le match (le score te sera rappelé)</div>';
+    if (M().surJoueur(mk)) return BK.Form.autoJoueur(mk);
     if (!M().valid(mk)) return '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
     if (!auto(ev.sport)) return '<div class="leg-auto">Tu le règles d\'un geste après le match : ' + (k === 'tennis' ? 'tu tapes le score' : 'tu dis qui a gagné') + '</div>';
     if (ev.sport === 'Hockey' && mk.type !== 'winner') return '<div class="leg-auto ok">✓ Réglé automatiquement au score final (prolongation : tu confirmes d\'un geste)</div>';
@@ -345,11 +350,10 @@
   }
 
   /** Ligne de ticket d'un match du programme (appelée par BK.Form). */
-  function legHTML(sel, i) {
+  function legHTML(sel, i, ctx) {
     var ev = sel.ev, sport = SP().canon(ev.sport) || 'Autre', I = SP().info(sport);
     var mk = sel.mk || mkH2h(ev, 'A'), F = BK.Form;
     sel.mk = mk;
-    var types = typesOf(sport, mk.type).map(function (t) { return F.opt(t[0], t[1], t[0] === mk.type); }).join('');
     var meta = [ev.comp, F.when(ev)].filter(Boolean).join(' · ');
     return '<div class="leg linked ev" data-i="' + i + '">' +
       '<div class="leg-top"><span class="leg-meta">' + I.icon + ' ' + esc(meta) + '</span>' +
@@ -357,10 +361,10 @@
       '<button type="button" class="leg-x" data-act="leg-del" aria-label="Retirer cette ligne"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>' +
       '<div class="leg-title">' + esc(ev.a) + ' <span class="vs">–</span> ' + esc(ev.b) + '</div>' +
       '<div class="leg-grid">' +
-      '<label class="f wide"><span>Marché</span><select data-f="type">' + types + '</select></label>' +
+      F.marcheHTML(typesOf(sport, mk.type), mk, I) +
       (mk.type === 'other'
-        ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="Buteur : Mbappé" autocomplete="off"></label>'
-        : F.mkFields(mk, I, ev.a, ev.b)) +
+        ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="Corners : plus de 9,5" autocomplete="off"></label>'
+        : F.mkFields(mk, I, ev.a, ev.b, ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="ta cote"></label>' +
       '</div><div class="leg-ctx">' + chips(sel) + '</div>' + autoLine(sel) + '</div>';
   }
@@ -585,6 +589,7 @@
           var txt = ev.a + ' ' + r.a + '-' + r.b + ' ' + ev.b, sport = SP().canon(ev.sport) || e.sport;
           var res = null, rv = null;
           if (!s.mk || !M().valid(s.mk)) rv = { reason: 'libre', score: txt };
+          else if (M().surJoueur(s.mk)) rv = { reason: 'joueur', score: txt };
           else if (douteux({ sport: sport, key: ev.key || e.key, day: e.day }, s.mk, r)) rv = { reason: 'prol', score: txt };
           else if (!(res = BK.Settle.evaluateTeam(s.mk, r, sport))) rv = { reason: 'prol', score: txt };
           if (res) {
@@ -630,7 +635,8 @@
     if (!legs.length) return null;
     var seul = legs.every(regleSeul);
     var next = legs.filter(function (s) { return s.ev.start > t; }).sort(function (x, y) { return x.ev.start - y.ev.start; })[0];
-    if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement au score final' : ' — tu le règles avec le score');
+    if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement au score final'
+      : legs.some(function (s) { return M().surJoueur(s.mk); }) ? ' — tu le règles d\'un geste après le match' : ' — tu le règles avec le score');
     return seul ? 'En attente du score final (relevé toutes les heures)' : null;
   }
 

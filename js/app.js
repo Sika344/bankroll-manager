@@ -222,11 +222,12 @@
       var v = s.map(function (x) { return x[k] || ''; });
       return v.every(function (x) { return x === v[0]; }) ? v[0] : v.join(' + ');
     };
+    // « Points + rebonds » dans un combiné : sans espaces, pour ne pas passer pour deux sélections.
+    var textes = function (s, k) { return s.map(function (x) { return s.length > 1 ? String(x[k] || '').replace(/ \+ /g, '+') : x[k]; }).join(' + '); };
     var rows = S.state.bets.slice().sort(function (a, b) { return String(a.eventDate).localeCompare(String(b.eventDate)); }).map(function (b) {
       var s = b.selections || [], mu = s[0] && s[0].mu, f = s.length === 1 ? BK.Stats.follows(s[0]) : null;
       return [b.eventDate, b.bookmaker, b.betType, parLigne(s, 'sport') || b.sport, parLigne(s, 'comp') || b.competition,
-        s.map(function (x) { return x.event; }).join(' + '), s.map(function (x) { return x.market; }).join(' + '),
-        s.map(function (x) { return x.pick; }).join(' + '), mu ? BK.MU.CIRCUIT[mu.circuit] : '',
+        textes(s, 'event'), textes(s, 'market'), textes(s, 'pick'), mu ? BK.MU.CIRCUIT[mu.circuit] : '',
         mu ? BK.MU.surfaceLabel(mu.surface, mu.indoor) : '', num(BK.Stats.oddsOf(b)), num(BK.Stats.closeOf(b)), num(b.stake), (U.STATUS[b.status] || [b.status])[0],
         num(BK.Stats.betProfit(b)), b.autoSettled ? 'oui' : 'non', f === true ? 'dans le sens' : f === false ? 'contre' : '',
         b.isFreebet ? 'oui' : '', b.isBoost ? 'oui' : '', b.isLive ? 'oui' : '', b.source, b.notes].map(q).join(';');

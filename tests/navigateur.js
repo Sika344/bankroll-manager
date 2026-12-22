@@ -703,7 +703,7 @@ scenario('programme tous sports : une cote touchée, le ticket prêt, la cote su
   await page.click('#v-ana [data-act=favsport][data-sport=Basketball]');
   assert.deepEqual(await pastilles(), ['Football', 'Basketball ✓']);
   await voir(page, '1 pari en cours', '#v-ana .favc');
-  await voir(page, 'tu verras ici ton équipe préférée, ta compétition préférée, ton pari et ton bookmaker préférés', '#v-ana .favc');
+  await voir(page, 'tu verras ici ton équipe préférée, ton joueur préféré, ta compétition préférée, ton pari et ton bookmaker préférés', '#v-ana .favc');
 });
 
 scenario('programme tous sports : match commencé (live, cote tapée), report suivi, prolongation possible → à vérifier', async ({ page, monde }) => {
@@ -1400,7 +1400,7 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
     add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.8 }]);
     add([{ sport: 'Football', comp: 'Ligue 1', event: 'OM - PSG', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 },
       { sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'hcp', side: 'A', line: -5.5 }, odds: 1.9 }]);
-    add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'other' }, market: 'Buteur', pick: 'Dembélé', odds: 2.6 }]);
+    add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'other' }, market: 'Nombre de corners', pick: 'Plus de 9,5', odds: 2.6 }]);
     add([{ sport: 'MMA', comp: 'UFC', event: 'Jones - Aspinall', mk: { type: 'winner', side: 'B' }, odds: 2.5 }]);
   });
   await onglet(page, 'dash');
@@ -1416,7 +1416,7 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   await voir(page, '3 paris concernés', M);
   assert.match(await texte(page, M + ' [data-z=sum]'), /PSG ✓ Gagné \+8,00 €/);
   assert.match(await texte(page, M + ' [data-z=sum]'), /1 ligne réglée, le reste en attente/);
-  assert.match(await texte(page, M + ' [data-z=sum]'), /Dembélé à régler toi-même/);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /Plus de 9,5 à régler toi-même/);
   await capture(page, '20-score-un-match', '#bk-modal .bk-mbox', true);
   await page.click(M + ' button[type=submit]');
   await voir(page, '1 pari réglé par le score', '#bk-toasts');
@@ -1529,6 +1529,217 @@ scenario('plusieurs paris à la suite : chacun avec son match, sa mise et son bo
   assert.equal(await page.evaluate(() => BK.Store.state.mvts.filter(m => m.type === 'depot' && m.montant === 50).length), 1, 'un seul dépôt');
 });
 
+scenario('paris sur un joueur : saisie guidée, nom suggéré, « Dembélé a marqué ? » règle tout d\'un geste, combinés compris', async ({ page }) => {
+  await ouvrir(page);
+  await bankrollDeDepart(page, 1000);
+  await onglet(page, 'add');
+  const f = '#v-add [data-pane=manual] form', sur = v => f + ' [data-act=leg-sur][data-v=' + v + ']';
+  const enregistrer = async (cote, n) => {
+    await page.fill(f + ' [data-f=odds]', cote);
+    await page.fill(f + ' input[name=stake]', '10');
+    await page.click(f + ' button[type=submit]');
+    await attendre(page, n => BK.Store.state.bets.length === n && !document.querySelector('#v-add [data-pane=manual] [data-f=event]').value, n, 'pari ' + n + ' enregistré, formulaire vidé');
+  };
+  const dernier = () => page.evaluate(() => { const b = BK.Store.state.bets.slice(-1)[0], s = b.selections[0]; return [b.sport, s.mk, s.market, s.pick]; });
+  // Football : le match d'abord ; « Un joueur » donne ses marchés et demande son nom.
+  await page.selectOption(f + ' [data-f=sport]', 'Football');
+  assert.equal(await page.getAttribute(sur('match'), 'aria-pressed'), 'true');
+  assert.equal(await page.locator(f + ' [data-f=type] option[value^=p_]').count(), 0, 'les marchés « joueur » sont de l\'autre côté');
+  await page.fill(f + ' [data-f=event]', 'PSG - OM');
+  await page.click(sur('joueur'));
+  assert.equal(await page.getAttribute(sur('joueur'), 'aria-pressed'), 'true');
+  assert.equal(await page.inputValue(f + ' [data-f=type]'), 'p_goal');
+  assert.match(await texte(page, f + ' [data-f=type]'), /^Buteur Premier buteur Au moins 2 buts d'un joueur Passeur décisif .* Autre pari sur un joueur$/);
+  await voir(page, 'Écris le nom du joueur', f);
+  await page.fill(f + ' [data-f=odds]', '2,60');
+  await page.fill(f + ' input[name=stake]', '10');
+  await page.click(f + ' button[type=submit]');
+  await voir(page, 'Complète le marché « Buteur » : écris le nom du joueur', '#bk-toasts');
+  await page.fill(f + ' [data-f=player]', 'Ousmane Dembélé');
+  await voir(page, 'Se règle d\'un geste après le match : tu dis si Ousmane Dembélé a marqué', f);
+  await capture(page, '24-joueur-buteur', f);
+  // Le nom reste d'un marché à l'autre, et quand on repasse par « Le match ».
+  await page.selectOption(f + ' [data-f=type]', 'p_shots');
+  assert.equal(await page.inputValue(f + ' [data-f=player]'), 'Ousmane Dembélé');
+  await voir(page, 'Ajoute la ligne de ton ticket', f);
+  await page.click(sur('match'));
+  assert.equal(await page.inputValue(f + ' [data-f=type]'), 'res');
+  await page.click(sur('joueur'));
+  assert.equal(await page.inputValue(f + ' [data-f=player]'), 'Ousmane Dembélé');
+  await page.selectOption(f + ' [data-f=type]', 'p_goal');
+  await enregistrer('2,60', 1);
+  assert.deepEqual(await dernier(), ['Football', { type: 'p_goal', player: 'Ousmane Dembélé' }, 'Buteur', 'Ousmane Dembélé buteur']);
+  // Le joueur déjà joué est proposé dans le même sport.
+  await page.selectOption(f + ' [data-f=sport]', 'Football');
+  await page.click(sur('joueur'));
+  assert.deepEqual(await page.$$eval(f + ' [data-f=player] + datalist option', o => o.map(x => x.value)), ['Ousmane Dembélé']);
+  // Basket : un nombre et une ligne ; « 25 ou plus » s'écrit 24,5.
+  await page.selectOption(f + ' [data-f=sport]', 'Basketball');
+  assert.equal(await page.inputValue(f + ' [data-f=type]'), 'p_pts', 'on reste sur un joueur');
+  await page.fill(f + ' [data-f=event]', 'Spurs - Rockets');
+  await page.fill(f + ' [data-f=player]', 'Victor Wembanyama');
+  await page.fill(f + ' [data-f=line]', '25');
+  await voir(page, '25 tout rond : remboursé. Si ton ticket dit « 25 ou plus », écris 24,5.', f);
+  await page.fill(f + ' [data-f=line]', '24,5');
+  await voir(page, 'tu tapes son nombre de points', f);
+  await capture(page, '25-joueur-points', f);
+  await enregistrer('1,85', 2);
+  assert.deepEqual(await dernier(), ['Basketball', { type: 'p_pts', ou: 'over', line: 24.5, player: 'Victor Wembanyama' }, 'Points d\'un joueur', 'Victor Wembanyama : plus de 24,5 points']);
+  // Tennis, MMA… : pas de choix « match ou joueur ».
+  await page.selectOption(f + ' [data-f=sport]', 'Tennis');
+  assert.equal(await page.locator(f + ' [data-act=leg-sur]').count(), 0);
+  // D'autres paris sur les mêmes matchs : le vainqueur, une autre ligne, un combiné, un pari libre sur un joueur.
+  await page.evaluate(() => {
+    const t = BK.U.today();
+    const add = sels => BK.Store.addBet({ stake: 10, bookmaker: 'Betclic', eventDate: t, betDate: t, selections: sels });
+    const foot = (mk, odds, ev) => ({ sport: 'Football', comp: 'Ligue 1', event: ev || 'PSG - OM', mk, odds });
+    const spurs = (mk, odds) => ({ sport: 'Basketball', comp: 'NBA', event: 'Spurs - Rockets', mk, odds });
+    add([foot({ type: 'res', side: 'A' }, 1.8)]);
+    add([foot({ type: 'p_goal', player: 'Désiré Doué' }, 3)]);
+    add([foot({ type: 'p_goal', player: 'dembele ousmane' }, 2.5, 'OM - PSG'), spurs({ type: 'p_pts', player: 'Victor Wembanyama', ou: 'over', line: 29.5 }, 2.4)]);
+    add([spurs({ type: 'p_other', player: 'Victor Wembanyama', texte: 'plus de 3,5 contres' }, 1.9)]);
+  });
+  await onglet(page, 'dash');
+  await voir(page, 'Saisir les scores · 2 matchs joués', '#v-dash');
+  const bouton = nom => page.locator('#v-dash .brow', { hasText: nom }).locator('[data-act=score]');
+  assert.equal(await bouton('Ousmane Dembélé buteur').innerText(), 'Saisir le résultat');
+  assert.equal(await bouton('contres').innerText(), 'Saisir le résultat');
+  // Le score seul : il ne dit pas qui a marqué.
+  const M = '#bk-modal .scoreform';
+  await bouton('Ousmane Dembélé buteur').click();
+  await voir(page, 'Saisir le score', '#bk-modal [data-z=mtitle]');
+  assert.equal(await page.locator(M + ' .sc-q').count(), 2, 'une question par joueur (« dembele ousmane » est le même)');
+  assert.equal((await page.locator(M + ' .sc-qt').first().innerText()), 'Ousmane Dembélé a marqué ?');
+  await page.fill(M + ' [data-f=a]', '2');
+  await page.fill(M + ' [data-f=b]', '1');
+  await voir(page, '4 paris concernés', M);
+  await voir(page, 'réponds pour le joueur', M);
+  await capture(page, '26-joueur-score', '#bk-modal .bk-mbox', true);
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '1 pari réglé par le score', '#bk-toasts');
+  await voir(page, 'Score final : 2-1. Ousmane Dembélé a marqué ?', '#v-dash');
+  // La réponse : le simple et la ligne du combiné (match saisi à l'envers) sont réglés.
+  await bouton('Ousmane Dembélé buteur').click();
+  await voir(page, 'Saisir le résultat', '#bk-modal [data-z=mtitle]');
+  assert.equal(await page.locator(M + ' [data-f=a]').count(), 0, 'le score n\'est plus demandé');
+  const q = nom => page.locator(M + ' .sc-q', { hasText: nom });
+  await q('Ousmane Dembélé').locator('[data-v=oui]').click();
+  await voir(page, '✓ Ousmane Dembélé a marqué', M);
+  await voir(page, '2 paris concernés', M);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /Ousmane Dembélé buteur ✓ Gagné \+16,00 €/);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /1 ligne réglée, le reste en attente/);
+  await q('Désiré Doué').locator('[data-v=absent]').click();
+  await voir(page, '✓ Désiré Doué n\'a pas joué', M);
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '2 paris réglés ✓', '#bk-toasts');
+  // Un nombre règle toutes les lignes (24,5 et 29,5) ; le pari libre se règle par oui ou non.
+  await bouton('Victor Wembanyama : plus de 24,5 points').click();
+  await voir(page, 'Victor Wembanyama : combien de points ?', M);
+  await q('combien de points').locator('[data-f=n]').fill('douze');
+  await voir(page, 'écris juste un nombre', M);
+  await q('combien de points').locator('[data-f=n]').fill('27');
+  await q('contres').locator('[data-v=non]').click();
+  await voir(page, '✓ Victor Wembanyama : 27 points', M);
+  await voir(page, '3 paris concernés', M);
+  await capture(page, '27-joueur-resultat', '#bk-modal .bk-mbox', true);
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '3 paris réglés ✓', '#bk-toasts');
+  const fin = await page.evaluate(() => BK.Store.state.bets.map(b => [b.selections[0].pick, b.status, b.selections.map(s => s.settle.by + ' ' + s.settle.score).join(' | ')]));
+  assert.deepEqual(fin, [
+    ['Ousmane Dembélé buteur', 'won', 'joueur Ousmane Dembélé a marqué'],
+    ['Victor Wembanyama : plus de 24,5 points', 'won', 'joueur Victor Wembanyama : 27 points'],
+    ['PSG', 'won', 'score 2-1'],
+    ['Désiré Doué buteur', 'void', 'joueur Désiré Doué n\'a pas joué'],
+    ['dembele ousmane buteur', 'lost', 'joueur dembele ousmane a marqué | joueur Victor Wembanyama : 27 points'],
+    ['Victor Wembanyama : plus de 3,5 contres', 'lost', 'joueur Victor Wembanyama, « plus de 3,5 contres » : non']]);
+  assert.equal(await page.locator('#v-dash .sc-all').count(), 0);
+  // Pari modifié : on retrouve le joueur et son marché ; le résultat saisi ne bouge pas.
+  await onglet(page, 'hist');
+  await sousHist(page, 'fini');
+  await page.locator('#v-hist .hrow', { hasText: 'Ousmane Dembélé buteur' }).locator('[data-act=edit]').click();
+  await voir(page, 'Modifier le pari', '#bk-modal [data-z=mtitle]');
+  const E = '#bk-modal form';
+  assert.deepEqual([await page.getAttribute(E + ' [data-act=leg-sur][data-v=joueur]', 'aria-pressed'), await page.inputValue(E + ' [data-f=type]'), await page.inputValue(E + ' [data-f=player]')],
+    ['true', 'p_goal', 'Ousmane Dembélé']);
+  await page.fill(E + ' input[name=stake]', '12');
+  await page.click(E + ' button[type=submit]');
+  await page.locator('#bk-modal').waitFor({ state: 'hidden', timeout: T });
+  assert.deepEqual(await page.evaluate(() => { const b = BK.Store.state.bets[0]; return [b.stake, b.status, b.selections[0].mk, b.selections[0].settle.score]; }),
+    [12, 'won', { type: 'p_goal', player: 'Ousmane Dembélé' }, 'Ousmane Dembélé a marqué']);
+  // Un seul Dembélé dans l'analyse, quelle que soit l'écriture.
+  await onglet(page, 'ana');
+  await page.click('#v-ana [data-act=favsport][data-sport=Basketball]');
+  assert.match(await texte(page, '#v-ana [data-z=fav]'), /Joueur préféré .*Victor Wembanyama 2 paris/i);
+});
+
+scenario('programme tous sports : pari sur un joueur d\'un match du programme — nom demandé, score rappelé, réglé d\'un geste', async ({ page, monde }) => {
+  await abonneProgramme(page, monde, 'buteur@exemple.fr');
+  await page.click('#v-add [data-act=tday][data-day=all]');
+  await voir(page, 'Paris SG', '#v-add');
+  await page.click('#v-add [data-act=tpick][data-id="oa:l1-psg-om"][data-m=h2h][data-side=A]');
+  const leg = '#bk-slip .leg.ev';
+  await page.locator(leg).waitFor({ timeout: T });
+  assert.equal(await page.inputValue(leg + ' [data-f=odds]'), '1,5');
+  // « Un joueur » : son nom est demandé, et sa cote (celle du résultat ne vaut rien pour un buteur).
+  await page.click(leg + ' [data-act=leg-sur][data-v=joueur]');
+  assert.equal(await page.inputValue(leg + ' [data-f=type]'), 'p_goal');
+  assert.equal(await page.inputValue(leg + ' [data-f=odds]'), '');
+  await voir(page, 'Écris le nom du joueur', leg);
+  await page.fill(leg + ' [data-f=player]', 'Ousmane Dembélé');
+  await page.fill(leg + ' [data-f=odds]', '2,60');
+  await voir(page, 'Se règle d\'un geste après le match : tu dis si Ousmane Dembélé a marqué', leg);
+  await page.fill('#bk-slip input[name=stake]', '10');
+  await page.selectOption('#bk-slip select[name=bookmaker]', 'Winamax');
+  await capture(page, '60-programme-buteur', '#bk-slip');
+  await page.click('#bk-slip button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 1, null, 'pari enregistré');
+  assert.deepEqual(await page.evaluate(() => { const s = BK.Store.state.bets[0].selections[0]; return [s.ev.id, s.mk, s.pick, s.odds, BK.Prog.regleSeul(s)]; }),
+    ['oa:l1-psg-om', { type: 'p_goal', player: 'Ousmane Dembélé' }, 'Ousmane Dembélé buteur', 2.6, false]);
+  // Le match se joue, 2-1 : le score est relevé tout seul ; il reste à dire si Dembélé a marqué.
+  monde.programme = programmeAvec('oa:l1-psg-om', { start: new Date(Date.now() - 3 * 3600e3).toISOString(), done: true, score: [2, 1] });
+  await page.evaluate(() => { BK.Prog.invalidate(); return BK.App.autoSettle(true); });
+  await onglet(page, 'dash');
+  await voir(page, 'Score final : Paris SG 2-1 Marseille. Ousmane Dembélé a marqué ?', '#v-dash');
+  await page.locator('#v-dash .brow', { hasText: 'Ousmane Dembélé buteur' }).locator('[data-act=score]').click();
+  const M = '#bk-modal .scoreform';
+  assert.equal(await page.locator(M + ' [data-f=a]').count(), 0, 'le score n\'est pas redemandé');
+  await page.click(M + ' [data-v=oui]');
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '1 pari réglé ✓', '#bk-toasts');
+  assert.deepEqual(await page.evaluate(() => { const b = BK.Store.state.bets[0]; return [b.status, BK.Stats.betProfit(b)]; }), ['won', 16]);
+});
+
+scenario('photo d\'un ticket « MyMatch » : chaque choix sur sa ligne, le buteur reconnu, une seule cote ; réglé par le score et une question', async ({ page, ctx }) => {
+  const t = await ctx.newPage();
+  await t.setViewportSize({ width: 560, height: 560 });
+  await t.setContent('<body style="margin:0;background:#fff;font:26px Arial;color:#111;padding:26px;line-height:1.6">' +
+    '<b style="font-size:32px">Winamax</b><br>MyMatch<br>Paris SG - Marseille<br>Résultat : Paris SG<br>Buteur : Ousmane Dembélé<br>Nombre de buts : Plus de 2,5<br>Cote totale 3,40<br>Mise 10,00 €<br>Gains potentiels 34,00 €</body>');
+  const image = await t.screenshot();
+  await t.close();
+  await ouvrir(page);
+  await bankrollDeDepart(page, 200);
+  await onglet(page, 'add');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  await page.setInputFiles('#v-add [data-z=file]', { name: 'ticket.png', mimeType: 'image/png', buffer: image });
+  await page.locator('#v-add .card.detected').waitFor({ state: 'visible', timeout: 60000 });
+  const f = '#v-add .card.detected form';
+  assert.deepEqual(await page.$$eval(f + ' .leg', L => L.map(l => ['sport', 'event', 'type', 'player', 'line', 'odds'].map(k => (l.querySelector('[data-f=' + k + ']') || {}).value || ''))), [
+    ['Football', 'Paris SG - Marseille', 'res', '', '', ''], ['Football', 'Paris SG - Marseille', 'p_goal', 'Ousmane Dembélé', '', ''], ['Football', 'Paris SG - Marseille', 'total', '', '2,5', '']]);
+  assert.deepEqual([await page.inputValue(f + ' input[name=stake]'), await page.inputValue(f + ' select[name=bookmaker]'), await page.inputValue(f + ' input[name=totalOdds]')], ['10', 'Winamax', '3,4']);
+  await capture(page, '61-photo-mymatch', '#v-add .card.detected');
+  await page.click(f + ' button[type=submit]');
+  await voir(page, 'Pari enregistré', '#v-add');
+  await onglet(page, 'dash');
+  await page.locator('#v-dash [data-act=score]').first().click();
+  const M = '#bk-modal .scoreform';
+  await page.fill(M + ' [data-f=a]', '3');
+  await page.fill(M + ' [data-f=b]', '1');
+  await page.click(M + ' [data-v=oui]');
+  await page.click(M + ' button[type=submit]');
+  await voir(page, '1 pari réglé par le score ✓', '#bk-toasts');
+  assert.deepEqual(await page.evaluate(() => { const b = BK.Store.state.bets[0]; return [b.betType, b.status, b.totalOdds, BK.Stats.betProfit(b)]; }), ['combine', 'won', 3.4, 24]);
+});
+
 scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistrés', async ({ page }) => {
   await ouvrir(page);
   await page.click('#v-dash [data-act=demo]');
@@ -1543,12 +1754,17 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
         : (m => ({ a: +m[1], b: +m[2], ot: /après prol/.test(txt) ? (txt.includes('(' + camps[0]) ? 'A' : 'B') : null }))(/^(\d+)-(\d+)/.exec(txt));
       return BK.Settle.evaluateAny(s.mk, r, sp) === s.result;
     }));
+    // Un joueur : l'issue colle à ce qu'il a fait (« 31 points », « n'a pas marqué »).
+    const joueurs = S.bets.map(b => b.selections[0]).filter(s => s.settle && s.settle.by === 'joueur').map(s => {
+      const n = / : (\d+) /.exec(s.settle.score), v = n ? { n: +n[1] } : { oui: !/ n'a pas /.test(s.settle.score) };
+      return BK.Settle.evaluatePlayer(s.mk, v) === s.result && BK.Markets.constat(s.mk, v) === s.settle.score;
+    });
     return { n: S.bets.length, sports: [...new Set(S.bets.map(b => b.sport))].sort(), yield: g.yield, dd: g.maxDD.pct, clv: g.clvAvg,
       statuts: [...new Set(S.bets.map(b => b.status))].sort(), combines: S.bets.filter(b => b.betType === 'combine').length,
-      value: BK.Stats.split(S, 'muValue').find(x => x.key === 'Dans le sens de la value'), coherent,
+      value: BK.Stats.split(S, 'muValue').find(x => x.key === 'Dans le sens de la value'), coherent, joueurs,
       enregistre: localStorage.getItem('bk_device_v2') };
   });
-  assert.equal(ex.n, 53);
+  assert.equal(ex.n, 60);
   assert.deepEqual(ex.sports, ['Basketball', 'Football', 'Hockey', 'MMA', 'Multi-sports', 'Rugby', 'Tennis']);
   assert.ok(ex.yield > 0 && ex.yield < 6, 'profil modeste : yield ' + ex.yield);
   assert.ok(ex.dd > 8, 'un vrai creux : ' + ex.dd + ' %');
@@ -1557,34 +1773,35 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   assert.equal(ex.combines, 3);
   assert.ok(ex.value && ex.value.n < 5, 'aucun track record MatchUp fabriqué (moins de 5 paris)');
   assert.ok(ex.coherent, 'chaque issue colle au score affiché');
+  assert.deepEqual(ex.joueurs, Array(6).fill(true), 'chaque pari sur un joueur colle à ce qu\'il a fait');
   assert.ok(!ex.enregistre || !JSON.parse(ex.enregistre).bets.length, 'rien d\'enregistré');
-  assert.match(await texte(page, '#v-dash'), /Yield \+4,3 % sur 585 € misés/i);
+  assert.match(await texte(page, '#v-dash'), /Yield \+4,5 % sur 640 € misés/i);
   await capture(page, '26-exemple-tableau-de-bord');
   await onglet(page, 'hist');
   // Historique en deux sous-onglets : en cours d'abord (le prochain match en tête), puis terminés.
-  assert.deepEqual(await histOnglets(page), ['En cours 5 ✓', 'Terminés 48']);
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '5 paris en cours · 60,00 € engagés · gain potentiel +50,70 €');
-  assert.equal(await page.locator('#v-hist .hrow').count(), 5);
+  assert.deepEqual(await histOnglets(page), ['En cours 6 ✓', 'Terminés 54']);
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '6 paris en cours · 65,00 € engagés · gain potentiel +58,70 €');
+  assert.equal(await page.locator('#v-hist .hrow').count(), 6);
   assert.deepEqual(await page.$$eval('#v-hist .hday', d => d.map(x => x.innerText.trim().toLowerCase())), ['aujourd\'hui', 'demain']);
   assert.equal(await page.isVisible('#v-hist [data-h=status]'), false, 'pas de filtre de résultat pour les paris en cours');
   await capture(page, '55-historique-en-cours');
   await sousHist(page, 'fini');
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '48 paris · +25,04 €');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +28,48 €');
   assert.equal(await page.locator('#v-hist .hrow').count(), 30, 'par pages de 30');
   await page.click('#v-hist [data-act=more]');
-  assert.equal(await page.locator('#v-hist .hrow').count(), 48);
+  assert.equal(await page.locator('#v-hist .hrow').count(), 54);
   const sports = await page.$$eval('#v-hist [data-h=sport] option', o => o.map(x => x.textContent));
   assert.ok(sports.length >= 7, 'filtre par sport : ' + sports.join(', '));
   await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
-  assert.match(await texte(page, '#v-hist [data-z=count]'), /^5 paris · \+\d+,\d\d € Effacer les filtres$/);
-  assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 5 ✓']);
+  assert.match(await texte(page, '#v-hist [data-z=count]'), /^6 paris · \+\d+,\d\d € Effacer les filtres$/);
+  assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 6 ✓']);
   await page.click('#v-hist [data-act=hreset]');
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '48 paris · +25,04 €');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +28,48 €');
   assert.equal(await page.inputValue('#v-hist [data-h=sport]'), '');
   // Depuis l'accueil, « Historique → » ouvre les terminés.
   await onglet(page, 'dash');
   await page.click('#v-dash [data-act=go][data-view=hist][data-htab=fini]');
-  assert.deepEqual(await histOnglets(page), ['En cours 5', 'Terminés 48 ✓']);
+  assert.deepEqual(await histOnglets(page), ['En cours 6', 'Terminés 54 ✓']);
   await onglet(page, 'ana');
   // Analyse en sous-onglets : le résumé d'abord, un seul sous-onglet affiché à la fois.
   assert.deepEqual(await page.$$eval('#v-ana [data-act=anav]', b => b.map(x => x.textContent + (x.getAttribute('aria-selected') === 'true' ? ' ✓' : ''))),
@@ -1626,10 +1843,14 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   await entiere('[data-sport=Football]');
   // PSG est le préféré et celui qui rapporte le plus : dit sur sa case, pas en double.
   assert.match(await fav(), /Équipe préférée (?:· )?te rapporte le plus Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
-  assert.match(await fav(), /Compétition préférée Ligue 1 8 paris/i);
+  // Un sport collectif a aussi ses joueurs, à part des équipes.
+  assert.match(await fav(), /Joueur préféré Ousmane Dembélé 3 paris (?:· )?\+1 €/i);
+  assert.match(await fav(), /Compétition préférée Ligue 1 10 paris/i);
   assert.match(await fav(), /Te coûte le plus Real Madrid 2 paris (?:· )?−25 €/i);
   assert.equal(await page.$$eval('#v-ana .fav-l', x => x.filter(e => /^Te rapporte le plus$/i.test(e.innerText.trim())).length), 0, 'pas deux fois le même nom (PSG est déjà le préféré)');
   await capture(page, '56-exemple-preferes', '#v-ana .favc');
+  await page.click('#v-ana [data-act=favsport][data-sport=Basketball]');
+  assert.match(await fav(), /Joueur préféré (?:· )?te coûte le plus Victor Wembanyama 2 paris (?:· )?−6 €/i, 'des équipes et des joueurs, celui qui coûte le plus');
   await page.click('#v-ana [data-act=favsport][data-sport=Tennis]');
   assert.match(await fav(), /Joueur préféré Jannik Sinner 2 paris/i);
   assert.match(await fav(), /Tournoi préféré Swiss Indoors Basel 3 paris/i);
@@ -1680,11 +1901,14 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
   await page.click('#v-ana [data-act=favsport][data-sport=Football]');
   assert.equal(await page.locator('#v-ana .fav').count(), await page.locator('#v-ana button.fav').count(), 'chaque case s\'ouvre');
   await page.click('#v-ana .fav[data-axe=market]');
-  assert.equal(await titre(), 'Tes types de paris ⚽ Football · 19 paris simples · 7 types');
+  assert.equal(await titre(), 'Tes types de paris ⚽ Football · 22 paris simples · 9 types');
   assert.ok(await page.isVisible('#v-ana') && !(await page.isVisible('#v-hist')), 'l\'historique ne s\'ouvre pas');
-  assert.deepEqual(await rangee('fdaxe'), ['Équipes', 'Compétitions', 'Types de paris ✓', 'Bookmakers']);
+  // Cinq onglets sur la même ligne : « Types de paris » s'écrit « Types » sur téléphone.
+  const types = MOBILE ? 'Types' : 'Types de paris';
+  assert.deepEqual(await rangee('fdaxe'), ['Équipes', 'Joueurs', 'Compétitions', types + ' ✓', 'Bookmakers']);
+  assert.ok(await page.$eval(D + ' .anav', n => n.scrollWidth <= n.clientWidth + 1), 'les cinq onglets tiennent sans faire glisser');
   assert.deepEqual(await rangee('fdtri'), ['Les plus joués ✓', 'Te rapportent', 'Te coûtent']);
-  assert.deepEqual(await noms(), ['Résultat (1N2)', 'Nombre de buts', 'Handicap asiatique', 'Les deux équipes marquent', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul']);
+  assert.deepEqual(await noms(), ['Résultat (1N2)', 'Nombre de buts', 'Handicap asiatique', 'Les deux équipes marquent', 'Buteur', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul', 'Tirs cadrés d\'un joueur']);
   assert.deepEqual(await noms('.on'), ['Résultat (1N2)']);
   assert.match(await panneau('Résultat (1N2)'), new RegExp('^Gagnés 3/5 Réussite 60 % Cote moy\\. 2,1[78] Mise moy\\. 13,33 € Derniers paris P P C G G G ' +
     'Ce que tu joues 3 sur 6 Paris Saint-Germain 1 pari \\+11 € Marseille 1 pari \\+6 € Lyon 1 pari −15 € ' +
@@ -1701,9 +1925,9 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
 
   // Classer : ce qui rapporte, ce qui coûte ; un type joué une seule fois après les autres, même s'il coûte plus.
   await page.click(D + ' [data-act=fdtri][data-v=best]');
-  assert.deepEqual(await noms(), ['Les deux équipes marquent', 'Handicap asiatique', 'Résultat (1N2)']);
+  assert.deepEqual(await noms(), ['Les deux équipes marquent', 'Handicap asiatique', 'Résultat (1N2)', 'Buteur']);
   await page.click(D + ' [data-act=fdtri][data-v=worst]');
-  assert.deepEqual(await noms(), ['Nombre de buts', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul']);
+  assert.deepEqual(await noms(), ['Nombre de buts', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul', 'Tirs cadrés d\'un joueur']);
   assert.match(await texte(page, D + ' .fd-sep'), /^Joués une seule fois$/i);
   // Longue liste : le titre et la croix restent à l'écran.
   await page.$eval('#bk-modal', m => m.scrollTo({ top: m.scrollHeight, behavior: 'instant' }));
@@ -1716,10 +1940,12 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
   assert.deepEqual([await rangee('fdtri'), await noms()], [['Les plus jouées', 'Te rapportent', 'Te coûtent ✓'], ['Real Madrid', 'Marseille', 'Lyon', 'Atlético Madrid']]);
   await page.focus(D + ' [data-act=fdaxe][data-v=who]');
   await page.keyboard.press('ArrowRight');
-  assert.equal(await titre(), 'Tes compétitions ⚽ Football · 19 paris simples · 6 compétitions');
+  assert.equal(await titre(), 'Tes joueurs ⚽ Football · 3 paris simples · 1 joueur');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await titre(), 'Tes compétitions ⚽ Football · 22 paris simples · 6 compétitions');
   await page.click(D + ' [data-act=fdtri][data-v=n]');
-  assert.deepEqual((await noms()).slice(0, 2), ['Ligue 1', 'Premier League']);
-  assert.match(await panneau('Ligue 1'), /^Gagnés 4\/7 Réussite 57 % Cote moy\. 2,00 Mise moy\. 13,75 € Derniers paris G G P C G P P G Types de paris 3 sur 4 .* Équipes 3 sur 4 Marseille 2 paris −14 € Paris Saint-Germain 2 paris \+23 € Lille 1 pari \+14 € Voir ces 8 paris/i);
+  assert.deepEqual((await noms()).slice(0, 2), ['Ligue 1', 'Ligue des champions']);
+  assert.match(await panneau('Ligue 1'), /^Gagnés 4\/9 Réussite 44 % Cote moy\. 1,9[89] Mise moy\. 12,50 € Derniers paris G [GP] [GP] P C G P P [GP] [GP] Types de paris 3 sur 6 .* Équipes 3 sur 4 Marseille 2 paris −14 € Paris Saint-Germain 2 paris \+23 € Lille 1 pari \+14 € Voir ces 10 paris/i);
   // Fermée au clavier : de retour sur la case d'où l'on vient.
   await page.keyboard.press('Escape');
   await fermee();
@@ -1754,22 +1980,31 @@ scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, u
   await ligne('Marseille').locator('[data-act=fdh]').click();
   await fermee();
   assert.equal(await texte(page, '#v-hist [data-z=count]'), '2 paris simples · −14,00 € Effacer les filtres');
+  // Un joueur : ses types de paris, puis ses paris dans l'historique.
+  await onglet(page, 'ana');
+  await page.click('#v-ana .fav[data-axe=player]');
+  assert.deepEqual([await titre(), await noms('.on')], ['Tes joueurs ⚽ Football · 3 paris simples · 1 joueur', ['Ousmane Dembélé']]);
+  assert.match(await panneau('Ousmane Dembélé'), /^Gagnés 1\/3 Réussite — Cote moy\. 2,15 Mise moy\. 8,33 € Derniers paris P G P Types de paris Buteur 2 paris \+6 € Tirs cadrés d'un joueur 1 pari −5 € Compétitions Ligue 1 2 paris −15 € Ligue des champions 1 pari \+16 € Voir ces 3 paris dans l'historique$/i);
+  await capture(page, '59-exemple-joueurs', D);
+  await ligne('Ousmane Dembélé').locator('[data-act=fdh]').click();
+  await fermee();
+  assert.deepEqual([await texte(page, '#v-hist [data-z=count]'), await texte(page, '#v-hist [data-act=hfavx]')], ['3 paris simples · +1,00 € Effacer les filtres', '⚽ Ousmane Dembélé']);
   // Le nom retiré, le sport reste (combinés compris) ; un autre sport retire le nom ; « Effacer » remet tout.
   await page.click('#v-hist [data-act=hfavx]');
   const foot = await page.evaluate(() => BK.Store.state.bets.filter(b => BK.Stats.isSettled(b) && b.selections.some(s => BK.Sports.ofSel(s, b) === 'Football')).length);
-  assert.ok(foot > 19, 'les 19 simples et des combinés : ' + foot);
+  assert.ok(foot > 22, 'les 22 simples et des combinés : ' + foot);
   assert.match(await texte(page, '#v-hist [data-z=count]'), new RegExp('^' + foot + ' paris · '));
   assert.equal(await page.isVisible('#v-hist [data-z=hfav]'), false);
   await onglet(page, 'ana');
   await page.click('#v-ana .fav[data-axe=book]');
-  assert.match(await panneau('Winamax'), /Voir ces 8 paris dans l'historique$/);
+  assert.match(await panneau('Winamax'), /Voir ces 9 paris dans l'historique$/);
   await ligne('Winamax').locator('[data-act=fdh]').click();
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '8 paris simples · +45,00 € Effacer les filtres');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '9 paris simples · +61,00 € Effacer les filtres');
   await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
   assert.equal(await page.isVisible('#v-hist [data-z=hfav]'), false);
-  assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 5 ✓']);
+  assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 6 ✓']);
   await page.click('#v-hist [data-act=hreset]');
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '48 paris · +25,04 €');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '54 paris · +28,48 €');
 
   // Tes propres paris : au-delà de dix noms, « Afficher plus ».
   await page.click('#bk-gate [data-act=demo-stop]');
@@ -2058,14 +2293,21 @@ scenario('import d\'un classeur Excel (.xlsx) : bonne feuille, dates et cases à
       { sport: 'Tennis', comp: 'ATP Finals', event: 'Zverev - Fritz', mk: { type: 'winner', side: 'A' }, odds: 1.7, result: 'void' }] });
     S.addBet({ eventDate: '2026-11-06', bookmaker: 'Winamax', stake: 10, totalOdds: 3, status: 'cashout', cashoutAmount: 16.5, selections: [{ sport: 'Rugby', comp: 'Top 14', event: 'Toulon - Racing 92', mk: { type: 'winner', side: 'A' }, odds: 3 }] });
     S.addBet({ eventDate: '2026-11-07', bookmaker: 'Betclic', stake: 5, totalOdds: 2.2, status: 'lost', isFreebet: true, selections: [{ sport: 'Hockey', comp: 'NHL', event: 'Rangers - Bruins', mk: { type: 'winner', side: 'B' }, odds: 2.2 }] });
+    // Paris sur des joueurs : « points + rebonds + passes » contient le « + » qui sépare les lignes d'un combiné.
+    const pra = { type: 'p_pra', player: 'Victor Wembanyama', ou: 'over', line: 38.5 };
+    S.addBet({ eventDate: '2026-11-08', bookmaker: 'Winamax', stake: 10, status: 'won', selections: [{ sport: 'Basketball', comp: 'NBA', event: 'Spurs - Rockets', mk: pra, odds: 1.85 }] });
+    S.addBet({ eventDate: '2026-11-09', bookmaker: 'Winamax', stake: 5, status: 'won', selections: [{ sport: 'Basketball', comp: 'NBA', event: 'Lakers - Spurs', mk: pra, odds: 1.9 },
+      { sport: 'Football', comp: 'Ligue 1', event: 'PSG - Lens', mk: { type: 'p_goal', player: 'Ousmane Dembélé' }, odds: 2.1 }] });
   });
   const bilan = () => page.evaluate(() => {
     const S = BK.Store.state, g = BK.Stats.global(S);
     return { n: S.bets.length, profit: +g.profit.toFixed(2), mise: +g.staked.toFixed(2), statuts: S.bets.map(b => b.status).sort().join(','),
-      sports: S.bets.map(b => b.sport).sort().join(','), clot: S.bets.filter(b => b.closingOdds).length };
+      sports: S.bets.map(b => b.sport).sort().join(','), clot: S.bets.filter(b => b.closingOdds).length,
+      joueurs: S.bets.flatMap(b => b.selections).filter(s => BK.Markets.surJoueur(s.mk)).map(s => [s.event, s.mk.type, s.mk.player, s.mk.line || ''].join(' | ')).sort() };
   });
   const avant = await bilan();
-  assert.equal(avant.n, 6);
+  assert.equal(avant.n, 8);
+  assert.deepEqual(avant.joueurs, ['Lakers - Spurs | p_pra | Victor Wembanyama | 38.5', 'PSG - Lens | p_goal | Ousmane Dembélé | ', 'Spurs - Rockets | p_pra | Victor Wembanyama | 38.5']);
   // Export CSV, tout effacer, réimport : les mêmes paris, les mêmes chiffres.
   await onglet(page, 'set');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#v-set [data-act=export-csv]')]);
@@ -2077,14 +2319,14 @@ scenario('import d\'un classeur Excel (.xlsx) : bonne feuille, dates et cases à
   await page.click('#v-set [data-act=reset]');
   await attendre(page, () => !BK.Store.state.bets.length, null, 'tout effacé');
   await importerFichier(page, dl.suggestedFilename(), csv);
-  await voir(page, '✓ 6 paris prêts', APERCU);
+  await voir(page, '✓ 8 paris prêts', APERCU);
   assert.equal(await page.locator(APERCU + ' .imp-err').count(), 0, 'aucune ligne écartée');
   await page.click(APERCU + ' button[type=submit]');
-  await voir(page, '6 paris importés ✓', '#bk-toasts');
+  await voir(page, '8 paris importés ✓', '#bk-toasts');
   assert.deepEqual(await bilan(), avant);
   // Réimporté une fois de plus : rien de neuf.
   await importerFichier(page, dl.suggestedFilename(), csv);
-  await voir(page, '↺ 6 déjà là', APERCU);
+  await voir(page, '↺ 8 déjà là', APERCU);
   assert.equal(await texte(page, APERCU + ' button[type=submit]'), 'Rien à importer');
   await page.click('#bk-modal [data-act=mclose]');
   // La sauvegarde JSON passe par le même bouton, importée tout de suite.
@@ -2092,8 +2334,8 @@ scenario('import d\'un classeur Excel (.xlsx) : bonne feuille, dates et cases à
   await attendre(page, () => !BK.Store.state.bets.length, null, 'tout effacé');
   await page.evaluate(() => { document.getElementById('bk-toasts').innerHTML = ''; });
   await importerFichier(page, 'sauvegarde.json', json, 'application/json');
-  await attendre(page, () => BK.Store.state.bets.length === 6, null, 'sauvegarde importée');
-  await voir(page, '6 paris importés ✓', '#bk-toasts');
+  await attendre(page, () => BK.Store.state.bets.length === 8, null, 'sauvegarde importée');
+  await voir(page, '8 paris importés ✓', '#bk-toasts');
   assert.deepEqual(await bilan(), avant);
 });
 
@@ -2219,6 +2461,8 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
     add('Hockey', 'NHL', 'Columbus Blue Jackets - Vegas Golden Knights', { type: 'winner', side: 'A' }, 2.4);
     add('MMA', 'UFC', 'Khamzat Chimaev - Dricus Du Plessis', { type: 'winner', side: 'A' }, 1.5);
     add('Tennis', 'Roland-Garros', 'Alejandro Davidovich Fokina - Félix Auger-Aliassime', { type: 'games_ou', ou: 'over', line: 38.5 }, 1.9);
+    add('Football', 'Ligue des champions', 'Borussia Mönchengladbach - Wolverhampton Wanderers', { type: 'p_goal', player: 'Khvicha Kvaratskhelia' }, 2.9);
+    add('Basketball', 'NBA', 'Oklahoma City Thunder - Minnesota Timberwolves', { type: 'p_pra', player: 'Shai Gilgeous-Alexander', ou: 'over', line: 42.5 }, 1.9);
   });
   await vues('paris tous sports');
   await onglet(page, 'dash');
@@ -2229,8 +2473,25 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   await hockey.locator('[data-f=b]').fill('3');
   await page.locator('#bk-modal .sc-m', { hasText: 'Chimaev' }).locator('[data-w=X]').click();
   await page.locator('#bk-modal .sc-m', { hasText: 'Davidovich' }).locator('[data-f=sets]').fill('7-6(5) 4-6 6-7(11) 7-5 7-6(8)');
+  assert.equal(await page.locator('#bk-modal .sc-q').count(), 2, 'une question par joueur');
   await verifier('saisie des scores');
+  await page.locator('#bk-modal .sc-q', { hasText: 'Kvaratskhelia' }).locator('[data-v=absent]').click();
+  await page.locator('#bk-modal .sc-q', { hasText: 'Gilgeous-Alexander' }).locator('input').fill('41');
+  await verifier('saisie des scores, joueurs');
   await fermer();
+  // Un pari sur un joueur, saisi à la main : marché et nom longs.
+  await onglet(page, 'add');
+  await page.click('#v-add .modes [data-mode=manual]');
+  const F = '#v-add [data-pane=manual] form';
+  await page.selectOption(F + ' [data-f=sport]', 'Basketball');
+  await page.fill(F + ' [data-f=event]', 'Oklahoma City Thunder - Minnesota Timberwolves');
+  await page.click(F + ' [data-act=leg-sur][data-v=joueur]');
+  await verifier('saisie d\'un joueur');
+  await page.selectOption(F + ' [data-f=type]', 'p_pra');
+  await page.fill(F + ' [data-f=player]', 'Shai Gilgeous-Alexander');
+  await verifier('saisie d\'un joueur, points + rebonds + passes');
+  await page.fill(F + ' [data-f=event]', '');
+  await page.fill(F + ' [data-f=player]', '');
   // Réglés : calendrier et découpages à 320 px.
   await page.evaluate(() => BK.Store.state.bets.forEach((b, i) => BK.Store.updateBet(b.id, { status: i % 2 ? 'won' : 'lost' }, { manual: true })));
   await vues('paris tous sports réglés');
@@ -2242,6 +2503,7 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
       add('Borussia Mönchengladbach - Wolverhampton Wanderers', 'Ligue des champions féminine de l\'UEFA', mk, st, 1250.5);
     }
     add('Borussia Mönchengladbach - Wolverhampton Wanderers', 'Ligue Europa Conférence', { type: 'team_total', side: 'A', ou: 'over', line: 1.5 }, 'lost', 1000);
+    for (const type of ['p_goal', 'p_assist']) add('Borussia Mönchengladbach - Wolverhampton Wanderers', 'Ligue Europa Conférence', { type, player: 'Trent Alexander-Arnold' }, 'won', 100);
   });
   await preferes('noms longs', 'Football');
   await page.evaluate(() => BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id)));

@@ -289,11 +289,13 @@
     var c = BK.Settle.campsOf(sel);
     return c && c[s === 'A' ? 0 : 1] ? String(c[s === 'A' ? 0 : 1]).trim() : null;
   }
-  /* Ce qu'un pari SIMPLE dit sur chaque axe : le camp joué, la compétition, le
-     type de pari, le bookmaker. Un combiné n'en dit rien : il mélange plusieurs
-     matchs, son gain ne se partage pas entre eux. */
+  /* Ce qu'un pari SIMPLE dit sur chaque axe : le camp joué, le joueur (buteur,
+     points d'un basketteur…), la compétition, le type de pari, le bookmaker. Un
+     combiné n'en dit rien : il mélange plusieurs matchs, son gain ne se partage
+     pas entre eux. */
   var AXES = {
     who: function (b, s) { return campJoue(s); },
+    player: function (b, s) { return BK.Markets.surJoueur(s.mk) ? s.mk.player : null; },
     comp: function (b, s) { return s.comp || (s.mu && s.mu.tournament) || b.competition; },
     market: function (b) { var m = key(b, 'market'); return m === 'Autre' || m === 'Autre marché' ? null : m; },
     book: function (b) { return b.bookmaker; }
@@ -304,8 +306,23 @@
     if (!s || !AXES[axe] || BK.Sports.ofSel(s, b) !== sport) return '';
     return String(AXES[axe](b, s) || '').trim();
   }
-  /** Sa clé : les noms se regroupent sans tenir compte des majuscules ni des accents. */
-  function favCle(b, axe, sport) { return U.normName(favNom(b, axe, sport)); }
+  /**
+   * Un axe d'un sport : fonction pari → {k: sa clé, nom}, ou null. Les noms se
+   * regroupent sans tenir compte des majuscules ni des accents ; ceux des joueurs,
+   * aussi à l'envers ou abrégés (« Dembélé », js/markets.js nomsJoueurs).
+   */
+  function favLire(state, sport, axe) {
+    var joueurs = axe === 'player' && BK.Markets.nomsJoueurs(state.bets.map(function (b) { return favNom(b, axe, sport); }));
+    return function (b) {
+      var nom = favNom(b, axe, sport), k = U.normName(nom);
+      return !k ? null : joueurs ? joueurs[BK.Markets.cleJoueur(nom)] : { k: k, nom: nom };
+    };
+  }
+  /** Le tri de l'historique : ce pari est-il de ce nom (clé k) ? */
+  function favFiltre(state, sport, axe, k) {
+    var lire = favLire(state, sport, axe);
+    return function (b) { var x = lire(b); return !!x && x.k === k; };
+  }
 
   // À égalité de paris : celui où tu as misé le plus.
   var TRIS = {
@@ -315,13 +332,13 @@
   };
   /** Les noms d'un axe et leurs chiffres, sur les paris simples réglés d'un sport : {n: paris comptés, rows}. */
   function favNoms(state, sport, axe) {
-    var m = {}, n = 0;
+    var m = {}, n = 0, lire = favLire(state, sport, axe);
     state.bets.filter(isSettled).forEach(function (b) {
-      var nom = favNom(b, axe, sport), k = U.normName(nom);
-      if (!k) return;
+      var x = lire(b);
+      if (!x) return;
       n++;
-      if (!m[k]) { m[k] = groupe(nom); m[k].k = k; }
-      compter(m[k], b);
+      if (!m[x.k]) { m[x.k] = groupe(x.nom); m[x.k].k = x.k; }
+      compter(m[x.k], b);
     });
     return { n: n, rows: Object.keys(m).map(function (k) { return decorate(m[k]); }) };
   }
@@ -337,7 +354,7 @@
     return { n: x.n, rows: ranger(x.rows, tri) };
   }
   /**
-   * Tes préférés dans un sport. Pour chaque axe (camp joué, compétition,
+   * Tes préférés dans un sport. Pour chaque axe (camp joué, joueur, compétition,
    * marché, bookmaker) : le plus joué (top), celui qui rapporte le plus (best)
    * et celui qui coûte le plus (worst), à partir de 2 paris sur le même nom.
    */
@@ -351,7 +368,7 @@
     return {
       sport: sport,
       n: state.bets.filter(function (b) { var s = single(b); return s && isSettled(b) && BK.Sports.ofSel(s, b) === sport; }).length,
-      who: lire('who'), comp: lire('comp'), market: lire('market'), book: lire('book')
+      who: lire('who'), player: lire('player'), comp: lire('comp'), market: lire('market'), book: lire('book')
     };
   }
 
@@ -363,7 +380,7 @@
     return String((s.mk && s.mk.type !== 'other' && BK.Markets.describe(s.mk, c[0] || '?', c[1] || '?', BK.Sports.ofSel(s, b)).pick) || s.pick || '').trim();
   }
   // Découpages montrés dans le détail d'un nom, du plus parlant au moins parlant.
-  var CROIX = { who: ['market', 'comp'], comp: ['market', 'who'], market: ['option', 'comp'], book: ['market', 'comp'] };
+  var CROIX = { who: ['market', 'comp'], player: ['market', 'comp'], comp: ['market', 'who'], market: ['option', 'comp'], book: ['market', 'comp'] };
   /**
    * Le détail d'un nom (une équipe, un tournoi, un type de pari…) : son
    * groupe, cote et mise moyennes, ses paris du plus récent au plus ancien, et
@@ -371,26 +388,28 @@
    * dès qu'un pari relié à MatchUp la connaît. null si aucun pari réglé.
    */
   function favDetail(state, sport, axe, k) {
-    var paris = state.bets.filter(function (b) { return isSettled(b) && favCle(b, axe, sport) === k; }).sort(recents);
+    var sien = favFiltre(state, sport, axe, k);
+    var paris = state.bets.filter(function (b) { return isSettled(b) && sien(b); }).sort(recents);
     if (!paris.length) return null;
-    var g = paris.reduce(compter, groupe(favNom(paris[0], axe, sport)));
+    var g = paris.reduce(compter, groupe(favLire(state, sport, axe)(paris[0]).nom)), joueur = favLire(state, sport, 'player');
     var cotes = paris.map(oddsOf).filter(function (o) { return o > 0; });
     function surface(b) { var mu = single(b).mu; return mu && SURF[mu.surface] ? muKey(b, 'muSurface') : ''; }
     // Totaux : la ligne quand il y en a peu (2,5 buts…), sinon seulement le sens (basket : 220,5, 223,5…).
     var lignes = {};
-    paris.forEach(function (b) { var mk = single(b).mk; if (mk && mk.ou && mk.type !== 'team_total') lignes[mk.line] = true; });
+    function ligne(b) { var mk = single(b).mk; return mk && mk.ou && mk.type !== 'team_total' && !BK.Markets.surJoueur(mk) ? mk : null; }
+    paris.forEach(function (b) { var mk = ligne(b); if (mk) lignes[mk.line] = true; });
     var sens = Object.keys(lignes).length > 4;
+    /** Dans un type de pari sur un joueur (« Buteur »), ce que tu joues, c'est le joueur. */
     function option(b) {
-      var mk = single(b).mk;
-      return sens && mk && mk.ou && mk.type !== 'team_total' ? (mk.ou === 'under' ? 'Moins de…' : 'Plus de…') : favOption(b);
+      var mk = ligne(b), j = joueur(b);
+      return j ? j.nom : sens && mk ? (mk.ou === 'under' ? 'Moins de…' : 'Plus de…') : favOption(b);
     }
     function couper(a) {
-      var m = {};
+      var m = {}, lire = AXES[a] && favLire(state, sport, a);
       paris.forEach(function (b) {
-        var nom = a === 'option' ? option(b) : a === 'surface' ? surface(b) : favNom(b, a, sport);
         // Signes gardés (« −1,5 » n'est pas « +1,5 ») ; majuscules et accents, non.
-        var c = a === 'option' || a === 'surface' ? nom.toLowerCase() : U.normName(nom);
-        if (c) compter(m[c] || (m[c] = groupe(nom)), b);
+        var nom = lire ? '' : a === 'option' ? option(b) : surface(b), x = lire ? lire(b) : nom && { k: nom.toLowerCase(), nom: nom };
+        if (x) compter(m[x.k] || (m[x.k] = groupe(x.nom)), b);
       });
       return { axe: a, rows: Object.keys(m).map(function (c) { return decorate(m[c]); }).sort(TRIS.n) };
     }
@@ -556,7 +575,7 @@
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks, flux: flux, fluxOf: fluxOf,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
     calMonths: calMonths, calendar: calendar, jourDe: jourDe, recents: recents, campJoue: campJoue,
-    favorites: favorites, favAxe: favAxe, favCle: favCle, favDetail: favDetail,
+    favorites: favorites, favAxe: favAxe, favFiltre: favFiltre, favDetail: favDetail,
     miseHabituelle: miseHabituelle, chasing: chasing, discipline: discipline
   };
 })(window.BK = window.BK || {});

@@ -177,6 +177,10 @@
     if (mk.yes === true || mk.yes === false) o.yes = mk.yes;
     if (mk.dc === '1X' || mk.dc === '12' || mk.dc === 'X2') o.dc = mk.dc;
     if (mk.par === 'even' || mk.par === 'odd') o.par = mk.par;
+    if (BK.Markets.surJoueur(mk)) {
+      o.player = str(mk.player, 60).replace(/\s+/g, ' ');
+      if (mk.type === 'p_other') o.texte = str(mk.texte, 120).replace(/\s+/g, ' ');
+    }
     if (mk.deduced) o.deduced = true;
     return o;
   }
@@ -213,6 +217,8 @@
     // CSV et la recherche lisent les mêmes mots que la carte.
     var camps = sel.mu ? [sel.mu.pa, sel.mu.pb] : sel.ev ? [sel.ev.a, sel.ev.b] : BK.Sports.sides(sel.event);
     if (camps && (sel.mu || sel.ev)) sel.event = camps[0] + ' - ' + camps[1];
+    // « Buteur » / « Dembélé » en texte libre : le même pari que par le menu, il compte dans l'analyse des joueurs.
+    if (camps && !sel.mu && (!sel.mk || sel.mk.type === 'other')) sel.mk = BK.Markets.parsePlayer(sel.market, sel.pick, camps[0], camps[1], sel.sport) || sel.mk;
     // Seulement un marché complet : sinon le texte saisi reste tel quel.
     if (sel.mk && sel.mk.type !== 'other' && camps && BK.Markets.valid(sel.mk)) {
       var d = BK.Markets.describe(sel.mk, camps[0], camps[1], sel.mu ? 'Tennis' : sel.sport || 'Autre');

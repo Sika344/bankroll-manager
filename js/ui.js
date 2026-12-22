@@ -52,7 +52,8 @@
       var s = sels[0] || {};
       if (s.mu) parts.push(s.mu.pa + ' – ' + s.mu.pb);
       else if (s.event && s.event !== s.pick) parts.push(s.event);
-      if (s.market && !(s.mk && s.mk.type === 'winner')) parts.push(s.market);
+      // « Dembélé buteur », « Sinner » : le pari dit déjà son marché.
+      if (s.market && !(s.mk && (s.mk.type === 'winner' || BK.Markets.surJoueur(s.mk)))) parts.push(s.market);
     }
     if (b.competition) parts.push(b.competition);
     return parts.join(' · ');
@@ -254,8 +255,9 @@
     var review = sels.map(function (s) { return s.review; }).filter(Boolean)[0];
     var linked = sels.filter(function (s) { return s.mu; });
     var auto = !!caps().autoSettle;
-    // Lignes à marché structuré : un score tapé règle tous les paris du match.
-    var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le score</button>' : '';
+    // Lignes à marché structuré : un score tapé (ou une réponse sur un joueur) règle tous les paris du match.
+    var parScore = !BK.Score || BK.Score.attendScore(b);
+    var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le ' + (parScore ? 'score' : 'résultat') + '</button>' : '';
     if (review) {
       var sx = sels.find(function (s) { return s.review; });
       var who = sx && sx.mu ? (review.winner === 'A' ? sx.mu.pa : sx.mu.pb) : '';
@@ -265,6 +267,7 @@
         data: 'Résultat incertain dans nos données (' + review.score + '). Vérifie avant de régler.',
         market: 'Résultat : ' + who + ' gagne ' + (review.winner === 'A' ? review.score : BK.Settle.scoreText(BK.Settle.swap(BK.Settle.parseScore(review.score)))) + '. Marché libre : règle-le toi-même.',
         manual: 'Score saisi : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
+        joueur: 'Score final : ' + review.score + '. ' + (sx ? M.question(sx.mk) : ''),
         libre: 'Score final : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
         prol: 'Score final : ' + review.score + '. Il ne suffit pas à régler ton marché (prolongation, tirs au but possibles) : vérifie, puis règle-le d\'un geste.'
       };
@@ -281,7 +284,7 @@
       else { msg = BK.Form.when(linked[0].mu); ic = 'clock'; }
     } else if (btn) {
       var jour = b.eventDate, plusTard = jour && jour > U.today();
-      msg = plusTard ? U.fdate(jour) + ' · se règle avec le score' : 'Match joué ?';
+      msg = plusTard ? U.fdate(jour) + (parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : 'Match joué ?';
       ic = plusTard ? 'calendar' : 'clock';
     }
     msg = msg.charAt(0).toUpperCase() + msg.slice(1);   // « aujourd'hui 21:00 — … » en début de ligne
@@ -371,7 +374,7 @@
       .sort(function (a, b) { return String(a.eventDate || '').localeCompare(String(b.eventDate || '')); });
     var recent = S.bets.filter(ST.isSettled).sort(function (a, b) { return ST.sortKey(b).localeCompare(ST.sortKey(a)); }).slice(0, 6);
     var mv = ST.split(S, 'muValue').find(function (x) { return x.key === 'Dans le sens de la value'; });
-    var aSaisir = writable() && BK.Score ? BK.Score.joues(S.bets).length : 0;
+    var aSaisir = writable() && BK.Score ? BK.Score.joues(S.bets) : [];
 
     if (!St.state.bets.length && writable()) {
       var e0 = BK.Store.essai();
@@ -427,7 +430,7 @@
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>' + ico('clock') + 'En attente' + (pending.length ? ' <span class="cnt">' + pending.length + '</span>' : '') + '</h3>' +
       '<span class="hint">' + (pending.length ? money(g.exposure) + ' engagés' : '') + '</span></div>' +
-      (aSaisir >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + 'Saisir les scores · ' + aSaisir + ' matchs joués</button>' : '') +
+      (aSaisir.length >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + BK.Score.titre(aSaisir) + ' · ' + aSaisir.length + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
         (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-htab="cours">Voir les ' + pending.length + ' paris en attente →</button>' : '')
         : '<div class="emptyline">Aucun pari en cours. <button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button></div>') + '</div>' +
@@ -559,9 +562,9 @@
       '<span>' + BK.Sports.icon(H.fav.sport) + ' ' + esc(H.fav.nom) + '</span>' + ico('x') + '</button>' +
       '<button type="button" class="lnk" data-act="fdet" data-sport="' + esc(H.fav.sport) + '" data-axe="' + H.fav.axe + '" data-k="' + esc(H.fav.k) + '">Voir l\'analyse</button>' : '';
 
-    var q = U.normName(H.q), today = U.today();
+    var q = U.normName(H.q), today = U.today(), sien = H.fav && ST.favFiltre(S, H.fav.sport, H.fav.axe, H.fav.k);
     function commun(b) {
-      if (H.fav && ST.favCle(b, H.fav.axe, H.fav.sport) !== H.fav.k) return false;
+      if (sien && !sien(b)) return false;
       if (H.book && b.bookmaker !== H.book) return false;
       if (H.sport && !(b.selections || []).some(function (x) { return SPx.ofSel(x, b) === H.sport; })) return false;
       if (H.circuit) {
@@ -718,7 +721,7 @@
     var y = r.brut ? '<span class="dim" title="Moins de ' + ST.MIN_PCT + ' paris : pas de pourcentage">' + r.won + '/' + r.decided + '</span>'
       : '<span class="' + U.pcls(r.yield) + (r.fragile ? ' fragile' : '') + '" title="' + (r.fragile ? 'Moins de ' + ST.FRAGILE + ' paris : à prendre avec prudence' : '') + '">' + U.pct(r.yield) + '</span>';
     return '<span class="srow-k">' + esc(r.key) + '</span><span class="srow-n mono">' + r.n + '</span><span class="srow-y mono">' + y + '</span>' +
-      '<span class="srow-p mono ' + U.cls(r.profit) + '">' + smoney(r.profit, 0) + '</span>' + (bout || '') +
+      '<span class="srow-p mono ' + U.pcls(r.profit, 0) + '">' + smoney(r.profit, 0) + '</span>' + (bout || '') +
       '<span class="srow-bar"><i class="' + (r.profit >= 0 ? 'pos' : 'neg') + '" style="width:' + Math.round(Math.abs(r.profit) / max * 100) + '%"></i></span>';
   }
   function splitRows(rows) {
@@ -813,7 +816,7 @@
     } else {
       p.innerHTML = '<div class="kpis">' +
         kpi('Profit', smoney(g.profit), money(g.staked, 0) + ' misés', U.cls(g.profit)) +
-        kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), g.nSettled + ' paris', U.pcls(g.yield)) +
+        kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), g.nSettled + ' pari' + (g.nSettled > 1 ? 's' : ''), U.pcls(g.yield)) +
         kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', '') +
         kpi('Espérance / pari', smoney(g.evPerBet), 'écart-type ' + money(g.stdDev), U.cls(g.evPerBet)) +
         kpi('Mise moyenne', money(g.avgStake), g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', '') +
@@ -852,9 +855,10 @@
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (it) { var r = odds[it.dataIndex]; return ' yield ' + U.pct(r.yield) + ' sur ' + r.n + ' paris'; } } } },
         scales: { x: { grid: { display: false } }, y: { grid: GRID, ticks: { callback: function (v) { return v + ' %'; } } } } } });
   }
-  /* Tes préférés, sport par sport : le camp (équipe, joueur, pilote…), la
-     compétition, le pari et le bookmaker que tu joues le plus, et le camp qui
-     te rapporte (ou te coûte) le plus. Paris simples réglés (js/stats.js). */
+  /* Tes préférés, sport par sport : le camp (équipe, combattant, pilote…), le
+     joueur (buteur, points d'un basketteur…), la compétition, le pari et le
+     bookmaker que tu joues le plus, et l'équipe ou le joueur qui te rapporte (ou
+     te coûte) le plus. Paris simples réglés (js/stats.js). */
   var favSport = null;
   var FEM = ['Équipe', 'Paire', 'Compétition', 'Course', 'Organisation'];
   function prefere(nom) { return nom + (FEM.indexOf(nom) !== -1 ? ' préférée' : ' préféré'); }
@@ -888,7 +892,7 @@
     var sp = r.key, I = BK.Sports.info(sp);
     if (r.enCours) {
       return '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span><span>' + r.enCours + ' pari' + (r.enCours > 1 ? 's' : '') + ' en cours</span></div>' +
-        '<p class="emptyline">Dès 2 paris simples réglés sur le même nom, tu verras ici ' + tonPrefere(I.side) + ', ' + tonPrefere(I.compName) +
+        '<p class="emptyline">Dès 2 paris simples réglés sur le même nom, tu verras ici ' + tonPrefere(I.side) + ', ' + (I.joueurs ? 'ton joueur préféré, ' : '') + tonPrefere(I.compName) +
         ', ton pari et ton bookmaker préférés.</p>';
     }
     var f = ST.favorites(S, sp);
@@ -896,18 +900,25 @@
       '<span>' + r.n + ' pari' + (r.n > 1 ? 's' : '') + '</span>' +
       '<span class="mono ' + U.cls(r.profit) + '">' + smoney(r.profit) + '</span>' +
       (r.brut ? '' : '<span>yield <b class="mono ' + U.pcls(r.yield) + (r.fragile ? ' fragile' : '') + '">' + U.pct(r.yield) + '</b></span>') + '</div>';
-    // Le préféré qui est aussi celui qui rapporte (ou coûte) le plus : dit sur sa case, pas en double.
-    var top = f.who.top;
-    var marque = top && f.who.best && f.who.best.key === top.key ? ['te rapporte le plus', 'pos']
-      : top && f.who.worst && f.who.worst.key === top.key ? ['te coûte le plus', 'neg'] : null;
+    // De l'équipe et du joueur, celui qui rapporte (ou qui coûte) le plus.
+    function extreme(tri, signe) {
+      return ['who', 'player'].map(function (a) { return { axe: a, g: f[a][tri] }; }).filter(function (x) { return x.g; })
+        .sort(function (a, b) { return signe * (b.g.profit - a.g.profit); })[0] || {};
+    }
+    function est(x, axe) { return x.axe === axe && f[axe].top && x.g.k === f[axe].top.k; }
+    // Un préféré qui est aussi celui-là : dit sur sa case, pas en double.
+    function marque(axe) { return est(plus, axe) ? ['te rapporte le plus', 'pos'] : est(moins, axe) ? ['te coûte le plus', 'neg'] : null; }
+    function ailleurs(x) { return est(x, 'who') || est(x, 'player') ? null : x.g; }
+    var plus = extreme('best', 1), moins = extreme('worst', -1);
     // [libellé, groupe, axe et ordre de l'analyse qu'elle ouvre (js/stats.js, favAxe), marque]
     var cases = [
-      [prefere(I.side), f.who.top, 'who', 'n', marque],
+      [prefere(I.side), f.who.top, 'who', 'n', marque('who')],
+      ['Joueur préféré', f.player.top, 'player', 'n', marque('player')],
       [prefere(I.compName), f.comp.top, 'comp', 'n'],
       ['Pari préféré', f.market.top, 'market', 'n'],
       ['Bookmaker préféré', f.book.top, 'book', 'n'],
-      ['Te rapporte le plus', f.who.best && (!top || f.who.best.key !== top.key) ? f.who.best : null, 'who', 'best'],
-      ['Te coûte le plus', f.who.worst && (!top || f.who.worst.key !== top.key) ? f.who.worst : null, 'who', 'worst']
+      ['Te rapporte le plus', ailleurs(plus), plus.axe, 'best'],
+      ['Te coûte le plus', ailleurs(moins), moins.axe, 'worst']
     ].filter(function (c) { return c[1]; });
     if (!cases.length) {
       return tete + '<p class="emptyline">' + (f.n
@@ -918,7 +929,7 @@
       var g = c[1];
       return '<button type="button" class="fav" data-act="fdet" data-sport="' + esc(sp) + '" data-axe="' + c[2] + '" data-tri="' + c[3] + '" data-k="' + esc(g.k) + '" aria-haspopup="dialog">' +
         '<span class="fav-l">' + esc(c[0]) + (c[4] ? '<span class="fav-tag ' + c[4][1] + '"><span class="fav-dot"> · </span>' + c[4][0] + '</span>' : '') + '</span><b class="fav-v">' + esc(g.key) + '</b>' +
-        '<span class="fav-s"><span class="fav-n">' + g.n + ' paris</span><span class="fav-sep"> · </span><span class="fav-p mono ' + U.cls(g.profit) + '">' + smoney(g.profit, 0) + '</span></span>' + ico('chev') + '</button>';
+        '<span class="fav-s"><span class="fav-n">' + g.n + ' paris</span><span class="fav-sep"> · </span><span class="fav-p mono ' + U.pcls(g.profit, 0) + '">' + smoney(g.profit, 0) + '</span></span>' + ico('chev') + '</button>';
     }).join('') + '</div>';
   }
   function setFavSport(sp) {
@@ -931,26 +942,26 @@
     box.innerHTML = favBody(S, r);
   }
 
-  /* Le détail d'un préféré : l'analyse de toutes tes équipes (joueurs,
-     pilotes…), compétitions, types de paris ou bookmakers dans ce sport. Le nom
+  /* Le détail d'un préféré : l'analyse de toutes tes équipes (combattants,
+     pilotes…), joueurs, compétitions, types de paris ou bookmakers dans ce sport. Le nom
      touché est en tête, ouvert : gagnés, cote et mise moyennes, derniers
      résultats, ce que tu y joues, puis le bouton vers ses paris. */
-  var FAXES = ['who', 'comp', 'market', 'book'], FD_LIM = 10;
+  var FAXES = ['who', 'player', 'comp', 'market', 'book'], FD_LIM = 10;
   var FD = { sport: null, axe: 'who', tri: 'n', ouverts: {}, limite: FD_LIM };
   /** Un axe dans les mots du sport : [nom au pluriel, féminin ?]. */
   function axeNom(axe, sp) {
     var I = BK.Sports.info(sp), n = axe === 'who' ? I.side : axe === 'comp' ? I.compName : null;
     return n ? [n + 's', FEM.indexOf(n) !== -1]
-      : [{ market: 'Types de paris', book: 'Bookmakers', option: 'Ce que tu joues', surface: 'Surfaces' }[axe], axe === 'surface'];
+      : [{ player: 'Joueurs', market: 'Types de paris', book: 'Bookmakers', option: 'Ce que tu joues', surface: 'Surfaces' }[axe], axe === 'surface'];
   }
   function favDetail(d) {
     var S = BK.Store.vue(), depuis = document.activeElement;
     FD.sport = d.sport; FD.axe = FAXES.indexOf(d.axe) !== -1 ? d.axe : 'who'; FD.tri = d.tri || 'n';
     var axes = FAXES.filter(function (a) { return a === FD.axe || ST.favAxe(S, FD.sport, a).n; });
-    // « Combattants, Organisations… » : en plus petit sur téléphone, pour tenir sur la ligne.
+    // « Combattants, Organisations… » ou cinq onglets : en plus court sur téléphone, pour tenir sur la ligne.
     var long = axes.reduce(function (t, a) { return t + axeNom(a, FD.sport)[0].length; }, 0) > 44;
     modal('', '<div class="fd"><div class="anav' + (long ? ' long' : '') + '" role="tablist" aria-label="Analyse par">' + axes.map(function (a) {
-      return '<button type="button" role="tab" id="fdt-' + a + '" data-act="fdaxe" data-v="' + a + '" aria-controls="fd-pane">' + esc(axeNom(a, FD.sport)[0]) + '</button>';
+      return '<button type="button" role="tab" id="fdt-' + a + '" data-act="fdaxe" data-v="' + a + '" aria-controls="fd-pane">' + (a === 'market' ? '<span>Types<span class="anav-x"> de paris</span></span>' : esc(axeNom(a, FD.sport)[0])) + '</button>';
     }).join('') + '</div><div id="fd-pane" role="tabpanel"></div>' +
       '<p class="hint">Sur tes paris simples réglés : un combiné mélange plusieurs matchs. Sous ' + ST.MIN_PCT + ' paris, pas de pourcentage ; sous ' + ST.FRAGILE + ', il est grisé.</p></div>');
     fdPane(d.k);
@@ -1016,7 +1027,7 @@
   function fdCoupes(g) {
     return '<div class="fd-c">' + g.coupes.filter(function (c) { return c.rows.length > 1; }).map(function (c) {
       return '<div><h4>' + esc(axeNom(c.axe, FD.sport)[0]) + (c.rows.length > 3 ? '<span>3 sur ' + c.rows.length + '</span>' : '') + '</h4>' + c.rows.slice(0, 3).map(function (r) {
-        return '<p><span>' + esc(r.key) + '</span><em class="mono">' + r.n + ' pari' + (r.n > 1 ? 's' : '') + '</em><b class="mono ' + U.cls(r.profit) + '">' + smoney(r.profit, 0) + '</b></p>';
+        return '<p><span>' + esc(r.key) + '</span><em class="mono">' + r.n + ' pari' + (r.n > 1 ? 's' : '') + '</em><b class="mono ' + U.pcls(r.profit, 0) + '">' + smoney(r.profit, 0) + '</b></p>';
       }).join('') + '</div>';
     }).join('') + '</div>';
   }

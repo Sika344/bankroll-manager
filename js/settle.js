@@ -161,6 +161,16 @@
     }
   }
 
+  /** Pari sur un joueur, d'après ce qu'il a fait : v = {absent} (pas joué : remboursé),
+   *  {oui: true|false} (« Dembélé buteur ») ou {n} (« plus de 24,5 points » : 27). */
+  function evaluatePlayer(mk, v) {
+    if (!v || !M.surJoueur(mk) || !M.valid(mk)) return null;
+    if (v.absent) return 'void';
+    if (!M.JOUEUR[mk.type].unite) return v.oui === true ? 'won' : v.oui === false ? 'lost' : null;
+    if (typeof v.n !== 'number' || !isFinite(v.n)) return null;
+    return quart(mk.line, function (l) { return signe(mk.ou === 'over' ? v.n - l : l - v.n); });
+  }
+
   /** Score tapé par l'abonné → résultat vu du camp A, ou null si illisible.
    *  Tennis / padel : « 6-4 3-6 7-5 » (sets). Autres : « 2-1 », « 2 - 1 », « 2:1 ». */
   function lireScore(txt, sport) {
@@ -230,34 +240,23 @@
   }
 
   /**
-   * Règle toutes les lignes en attente d'un match à partir du résultat saisi.
-   * cible = { sport, a, b, day } ; r = résultat vu de cible.a (lireScore, ou
-   * {winner} pour un duel). Renvoie [{id, patch, lignes}] (lignes = nombre
-   * de lignes touchées dans ce pari).
+   * Passe sur les lignes en attente d'un match (cible = { sport, a, b, day }) :
+   * dire(ligne, sens) renvoie { result, settle } (réglée), { review } (à
+   * trancher) ou null (pas concernée). Renvoie [{id, patch, lignes, regle}]
+   * (lignes = nombre de lignes touchées dans ce pari).
    */
-  function byScore(bets, cible, r, now) {
+  function parLigne(bets, cible, now, dire) {
     now = now || Date.now();
-    var out = [], txt = resultText(r, cible.sport, cible.a, cible.b);
+    var out = [];
     (bets || []).forEach(function (bet) {
       if (!bet || bet.status !== 'pending') return;
       var touche = 0, dernier = null;
       var sels = (bet.selections || []).map(function (s) {
         if (s.result && s.result !== 'pending') return s;
-        var sens = memeMatch(cible, s, bet);
-        if (!sens) return s;
-        var rr = sens === 1 ? r : retourne(r, cible.sport);
-        var x = Object.assign({}, s), camps = campsOf(s);
-        var lu = resultText(rr, cible.sport, camps[0], camps[1]);
-        var res = evaluateAny(s.mk, rr, cible.sport);
-        if (res) {
-          x.result = res;
-          x.settle = { by: 'score', at: new Date(now).toISOString(), score: lu, date: cible.day || null };
-          delete x.review;
-        } else {
-          // Marché libre ou incomplet, ou score qui ne le tranche pas : rappel
-          // du score, l'abonné règle d'un geste.
-          x.review = { reason: 'manual', score: lu };
-        }
+        var sens = memeMatch(cible, s, bet), d = sens ? dire(s, sens) : null;
+        if (!d) return s;
+        var x = Object.assign({}, s, d);
+        if (d.result) delete x.review;
         touche++;
         if (cible.day && (!dernier || cible.day > dernier)) dernier = cible.day;
         return x;
@@ -274,6 +273,32 @@
       out.push({ id: bet.id, patch: patch, lignes: touche, regle: !!agg });
     });
     return out;
+  }
+
+  /** Règle les lignes d'un match à partir du résultat saisi : r est vu de cible.a
+   *  (lireScore, ou {winner} pour un duel). */
+  function byScore(bets, cible, r, now) {
+    return parLigne(bets, cible, now, function (s, sens) {
+      var rr = sens === 1 ? r : retourne(r, cible.sport), camps = campsOf(s);
+      var lu = resultText(rr, cible.sport, camps[0], camps[1]), res = evaluateAny(s.mk, rr, cible.sport);
+      if (res) return { result: res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null } };
+      // Un joueur (le score ne dit pas qui a marqué), un marché libre ou
+      // incomplet : rappel du score, l'abonné règle d'un geste.
+      return { review: { reason: M.valid(s.mk) && M.surJoueur(s.mk) ? 'joueur' : 'manual', score: lu } };
+    });
+  }
+
+  /** La même question sur un joueur ? (« Dembélé a marqué ? » règle tous les paris « Dembélé buteur » du match) */
+  function memeQuestion(a, b) {
+    return !!a && !!b && a.type === b.type && M.cleJoueur(a.player) === M.cleJoueur(b.player) && U.normName(a.texte) === U.normName(b.texte);
+  }
+  /** Règle les paris d'un match sur un joueur, d'après ce qu'il a fait (evaluatePlayer) :
+   *  mk = le marché de la question, quelle que soit la ligne jouée (24,5, 29,5…). */
+  function byPlayer(bets, cible, mk, v, now) {
+    return parLigne(bets, cible, now, function (s) {
+      var res = memeQuestion(mk, s.mk) ? evaluatePlayer(s.mk, v) : null;
+      return res && { result: res, settle: { by: 'joueur', at: new Date(now || Date.now()).toISOString(), score: M.constat(s.mk, v), date: cible.day || null } };
+    });
   }
 
   /* ── Recherche du résultat ────────────────────────────────────────────── */
@@ -462,6 +487,7 @@
     parseScore: parseScore, swap: swap, scoreText: scoreText, evaluate: evaluate, index: index,
     evaluateTeam: evaluateTeam, evaluateAny: evaluateAny, lireScore: lireScore, retourne: retourne,
     resultText: resultText, campsOf: campsOf, jourOf: jourOf, memeMatch: memeMatch, byScore: byScore,
+    evaluatePlayer: evaluatePlayer, memeQuestion: memeQuestion, byPlayer: byPlayer,
     lookup: lookup, settleBet: settleBet, aggregate: aggregate, besoins: besoins, attend: attend,
     run: run, _cache: cache
   };

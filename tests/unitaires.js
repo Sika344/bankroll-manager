@@ -285,7 +285,127 @@ essai('tickets tous sports : marché et camp lus sans deviner (mi-temps, « Vain
   // Jamais deviné : période partielle, « Vainqueur » quand le nul existe, marché inconnu.
   assert.equal(p('Nombre de buts - 1ère mi-temps', 'Plus de 0,5', 'PSG', 'OM', 'Football'), null);
   assert.equal(p('Vainqueur', 'Toulouse', 'Toulouse', 'La Rochelle', 'Rugby'), null);
-  assert.equal(p('Buteur', 'Dembélé', 'PSG', 'OM', 'Football'), null);
+  assert.equal(p('Buteur de la tête', 'Dembélé', 'PSG', 'OM', 'Football'), null);
+});
+
+/* ── Paris sur un joueur (sports collectifs) ─────────────────────────────── */
+essai('joueurs : libellés des bookmakers lus (marché, nom, ligne) ; ce qui n\'est pas sûr n\'est jamais deviné', () => {
+  const { BK } = site();
+  const camps = { Football: ['PSG', 'Real Madrid'], Basketball: ['Spurs', 'Lakers'], Rugby: ['Toulouse', 'La Rochelle'], Hockey: ['Rangers', 'Bruins'], 'Football US': ['Chiefs', 'Eagles'], eSport: ['Vitality', 'G2'] };
+  const lu = (sp, m, p) => brut(BK.Markets.parseAny(m, p, camps[sp][0], camps[sp][1], sp));
+  const plus = (type, player, line) => ({ type, player, ou: 'over', line });
+  const M = 'Kylian Mbappé', W = 'Victor Wembanyama', K = 'Travis Kelce';
+  for (const [sp, marche, choix, attendu] of [
+    ['Football', 'Buteur', M, { type: 'p_goal', player: M }],
+    ['Football', '', 'Kylian Mbappé buteur', { type: 'p_goal', player: M }],
+    ['Football', 'Buteur : Mbappé', '', { type: 'p_goal', player: 'Mbappé' }],
+    ['Football', 'Buteur', 'MBAPPE K.', { type: 'p_goal', player: 'Mbappe K.' }],
+    ['Football', 'Buteur', 'Mbappé, Kylian', { type: 'p_goal', player: M }],
+    ['Football', 'Buteur à tout moment', 'Kylian Mbappé (Real Madrid)', { type: 'p_goal', player: M }],
+    ['Football', 'Kylian Mbappé marque', 'Oui', { type: 'p_goal', player: M }],
+    ['Football', '1er buteur', M, { type: 'p_first', player: M }],
+    ['Football', 'Buteur', 'Kylian Mbappé 2 buts ou plus', { type: 'p_goals2', player: M }],
+    ['Football', 'Passeur décisif', 'Vitinha', { type: 'p_assist', player: 'Vitinha' }],
+    ['Football', 'Buteur ou passeur', M, { type: 'p_goalassist', player: M }],
+    ['Football', 'Tirs cadrés - Kylian Mbappé', '2 ou plus', plus('p_sot', M, 1.5)],
+    ['Basketball', 'Points de Victor Wembanyama', 'Plus de 24,5', plus('p_pts', W, 24.5)],
+    ['Basketball', 'Points', 'V. Wembanyama - Plus de 24,5', plus('p_pts', 'V. Wembanyama', 24.5)],
+    ['Basketball', '', 'Victor Wembanyama 25+ points', plus('p_pts', W, 24.5)],
+    ['Basketball', 'Points + Rebonds + Passes de Victor Wembanyama', 'Plus de 38,5', plus('p_pra', W, 38.5)],
+    ['Basketball', 'Rebonds de Victor Wembanyama', 'Moins de 10,5', { type: 'p_reb', player: W, ou: 'under', line: 10.5 }],
+    ['Basketball', 'Double-double', W, { type: 'p_dd', player: W }],
+    ['Rugby', 'Marqueur d\'essai', 'Antoine Dupont (Toulouse)', { type: 'p_try', player: 'Antoine Dupont' }],
+    ['Hockey', 'Points de David Pastrnak', '1 ou plus', plus('p_pts', 'David Pastrnak', 0.5)],
+    ['Football US', 'Anytime touchdown scorer', K, { type: 'p_td', player: K }],
+    ['Football US', 'Yards à la passe de Patrick Mahomes', 'Plus de 265,5', plus('p_passyd', 'Patrick Mahomes', 265.5)],
+    ['eSport', 'Kills de s1mple', 'Plus de 17,5', plus('p_kills', 's1mple', 17.5)],
+    // Ambigu, autre règle ou autre période : laissé en marché libre.
+    ['Football', 'Dernier buteur', M, null], ['Football', 'Buteur en 1ère mi-temps', M, null], ['Football', 'Buteur', 'Kylian Mbappé (de la tête)', null],
+    ['Football', 'Buteur sur penalty', M, null], ['Football', 'Buteur et victoire', 'Kylian Mbappé et Real Madrid', null], ['Football', 'Buteur', 'Aucun buteur', null],
+    ['Football', 'Kylian Mbappé marque', 'Non', null], ['Basketball', 'Points de Victor Wembanyama - 1er quart-temps', 'Plus de 6,5', null],
+    ['Basketball', 'Rebonds + passes de Victor Wembanyama', 'Plus de 16,5', null]
+  ]) eq(lu(sp, marche, choix), attendu, sp + ' : ' + marche + ' / ' + choix);
+  // L'équipe dont le joueur porte presque le nom : « Milan Škriniar » n'est pas l'AC Milan.
+  eq(brut(BK.Markets.parseAny('Buteur', 'Milan Škriniar', 'Inter', 'AC Milan', 'Football')), { type: 'p_goal', player: 'Milan Škriniar' });
+});
+
+essai('corners, cartons, tirs, essais, rebonds : jamais réglés comme les buts ou les points du match', () => {
+  const { BK } = site();
+  const lu = (m, p, a, b, sp) => brut(BK.Markets.parseAny(m, p, a, b, sp));
+  for (const [m, p, sp] of [['Nombre de corners', 'Plus de 9,5', 'Football'], ['Total corners', 'Moins de 9,5', 'Football'], ['', 'Plus de 9,5 corners', 'Football'],
+    ['Nombre de cartons', 'Plus de 4,5', 'Football'], ['Nombre de tirs cadrés', 'Plus de 8,5', 'Football'], ['Nombre d\'essais', 'Plus de 5,5', 'Rugby'],
+    ['Nombre de rebonds', 'Plus de 90,5', 'Basketball'], ['Contres de Victor Wembanyama', 'Plus de 3,5', 'Basketball']]) {
+    assert.equal(lu(m, p, 'Lyon', 'Lens', sp), null, sp + ' : ' + m + ' / ' + p);
+  }
+  // Les vrais totaux restent lus.
+  eq(lu('Nombre de buts', 'Plus de 2,5', 'Lyon', 'Lens', 'Football'), { type: 'total', ou: 'over', line: 2.5 });
+  eq(lu('Nombre de points (prolongations incluses)', 'Plus de 220,5', 'Spurs', 'Lakers', 'Basketball'), { type: 'total', ou: 'over', line: 220.5 });
+  eq(lu('Points des Lakers', 'Plus de 110,5', 'Spurs', 'Lakers', 'Basketball'), { type: 'team_total', side: 'B', ou: 'over', line: 110.5 });
+});
+
+essai('joueurs : chaque marché de chaque sport, écrit par le site puis relu à l\'identique', () => {
+  const { BK } = site();
+  const { Markets: M, Sports: S } = BK;
+  let n = 0;
+  for (const sp of S.LIST) {
+    const I = S.info(sp);
+    if (!I.joueurs) continue;
+    const noms = M.typesFor(sp).map(t => t[1]);
+    assert.equal(new Set(noms).size, noms.length, sp + ' : deux marchés du même nom');
+    for (const type of I.joueurs.markets) for (const player of [I.joueurs.ex, 'N\'Golo Kanté', 'P.J. Washington', 'Marc-André ter Stegen', 'Son']) for (const ou of ['over', 'under']) {
+      const mk = M.JOUEUR[type].unite ? { type, player, ou, line: 1.5 } : type === 'p_other' ? { type, player, texte: 'plus de 3,5 contres' } : { type, player };
+      assert.equal(M.valid(mk), true, type);
+      const d = M.describe(mk, I.exA, I.exB, sp), r = brut(M.parseAny(d.market, d.pick, I.exA, I.exB, sp));
+      eq(Object.entries(r || {}).sort(), Object.entries(mk).sort(), sp + ' : ' + d.market + ' / ' + d.pick);
+      n++;
+    }
+  }
+  assert.ok(n > 400, n + ' allers-retours');
+});
+
+essai('joueurs : « a marqué ? », « combien de points ? » règlent tous les paris sur ce joueur dans ce match, et eux seuls', () => {
+  const { BK } = site();
+  const { evaluatePlayer: ev, byScore, byPlayer } = BK.Settle;
+  // Oui ou non ; un nombre et sa ligne (tout rond : remboursé) ; n'a pas joué : remboursé.
+  const but = { type: 'p_goal', player: 'Ousmane Dembélé' }, pts = (ou, line) => ({ type: 'p_pts', player: 'Victor Wembanyama', ou, line });
+  eq([ev(but, { oui: true }), ev(but, { oui: false }), ev(but, { absent: true }), ev(but, { n: 2 })], ['won', 'lost', 'void', null]);
+  eq([ev(pts('over', 24.5), { n: 25 }), ev(pts('over', 24.5), { n: 24 }), ev(pts('under', 24.5), { n: 0 }), ev(pts('over', 25), { n: 25 }), ev(pts('over', 24.5), { absent: true }), ev(pts('over', 24.5), { oui: true })],
+    ['won', 'lost', 'won', 'void', 'void', null]);
+  eq([ev({ type: 'p_goal', player: '' }, { oui: true }), ev({ type: 'total', ou: 'over', line: 2.5 }, { n: 3 })], [null, null], 'sans nom, ou un marché du match : rien');
+  assert.equal(BK.Settle.evaluateTeam(but, { a: 5, b: 0 }, 'Football'), null, 'le score ne dit pas qui a marqué');
+
+  BK.Store.boot(null);
+  const t = '2026-12-20', apres = id => BK.Store.state.bets.find(x => x.id === id);
+  const add = (sels, o) => BK.Store.addBet(Object.assign({ stake: 10, bookmaker: 'Winamax', eventDate: t, betDate: t, selections: sels }, o)).id;
+  const foot = (mk, odds, event) => ({ sport: 'Football', event: event || 'PSG - OM', mk, odds });
+  const simple = add([foot(but, 2)]);
+  const inverse = add([foot({ type: 'p_goal', player: 'dembele ousmane' }, 2.2, 'OM - PSG'), foot({ type: 'res', side: 'A' }, 1.5, 'Lens - Lille')]);
+  const double = add([foot({ type: 'p_goals2', player: 'Ousmane Dembélé' }, 5)]);
+  const autre = add([foot({ type: 'p_goal', player: 'Moussa Dembélé' }, 4)]);
+  const ailleurs = add([foot(but, 2.1, 'PSG - Lyon')], { eventDate: '2027-01-10', betDate: '2027-01-10' });
+  const cible = { sport: 'Football', a: 'PSG', b: 'OM', day: t }, T = Date.parse('2026-12-21T09:00:00Z');
+  // Le score seul : rappelé, avec la question à poser.
+  BK.Store.applyUserPatches(byScore(BK.Store.state.bets, cible, { a: 3, b: 1 }, T).map(x => ({ id: x.id, patch: x.patch })));
+  eq([apres(simple).status, apres(simple).selections[0].review], ['pending', { reason: 'joueur', score: '3-1' }]);
+  // La réponse : même joueur écrit à l'envers et sans accent compris.
+  const res = byPlayer(BK.Store.state.bets, cible, but, { oui: true }, T);
+  eq(res.map(x => x.id).sort(), [simple, inverse].sort(), 'ni « au moins 2 buts », ni l\'autre Dembélé, ni l\'autre match');
+  BK.Store.applyUserPatches(res.map(x => ({ id: x.id, patch: x.patch })));
+  eq([apres(simple).status, BK.Stats.betProfit(apres(simple)), apres(simple).selections[0].settle.by, apres(simple).selections[0].settle.score, apres(simple).selections[0].review],
+    ['won', 10, 'joueur', 'Ousmane Dembélé a marqué', null]);
+  eq([apres(inverse).status, apres(inverse).selections.map(s => s.result)], ['pending', ['won', 'pending']]);
+  eq([double, autre, ailleurs].map(id => apres(id).status), ['pending', 'pending', 'pending']);
+});
+
+essai('joueurs : un même joueur écrit autrement est regroupé, deux joueurs ne sont jamais confondus', () => {
+  const { BK } = site();
+  const noms = l => { const o = BK.Markets.nomsJoueurs(l); return brut(l.map(x => o[BK.Markets.cleJoueur(x)].nom)); };
+  eq(noms(['Dembélé', 'Ousmane Dembélé', 'O. Dembélé', 'dembele ousmane', 'Ousmane Dembélé']), Array(5).fill('Ousmane Dembélé'));
+  eq(noms(['V. Wembanyama', 'Wembanyama', 'Victor Wembanyama']), Array(3).fill('Victor Wembanyama'));
+  eq(noms(['P.J. Tucker', 'PJ Tucker', 'P.J. Tucker']), Array(3).fill('P.J. Tucker'));
+  // Deux joueurs du même nom : « Dembélé » tout court ne se range avec aucun des deux.
+  const x = noms(['Dembélé', 'Ousmane Dembélé', 'Moussa Dembélé', 'O. Dembélé']);
+  eq(x, ['Dembélé', 'Ousmane Dembélé', 'Moussa Dembélé', 'Ousmane Dembélé']);
 });
 
 essai('règlement par le score : chaque marché, lignes en quart, prolongation au hockey, nul en MMA', () => {
@@ -319,7 +439,7 @@ essai('règlement par le score : tous les paris du match d\'un coup, à l\'enver
   const a = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.8 }]);
   const b = add([{ sport: 'Football', event: 'OM - PSG', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 },
     { sport: 'Basketball', event: 'Lakers - Celtics', mk: { type: 'winner', side: 'A' }, odds: 1.5 }]);
-  const c = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'other' }, market: 'Buteur', pick: 'Dembélé', odds: 2.6 }]);
+  const c = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'other' }, market: 'Nombre de corners', pick: 'Plus de 9,5', odds: 1.9 }]);
   add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.7 }], { eventDate: '2027-08-15', betDate: '2027-08-15' });
   add([{ sport: 'Handball', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.7 }]);
   const res = BK.Settle.byScore(BK.Store.state.bets, { sport: 'Football', a: 'PSG', b: 'OM', day: t }, { a: 2, b: 1 }, Date.parse('2026-12-21T09:00:00Z'));
@@ -435,7 +555,7 @@ essai('tes préférés : par sport, sur les paris simples réglés ; camp joué,
 
 essai('détail d\'un préféré : tout l\'axe classé, un nom et ses découpages, exactement ses paris simples réglés', () => {
   const { BK } = site();
-  const { favAxe, favCle, favDetail } = BK.Stats;
+  const { favAxe, favFiltre, favDetail } = BK.Stats;
   BK.Store.boot(null);
   let jour = 0;
   const add = (status, stake, odds, sels, book) => {
@@ -471,8 +591,9 @@ essai('détail d\'un préféré : tout l\'axe classé, un nom et ses découpages
   assert.equal(f.who.best, null, 'aucune équipe jouée deux fois ne rapporte');
 
   // Le détail d'une équipe : ses chiffres, ses paris (le plus récent d'abord), et par type de pari et par compétition.
-  const k = favCle(S().bets.find(b => b.id === attente.id), 'who', 'Football');
+  const k = eq3.rows[0].k, pari = id => S().bets.find(b => b.id === id);
   assert.equal(k, BK.U.normName('psg'));
+  assert.equal(favFiltre(S(), 'Football', 'who', k)(pari(attente.id)), true, 'un pari en cours a aussi son équipe');
   const g = favDetail(S(), 'Football', 'who', k);
   assert.deepEqual([g.key, g.n, g.won, g.decided, arrondi(g.profit), arrondi(g.cote), arrondi(g.mise)], ['PSG', 3, 1, 2, -10, 1.77, 13.33]);
   assert.deepEqual(brut(g.paris.map(b => b.status)), ['void', 'lost', 'won']);
@@ -482,15 +603,49 @@ essai('détail d\'un préféré : tout l\'axe classé, un nom et ses découpages
   // Sur chaque axe, chaque nom : les mêmes paris que le filtre de l'historique, et des découpages qui retombent sur le total.
   for (const sport of ['Football', 'Basketball']) for (const axe of ['who', 'comp', 'market', 'book']) {
     for (const r of favAxe(S(), sport, axe, 'n').rows) {
-      const d = favDetail(S(), sport, axe, r.k), filtre = S().bets.filter(b => BK.Stats.isSettled(b) && favCle(b, axe, sport) === r.k);
+      const d = favDetail(S(), sport, axe, r.k), sien = favFiltre(S(), sport, axe, r.k), filtre = S().bets.filter(b => BK.Stats.isSettled(b) && sien(b));
       assert.deepEqual([d.n, arrondi(d.profit)], [filtre.length, arrondi(filtre.reduce((a, b) => a + BK.Stats.betProfit(b), 0))], axe + ' ' + r.key);
       assert.deepEqual([r.n, arrondi(r.profit)], [d.n, arrondi(d.profit)]);
       if (axe === 'comp') assert.equal(d.coupes[0].rows.reduce((a, x) => a + x.n, 0), d.n);
     }
   }
   assert.equal(favDetail(S(), 'Football', 'who', 'inconnu'), null);
-  assert.equal(favCle(S().bets.find(b => b.selections.length > 1), 'who', 'Football'), '', 'un combiné n\'a pas de clé');
-  assert.equal(favCle(S().bets.find(b => b.id === attente.id), 'who', 'Tennis'), '', 'un autre sport non plus');
+  assert.equal(favFiltre(S(), 'Football', 'who', k)(S().bets.find(b => b.selections.length > 1)), false, 'jamais un combiné');
+  assert.equal(favFiltre(S(), 'Tennis', 'who', k)(pari(attente.id)), false, 'ni un autre sport');
+});
+
+essai('tes préférés : les joueurs des sports collectifs, à part des équipes ; un seul nom par joueur', () => {
+  const { BK } = site();
+  const { favorites, favAxe, favDetail, favFiltre } = BK.Stats;
+  BK.Store.boot(null);
+  let jour = 0;
+  const add = (status, odds, sel) => { const d = '2026-11-' + String(++jour).padStart(2, '0'); return BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', eventDate: d, betDate: d, status, selections: [Object.assign({ odds }, sel)] }); };
+  const foot = (event, mk, comp) => ({ sport: 'Football', comp: comp || 'Ligue 1', event, mk }), D = player => ({ type: 'p_goal', player });
+  add('won', 2.5, foot('PSG - Lyon', D('Ousmane Dembélé')));                                                            // +15
+  add('lost', 2.4, foot('PSG - Nice', D('Dembélé')));                                                                   // −10
+  add('won', 1.9, foot('PSG - Bayern', { type: 'p_sot', player: 'O. Dembélé', ou: 'over', line: 1.5 }, 'Ligue des champions')); // +9
+  add('lost', 2, foot('Real Madrid - Betis', D('Kylian Mbappé'), 'Liga'));                                              // −10
+  add('lost', 2, foot('Real Madrid - Getafe', D('K. Mbappé'), 'Liga'));                                                 // −10
+  add('won', 1.5, foot('PSG - Metz', { type: 'res', side: 'A' }));                                                      // +5
+  add('won', 1.4, foot('PSG - Reims', { type: 'res', side: 'A' }));                                                     // +4
+  add('won', 1.8, { sport: 'Basketball', comp: 'NBA', event: 'Spurs - Suns', mk: { type: 'p_pts', player: 'Victor Wembanyama', ou: 'over', line: 24.5 } });
+  const S = BK.Store.state, r2 = x => Math.round(x * 100) / 100, vue = L => brut(L.map(r => [r.key, r.n, r2(r.profit)]));
+  // Les joueurs d'un côté, les équipes de l'autre : « Dembélé buteur » n'est pas un pari sur le PSG.
+  const f = favorites(S, 'Football');
+  eq([f.n, f.player.n, f.player.top.key, f.player.top.n, r2(f.player.best.profit), f.player.worst.key, f.who.top.key, f.who.top.n], [7, 2, 'Ousmane Dembélé', 3, 14, 'Kylian Mbappé', 'PSG', 2]);
+  const x = favAxe(S, 'Football', 'player', 'n');
+  eq([x.n, vue(x.rows)], [5, [['Ousmane Dembélé', 3, 14], ['Kylian Mbappé', 2, -20]]]);
+  // Le détail : ce que tu joues sur ce joueur, et où ; le filtre de l'historique prend les trois écritures.
+  const k = x.rows[0].k, g = favDetail(S, 'Football', 'player', k);
+  eq([g.key, g.n, g.won, r2(g.profit)], ['Ousmane Dembélé', 3, 2, 14]);
+  eq(g.coupes.map(c => [c.axe, vue(c.rows)]), [['market', [['Buteur', 2, 5], ['Tirs cadrés d\'un joueur', 1, 9]]], ['comp', [['Ligue 1', 2, 5], ['Ligue des champions', 1, 9]]]]);
+  eq(S.bets.filter(favFiltre(S, 'Football', 'player', k)).map(b => b.selections[0].mk.player), ['Ousmane Dembélé', 'Dembélé', 'O. Dembélé']);
+  // Vu depuis « Buteur », ce que tu joues, ce sont les joueurs (pas « Ousmane Dembélé buteur »).
+  const b = favAxe(S, 'Football', 'market', 'n').rows.find(r => r.key === 'Buteur');
+  eq(vue(favDetail(S, 'Football', 'market', b.k).coupes[0].rows), [['Ousmane Dembélé', 2, 5], ['Kylian Mbappé', 2, -20]].sort((p, q) => q[2] - p[2]));
+  // Un sport individuel n'a pas cet axe : ses joueurs sont déjà les camps.
+  assert.equal(favorites(S, 'Tennis').player.top, null);
+  eq(vue(favAxe(S, 'Basketball', 'player', 'n').rows), [['Victor Wembanyama', 1, 8]]);
 });
 
 essai('détail d\'un type de pari : ce que tu y joues (camp, option, sens d\'un total), surface en tennis', () => {
@@ -835,7 +990,7 @@ essai('programme : règlement au score final, prudent quand la prolongation est 
       over: mise([['l1', { type: 'total', ou: 'over', line: 2.5 }]]),
       hcp: mise([['l1', { type: 'hcp', side: 'A', line: -1.5 }]]),
       btts: mise([['l1', { type: 'btts', yes: true }, 1.7]]),
-      libre: mise([['l1', { type: 'other' }, 2.1]]),
+      libre: mise([['l1', { type: 'other' }, 2.1], ['l1', { type: 'p_goal', player: 'Ousmane Dembélé' }, 2.1]]),
       cdc: mise([['cdc', { type: 'res', side: 'A' }, 1.8]]),
       mai: mise([['mai', { type: 'res', side: 'X' }, 3.4]]),
       nhlW: mise([['nhl', { type: 'winner', side: 'A' }]]),
@@ -862,7 +1017,8 @@ essai('programme : règlement au score final, prudent quand la prolongation est 
     eq([st('res'), st('over'), st('hcp'), st('btts')], [['won', true], ['won', true], ['lost', true], ['won', true]], 'Ligue 1, 2-1');
     eq(get('res').selections[0].settle.score, 'Paris SG 2-1 Marseille');
     eq(get('res').settledAt, '2026-12-20T21:00:00.000Z');
-    eq([get('libre').status, get('libre').selections[0].review], ['pending', { reason: 'libre', score: 'Paris SG 2-1 Marseille' }]);
+    eq([get('libre').status, get('libre').selections.map(x => x.review)], ['pending', [{ reason: 'libre', score: 'Paris SG 2-1 Marseille' }, { reason: 'joueur', score: 'Paris SG 2-1 Marseille' }]],
+      'marché libre, buteur : le programme ne dit pas qui a marqué, le score est rappelé');
     eq([get('cdc').status, get('cdc').selections[0].review.reason], ['pending', 'prol'], 'coupe d\'Europe en mars : prolongation possible');
     eq([get('mai').status, get('mai').selections[0].review.reason], ['pending', 'prol'], 'ligue fin mai : barrages possibles');
     eq([st('nhlW'), get('nhlT').status, get('nhlT').selections[0].review.reason, st('nhl2')], [['won', true], 'pending', 'prol', ['won', true]],
@@ -1030,6 +1186,50 @@ essai('capture : pied sur deux lignes, ticket coupé en haut écarté, montant a
   p = BK.Ocr.parseAll(['1,85', 'Mise 20,00 €', 'Lyon - Lens', 'Résultat du match : Lyon 1,85', 'Mise 10,00 €'].join('\n'), { today: '2026-12-21' });
   assert.deepEqual(brut(p.map(d => [d.stake, d.selections.length])), [[10, 1]]);
   assert.equal(p.coupes, 1);
+});
+
+essai('capture : buteur, points d\'un joueur ; choix et marché dans n\'importe quel ordre, sur une ou plusieurs lignes', () => {
+  const { BK } = site();
+  /** Chaque ligne du ticket telle que le site la comprend : « p_goal Ousmane Dembélé 1.85 ». */
+  const lire = t => BK.Ocr.parseAll(t, { today: '2026-12-21' }).map(d => [d.betType, d.stake, d.totalOdds, d.selections.map(s => {
+    const c = BK.Sports.sides(s.event), mk = BK.Markets.parseAny(s.market, s.pick, c[0], c[1], BK.Sports.canon(d.sport) || 'Football');
+    return mk ? [mk.type, mk.player || mk.side, mk.ou, mk.line, s.odds].filter(x => x != null).join(' ') : 'libre';
+  })]);
+  const psg = 'Paris SG - Marseille\nLigue 1 · 20/12 20:45\n', nba = 'San Antonio Spurs - Los Angeles Lakers\nNBA · 21/12 02:00\n', fin = '\nMise 10,00 €';
+  for (const [t, attendu] of [
+    ['Winamax\n' + psg + 'Buteur : Ousmane Dembélé 1,85' + fin, 'p_goal Ousmane Dembélé 1.85'],
+    ['Betclic\n' + psg + 'Ousmane Dembélé\nButeur\n1,85' + fin, 'p_goal Ousmane Dembélé 1.85'],
+    ['Betclic\n' + psg + 'Buteur\nOusmane Dembélé 1,85' + fin, 'p_goal Ousmane Dembélé 1.85'],
+    ['Pari simple\nOusmane Dembélé 1,85\nButeur\n' + psg.trim() + fin, 'p_goal Ousmane Dembélé 1.85'],
+    [nba + 'Nombre de points de Victor Wembanyama\nPlus de 24,5 1,85' + fin, 'p_pts Victor Wembanyama over 24.5 1.85'],
+    [nba + 'Victor Wembanyama\nTotal de points\nPlus de 24,5 1,85' + fin, 'p_pts Victor Wembanyama over 24.5 1.85'],
+    [nba + 'Victor Wembanyama - Plus de 24,5\nPoints du joueur (prolongations incluses)\n1,85' + fin, 'p_pts Victor Wembanyama over 24.5 1.85'],
+    ['Stade Toulousain - La Rochelle\nTop 14 · 20/12 21:05\nMarqueur d\'essai\nAntoine Dupont 2,60' + fin, 'p_try Antoine Dupont 2.6'],
+    // Marché du match sur deux lignes ; corners : jamais le nombre de buts ; choix « Liverpool » (pas l'en-tête « Live »).
+    [psg + 'Nombre de buts\nPlus de 2,5 1,72' + fin, 'total over 2.5 1.72'],
+    [psg + 'Nombre de corners : Plus de 9,5 1,72' + fin, 'libre'],
+    ['Liverpool - Chelsea\nPremier League · 20/12 17:30\nRésultat\nLiverpool 1,95' + fin, 'res A 1.95'],
+    // Le bas de page n'est pas un choix de plus.
+    ['Betclic\n' + psg + 'Résultat\nParis SG\n1,52\nEn cours\nPoints Winamax : 12' + fin, 'res A 1.52']
+  ]) { const r = brut(lire(t)); eq([r.length, r[0][0], r[0][1], r[0][3]], [1, 'simple', 10, [attendu]], t); }
+});
+
+essai('capture : « MyMatch » et combinés — chaque choix sur sa ligne, une seule cote pour l\'ensemble', () => {
+  const { BK } = site();
+  const lire = t => { const d = BK.Ocr.parseAll(t, { today: '2026-12-21' })[0]; return brut([d.betType, d.totalOdds, d.selections.map(s => [s.event.split(' - ')[0], s.market, s.pick, s.odds])]); };
+  const P = 'Paris SG', psg = 'Paris SG - Marseille\n', real = 'Real Madrid - FC Barcelone\n', mise = '\nMise 10,00 €';
+  const trois = ['combine', 3.4, [[P, 'Résultat', P, null], [P, 'Buteur', 'Ousmane Dembélé', null], [P, 'Nombre de buts', 'Plus de 2,5', null]]];
+  eq(lire('Winamax\n' + psg + 'Ligue 1 · 20/12 20:45\nMyMatch\nRésultat : Paris SG\nButeur : Ousmane Dembélé\nNombre de buts : Plus de 2,5\n3,40' + mise), trois);
+  eq(lire('Winamax\nMyMatch\n' + psg + 'Ligue 1 · 20/12 20:45\nRésultat\nParis SG\nButeur\nOusmane Dembélé\nNombre de buts\nPlus de 2,5\n3,40' + mise + '\nGains potentiels 34,00 €'), trois);
+  // Un MyMatch et un autre match : la cote du groupe compte dans le total.
+  eq(lire('Winamax\nCombiné\n' + psg + 'MyMatch\nRésultat : Paris SG\nButeur : Ousmane Dembélé\n2,60\n' + real + 'Résultat : Real Madrid 2,00' + mise),
+    ['combine', 5.2, [[P, 'Résultat', P, null], [P, 'Buteur', 'Ousmane Dembélé', null], ['Real Madrid', 'Résultat', 'Real Madrid', 2]]]);
+  // Combiné dont chaque choix est écrit AU-DESSUS de son match.
+  eq(lire('Betclic\nCombiné\nOusmane Dembélé 1,85\nButeur\n' + psg + 'Kylian Mbappé 1,70\nButeur\n' + real + 'Cote totale 3,14' + mise),
+    ['combine', 3.14, [[P, 'Buteur', 'Ousmane Dembélé', 1.85], ['Real Madrid', 'Buteur', 'Kylian Mbappé', 1.7]]]);
+  // « Remboursé si match nul » est un marché, pas un pari remboursé.
+  const d = BK.Ocr.parseAll('Winamax\n' + psg + 'Remboursé si match nul\nParis SG 1,30' + mise, { today: '2026-12-21' })[0];
+  eq([d.status, d.selections[0].market, d.selections[0].pick], ['pending', 'Remboursé si match nul', P]);
 });
 
 /* ── Jeu responsable : se refaire, discipline, pause ───────────────────── */

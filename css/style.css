@@ -473,7 +473,17 @@ a{color:var(--em)}
 .fav-tag{font-weight:800}
 .fav-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:2px 2px 12px;font-size:13.5px;font-weight:700;color:var(--s400);font-variant-numeric:tabular-nums}
 .fav-h .fav-sp{font-size:15.5px;font-weight:800;color:var(--txt);letter-spacing:-.01em}
-.fav-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.fav-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;margin-bottom:12px}
+/* Trois cases par rangée, et la dernière toujours pleine : 7 = 3 + 4 (3 + 2 + 2 sur tablette). */
+.fav-g>.fav{grid-column:span 4}
+.fav-g>.fav:first-child:nth-last-child(2),.fav-g>.fav:first-child:nth-last-child(2)~.fav,
+.fav-g>.fav:first-child:nth-last-child(4),.fav-g>.fav:first-child:nth-last-child(4)~.fav,
+.fav-g>.fav:first-child:nth-last-child(5)~.fav:nth-child(n+4),
+.fav-g>.fav:first-child:nth-last-child(7)~.fav:nth-child(n+4){grid-column:span 6}
+@media(min-width:900px){
+  .fav-g>.fav:first-child:nth-last-child(4),.fav-g>.fav:first-child:nth-last-child(4)~.fav,
+  .fav-g>.fav:first-child:nth-last-child(7)~.fav:nth-child(n+4){grid-column:span 3}
+}
 .fav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:12px 14px;border-radius:15px;
   background:rgba(255,255,255,.03);border:1px solid var(--border);color:inherit;font:inherit;text-align:left}
 button.fav{cursor:pointer;padding-right:32px;transition:background .15s,border-color .15s}
@@ -481,12 +491,12 @@ button.fav:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255
 button.fav:focus-visible{outline:2px solid var(--em);outline-offset:2px}
 .fav>.i{position:absolute;right:11px;top:50%;transform:translateY(-50%) rotate(-90deg);font-size:15px;color:var(--s500)}
 .fav-l{max-width:100%;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--s400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fav-v{max-width:100%;font-size:16.5px;font-weight:800;letter-spacing:-.015em;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-v{max-width:100%;font-size:16.5px;font-weight:800;line-height:1.3;letter-spacing:-.015em;color:var(--txt);overflow-wrap:anywhere}
 .fav-s{max-width:100%;font-size:12.5px;font-weight:600;color:var(--s500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fav-sep{white-space:pre}
 /* Téléphone : une ligne par préféré (le nom en entier, ses chiffres à droite). */
 @media(max-width:759.98px){
-  .fav-g{grid-template-columns:minmax(0,1fr);gap:6px}
+  .fav-g{display:flex;flex-direction:column;gap:6px}
   .fav{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;align-items:center;padding:10px 12px}
   .fav{padding-right:30px}
   .fav>.i{right:9px}
@@ -494,7 +504,7 @@ button.fav:focus-visible{outline:2px solid var(--em);outline-offset:2px}
   /* « te coûte le plus » sur sa ligne : jamais coupé, même à 320 px. */
   .fav-tag{display:block;margin-top:2px}
   .fav-dot{display:none}
-  .fav-v{grid-column:1;grid-row:2;font-size:15.5px;white-space:normal;overflow-wrap:anywhere}
+  .fav-v{grid-column:1;grid-row:2;font-size:15.5px}
   .fav-s{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
   .fav-sep{display:none}
   .fav-p{font-size:14.5px;font-weight:800}
@@ -567,7 +577,8 @@ button.srow>.i{justify-self:end;font-size:15px;color:var(--s500);transition:tran
   .fd .srow{grid-template-columns:minmax(0,1fr) 30px 60px 58px 14px;gap:8px 7px}
   .fd .anav{gap:2px}
   .fd .anav button{padding:0 5px;font-size:13px}
-  .fd .anav.long button{padding:0 3px;font-size:12px}
+  .fd .anav.long button{padding:0 3px;font-size:12.5px}
+  .fd .anav.long .anav-x{display:none}
   .fd-m{gap:6px}
   .fd-m>div{padding:7px 8px 8px}
   .fd-m b{font-size:15px}
@@ -588,6 +599,12 @@ button.srow>.i{justify-self:end;font-size:15px;color:var(--s500);transition:tran
   .fd-m>div{padding:7px 6px 8px}
   .fd-m span{font-size:10.5px}
   .fd-m b{font-size:13.5px}
+}
+/* Très petit écran : le nom sur sa ligne, ses chiffres dessous ; « Wembanyama » n'est jamais coupé. */
+@media(max-width:340px){
+  .fd button.srow{row-gap:4px}
+  .fd button.srow .srow-k{grid-column:1/-1}
+  .fd button.srow .srow-n{grid-column:2}
 }
 .tabs2{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tabs2 button,.chip-b{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 13px;border-radius:99px;font-size:13px;font-weight:700;cursor:pointer;
@@ -612,7 +629,7 @@ button.srow>.i{justify-self:end;font-size:15px;color:var(--s500);transition:tran
 .f input,.f select,.f textarea{width:100%;min-width:0;height:46px;background-color:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:12px;padding:0 13px;
   font-size:15px;color:var(--txt);transition:border-color .15s,box-shadow .15s,background-color .15s}
 .f textarea{height:auto;padding:11px 13px;line-height:1.45;resize:vertical}
-.f select{-webkit-appearance:none;appearance:none;padding-right:36px;cursor:pointer;background-image:var(--chev);background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
+.f select{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:pointer;background-image:var(--chev);background-repeat:no-repeat;background-position:right 10px center;background-size:16px}
 .f input::placeholder,.f textarea::placeholder{color:var(--s600)}
 .f input:focus,.f select:focus,.f textarea:focus{outline:none;border-color:rgba(74,222,128,.6);background-color:rgba(74,222,128,.035);box-shadow:0 0 0 4px rgba(74,222,128,.1)}
 .f input:disabled,.f select:disabled{opacity:.55}
@@ -638,6 +655,13 @@ button.srow>.i{justify-self:end;font-size:15px;color:var(--s500);transition:tran
 .slip .leg-grid,.slip .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
 .slip .leg-grid .wide{grid-column:1/-1}
 .leg-grid .odds input{font-weight:800;font-variant-numeric:tabular-nums;font-size:16px}
+/* Sports d'équipe : le pari porte sur le match ou sur un joueur (son nom en entier). */
+.sur .anav{width:100%;height:46px;margin:0;border-radius:12px}
+.sur .anav button{flex:1 1 0;height:36px;border-radius:9px;font-size:14px}
+.sur .anav button[aria-pressed="true"]{color:#fff;background:rgba(255,255,255,.1);box-shadow:var(--hi)}
+.leg-grid .jr{grid-column:1/-1}
+@media(min-width:720px){.leg-grid .jr{grid-column:auto}}
+.slip .leg-grid .jr{grid-column:1/-1}
 .leg-ctx{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .leg-ctx:empty{display:none}
 .chip{font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.05);color:var(--s300);border:1px solid var(--border2)}
@@ -827,6 +851,13 @@ details.more[open] summary{margin-bottom:12px}
 .sc-dash{font-size:22px;color:var(--s500);padding-bottom:12px}
 .sc-duel{display:flex;gap:6px;flex-wrap:wrap}
 .sc-duel .chip-b{font-size:13.5px;height:38px;padding:0 14px}
+/* Un pari sur un joueur : une question (« Dembélé a marqué ? »), un geste. */
+.sc-q{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px}
+.sc-h+.sc-q,.tmeta+.sc-q{border-top:0;padding-top:0}
+.sc-qt{font-size:14.5px;font-weight:700;overflow-wrap:anywhere}
+.sc-q .sc-duel{align-items:center}
+.sc-n{width:84px}
+.sc-n input{height:38px;padding:0 10px;font-size:18px}
 .sc-prev{font-size:13px;min-height:0}
 .sc-prev:empty{display:none}
 .sc-ok{color:var(--em2);font-weight:800}

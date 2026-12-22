@@ -4,30 +4,38 @@
    Tous sports, pour tout le monde : on tape le résultat d'un match (« 2-1 »,
    « 6-4 3-6 7-5 », ou qui a gagné un combat) et TOUS les paris en attente
    sur ce match sont réglés d'un coup : simples, lignes de combinés, match
-   saisi à l'envers dans un autre pari. Aperçu avant de valider ; rien n'est
-   écrit sans « Régler ». Le calcul est celui de BK.Settle.byScore (essayé à
-   part, tests/unitaires.js) ; ce fichier n'est que la fenêtre.
+   saisi à l'envers dans un autre pari. Paris sur un joueur : le score ne dit
+   pas qui a marqué, une question par joueur (« Dembélé a marqué ? »).
+   Aperçu avant de valider ; rien n'est écrit sans « Régler ». Le calcul est
+   celui de BK.Settle.byScore et byPlayer (essayé à part,
+   tests/unitaires.js) ; ce fichier n'est que la fenêtre.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, esc = U.esc;
   function SP() { return BK.Sports; }
   function SE() { return BK.Settle; }
+  function M() { return BK.Markets; }
   function cur() { return (BK.Store.state.settings || {}).currency; }
 
-  /** La ligne peut-elle se régler par le score ? Marché structuré et deux camps connus. */
+  /** La ligne peut-elle se régler d'ici ? Marché structuré et deux camps connus. */
   function reglable(sel, bet) {
     if (!sel || (sel.result && sel.result !== 'pending')) return false;
     // MatchUp Premium : les matchs MatchUp se règlent tout seuls.
     if (sel.mu && BK.Caps && BK.Caps.autoSettle) return false;
     if (!SE().campsOf(sel)) return false;
-    return !!(sel.mk && sel.mk.type !== 'other' && BK.Markets.valid(sel.mk));
+    return !!(sel.mk && sel.mk.type !== 'other' && M().valid(sel.mk));
   }
   function aRegler(bet) {
     return !!bet && bet.status === 'pending' && (bet.selections || []).some(function (s) { return reglable(s, bet); });
   }
+  /** Ce que ce pari attend : le score du match, ou seulement ce qu'a fait un joueur. */
+  function attendScore(bet) {
+    return (bet.selections || []).some(function (s) { return reglable(s, bet) && !M().surJoueur(s.mk); });
+  }
 
-  /** Matchs à régler, un par affiche (à l'endroit ou à l'envers), le plus ancien d'abord. */
+  /** Matchs à régler, un par affiche (à l'endroit ou à l'envers), le plus ancien d'abord :
+   *  { …, score: un pari attend le score, qs: les marchés « joueur », un par question }. */
   function matchs(bets) {
     var out = [];
     (bets || []).forEach(function (bet) {
@@ -35,9 +43,14 @@
       (bet.selections || []).forEach(function (s) {
         if (!reglable(s, bet)) return;
         var deja = out.find(function (m) { return SE().memeMatch(m, s, bet); });
-        if (deja) { deja.n++; return; }
-        var c = SE().campsOf(s);
-        out.push({ sport: SP().ofSel(s, bet), a: c[0], b: c[1], day: SE().jourOf(s, bet), comp: s.comp || bet.competition || '', n: 1 });
+        if (!deja) {
+          var c = SE().campsOf(s);
+          deja = { sport: SP().ofSel(s, bet), a: c[0], b: c[1], day: SE().jourOf(s, bet), comp: s.comp || bet.competition || '', n: 0, score: false, qs: [] };
+          out.push(deja);
+        }
+        deja.n++;
+        if (!M().surJoueur(s.mk)) deja.score = true;
+        else if (!deja.qs.some(function (q) { return SE().memeQuestion(q, s.mk); })) deja.qs.push(s.mk);
       });
     });
     return out.sort(function (x, y) { return String(x.day || '').localeCompare(String(y.day || '')); });
@@ -67,10 +80,20 @@
     return 'Score à la fin du temps réglementaire, sans prolongation';
   }
 
+  /** « Dembélé a marqué ? » Oui, Non ; « Wembanyama : combien de points ? » un nombre ; ou pas joué. */
+  function questionHTML(mk, j) {
+    var q = esc(M().question(mk));
+    var bt = function (v, t) { return '<button type="button" class="chip-b" data-v="' + v + '" aria-pressed="false">' + t + '</button>'; };
+    return '<div class="sc-q" data-q="' + j + '" role="group" aria-label="' + q + '"><div class="sc-qt">' + q + '</div><div class="sc-duel">' +
+      (M().JOUEUR[mk.type].unite ? '<label class="sc-t sc-n"><input data-f="n" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="' + q + '"></label>' : bt('oui', 'Oui') + bt('non', 'Non')) +
+      bt('absent', 'N\'a pas joué') + '</div></div>';
+  }
+
   function rowHTML(m, i) {
     var I = SP().info(m.sport), k = I.kind, A = esc(m.a), B = esc(m.b), champs;
     var meta = [m.comp, m.day ? U.fdate(m.day) : '', m.n > 1 ? m.n + ' lignes à régler' : ''].filter(Boolean).join(' · ');
-    if (k === 'duel') {
+    if (!m.score) champs = '';
+    else if (k === 'duel') {
       var bt = function (w, t) { return '<button type="button" class="chip-b" data-w="' + w + '" aria-pressed="false">' + t + '</button>'; };
       champs = '<div class="sc-duel" role="group" aria-label="Résultat">' + bt('A', A + ' gagne') + bt('X', 'Nul') + bt('B', B + ' gagne') + '</div>';
     } else if (k === 'tennis') {
@@ -88,7 +111,8 @@
     }
     return '<div class="sc-m" data-i="' + i + '">' +
       '<div class="sc-h"><span class="flag">' + I.icon + '</span><b>' + A + '</b><span class="vs">–</span><b>' + B + '</b></div>' +
-      (meta ? '<div class="tmeta">' + esc(meta) + '</div>' : '') + champs +
+      (meta ? '<div class="tmeta">' + esc(meta) + '</div>' : '') + champs + m.qs.map(questionHTML).join('') +
+      (m.qs.length ? '<div class="hintline">Pas entré en jeu : la plupart des bookmakers remboursent.</div>' : '') +
       '<div class="sc-prev" data-z="prev"></div></div>';
   }
 
@@ -111,8 +135,17 @@
     return r;
   }
 
+  /** Réponse à la question sur un joueur : undefined (rien), null (illisible) ou {absent} | {oui} | {n}. */
+  function lireReponse(mk, z) {
+    if (z.dataset.v === 'absent') return { absent: true };
+    if (!M().JOUEUR[mk.type].unite) return z.dataset.v ? { oui: z.dataset.v === 'oui' } : undefined;
+    var t = z.querySelector('[data-f=n]').value.replace(/\s/g, '').replace(/[−–]/, '-');
+    return !t ? undefined : /^-?\d{1,3}$/.test(t) ? { n: +t } : null;
+  }
+
   /**
-   * Ce que donneraient les scores saisis, sur TOUS les paris en attente.
+   * Ce que donneraient les résultats saisis, sur TOUS les paris en attente :
+   * [{cible, r}] (score) ou [{cible, q, v}] (question sur un joueur, réponse).
    * Plusieurs matchs d'un même combiné : les passes s'enchaînent sur une
    * copie (le pari reste « en attente » entre deux passes, sa dernière
    * agrégation fait foi). [{id, patch, bet}] ; rien n'est écrit.
@@ -121,7 +154,7 @@
     now = now || Date.now();
     var bets = BK.Store.state.bets.slice(), patches = {}, ordre = [];
     entrees.forEach(function (e) {
-      SE().byScore(bets, e.cible, e.r, now).forEach(function (x) {
+      (e.q ? SE().byPlayer(bets, e.cible, e.q, e.v, now) : SE().byScore(bets, e.cible, e.r, now)).forEach(function (x) {
         if (!patches[x.id]) { patches[x.id] = {}; ordre.push(x.id); }
         Object.assign(patches[x.id], x.patch);
         bets = bets.map(function (b) { return b.id === x.id ? Object.assign({}, b, { selections: x.patch.selections }) : b; });
@@ -143,9 +176,10 @@
         d = BK.UI.badge(x.patch.status) + ' <b class="mono ' + U.cls(p) + '">' + esc(U.signMoney(p, cur())) + '</b>';
       } else {
         var sels = x.patch.selections || [];
-        var revue = sels.some(function (s, k) { return s.review && s.review.reason === 'manual' && (b.selections[k] || {}).result === 'pending'; });
+        var revue = function (quoi) { return sels.some(function (s, k) { return s.review && s.review.reason === quoi && (b.selections[k] || {}).result === 'pending'; }); };
         var faites = sels.filter(function (s, k) { return s.result !== 'pending' && (b.selections[k] || {}).result === 'pending'; }).length;
-        d = revue ? '<span class="sc-warn">à régler toi-même</span>'
+        d = revue('manual') ? '<span class="sc-warn">à régler toi-même</span>'
+          : revue('joueur') ? '<span class="sc-warn">réponds pour le joueur</span>'
           : '<span class="dim">' + faites + ' ligne' + (faites > 1 ? 's réglées' : ' réglée') + ', le reste en attente</span>';
       }
       return '<div class="sc-l"><span class="sc-lt">' + esc(BK.UI.title(b)) + '</span><span class="sc-lr">' + d + '</span></div>';
@@ -167,25 +201,33 @@
     body.appendChild(f);
     var rows = [].slice.call(f.querySelectorAll('.sc-m'));
     var sum = f.querySelector('[data-z=sum]'), go = f.querySelector('button[type=submit]');
-    var dernier = [];
+    var dernier = [], scores = 0;
 
     function entrees() {
       var out = [];
+      scores = 0;
       rows.forEach(function (row, i) {
-        var m = liste[i], r = lire(m, row), prev = row.querySelector('[data-z=prev]');
-        var ot = row.querySelector('.sc-ot');
+        var m = liste[i], cible = { sport: m.sport, a: m.a, b: m.b, day: m.day }, prev = row.querySelector('[data-z=prev]');
+        var r = m.score ? lire(m, row) : undefined, ot = row.querySelector('.sc-ot'), dit = '';
         if (ot) ot.hidden = !(r && r.a === r.b);
-        if (r === undefined) { prev.innerHTML = ''; return; }
         if (r === null) {
-          prev.innerHTML = '<span class="sc-warn">' + (SP().kind(m.sport) === 'tennis' ? 'Score non reconnu : écris les jeux de chaque set, « 6-4 3-6 7-5 »' : 'Score non reconnu : deux nombres, « 2 » et « 1 »') + '</span>';
-          return;
+          dit = '<span class="sc-warn">' + (SP().kind(m.sport) === 'tennis' ? 'Score non reconnu : écris les jeux de chaque set, « 6-4 3-6 7-5 »' : 'Score non reconnu : deux nombres, « 2 » et « 1 »') + '</span>';
+        } else if (r) {
+          var txt = SE().resultText(r, m.sport, m.a, m.b);
+          var incomplet = SP().kind(m.sport) === 'tennis' && !r.complete;
+          dit = incomplet
+            ? '<span class="sc-warn">' + esc(txt) + ' : match incomplet (abandon, forfait ?). La règle dépend de ton bookmaker, tes paris passeront « à vérifier ».</span>'
+            : '<span class="sc-ok">✓ ' + esc(txt) + '</span>';
+          out.push({ cible: cible, r: r });
+          scores++;
         }
-        var txt = SE().resultText(r, m.sport, m.a, m.b);
-        var incomplet = SP().kind(m.sport) === 'tennis' && !r.complete;
-        prev.innerHTML = incomplet
-          ? '<span class="sc-warn">' + esc(txt) + ' : match incomplet (abandon, forfait ?). La règle dépend de ton bookmaker, tes paris passeront « à vérifier ».</span>'
-          : '<span class="sc-ok">✓ ' + esc(txt) + '</span>';
-        out.push({ cible: { sport: m.sport, a: m.a, b: m.b, day: m.day }, r: r });
+        m.qs.forEach(function (mk, j) {
+          var v = lireReponse(mk, row.querySelector('[data-q="' + j + '"]'));
+          if (v) out.push({ cible: cible, q: mk, v: v });
+          if (v === undefined) return;
+          dit += (dit ? '<br>' : '') + (v ? '<span class="sc-ok">✓ ' + esc(M().constat(mk, v)) + '</span>' : '<span class="sc-warn">' + esc(mk.player) + ' : écris juste un nombre, « 12 »</span>');
+        });
+        prev.innerHTML = dit;
       });
       return out;
     }
@@ -194,18 +236,34 @@
       sum.innerHTML = resume(dernier);
       var n = dernier.filter(function (x) { return x.patch.status; }).length;
       go.disabled = !dernier.length;
-      go.textContent = !dernier.length ? 'Régler' : n ? 'Régler ' + n + ' pari' + (n > 1 ? 's' : '') : 'Enregistrer le score';
+      go.textContent = !dernier.length ? 'Régler' : n ? 'Régler ' + n + ' pari' + (n > 1 ? 's' : '') : scores ? 'Enregistrer le score' : 'Enregistrer';
     }
 
-    f.addEventListener('input', maj);
+    f.addEventListener('input', function (e) {
+      // Un nombre tapé : le joueur a joué.
+      var z = e.target.closest('.sc-q');
+      if (z && e.target.value) choix(z, '');
+      maj();
+    });
     f.addEventListener('change', maj);
+    /** Réponse d'un geste à une question sur un joueur ('' : aucune). */
+    function choix(z, v) {
+      z.dataset.v = v;
+      z.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(!!v && x.dataset.v === v)); });
+    }
     f.addEventListener('click', function (e) {
-      var w = e.target.closest('[data-w]');
+      var w = e.target.closest('button[data-w]'), v = e.target.closest('button[data-v]');
+      if (v) {
+        var z = v.closest('.sc-q'), n = z.querySelector('input');
+        choix(z, z.dataset.v === v.dataset.v ? '' : v.dataset.v);
+        if (n && z.dataset.v) n.value = '';
+        maj();
+      }
       if (!w) return;
       var row = w.closest('.sc-m');
       var deja = row.dataset.w === w.dataset.w;
       row.dataset.w = deja ? '' : w.dataset.w;
-      row.querySelectorAll('[data-w]').forEach(function (x) { x.setAttribute('aria-pressed', String(!deja && x === w)); });
+      row.querySelectorAll('button[data-w]').forEach(function (x) { x.setAttribute('aria-pressed', String(!deja && x === w)); });
       maj();
     });
     f.addEventListener('submit', function (e) {
@@ -216,8 +274,11 @@
       try {
         BK.Store.applyUserPatches(dernier.map(function (x) { return { id: x.id, patch: x.patch }; }));
         var n = dernier.filter(function (x) { return x.patch.status; }).length;
+        // Ce qui reste à trancher : un joueur, ou un marché libre.
+        var joueur = dernier.some(function (x) { return !x.patch.status && x.patch.selections.some(function (s) { return s.review && s.review.reason === 'joueur'; }); });
         BK.UI.closeModal();
-        BK.UI.toast(n ? n + ' pari' + (n > 1 ? 's réglés' : ' réglé') + ' par le score ✓' : 'Score enregistré : à toi de trancher les marchés libres', n ? 'ok' : 'info');
+        BK.UI.toast(n ? n + ' pari' + (n > 1 ? 's réglés' : ' réglé') + (scores ? ' par le score' : '') + ' ✓'
+          : !scores ? 'Résultat enregistré ✓' : joueur ? 'Score enregistré : il reste à dire ce qu\'a fait le joueur' : 'Score enregistré : à toi de trancher les marchés libres', n || !scores ? 'ok' : 'info');
       } catch (err) {
         BK.UI.toast(err && err.message || 'Règlement impossible', 'err');
       }
@@ -226,19 +287,28 @@
     if (first && window.matchMedia && window.matchMedia('(pointer: fine)').matches) first.focus();
   }
 
+  /** « Saisir le score », « Saisir les résultats »… selon ce qu'attendent ces matchs. */
+  function titre(liste) {
+    var s = liste.some(function (m) { return m.score; }) ? 'score' : 'résultat';
+    return liste.length > 1 ? 'Saisir les ' + s + 's' : 'Saisir le ' + s;
+  }
+
   /** Ouvre la saisie : pour un pari (id), sinon pour tous les matchs joués. */
   function open(id) {
     var bets = BK.Store.state.bets, liste;
     if (id) {
+      // Les matchs de ce pari (dans son sens à lui), avec ce qu'en attendent tes autres paris.
       var bet = bets.find(function (b) { return b.id === id; });
-      liste = matchs(bet ? [bet] : []);
+      liste = !bet ? [] : matchs([bet].concat(bets.filter(function (b) { return b !== bet; }))).filter(function (m) {
+        return bet.selections.some(function (s) { return reglable(s, bet) && SE().memeMatch(m, s, bet); });
+      });
     } else {
       liste = joues(bets);
       if (!liste.length) liste = matchs(bets);
     }
     if (!liste.length) { BK.UI.toast('Aucun match à régler par le score ici : règle-le d\'un geste (✓ / ✗).', 'info'); return; }
-    BK.UI.modal(liste.length > 1 ? 'Saisir les scores' : 'Saisir le score', function (body) { build(body, liste); });
+    BK.UI.modal(titre(liste), function (body) { build(body, liste); });
   }
 
-  BK.Score = { open: open, reglable: reglable, aRegler: aRegler, matchs: matchs, joues: joues, simuler: simuler, lire: lire };
+  BK.Score = { open: open, reglable: reglable, aRegler: aRegler, attendScore: attendScore, matchs: matchs, joues: joues, titre: titre, simuler: simuler, lire: lire };
 })(window.BK = window.BK || {});

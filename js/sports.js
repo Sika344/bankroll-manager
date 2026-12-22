@@ -17,6 +17,9 @@
      duel    — pas de score, un vainqueur (ou nul) : MMA, boxe ; golf, F1 et
                cyclisme pour les face-à-face (le reste en texte libre).
 
+   Les sports d'équipe ont en plus leurs paris sur un JOUEUR (buteur, points
+   d'un basketteur, marqueur d'essai…) : table JOUEURS ci-dessous.
+
    Aucun accès au DOM ni au stockage : chargé tel quel par les bancs Node.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
@@ -87,6 +90,19 @@
       ['Tour de France', 'Giro', 'Vuelta', 'Classiques', 'Championnat du monde']],
     'Autre': ['🎲', 'points', MK.autre, ['point', 'points'], 'Participant', 'Équipe A', 'Équipe B', '', '', []]
   };
+  /* Paris sur un joueur, dans les sports d'équipe (js/markets.js, JOUEUR) :
+     [marchés dans l'ordre du menu, joueur en exemple, lignes d'exemple propres au sport]. */
+  var JOUEURS = {
+    'Football': [['p_goal', 'p_first', 'p_goals2', 'p_assist', 'p_goalassist', 'p_sot', 'p_shots', 'p_card', 'p_other'], 'Ousmane Dembélé', { p_other: 'plus de 1,5 faute' }],
+    'Basketball': [['p_pts', 'p_reb', 'p_ast', 'p_3pt', 'p_pra', 'p_pr', 'p_pa', 'p_dd', 'p_tdbl', 'p_other'], 'Victor Wembanyama', { p_other: 'plus de 2,5 contres' }],
+    'Rugby': [['p_try', 'p_try1', 'p_try2', 'p_pts', 'p_other'], 'Antoine Dupont', { p_pts: '9,5', p_other: 'plus de 9,5 plaquages' }],
+    'Hockey': [['p_goal', 'p_first', 'p_goals2', 'p_pts', 'p_ast', 'p_sot', 'p_other'], 'David Pastrnak', { p_pts: '1,5', p_ast: '0,5', p_sot: '3,5', p_other: 'plus de 1,5 tir bloqué' }],
+    'Handball': [['p_goals', 'p_other'], 'Elohim Prandi', { p_other: 'plus de 2,5 passes décisives' }],
+    'Volleyball': [['p_pts', 'p_other'], 'Earvin Ngapeth', { p_pts: '14,5', p_other: 'plus de 1,5 ace' }],
+    'Football US': [['p_td', 'p_td1', 'p_td2', 'p_passyd', 'p_rushyd', 'p_recyd', 'p_rec', 'p_passtd', 'p_other'], 'Patrick Mahomes', { p_other: 'plus de 0,5 interception' }],
+    'Baseball': [['p_hr', 'p_hits', 'p_ks', 'p_other'], 'Aaron Judge', { p_other: 'plus de 0,5 base volée' }],
+    'eSport': [['p_kills', 'p_other'], 'ZywOo', { p_other: 'plus de 6,5 headshots' }]
+  };
   // Le nom de la compétition dans chaque sport (« Tournoi préféré », « Course préférée »…).
   var COMP = {
     'Tennis': 'Tournoi', 'Padel': 'Tournoi', 'Golf': 'Tournoi', 'Fléchettes': 'Tournoi', 'Snooker': 'Tournoi',
@@ -118,9 +134,13 @@
 
   function def(name) { return DEF[canon(name)] || DEF.Autre; }
   function info(name) {
-    var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre;
+    var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre, j = JOUEURS[c];
     return {
-      name: c, icon: c === MULTI ? '🧩' : d[0], kind: d[1], markets: d[2].slice(), unit: d[3], side: d[4],
+      name: c, icon: c === MULTI ? '🧩' : d[0], kind: d[1], unit: d[3], side: d[4],
+      // Le match, puis un joueur ; « Autre marché » (texte libre) reste le dernier.
+      markets: j ? d[2].filter(function (t) { return t !== 'other'; }).concat(j[0], 'other') : d[2].slice(),
+      // Paris sur un joueur : null dans un sport qui n'en a pas (le joueur y est le camp).
+      joueurs: j ? { markets: j[0].slice(), ex: j[1], lignes: j[2] || {} } : null,
       exA: d[5], exB: d[6], exTotal: d[7], exHcp: d[8], comps: d[9].slice(), compName: COMP[c] || 'Compétition',
       // Nul possible au temps réglementaire (résultat 1N2 proposé).
       draw: d[1] === 'buts' || c === 'Boxe' || c === 'Autre',
