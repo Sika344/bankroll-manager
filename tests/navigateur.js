@@ -1526,10 +1526,18 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
     ['Résumé ✓', 'Calendrier', 'Découpages', 'MatchUp']);
   await voir(page, 'Profit factor', '#v-ana');
   assert.equal(await page.locator('#v-ana .card.cal, #v-ana [data-z=classic], #v-ana canvas').count(), 0, 'rien des autres sous-onglets');
+  // Aucun texte coupé dans les tuiles (nom du pire pari, clôture battue…).
+  assert.deepEqual(await page.$$eval('#v-ana .kpi-s', x => x.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.innerText)), []);
+  assert.match(await texte(page, '#v-ana .kpis'), /CLV moyen .*?clôture battue \d+ % · \d+ paris/i);
   // Tes préférés, sport par sport (paris simples réglés), avec le mot de chaque sport.
   assert.deepEqual(await page.$$eval('#v-ana [data-act=favsport]', b => b.map(x => x.dataset.sport)), ['Football', 'Tennis', 'Basketball', 'Rugby', 'Hockey', 'MMA']);
   // Sur téléphone, une ligne par préféré : le « · » entre nombre et montant n'y est pas.
   const fav = async () => texte(page, '#v-ana [data-z=fav]');
+  // Les chiffres du sport choisi tiennent sur une ligne, même avec un nom long.
+  for (const sp of ['Basketball', 'Football']) {
+    await page.click('#v-ana [data-act=favsport][data-sport=' + sp + ']');
+    assert.ok(await page.$eval('#v-ana .fav-h', e => e.offsetHeight) < 34, sp + ' : ses chiffres sur une ligne');
+  }
   // PSG est le préféré et celui qui rapporte le plus : dit sur sa case, pas en double.
   assert.match(await fav(), /Équipe préférée (?:· )?te rapporte le plus Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
   assert.match(await fav(), /Compétition préférée Ligue 1 8 paris/i);

@@ -796,7 +796,7 @@
         // La couleur suit le montant : un « pire pari » encore gagnant reste vert.
         kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', g.best ? U.cls(ST.betProfit(g.best)) : '') +
         kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', g.worst ? U.cls(ST.betProfit(g.worst)) : '') +
-        kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.pcls(g.clvAvg) : '') +
+        kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + (g.clvN >= ST.MIN_PCT ? '' : ' avec clôture'), g.clvN >= ST.MIN_PCT ? U.pcls(g.clvAvg) : '') +
         '</div>' + favCard(S) + discCard(S);
     }
   }
