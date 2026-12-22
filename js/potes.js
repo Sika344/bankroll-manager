@@ -62,7 +62,7 @@
       fils: {}, rangs: {}, gens: {}, at: {}, en: {}, rate: {}, palette: '', fen: null, tour: 0 };
   }
   var P = neuf('');
-  var PORTE = { bientot: false, at: 0 };   // base pas encore prête (réponse PGRST202)
+  var PORTE = { bientot: false, at: 0 };   // base pas encore prête (réponse PGRST202) ; at : dernière réponse là-dessus
   var INVIT = null;                        // invitation reçue : { code, nom, n, de, erreur }
 
   function EX() { return BK.PotesExemple; }
@@ -105,7 +105,7 @@
     return x;
   }
   /** Les gestes qui lisent ; tous les autres changent quelque chose : une lecture partie avant date d'avant eux. */
-  var LIT = /^(invitation|etat|fil|classement|membre|commentaires)$/;
+  var LIT = /^(ouvert|invitation|etat|fil|classement|membre|commentaires)$/;
   async function appeler(geste, p) {
     var sb = BK.Auth && BK.Auth.client, r;
     if (!sb) throw erreur('panne', 'client absent');
@@ -119,6 +119,14 @@
     if (e.code === 'P0001') throw erreur(String(e.message), e);
     if (r.status === 401 || /^PGRST30/.test(String(e.code))) throw erreur('connexion', e);
     throw erreur(!r.status ? 'reseau' : 'panne', e);
+  }
+  /** La base est-elle prête ? Un visiteur le demande en ouvrant l'onglet : pas de compte à créer pour rien.
+      Tant que c'est « bientôt », on redemande en revenant : ça s'ouvre sans recharger la page. */
+  function sonder() {
+    var A = BK.Auth || {}, la = PORTE;
+    if (!A.ready || !affiche() || la.lit || Date.now() - la.at < 15e3 || (!la.bientot && (A.user || la.at))) return;
+    la.lit = true;
+    appeler('ouvert').then(function () { PORTE = { bientot: false, at: Date.now() }; dessiner(); }, function () { la.lit = false; dessiner(); });
   }
   /** Un geste dans le groupe affiché ; l'exemple répond sur place. */
   function geste(nom, p) {
@@ -1139,6 +1147,7 @@
     caler();
     if (!P.ex && P.uid && !(S.pause && S.pause()) && (INVIT || (P.etat && ((P.etat.groupes || []).length || P.etat.signalements != null)))) lireEtat();
     if (INVIT) lireInvit();
+    sonder();
     pastille();
   }
   /** Mes paris ont changé (ajout, règlement, modification) : le fil et le classement seront relus. */
@@ -1151,6 +1160,7 @@
   function ouvrir() {
     P.qui = null;
     Object.keys(P.at).forEach(function (k) { if (!P.ex && Date.now() - P.at[k] > 10e3) P.at[k] = 0; });
+    sonder();
   }
   /** « Nouveau » se compte depuis ma visite d'avant : passé dix minutes sans regarder, une autre visite commence. */
   var vuA = 0;
@@ -1176,7 +1186,7 @@
   }
   (function () { var c = lireLS(CLE_INVIT); if (typeof c === 'string' && /^[0-9a-f]{12}$/.test(c)) INVIT = { code: c }; })();
   setInterval(battement, 30e3);
-  document.addEventListener('visibilitychange', battement);
+  document.addEventListener('visibilitychange', function () { if (visible()) sonder(); battement(); });
   /** Un refus dit dans un formulaire s'efface dès qu'on corrige. */
   ['input', 'change'].forEach(function (quand) {
     document.addEventListener(quand, function (e) {
@@ -1186,5 +1196,5 @@
   });
 
   BK.Potes = { render: render, ouvrir: ouvrir, onClick: onClick, onSubmit: onSubmit, auth: auth, paris: paris, invitation: invitation, partageOuvert: partageOuvert, carteReglages: carteReglages,
-    SIGNES: SIGNES, MIN: MIN, _memePari: memePari, _un: un, _ilya: ilya, _etat: function () { return P; } };
+    SIGNES: SIGNES, MIN: MIN, _memePari: memePari, _un: un, _ilya: ilya, _etat: function () { return P; }, _porte: function () { return PORTE; } };
 })(window.BK = window.BK || {});

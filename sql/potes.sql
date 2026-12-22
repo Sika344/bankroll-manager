@@ -875,6 +875,7 @@ declare
   q jsonb := case when jsonb_typeof(p) = 'object' then p else '{}'::jsonb end;
   pr potes.profils;
 begin
+  if geste = 'ouvert' then return '{}'::jsonb; end if;      -- « la base est là » : demandé avant de proposer un compte
   if geste = 'invitation' then return potes.g_invitation(moi, q); end if;
   if moi is null then raise exception 'connexion'; end if;
   if geste = 'etat' then return potes.g_etat(moi); end if;

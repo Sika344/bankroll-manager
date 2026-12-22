@@ -634,7 +634,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     assert.ok(g.id);
   });
 
-  scenario('potes : visiteur — l\'exemple répond sur place, rien n\'est demandé à la base', async ({ page, monde }) => {
+  scenario('potes : visiteur — l\'exemple répond sur place, rien d\'autre que « c\'est ouvert ? » n\'est demandé à la base', async ({ page, monde }) => {
     await ouvrir(page, '#potes');
     await voir(page, 'Suis la bankroll de tes potes', V);
     await voir(page, 'Les Frérots', V + ' .ph');
@@ -678,7 +678,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await fermer(page);
     // Rien n'est enregistré, rien n'est parti.
     assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 0);
-    assert.deepEqual(gestes(monde), []);
+    assert.deepEqual(gestes(monde), ['ouvert'], 'une seule question, et rien de ce qu\'il touche dans l\'exemple');
     await page.reload();
     await voir(page, 'Les Frérots', V + ' .ph');
     assert.equal(await texte(page, C(dHaaland) + ' [data-s=feu]'), avant);
@@ -692,7 +692,32 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
   scenario('potes : base pas encore prête — « ouvre bientôt » et l\'exemple, jamais une erreur ; sans groupe, rien n\'est lu', async ({ page, monde }) => {
     monde.potes = false;
     const karim = abonne(monde, 'karim', [pari('haaland')]);
+    // Un visiteur : pas de compte à créer pour quelque chose qui n'est pas ouvert.
     await ouvrir(page);
+    assert.deepEqual(gestes(monde), []);
+    await onglet(page, 'potes');
+    await voir(page, 'Ça ouvre bientôt.', V);
+    await voir(page, 'Les Frérots', V + ' .ph');
+    assert.equal(await page.locator(V + ' [data-act=pt-compte], ' + V + ' [data-act=pt-login]').count(), 0);
+    assert.deepEqual(gestes(monde), ['ouvert']);
+    await onglet(page, 'dash');
+    await onglet(page, 'potes');
+    assert.deepEqual(gestes(monde), ['ouvert'], 'pas redemandé à chaque clic');
+    // Le fichier SQL lancé : ça s'ouvre en revenant, sans recharger la page.
+    const revenir = () => page.evaluate(() => { BK.Potes._porte().at = 0; document.dispatchEvent(new Event('visibilitychange')); });
+    monde.potes = true;
+    await revenir();
+    await voir(page, 'Créer mon groupe', V);
+    await absent(page, 'Ça ouvre bientôt.');
+    await onglet(page, 'dash');
+    await onglet(page, 'potes');
+    assert.deepEqual(gestes(monde), ['ouvert', 'ouvert'], 'ouvert : plus rien à demander');
+    // Un compte, la base pas prête.
+    monde.potes = false;
+    monde.requetes.length = 0;
+    await onglet(page, 'dash');
+    await page.reload();
+    await attendre(page, () => BK.Auth && BK.Auth.ready, null, 'page rechargée');
     await seConnecter(page, karim.email, karim.password);
     await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte chargé');
     for (const v of ['hist', 'ana', 'set', 'add', 'dash']) await onglet(page, v);
@@ -707,11 +732,11 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await voir(page, 'Le mode potes ouvre bientôt', '#bk-toasts');
     await capture(page, '76-potes-bientot');
     assert.deepEqual(gestes(monde), ['etat'], 'demandé une seule fois');
-    // Le fichier SQL lancé, la page rechargée : c'est ouvert.
+    // Le fichier SQL lancé : le compte entre, là aussi sans recharger.
     monde.potes = true;
-    await page.reload();
-    await attendre(page, () => BK.Auth && BK.Auth.user, null, 'page rechargée');
+    await revenir();
     await voir(page, 'Ton nom dans le groupe', V);
+    assert.deepEqual(gestes(monde), ['etat', 'ouvert', 'etat']);
   });
 
   scenario('potes : rien ne déborde de 320 px, noms longs et textes piégés compris', async ({ page, monde }) => {

@@ -47,7 +47,7 @@ Suivi de bankroll paris sportifs — site statique sur GitHub Pages, charte Matc
 
 Le site parle directement à Supabase (clé publique + jeton du compte connecté) : **rien à changer sur le serveur de MatchUp**.
 
-- **À lancer une fois** : Supabase → SQL Editor → coller tout `sql/potes.sql` → Run. La dernière requête affiche cinq lignes à `true`. Le relancer ne casse rien et ne perd rien. Tant que ce n'est pas fait, l'onglet dit « Ça ouvre bientôt » et montre l'exemple, jamais une erreur.
+- **À lancer une fois** : Supabase → SQL Editor → coller tout `sql/potes.sql` → Run. La dernière requête affiche cinq lignes à `true`. Le relancer ne casse rien et ne perd rien. Tant que ce n'est pas fait, l'onglet dit « Ça ouvre bientôt » et montre l'exemple, jamais une erreur ni un compte à créer pour rien ; une fois lancé, il s'ouvre tout seul, sans rien remettre en ligne.
 - **Une seule porte** : `public.potes(geste, p)` passe la main au schéma `potes`, que l'API n'expose pas. Aucune table n'est lisible depuis un navigateur ; chaque geste vérifie qui demande quoi, et ne rend que ce que la personne a choisi de montrer. Rien dans `public` n'est « security definer » (contrôle du fichier sécurité de MatchUp).
 - **Modération** : nommer un modérateur dans le SQL Editor, `select potes.nommer_moderateur('adresse@du-compte');` ; ce compte voit alors les signalements dans l'onglet Potes et tranche (laisser, supprimer, couper l'accès). Un commentaire signalé disparaît aussitôt pour qui le signale, et pour tout le groupe à deux signalements ou un seul du créateur du groupe.
 - **Règles acceptées** : version `BK.CONF.POTES`, texte dans [`cgv.html#potes`](cgv.html#potes) ; gardée dans le profil avec la déclaration « 18 ans ou plus ».

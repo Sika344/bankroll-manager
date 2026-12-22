@@ -97,6 +97,7 @@ essai('portes fermées : tables et fonctions internes hors d\'atteinte, sans com
     const x = await B.appeler(null, geste, { groupe: g.id, code: g.code });
     assert.deepEqual([x.ok, x.message], [false, 'connexion'], geste);
   }
+  assert.deepEqual(await B.appeler(null, 'ouvert'), { ok: true, r: {} }, 'la base est là : un visiteur peut le demander');
   const inv = await B.appeler(null, 'invitation', { code: g.code });
   assert.deepEqual(inv, { ok: true, r: { nom: 'Fermé', n: 1, de: 'Ana', membre: null } });
   assert.equal((await B.appeler(null, 'invitation', { code: 'aaaaaaaaaaaa' })).message, 'lien_invalide');

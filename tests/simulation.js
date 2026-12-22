@@ -333,6 +333,7 @@ async function porte(corps, cl, moi, m, rep) {
   // sql/potes.sql pas encore lancé : la fonction n'existe pas.
   if (m.potes === false) return non(404, 'PGRST202', 'Could not find the function public.potes(geste, p) in the schema cache');
   if (cl && cl.exp * 1000 < Date.now()) return non(401, 'PGRST303', 'JWT expired');
+  if (corps.geste === 'ouvert' && !BASE) return rep(200, {});     // un visiteur qui passe : la base des essais n'a pas à démarrer pour ça
   await assurer(moi);
   if (m.avantGeste) await m.avantGeste(corps.geste, corps.p, moi);
   const x = await (await laBase()).appeler(moi && moi.id, corps.geste, corps.p);
