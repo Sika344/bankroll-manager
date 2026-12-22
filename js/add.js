@@ -18,6 +18,8 @@
   var A = { mode: null, modeAuto: true, day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false,
     tday: 'today', tsport: '', tq: '' };
   function mu() { return !!(BK.Caps && BK.Caps.mu); }
+  /** Icône décorative du jeu de symboles d'index.html. */
+  function ico(n) { return '<svg class="i" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
   /** Pause choisie (garde-fous) : ni programme ni cotes. */
   function enPause() { return !!(BK.Store.pause && BK.Store.pause()); }
   function lien() { return mu() && !enPause() ? BK.Add.linkPicker : null; }
@@ -34,11 +36,12 @@
   function skeleton() {
     var el = z();
     el.innerHTML =
-      '<div class="modes" role="tablist">' +
-      '<button data-act="mode" data-mode="tous" role="tab">📅 Tous sports<span data-z="tlock"></span></button>' +
-      '<button data-act="mode" data-mode="prog" role="tab">🎾 Tennis MatchUp<span data-z="lock"></span></button>' +
-      '<button data-act="mode" data-mode="ocr" role="tab">📸 Capture d\'écran</button>' +
-      '<button data-act="mode" data-mode="manual" role="tab">✍️ À la main</button></div>' +
+      // Quatre façons d'ajouter un pari ; celles qui demandent un abonnement passent après, avec un cadenas.
+      '<div class="modes" role="tablist" aria-label="Comment ajouter ton pari">' +
+      '<button type="button" data-act="mode" data-mode="tous" role="tab">' + ico('calendar') + '<span class="ml">Tous sports</span><span data-z="tlock"></span></button>' +
+      '<button type="button" data-act="mode" data-mode="prog" role="tab">' + ico('tennis') + '<span class="ml">Tennis MatchUp</span><span data-z="lock"></span></button>' +
+      '<button type="button" data-act="mode" data-mode="ocr" role="tab">' + ico('camera') + '<span class="ml">Capture d\'écran</span></button>' +
+      '<button type="button" data-act="mode" data-mode="manual" role="tab">' + ico('edit') + '<span class="ml">À la main</span></button></div>' +
       '<div data-pane="prog"><div data-z="proglock" hidden></div><div class="addgrid" data-z="addgrid">' +
       '<div class="prog"><div class="pfilters" data-z="pf-mu">' +
       '<div class="chips" data-z="days">' +
@@ -49,7 +52,7 @@
         return '<button class="chip-b" data-act="circ" data-c="' + c + '">' + BK.MU.CIRCUIT[c] + '</button>';
       }).join('') + '</div>' +
       '<input class="fin" data-z="q" placeholder="Joueur ou tournoi…" autocomplete="off">' +
-      '<button class="btn btn-ghost btn-sm" data-act="reload" title="Recharger le programme">↻</button>' +
+      '<button class="btn btn-ghost btn-sm" data-act="reload" title="Recharger le programme" aria-label="Recharger le programme">' + ico('refresh') + '</button>' +
       '</div><div class="pfilters" data-z="pf-tous" hidden>' +
       '<div class="chips" data-z="tdays">' +
       '<button class="chip-b" data-act="tday" data-day="today">Aujourd\'hui</button>' +
@@ -57,23 +60,23 @@
       '<button class="chip-b" data-act="tday" data-day="all">Tout</button></div>' +
       '<div class="chips" data-z="tsports"></div>' +
       '<input class="fin" data-z="tq" placeholder="Équipe, joueur ou compétition…" autocomplete="off">' +
-      '<button class="btn btn-ghost btn-sm" data-act="treload" title="Recharger le programme">↻</button>' +
+      '<button class="btn btn-ghost btn-sm" data-act="treload" title="Recharger le programme" aria-label="Recharger le programme">' + ico('refresh') + '</button>' +
       '</div><div data-z="plist" class="plist"></div><div data-z="tlist" class="plist" hidden></div></div>' +
-      '<aside class="slip" id="bk-slip"><div class="card"><div class="card-h"><h3>🎫 Ton ticket</h3>' +
+      '<aside class="slip" id="bk-slip"><div class="card"><div class="card-h"><h3>' + ico('ticket') + 'Ton ticket</h3>' +
       '<button class="lnk muted" data-act="slip-clear">Vider</button></div>' +
       '<p class="hint" data-z="sliphint">Touche une cote du programme pour l\'ajouter. Plusieurs lignes = combiné.</p>' +
       '<div data-z="slip"></div></div></aside>' +
       '</div><div class="slipbar" data-z="slipbar" hidden></div></div>' +
       '<div data-pane="ocr" hidden><div class="card">' +
-      '<div class="ocr-top"><label class="f"><span>🎯 Bookmaker du ticket</span><select data-z="ocrbook"><option value="">🔍 Détecter automatiquement</option>' +
+      '<div class="ocr-top"><label class="f"><span>Bookmaker du ticket</span><select data-z="ocrbook"><option value="">Détecter automatiquement</option>' +
       U.books(BK.Store.state.settings).map(function (b) { return '<option>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
       '<p class="hint">La lecture se fait dans ton navigateur : la capture ne quitte pas ton téléphone.<span data-z="ocrmu"> Les matchs du programme MatchUp sont reconnus et reliés tout seuls.</span></p></div>' +
       '<div class="dropzone" data-z="drop" tabindex="0" role="button" aria-label="Choisir une capture">' +
-      '<div class="dz-ico">📸</div><div class="dz-main">Glisse ta capture ici</div>' +
+      '<div class="dz-ico">' + ico('camera') + '</div><div class="dz-main">Glisse ta capture ici</div>' +
       '<div class="dz-sub">ou touche pour la choisir · ou colle-la avec Ctrl+V · plusieurs tickets acceptés</div>' +
       '<input type="file" accept="image/*" multiple hidden data-z="file"></div>' +
       '<div data-z="ocrstatus" class="ocrstatus"></div></div><div data-z="ocrres"></div></div>' +
-      '<div data-pane="manual" hidden><div class="card"><div class="card-h"><h3>Saisie à la main</h3>' +
+      '<div data-pane="manual" hidden><div class="card"><div class="card-h"><h3>' + ico('edit') + 'Saisie à la main</h3>' +
       '<span class="hint" data-z="manhint"></span></div><div data-z="manual"></div></div></div>' +
       '<div data-z="essai" hidden></div><div data-z="pause" hidden></div>';
     el.dataset.ready = '1';
@@ -91,8 +94,11 @@
     if (A.modeAuto && A.mode === 'manual' && A.manual && A.manual.count() > 0) A.modeAuto = false;
     if (!A.mode || A.modeAuto) A.mode = mu() ? 'prog' : progOk() ? 'tous' : 'manual';
     var pane = A.mode === 'tous' ? 'prog' : A.mode;
-    el.querySelector('[data-z=lock]').textContent = mu() ? '' : ' 🔒';
-    el.querySelector('[data-z=tlock]').textContent = progOk() ? '' : ' 🔒';
+    // Cadenas sur les modes réservés, rangés après les autres.
+    [['lock', 'prog', mu()], ['tlock', 'tous', progOk()]].forEach(function (x) {
+      el.querySelector('[data-z=' + x[0] + ']').innerHTML = x[2] ? '' : '<span class="vh">(réservé aux abonnés)</span>' + ico('lock');
+      el.querySelector('[data-act=mode][data-mode=' + x[1] + ']').classList.toggle('locked', !x[2]);
+    });
     el.querySelector('[data-z=ocrmu]').hidden = !mu();
     el.querySelector('[data-z=manhint]').textContent = mu() || progOk() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
     el.querySelectorAll('[data-act=mode]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === A.mode)); });
@@ -122,8 +128,8 @@
     el.querySelectorAll('[data-act=mode][data-mode=tous], [data-act=mode][data-mode=prog]').forEach(function (b) { b.hidden = !!pz; });
     zp.hidden = !pz;
     if (pz) {
-      zp.innerHTML = A.pauseNote ? '<p class="hint pausenote">⏸️ En pause jusqu\'au ' + esc(BK.UI.quand(pz.fin)) + ' : tu notes un pari déjà placé.</p>' :
-        '<div class="card pausecard"><h3>⏸️ Tu es en pause jusqu\'au ' + esc(BK.UI.quand(pz.fin)) + '</h3>' +
+      zp.innerHTML = A.pauseNote ? '<p class="hint pausenote">' + ico('pause') + ' En pause jusqu\'au ' + esc(BK.UI.quand(pz.fin)) + ' : tu notes un pari déjà placé.</p>' :
+        '<div class="card pausecard"><div class="empty-ico">' + ico('pause') + '</div><h3>Tu es en pause jusqu\'au ' + esc(BK.UI.quand(pz.fin)) + '</h3>' +
         '<p>Tu l\'as choisie' + (pz.debut ? ' le ' + esc(BK.UI.quand(pz.debut).replace(/ à .*/, '')) : '') + '. Le programme et les cotes reviennent à la fin de la pause ; ' +
         'tes paris en cours se règlent tout seuls.</p>' +
         '<p class="hint">Besoin d\'en parler ? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a> — 09 74 75 13 13 (appel non surtaxé).</p>' +
@@ -153,7 +159,7 @@
    *  charger de MatchUp. */
   function progLock() {
     var C = BK.Caps || {}, L = BK.CONF.LINKS, user = BK.Auth && BK.Auth.user;
-    return '<div class="card lockcard"><h3>🎾 Le programme tennis du jour, avec MatchUp Premium</h3>' +
+    return '<div class="card lockcard"><h3>' + ico('tennis') + 'Le programme tennis du jour, avec MatchUp Premium</h3>' +
       '<p>ATP, Challenger, WTA et ITF : touche un joueur et ton pari est pré-rempli (joueurs, tournoi, horaire, cote), avec l\'analyse MatchUp ' +
       'au moment du pari, puis réglé tout seul après le match.</p>' +
       (C.abonne ? '<p class="hint">Ton abonnement Bankroll Manager ne comprend pas les données MatchUp. MatchUp Premium les donne, et inclut le Bankroll Manager.</p>'
@@ -226,7 +232,7 @@
   function tousLock() {
     var user = BK.Auth && BK.Auth.user, P = esc(BK.CONF.PRIX || '5\u00a0€/mois');
     var an = BK.Store.annuel && BK.Store.annuel() ? ' ou ' + esc(BK.CONF.PRIX_AN || '39\u00a0€/an') : '';
-    return '<div class="card lockcard"><h3>📅 Le programme tous sports, avec l\'abonnement</h3>' +
+    return '<div class="card lockcard"><h3>' + ico('calendar') + 'Le programme tous sports, avec l\'abonnement</h3>' +
       '<p>Football, basket, hockey, rugby, NFL, MLB, MMA, boxe, tennis : touche une cote et ton pari est prêt (équipes, compétition, horaire, cote). ' +
       'Il se règle tout seul au score final, et la cote de clôture est relevée pour mesurer si tu bats le marché (CLV).</p>' +
       '<p class="hint">Inclus dans l\'abonnement Bankroll Manager (' + P + an + ') et dans MatchUp Premium.</p>' +
@@ -390,7 +396,7 @@
     if (hint) hint.hidden = n > 0;
     if (!bar) return;
     bar.hidden = n === 0 || slipVisible;
-    bar.innerHTML = n ? '<span>🎫 Ticket · ' + n + ' sélection' + (n > 1 ? 's' : '') + '</span><button class="btn btn-primary btn-sm" data-act="slip-scroll">Valider ›</button>' : '';
+    bar.innerHTML = n ? '<span>' + ico('ticket') + ' Ticket · ' + n + ' sélection' + (n > 1 ? 's' : '') + '</span><button class="btn btn-primary btn-sm" data-act="slip-scroll">Valider' + ico('arrow') + '</button>' : '';
   }
   function pick(key, side) {
     var c = BK.MU.state.cards.find(function (x) { return x.key === key; });

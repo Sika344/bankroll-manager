@@ -212,14 +212,14 @@ scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu 
   await onglet(page, 'add');
   // La vue s'ouvre sur la saisie à la main ; le programme est verrouillé.
   assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=manual]', 'aria-selected'), 'true');
-  assert.match(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /🔒/);
+  assert.match(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /réservé aux abonnés/);
   await page.click('#v-add .modes [data-mode=prog]');
   await voir(page, 'Le programme tennis du jour, avec MatchUp Premium', '#v-add');
   await capture(page, '02-programme-verrouille', '#v-add .modes');
   await page.click('#v-add .lockcard [data-mode=manual]');
   await voir(page, 'Saisie à la main', '#v-add');
   // Le programme tous sports : l'offre, avec l'abonnement.
-  assert.match(await texte(page, '#v-add [data-act=mode][data-mode=tous]'), /🔒/);
+  assert.match(await texte(page, '#v-add [data-act=mode][data-mode=tous]'), /réservé aux abonnés/);
   await page.click('#v-add .modes [data-mode=tous]');
   await voir(page, 'Le programme tous sports, avec l\'abonnement', '#v-add');
   assert.equal(await page.locator('#v-add .lockcard [data-act=subscribe][data-raison=programme]').count(), 1);
@@ -356,7 +356,7 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   assert.equal(await page.isVisible('.bk-head .badge-top'), false);
   await onglet(page, 'add');
   assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=prog]', 'aria-selected'), 'true');
-  assert.doesNotMatch(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /🔒/);
+  assert.doesNotMatch(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /réservé/);
   await page.click('#v-add [data-act=day][data-day=all]');
   await voir(page, 'Lucas Martin', '#v-add');
   await voir(page, 'Anna Keller', '#v-add');
@@ -1372,7 +1372,7 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
     add([{ sport: 'MMA', comp: 'UFC', event: 'Jones - Aspinall', mk: { type: 'winner', side: 'B' }, odds: 2.5 }]);
   });
   await onglet(page, 'dash');
-  await voir(page, '⚡ Saisir les scores · 4 matchs joués', '#v-dash');
+  await voir(page, 'Saisir les scores · 4 matchs joués', '#v-dash');
   assert.match(await texte(page, '#v-dash .brow:has-text("Combiné") .flag'), /🧩/);
   // Score d'un seul pari : tous les paris de ce match sont concernés.
   const psg = await page.evaluate(() => BK.Store.state.bets.find(b => b.sport === 'Football' && b.selections[0].mk.type === 'res').id);

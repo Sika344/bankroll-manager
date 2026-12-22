@@ -354,7 +354,7 @@
     return '<div class="leg linked ev" data-i="' + i + '">' +
       '<div class="leg-top"><span class="leg-meta">' + I.icon + ' ' + esc(meta) + '</span>' +
       '<span class="pill pill-prog">' + esc(sport) + '</span>' +
-      '<button type="button" class="leg-x" data-act="leg-del" aria-label="Retirer cette ligne">✕</button></div>' +
+      '<button type="button" class="leg-x" data-act="leg-del" aria-label="Retirer cette ligne"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>' +
       '<div class="leg-title">' + esc(ev.a) + ' <span class="vs">–</span> ' + esc(ev.b) + '</div>' +
       '<div class="leg-grid">' +
       '<label class="f wide"><span>Marché</span><select data-f="type">' + types + '</select></label>' +
@@ -630,8 +630,8 @@
     if (!legs.length) return null;
     var seul = legs.every(regleSeul);
     var next = legs.filter(function (s) { return s.ev.start > t; }).sort(function (x, y) { return x.ev.start - y.ev.start; })[0];
-    if (next) return '📅 ' + BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement au score final' : ' — tu le règles avec le score');
-    return seul ? '🔄 En attente du score final (relevé toutes les heures)' : null;
+    if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement au score final' : ' — tu le règles avec le score');
+    return seul ? 'En attente du score final (relevé toutes les heures)' : null;
   }
 
   BK.Prog = {

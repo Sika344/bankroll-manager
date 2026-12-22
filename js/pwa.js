@@ -75,7 +75,7 @@
           'Sur ordinateur, Chrome et Edge proposent « Installer » dans la barre d\'adresse.</p>';
       }
     }
-    return '<div class="card" id="bk-app"><div class="card-h"><h3>📱 Application</h3></div>' + corps + '</div>';
+    return '<div class="card" id="bk-app"><div class="card-h"><h3><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Application</h3></div>' + corps + '</div>';
   }
 
   /** Rappel discret du tableau de bord : téléphone, site adopté, pas refusé. */

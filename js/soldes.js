@@ -131,9 +131,9 @@
   function masquer() { try { localStorage.setItem(MASQUE, '1'); } catch (_) { /* rien */ } }
 
   function boutons() {
-    return '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="depot">＋ Dépôt</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="retrait">− Retrait</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="freebet">🎁 Freebet</button>' +
+    return '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="depot">' + BK.UI.ico('plus') + 'Dépôt</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="retrait">' + BK.UI.ico('minus') + 'Retrait</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="freebet">' + BK.UI.ico('gift') + 'Freebet</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="reel">Soldes réels</button>';
   }
   /** Non réparti : une ligne de la carte ; dans la fenêtre, une ligne du
@@ -152,9 +152,9 @@
     var v = vue(state), w = BK.Store.canWrite();
     if (v.vide) {
       if (!w || masque()) return '';
-      return '<div class="card sold-inv"><p><b>🏦 Mes bookmakers</b> · Suis ton argent site par site : soldes, dépôts, retraits, et tes freebets avec un rappel avant qu\'ils expirent.</p>' +
+      return '<div class="card sold-inv"><div class="card-h"><h3>' + BK.UI.ico('bank') + 'Mes bookmakers</h3></div><p>Suis ton argent site par site : soldes, dépôts, retraits, et tes freebets avec un rappel avant qu\'ils expirent.</p>' +
         '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="reel">Indiquer mes soldes</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="freebet">🎁 Ajouter un freebet</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-act="soldes" data-f="freebet">' + BK.UI.ico('gift') + 'Ajouter un freebet</button>' +
         '<button type="button" class="lnk" data-act="soldes-masquer">Masquer</button></div></div>';
     }
     var sites = v.sites.map(function (s) {
@@ -165,7 +165,7 @@
         '<b class="mono' + (s.solde < -0.004 ? ' neg' : '') + '">' + money(s.solde) + '</b>' + (sous.length ? '<em>' + sous.join(' · ') + '</em>' : '') + '</button>';
     }).join('');
     var fb = v.fb.dispo, proche = fb.filter(function (m) { return m.expire; })[0];
-    return '<div class="card sold-c"><div class="card-h"><h3>🏦 Mes bookmakers</h3><button type="button" class="lnk" data-act="soldes">Détails →</button></div>' +
+    return '<div class="card sold-c"><div class="card-h"><h3>' + BK.UI.ico('bank') + 'Mes bookmakers</h3><button type="button" class="lnk" data-act="soldes">Détails →</button></div>' +
       (sites ? '<div class="sold-g">' + sites + '</div>' : '') + horsHTML(v, false) +
       (fb.length ? '<div class="sold-fb">🎁 ' + fb.length + ' freebet' + (fb.length > 1 ? 's' : '') + ' à utiliser · ' + money(v.fb.total) +
         (proche ? ' — ' + esc(proche.book) + ' ' + money(proche.montant) + ' ' + esc(fin(proche)) : '') + '</div>' : '') +

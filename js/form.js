@@ -11,6 +11,8 @@
 (function (BK) {
   'use strict';
   var U = BK.U, M = BK.Markets, SP = BK.Sports;
+  /** Icône décorative du jeu de symboles d'index.html. */
+  function ico(n) { return '<svg class="i" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
   var esc = U.esc;
   var PREFS = 'bk_prefs_v2';
 
@@ -48,7 +50,7 @@
     if (!mu) return '';
     // Carte réduite (sans abonnement) : rien à afficher, et on ne fait pas
     // comme si le match n'avait ni value ni style : on dit que c'est réservé.
-    if (mu.full === false) return '<span class="chip c-lock">🔒 Cote et analyse MatchUp : réservées aux abonnés</span>';
+    if (mu.full === false) return '<span class="chip c-lock">' + ico('lock') + ' Cote et analyse MatchUp : réservées aux abonnés</span>';
     var side = BK.Stats.side(sel), chips = [];
     var name = side ? short(side === 'A' ? mu.pa : mu.pb) : null;
     if (mu.signal && mu.valueSide) {
@@ -90,7 +92,7 @@
       ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement après le match, à partir du score MatchUp</div>'
         : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec MatchUp Premium</span></div>')
       : mk && mk.type === 'other'
-        ? '<div class="leg-auto">✍️ Marché libre : tu le régleras à la main (le score te sera rappelé)</div>'
+        ? '<div class="leg-auto">Marché libre : tu le régleras à la main (le score te sera rappelé)</div>'
         : '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
   }
 
@@ -157,7 +159,7 @@
   }
   /** Ce qui se passera au règlement d'une ligne saisie. */
   function freeAuto(sel, mk, I) {
-    if (mk.type === 'other') return '<div class="leg-auto">✍️ Marché libre : tu le régleras d\'un geste (✓ / ✗) après le match</div>';
+    if (mk.type === 'other') return '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
     if (!SP.sides(sel.event)) return '<div class="leg-auto warn">Écris l\'événement avec ses deux camps (« ' + esc(I.exA + ' - ' + I.exB) + ' ») pour le régler par le score</div>';
     if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
@@ -186,8 +188,8 @@
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
       '</div>' + freeAuto(sel, mk, I) +
       '<div class="leg-actions">' +
-      (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">🎾 Relier à un match MatchUp</button>' : '') +
-      (ctx.prog && !(lier && sport === 'Tennis') ? '<button type="button" class="lnk" data-act="leg-prog">📅 Relier à un match du programme</button>' : '') +
+      (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">' + ico('tennis') + ' Relier à un match MatchUp</button>' : '') +
+      (ctx.prog && !(lier && sport === 'Tennis') ? '<button type="button" class="lnk" data-act="leg-prog">' + ico('calendar') + ' Relier à un match du programme</button>' : '') +
       '<button type="button" class="lnk muted" data-act="leg-del">Retirer la ligne</button>' +
       '</div></div>';
   }
@@ -206,7 +208,7 @@
     return '<div class="leg linked" data-i="' + i + '">' +
       '<div class="leg-top"><span class="leg-meta">' + flag + ' ' + esc(meta) + '</span>' +
       '<span class="pill pill-' + esc(mu.circuit) + '">' + esc(BK.MU.CIRCUIT[mu.circuit] || mu.circuit) + '</span>' +
-      '<button type="button" class="leg-x" data-act="leg-del" aria-label="Retirer cette ligne">✕</button></div>' +
+      '<button type="button" class="leg-x" data-act="leg-del" aria-label="Retirer cette ligne">' + ico('x') + '</button></div>' +
       '<div class="leg-title">' + esc(mu.pa) + ' <span class="vs">–</span> ' + esc(mu.pb) + '</div>' +
       '<div class="leg-grid">' +
       '<label class="f wide"><span>Marché</span><select data-f="type">' + types + '</select></label>' +
@@ -277,9 +279,9 @@
       el.innerHTML = '<form class="bk-form" id="' + fid + '" novalidate autocomplete="off">' +
         '<div class="legs">' + d.selections.map(leg).join('') + '</div>' +
         '<div class="legs-add">' +
-        (opts.linkPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-linked">＋ Match MatchUp</button>' : '') +
-        (opts.progPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-prog">＋ Match du programme</button>' : '') +
-        '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">＋ Ligne' + (d.selections.length ? ' (combiné)' : '') + '</button>' +
+        (opts.linkPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-linked">' + ico('tennis') + 'Match MatchUp</button>' : '') +
+        (opts.progPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-prog">' + ico('calendar') + 'Match du programme</button>' : '') +
+        '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">' + ico('plus') + (d.selections.length ? 'Ligne (combiné)' : 'Ligne') + '</button>' +
         (d.selections.length > 1 ? '<span class="hint">Combiné de ' + d.selections.length + ' lignes</span>' : '') +
         '</div>' +
         '<div class="grid3">' +

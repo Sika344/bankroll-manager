@@ -38,6 +38,8 @@
     app.view = v;
     document.querySelectorAll('.bk-tabs [data-view]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.view === v)); });
     document.querySelectorAll('.bk-view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
+    // L'accroche du visiteur ne sert qu'à l'accueil : ailleurs, l'écran va droit au but.
+    document.body.classList.toggle('bk-hors-accueil', v !== 'dash');
     if (push !== false && location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
     renderView();
   }

@@ -14,6 +14,9 @@
   function writable() { return BK.Store.canWrite(); }
 
   /* ── Petits éléments ──────────────────────────────────────────────────── */
+  /** Icône décorative du jeu de symboles d'index.html (#i-…). */
+  function ico(n) { return '<svg class="i" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
+
   function toast(msg, type) {
     var z = $('bk-toasts'); if (!z) return;
     var t = document.createElement('div');
@@ -59,12 +62,22 @@
     if (charts[id]) { charts[id].destroy(); delete charts[id]; }
     var c = $(id);
     if (!c || typeof Chart === 'undefined') return;
-    Chart.defaults.font.family = "'Inter Tight', ui-monospace, monospace";
+    Chart.defaults.font.family = "'Inter Tight', ui-sans-serif, system-ui, sans-serif";
     Chart.defaults.font.size = 11;
-    Chart.defaults.color = '#6b6b75';
+    Chart.defaults.font.weight = 600;
+    Chart.defaults.color = '#7d7d89';
+    Chart.defaults.borderColor = 'rgba(255,255,255,.06)';
+    Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(22,22,28,.96)';
+    Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,.13)';
+    Chart.defaults.plugins.tooltip.borderWidth = 1;
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius = 12;
+    Chart.defaults.plugins.tooltip.titleColor = '#f2f2f4';
+    Chart.defaults.plugins.tooltip.bodyColor = '#cacad2';
+    Chart.defaults.plugins.tooltip.displayColors = false;
     charts[id] = new Chart(c, cfg);
   }
-  var GRID = { color: 'rgba(255,255,255,.05)' };
+  var GRID = { color: 'rgba(255,255,255,.05)', drawTicks: false };
 
   /* ── Bandeaux ─────────────────────────────────────────────────────────── */
   function caps() { return BK.Caps || {}; }
@@ -73,29 +86,29 @@
   function syncBar() {
     var z = $('bk-sync'); if (!z) return;
     var S = BK.Store, s = S.sync, txt, cls = 'sync';
-    if (S.mode === 'demo') { z.innerHTML = '<span class="sync demo">● Exemple — données fictives</span>'; return; }
+    if (S.mode === 'demo') { z.innerHTML = '<span class="sync demo">Exemple — données fictives</span>'; return; }
     if (S.mode === 'device') {
       var e = S.notice && S.notice.busy ? null : S.essai(); // rien sur l'essai pendant l'activation
       txt = {
-        anon: '● Enregistré sur cet appareil',
-        free: '● Enregistré sur cet appareil',
-        unavailable: '● Enregistré sur cet appareil (synchro du compte bientôt disponible)',
-        lapsed: '● Enregistré sur cet appareil (synchro arrêtée)',
-        pending: '● Enregistré sur cet appareil — compte injoignable, nouvel essai…'
-      }[S.reason] || '● Enregistré sur cet appareil';
+        anon: 'Enregistré sur cet appareil',
+        free: 'Enregistré sur cet appareil',
+        unavailable: 'Enregistré sur cet appareil (synchro du compte bientôt disponible)',
+        lapsed: 'Enregistré sur cet appareil (synchro arrêtée)',
+        pending: 'Enregistré sur cet appareil — compte injoignable, nouvel essai…'
+      }[S.reason] || 'Enregistré sur cet appareil';
       if (e && S.reason !== 'pending') {
-        txt = e.plein ? '● Essai gratuit terminé · ' + e.utilises + ' paris enregistrés sur cet appareil, toujours consultables'
-          : '● Essai gratuit : ' + e.utilises + '/' + e.limite + ' paris · enregistrés sur cet appareil';
+        txt = e.plein ? 'Essai gratuit terminé · ' + e.utilises + ' paris enregistrés sur cet appareil, toujours consultables'
+          : 'Essai gratuit : ' + e.utilises + '/' + e.limite + ' paris · enregistrés sur cet appareil';
       }
       z.innerHTML = '<span class="sync' + (S.reason === 'pending' || e && e.plein ? ' warn' : '') + '">' + esc(txt) + '</span>';
       return;
     }
     switch (s.status) {
-      case 'synced': txt = '● Synchronisé avec ton compte'; cls += ' ok'; break;
-      case 'saving': txt = '● Enregistrement…'; break;
-      case 'loading': txt = '● Chargement de tes paris…'; break;
-      case 'offline': txt = '● Hors connexion — ' + s.pending + ' modif. en attente'; cls += ' warn'; break;
-      case 'error': txt = '● ' + (s.error || 'Erreur de synchronisation'); cls += ' err'; break;
+      case 'synced': txt = 'Synchronisé avec ton compte'; cls += ' ok'; break;
+      case 'saving': txt = 'Enregistrement…'; break;
+      case 'loading': txt = 'Chargement de tes paris…'; break;
+      case 'offline': txt = 'Hors connexion — ' + s.pending + ' modif. en attente'; cls += ' warn'; break;
+      case 'error': txt = s.error || 'Erreur de synchronisation'; cls += ' err'; break;
       default: txt = '';
     }
     z.innerHTML = txt ? '<span class="' + cls + '">' + esc(txt) + '</span>' : '';
@@ -168,11 +181,11 @@
     if (!writable() || s.initialized || S.state.bets.length) { z.innerHTML = ''; return; }
     if (z.querySelector('form[data-form=onboard]')) return;   // ne pas effacer une saisie en cours
     z.innerHTML = '<form class="onboard" data-form="onboard">' +
-      '<div><b>Pour commencer : combien as-tu sur tes comptes de paris ?</b>' +
-      '<span class="hint">C\'est ta bankroll de départ. Elle sert à calculer le % engagé à chaque pari et ta progression. Tu pourras la changer dans Réglages.</span></div>' +
-      '<label class="f sm"><span>Bankroll de départ</span><input name="initialBankroll" inputmode="decimal" placeholder="500"></label>' +
-      '<label class="f sm"><span>1 unité =</span><input name="unitValue" inputmode="decimal" placeholder="10"></label>' +
-      '<button class="btn btn-primary" type="submit">Valider</button></form>';
+      '<div class="onb-h"><span class="onb-n" aria-hidden="true">1</span><div><b>Pour commencer : combien as-tu sur tes comptes de paris ?</b>' +
+      '<span class="hint">C\'est ta bankroll de départ : elle sert à suivre ta progression et le % misé à chaque pari. Tu pourras la changer dans Réglages.</span></div></div>' +
+      '<div class="onb-row"><label class="f"><span>Bankroll de départ</span><input name="initialBankroll" inputmode="decimal" placeholder="500"></label>' +
+      '<label class="f"><span>1 unité =</span><input name="unitValue" inputmode="decimal" placeholder="10"></label>' +
+      '<button class="btn btn-primary" type="submit">Valider</button></div></form>';
   }
 
   /* ── Garde-fous (jeu responsable) ─────────────────────────────────────── */
@@ -192,8 +205,8 @@
   function pauseHTML(w) {
     var p = BK.Store.pause();
     return '<div class="pauserow">' + (p
-      ? '<p><b>⏸️ En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Programme et cotes masqués jusque-là. Tu peux la prolonger :</p>'
-      : '<p><b>⏸️ Faire une pause</b> — programme et cotes masqués, ajout d\'un pari seulement s\'il est déjà placé. Elle ne s\'arrête pas avant la fin.</p>') +
+      ? '<p><b>' + ico('pause') + ' En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Programme et cotes masqués jusque-là. Tu peux la prolonger :</p>'
+      : '<p><b>' + ico('pause') + ' Faire une pause</b> — programme et cotes masqués, ajout d\'un pari seulement s\'il est déjà placé. Elle ne s\'arrête pas avant la fin.</p>') +
       (w ? '<div class="row-btns">' + DUREES.map(function (d) {
         return '<button type="button" class="btn btn-ghost btn-sm" data-act="pause" data-j="' + d[0] + '">' + (p ? '+ ' : '') + d[1] + '</button>';
       }).join('') + '</div>' : '') + '</div>';
@@ -227,7 +240,7 @@
     }
     var ecrit = BK.Store.canWrite();
     var fb = BK.Soldes ? BK.Soldes.alertes(BK.Store.vue('*')) : [];
-    return (p ? '<div class="alert pause"><b>⏸️ En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Tu l\'as choisie : tiens bon. ' +
+    return (p ? '<div class="alert pause"><b>' + ico('pause') + ' En pause jusqu\'au ' + esc(quand(p.fin)) + '.</b> Tu l\'as choisie : tiens bon. ' +
       'Tes paris en cours se règlent normalement. ' + JIS + '</div>' : '') +
       out.map(function (t) {
         return '<div class="alert">' + esc(t) + (!p && ecrit ? ' <button type="button" class="lnk" data-act="pause" data-j="7">Faire une pause de 7 jours</button> ·' : '') + ' ' + JIS + '</div>';
@@ -237,7 +250,7 @@
 
   /* ── Tableau de bord ──────────────────────────────────────────────────── */
   function pendingLine(b) {
-    var sels = b.selections || [], now = Date.now(), msg = '', cls = '';
+    var sels = b.selections || [], now = Date.now(), msg = '', cls = '', ic = '';
     var review = sels.map(function (s) { return s.review; }).filter(Boolean)[0];
     var linked = sels.filter(function (s) { return s.mu; });
     var auto = !!caps().autoSettle;
@@ -251,34 +264,39 @@
         wo: 'Forfait avant le match. La plupart des bookmakers remboursent : à vérifier.',
         data: 'Résultat incertain dans nos données (' + review.score + '). Vérifie avant de régler.',
         market: 'Résultat : ' + who + ' gagne ' + (review.winner === 'A' ? review.score : BK.Settle.scoreText(BK.Settle.swap(BK.Settle.parseScore(review.score)))) + '. Marché libre : règle-le toi-même.',
-        manual: 'Score saisi : ' + review.score + '. Marché libre : règle-le d\'un geste (✓ / ✗).',
-        libre: 'Score final : ' + review.score + '. Marché libre : règle-le d\'un geste (✓ / ✗).',
+        manual: 'Score saisi : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
+        libre: 'Score final : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
         prol: 'Score final : ' + review.score + '. Il ne suffit pas à régler ton marché (prolongation, tirs au but possibles) : vérifie, puis règle-le d\'un geste.'
       };
-      msg = '⚠️ ' + (R[review.reason] || 'À vérifier.'); cls = 'warn';
+      msg = R[review.reason] || 'À vérifier.'; cls = 'warn'; ic = 'alert';
     } else if (BK.Prog && sels.some(function (s) { return s.ev; }) && !linked.length && BK.Prog.attente(b, now)) {
       msg = BK.Prog.attente(b, now);
+      ic = /^En attente/.test(msg) ? 'refresh' : 'calendar';
     } else if (linked.length) {
       var started = linked.filter(function (s) { return s.mu.start && s.mu.start <= now; });
       var tous = started.length === linked.length || linked.some(function (s) { return s.result && s.result !== 'pending'; });
       var structure = linked.every(function (s) { return M.valid(s.mk); });
-      if (auto && structure) msg = tous ? '🔄 En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : '🎾 ' + BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match';
-      else if (tous) msg = '✍️ Match commencé : règle-le dès qu\'il est fini';
-      else msg = '🎾 ' + BK.Form.when(linked[0].mu);
+      if (auto && structure) { msg = tous ? 'En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
+      else if (tous) { msg = 'Match commencé : règle-le dès qu\'il est fini'; ic = 'edit'; }
+      else { msg = BK.Form.when(linked[0].mu); ic = 'clock'; }
     } else if (btn) {
-      var jour = b.eventDate;
-      msg = jour && jour > U.today() ? '📅 ' + U.fdate(jour) + ' · se règle avec le score' : '⏱ Match joué ?';
+      var jour = b.eventDate, plusTard = jour && jour > U.today();
+      msg = plusTard ? U.fdate(jour) + ' · se règle avec le score' : 'Match joué ?';
+      ic = plusTard ? 'calendar' : 'clock';
     }
-    return msg || btn ? '<div class="pline ' + cls + '">' + esc(msg) + btn + '</div>' : '';
+    msg = msg.charAt(0).toUpperCase() + msg.slice(1);   // « aujourd'hui 21:00 — … » en début de ligne
+    return msg || btn ? '<div class="pline ' + cls + '">' + (msg && ic ? ico(ic) : '') + esc(msg) + btn + '</div>' : '';
   }
 
+  /** Régler d'un geste : Gagné, Perdu (en toutes lettres), Remboursé, Modifier. */
   function quick(b, noEdit) {
     if (!writable()) return '';
+    var id = esc(b.id);
     return '<div class="quick">' +
-      '<button class="q q-won" data-act="settle" data-id="' + esc(b.id) + '" data-st="won" title="Gagné">✓</button>' +
-      '<button class="q q-lost" data-act="settle" data-id="' + esc(b.id) + '" data-st="lost" title="Perdu">✗</button>' +
-      '<button class="q" data-act="settle" data-id="' + esc(b.id) + '" data-st="void" title="Remboursé">↩</button>' +
-      (noEdit ? '' : '<button class="q" data-act="edit" data-id="' + esc(b.id) + '" title="Modifier">✎</button>') + '</div>';
+      '<button type="button" class="q q-won" data-act="settle" data-id="' + id + '" data-st="won" title="Gagné">' + ico('check') + 'Gagné</button>' +
+      '<button type="button" class="q q-lost" data-act="settle" data-id="' + id + '" data-st="lost" title="Perdu">' + ico('x') + 'Perdu</button>' +
+      '<button type="button" class="q" data-act="settle" data-id="' + id + '" data-st="void" title="Remboursé" aria-label="Remboursé">' + ico('undo') + '</button>' +
+      (noEdit ? '' : '<button type="button" class="q" data-act="edit" data-id="' + id + '" title="Modifier" aria-label="Modifier">' + ico('edit') + '</button>') + '</div>';
   }
 
   /** Nom de la bankroll d'un pari, dans la vue d'ensemble seulement. */
@@ -316,18 +334,21 @@
         '<span class="mono ' + U.cls(g.profit) + '">' + smoney(g.profit) + '</span>' +
         '<span class="mono ' + (g.yield == null ? 'dim' : U.cls(g.yield)) + '">' + (g.yield == null ? '—' : U.pct(g.yield)) + '</span></button>';
     }).join('');
-    return '<div class="card ens"><div class="card-h"><h3>📂 Mes bankrolls</h3><span class="hint">touche une bankroll pour l\'afficher</span></div>' +
+    return '<div class="card ens"><div class="card-h"><h3>' + ico('layers') + 'Mes bankrolls</h3><span class="hint">touche une bankroll pour l\'afficher</span></div>' +
       '<div class="ens-t"><div class="ens-l ens-th"><span>Bankroll</span><span>Actuelle</span><span>Profit</span><span>Yield</span></div>' + rows + '</div></div>';
   }
 
+  /** Un pari : drapeau ou sport, ce qui a été joué, cote et mise, résultat.
+   *  En attente avec opts.quick : les boutons pour le régler, en dessous. */
   function betRow(b, opts) {
-    var p = ST.betProfit(b), settled = ST.isSettled(b);
-    return '<div class="brow" data-id="' + esc(b.id) + '">' +
-      '<div class="brow-main"><div class="brow-t"><span class="flag">' + flagOf(b) + '</span>' + esc(title(b)) + bkTag(b) +
+    var p = ST.betProfit(b), settled = ST.isSettled(b), q = !settled && !!(opts && opts.quick) && writable();
+    return '<div class="brow' + (q ? ' pend' : '') + '" data-id="' + esc(b.id) + '">' +
+      '<span class="flag" aria-hidden="true">' + flagOf(b) + '</span>' +
+      '<div class="brow-main"><div class="brow-t">' + esc(title(b)) + bkTag(b) +
       (b.autoSettled ? ' <span class="badge b-auto" title="Réglé automatiquement à partir du score final">Auto</span>' : '') +
       '</div><div class="brow-s">' + esc(sub(b)) + '</div>' + (!settled ? pendingLine(b) : '') + '</div>' +
       '<div class="brow-n"><span class="mono">@' + U.odds(ST.oddsOf(b)) + '</span><span class="mono dim">' + money(U.num(b.stake), 2) + (b.isFreebet ? ' FB' : '') + '</span></div>' +
-      '<div class="brow-r">' + (settled ? '<span class="mono ' + U.cls(p) + '">' + smoney(p) + '</span>' + badge(b.status) : (opts && opts.quick ? quick(b, opts.noEdit) : badge('pending'))) + '</div>' +
+      '<div class="brow-r">' + (settled ? '<span class="mono ' + U.cls(p) + '">' + smoney(p) + '</span>' + badge(b.status) : (q ? quick(b, opts.noEdit) : badge('pending'))) + '</div>' +
       '</div>';
   }
 
@@ -353,10 +374,10 @@
 
     if (!St.state.bets.length && writable()) {
       var e0 = BK.Store.essai();
-      z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + (caps().mu ? '🎾' : '💰') + '</div><h3>Aucun pari pour l\'instant</h3>' +
+      z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
         '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
           : 'Ajoute ton premier pari en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
-        '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">Ajouter un pari</button>' +
+        '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
         '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p></div>' +
         // Soldes notés avant le premier pari : la carte reste là (pas l'invitation).
@@ -366,67 +387,85 @@
 
     var bkCls = g.profit > 0.004 ? 'pos' : g.profit < -0.004 ? 'neg' : '';
     var showMu = !!(mv || g.nAuto || caps().premium);
+    var st = g.streaks, sGagne = function (n) { return n + ' gagné' + (n > 1 ? 's' : ''); }, sPerdu = function (n) { return n + ' perdu' + (n > 1 ? 's' : ''); };
+    // L'essentiel d'abord ; le reste replié sous « Plus de chiffres ».
     var k = [
       kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), 'sur ' + money(g.staked, 0) + ' misés', U.cls(g.yield || 0)),
       kpi('Réussite', g.nDecided < ST.MIN_PCT ? (g.nDecided ? g.nWon + '/' + g.nDecided : '—') : U.fr(g.winrate, 1) + ' %', g.nWon + ' gagné' + (g.nWon > 1 ? 's' : '') + ' sur ' + g.nDecided, ''),
       kpi('Cote moyenne', g.avgOdds ? U.odds(g.avgOdds) : '—', nRegles(g.nSettled), ''),
+      kpi('Série en cours', st.type ? (st.type === 'W' ? sGagne : sPerdu)(st.current) : '—', st.type === 'L' ? 'pire série : ' + st.bestLoss : 'meilleure série : ' + st.bestWin, st.type === 'W' ? 'pos' : st.type === 'L' ? 'neg' : '')
+    ];
+    var plus = [
       kpi('Drawdown max', g.maxDD.value > 0 ? '−' + money(g.maxDD.value, 0) : '—', g.maxDD.value > 0 ? '−' + U.fr(g.maxDD.pct, 1) + ' % depuis le plus haut' : 'aucune baisse', g.maxDD.value > 0 ? 'neg' : ''),
-      kpi('Série en cours', g.streaks.type ? g.streaks.current + (g.streaks.type === 'W' ? ' ✓' : ' ✗') : '—', 'record ' + g.streaks.bestWin + ' ✓ / ' + g.streaks.bestLoss + ' ✗', g.streaks.type === 'W' ? 'pos' : g.streaks.type === 'L' ? 'neg' : ''),
       kpi('CLV', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', g.clvN ? 'clôture battue ' + (g.clvN >= ST.MIN_PCT ? U.fr(g.clvBeat, 0) + ' %' : g.clvN + ' pari(s)') : 'cote obtenue vs clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '')
     ];
     if (showMu) {
-      k.push(kpi('Value MatchUp suivie', mv ? (mv.brut ? mv.won + '/' + mv.decided : U.pct(mv.yield)) : '—', mv ? mv.n + ' pari' + (mv.n > 1 ? 's' : '') + (mv.brut ? '' : ' · yield') : 'paris dans le sens d\'un signal', mv && !mv.brut ? U.cls(mv.yield) : ''));
-      k.push(kpi('Réglés tout seuls', String(g.nAuto), 'à partir des scores MatchUp', ''));
+      plus.push(kpi('Value MatchUp suivie', mv ? (mv.brut ? mv.won + '/' + mv.decided : U.pct(mv.yield)) : '—', mv ? mv.n + ' pari' + (mv.n > 1 ? 's' : '') + (mv.brut ? '' : ' · yield') : 'paris dans le sens d\'un signal', mv && !mv.brut ? U.cls(mv.yield) : ''));
+      plus.push(kpi('Réglés tout seuls', String(g.nAuto), 'à partir des scores MatchUp', ''));
     } else {
-      k.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
-      k.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
+      plus.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
+      plus.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
     }
+    var pts = g.curve, courbe = pts.length >= 2, partage = !!BK.Bilan && g.nSettled >= ST.MIN_PCT;
     z.innerHTML = alerts(gTous) + (BK.PWA && writable() ? BK.PWA.rappel(St.state.bets.length) : '') +
-      '<div class="hero">' +
-      '<div><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div><div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
-      '<div class="hero-s">Départ ' + money(g.initial, 0) + (Math.abs(g.flux) >= 0.005 ? ' · ' + (g.flux > 0 ? 'apports' : 'retraits') + ' ' + smoney(g.flux, 0) : '') +
-      ' · <b class="' + U.cls(g.profit) + '">' + smoney(g.profit) + '</b>' +
-      (g.growth != null ? ' (' + U.pct(g.growth) + ')' : '') + '</div></div>' +
+      // Ordre du texte : nom, montant, « Départ … » (lu tel quel par les lecteurs d'écran) ; le bouton Partager, placé en haut à droite, vient en dernier.
+      '<section class="hero' + (partage ? ' sh' : '') + '" aria-label="Ta bankroll">' +
+      '<div class="hero-main"><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div>' +
+      '<div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
+      '<div class="hero-s"><span>Départ ' + money(g.initial, 0) + (Math.abs(g.flux) >= 0.005 ? ' · ' + (g.flux > 0 ? 'apports' : 'retraits') + ' ' + smoney(g.flux, 0) : '') + '</span>' +
+      '<span class="hero-d ' + U.cls(g.profit) + '">' + ico(g.profit < -0.004 ? 'trend-down' : 'trend') + smoney(g.profit) + (g.growth != null ? ' · ' + U.pct(g.growth) : '') + '</span></div></div>' +
+      (courbe ? '<div class="hero-chart"><canvas id="ch-bk" role="img" aria-label="Évolution de la bankroll, ' + esc(nRegles(g.nSettled)) + '"></canvas></div>' : '') +
       '<div class="hero-side"><div><span>Ce mois-ci</span><b class="' + U.cls(g.monthProfit) + '">' + smoney(g.monthProfit) + '</b></div>' +
       '<div><span>En jeu</span><b>' + money(g.exposure) + '</b><em>' + g.nPending + ' pari' + (g.nPending > 1 ? 's' : '') + '</em></div>' +
-      '<div><span>Gain potentiel</span><b class="pos">+' + money(g.potential) + '</b></div></div></div>' +
+      '<div><span>Gain potentiel</span><b class="pos">+' + money(g.potential) + '</b></div></div>' +
+      (partage ? '<button type="button" class="hero-share" data-act="bilan" aria-label="Partager mon bilan">' + ico('share') + '<span>Partager</span></button>' : '') +
+      '</section>' +
       (multi && sc === '*' ? ensembleHTML() : '') +
       '<div class="kpis">' + k.join('') + '</div>' +
-      '<div class="card"><div class="card-h"><h3>Évolution de la bankroll</h3><span class="card-hr"><span class="hint">' + nRegles(g.nSettled) + '</span>' +
-      (BK.Bilan && g.nSettled >= ST.MIN_PCT ? '<button type="button" class="btn btn-ghost btn-sm" data-act="bilan">📤 Partager mon bilan</button>' : '') + '</span></div>' +
-      '<div class="chart-box"><canvas id="ch-bk"></canvas></div></div>' +
-      // Les sites gardent l'argent de toutes les bankrolls : leur carte va avec le total.
-      (BK.Soldes && (!multi || sc === '*') ? BK.Soldes.carte(St.vue('*')) : '') +
+      '<details class="kpis-more"' + (kpisOuverts ? ' open' : '') + '><summary>Plus de chiffres' + ico('chev') + '</summary><div class="kpis">' + plus.join('') + '</div></details>' +
       '<div class="cols2">' +
-      '<div class="card"><div class="card-h"><h3>En attente</h3><span class="hint">' + (pending.length ? pending.length + ' · ' + money(g.exposure) + ' engagés' : '') + '</span></div>' +
-      (aSaisir >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">⚡ Saisir les scores · ' + aSaisir + ' matchs joués</button>' : '') +
+      '<div class="card"><div class="card-h"><h3>' + ico('clock') + 'En attente' + (pending.length ? ' <span class="cnt">' + pending.length + '</span>' : '') + '</h3>' +
+      '<span class="hint">' + (pending.length ? money(g.exposure) + ' engagés' : '') + '</span></div>' +
+      (aSaisir >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + 'Saisir les scores · ' + aSaisir + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
         (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-filter="pending">Voir les ' + pending.length + ' paris en attente →</button>' : '')
-        : '<div class="emptyline">Aucun pari en cours.</div>') + '</div>' +
-      '<div class="card"><div class="card-h"><h3>Derniers résultats</h3><button class="lnk" data-act="go" data-view="hist">Historique →</button></div>' +
+        : '<div class="emptyline">Aucun pari en cours. <button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button></div>') + '</div>' +
+      '<div class="card"><div class="card-h"><h3>' + ico('history') + 'Derniers résultats</h3><button class="lnk" data-act="go" data-view="hist">Historique →</button></div>' +
       (recent.length ? recent.map(function (b) { return betRow(b); }).join('') : '<div class="emptyline">Pas encore de pari réglé.</div>') + '</div>' +
-      '</div>';
+      '</div>' +
+      // Les sites gardent l'argent de toutes les bankrolls : leur carte va avec le total.
+      (BK.Soldes && (!multi || sc === '*') ? BK.Soldes.carte(St.vue('*')) : '');
+    var det = z.querySelector('.kpis-more');
+    if (det) det.addEventListener('toggle', function () { kpisOuverts = det.open; });
 
-    var pts = g.curve;
+    if (!courbe) { chart('ch-bk', null); return; }
+    var monte = pts[pts.length - 1].value >= pts[0].value, couleur = monte ? '#4ade80' : '#f87171';
     chart('ch-bk', {
       type: 'line',
       data: { labels: pts.map(function (p) { return p.date ? U.fdate(p.date) : 'Départ'; }),
-        datasets: [{ data: pts.map(function (p) { return p.value; }), borderColor: '#4ade80', borderWidth: 2,
-          pointRadius: pts.map(function (p) { return p.mvt ? 5 : pts.length > 60 ? 0 : 2.5; }),
+        datasets: [{ data: pts.map(function (p) { return p.value; }), borderColor: couleur, borderWidth: 2,
+          pointRadius: pts.map(function (p) { return p.mvt ? 4.5 : 0; }),
+          pointHoverRadius: pts.map(function (p) { return p.mvt ? 6 : 5; }),
+          pointHitRadius: 12,
           pointStyle: pts.map(function (p) { return p.mvt ? 'rectRot' : 'circle'; }),
-          pointBackgroundColor: pts.map(function (p) { return p.mvt ? '#fbbf24' : '#4ade80'; }),
-          pointBorderColor: pts.map(function (p) { return p.mvt ? '#fbbf24' : '#4ade80'; }), fill: true, tension: .25,
+          pointBackgroundColor: pts.map(function (p) { return p.mvt ? '#fbbf24' : couleur; }),
+          pointBorderColor: pts.map(function (p) { return p.mvt ? '#fbbf24' : '#07070a'; }), pointHoverBorderWidth: 2, fill: true, tension: .3,
           backgroundColor: function (c) {
-            var gr = c.chart.ctx.createLinearGradient(0, 0, 0, c.chart.height || 260);
-            gr.addColorStop(0, 'rgba(74,222,128,.18)'); gr.addColorStop(1, 'rgba(74,222,128,0)'); return gr;
+            var gr = c.chart.ctx.createLinearGradient(0, 0, 0, c.chart.height || 200);
+            gr.addColorStop(0, monte ? 'rgba(74,222,128,.22)' : 'rgba(248,113,113,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); return gr;
           } }] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' },
+        layout: { padding: { top: 6, right: 2 } },
         plugins: { legend: { display: false }, tooltip: { callbacks: {
           title: function (it) { var p = pts[it[0].dataIndex]; return p.bet ? title(p.bet) + ' — ' + U.fdate(p.date) : p.mvt ? BK.Soldes.libelle(p.mvt) + ' — ' + U.fdate(p.date) : 'Bankroll de départ'; },
-          label: function (it) { var p = pts[it.dataIndex]; return ' ' + money(it.parsed.y) + (p.bet ? ' (' + smoney(ST.betProfit(p.bet)) + ')' : p.mvt ? ' (' + smoney(p.flux) + ')' : ''); } } } },
-        scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { grid: GRID, ticks: { callback: function (v) { return money(v, 0); } } } } }
+          label: function (it) { var p = pts[it.dataIndex]; return money(it.parsed.y) + (p.bet ? ' (' + smoney(ST.betProfit(p.bet)) + ')' : p.mvt ? ' (' + smoney(p.flux) + ')' : ''); } } } },
+        // Abscisse : le début et la fin seulement (le détail est au survol).
+        scales: { x: { grid: { display: false }, border: { display: false }, ticks: { autoSkip: false, maxRotation: 0, align: 'inner',
+            callback: function (v, i, t) { return i === 0 || i === t.length - 1 ? this.getLabelForValue(v) : ''; } } },
+          y: { position: 'right', grid: GRID, border: { display: false }, ticks: { maxTicksLimit: 4, padding: 8, callback: function (v) { return money(v, 0); } } } } }
     });
   }
+  var kpisOuverts = false;
 
   /* ── Historique ───────────────────────────────────────────────────────── */
   var H = { q: '', status: '', sport: '', book: '', circuit: '', period: '', auto: '', limit: 60 };
@@ -436,15 +475,16 @@
     var S = BK.Store.vue();
     var books = Array.from(new Set(S.bets.map(function (b) { return b.bookmaker; }).filter(Boolean))).sort();
     if (!z.querySelector('.filters')) {
-      z.innerHTML = '<div class="filters">' +
-        '<input class="fin" data-h="q" placeholder="Rechercher une équipe, un joueur, une compétition…" value="' + esc(H.q) + '">' +
-        '<select class="fsel" data-h="status"><option value="">Tous les statuts</option>' + Object.keys(U.STATUS).map(function (k) { return '<option value="' + k + '"' + (H.status === k ? ' selected' : '') + '>' + esc(U.STATUS[k][0]) + '</option>'; }).join('') + '</select>' +
-        '<select class="fsel" data-h="sport"><option value="">Tous les sports</option></select>' +
-        '<select class="fsel" data-h="book"><option value="">Tous les bookmakers</option></select>' +
-        '<select class="fsel" data-h="circuit"><option value="">Tous les circuits</option><option value="ATP">ATP</option><option value="CH">Challenger</option><option value="WTA">WTA</option><option value="ITF">ITF</option><option value="none">Hors programme MatchUp</option></select>' +
-        '<select class="fsel" data-h="period"><option value="">Toute la période</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">3 derniers mois</option><option value="365">12 derniers mois</option></select>' +
-        '<select class="fsel" data-h="auto"><option value="">Tous les règlements</option><option value="1">Réglés automatiquement</option><option value="0">Réglés à la main</option></select>' +
-        '</div><div class="hist-count" data-z="count"></div><div data-z="list"></div>';
+      z.innerHTML = '<div class="filters" role="search">' +
+        '<input class="fin" type="search" data-h="q" placeholder="Équipe, joueur, compétition…" aria-label="Rechercher dans tes paris" enterkeyhint="search" autocomplete="off" value="' + esc(H.q) + '">' +
+        '<div class="fsels">' +
+        '<select class="fsel" data-h="status" aria-label="Statut"><option value="">Tous les statuts</option>' + Object.keys(U.STATUS).map(function (k) { return '<option value="' + k + '"' + (H.status === k ? ' selected' : '') + '>' + esc(U.STATUS[k][0]) + '</option>'; }).join('') + '</select>' +
+        '<select class="fsel" data-h="period" aria-label="Période"><option value="">Toute la période</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">3 derniers mois</option><option value="365">12 derniers mois</option></select>' +
+        '<select class="fsel" data-h="sport" aria-label="Sport"><option value="">Tous les sports</option></select>' +
+        '<select class="fsel" data-h="book" aria-label="Bookmaker"><option value="">Tous les bookmakers</option></select>' +
+        '<select class="fsel" data-h="circuit" aria-label="Circuit"><option value="">Tous les circuits</option><option value="ATP">ATP</option><option value="CH">Challenger</option><option value="WTA">WTA</option><option value="ITF">ITF</option><option value="none">Hors MatchUp</option></select>' +
+        '<select class="fsel" data-h="auto" aria-label="Règlement"><option value="">Tous les règlements</option><option value="1">Réglés tout seuls</option><option value="0">Réglés à la main</option></select>' +
+        '</div></div><div class="hist-count" data-z="count"></div><div data-z="list"></div>';
     }
     var bs = z.querySelector('[data-h=book]');
     bs.innerHTML = '<option value="">Tous les bookmakers</option>' + books.map(function (b) { return '<option' + (H.book === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('');
@@ -485,15 +525,36 @@
 
     var prof = list.filter(ST.isSettled).reduce(function (a, b) { return a + ST.betProfit(b); }, 0);
     z.querySelector('[data-z=count]').innerHTML = list.length + ' pari' + (list.length > 1 ? 's' : '') + (list.length ? ' · <span class="' + U.cls(prof) + '">' + smoney(prof) + '</span>' : '');
+    // Groupés par jour (du match), le résultat du jour en face, comme un relevé de compte.
+    var w = writable(), jours = [];
+    list.slice(0, H.limit).forEach(function (b) {
+      var d = String(b.eventDate || b.betDate || '').slice(0, 10), j = jours[jours.length - 1];
+      if (!j || j.d !== d) jours.push(j = { d: d, paris: [] });
+      j.paris.push(b);
+    });
     z.querySelector('[data-z=list]').innerHTML = list.length
-      ? list.slice(0, H.limit).map(function (b) {
-        return '<div class="hrow">' +
-          '<div class="hrow-d mono">' + esc(U.fdate(b.eventDate || b.betDate)) + '<span>' + esc(b.bookmaker) + '</span></div>' +
-          betRow(b, { quick: b.status === 'pending', noEdit: true }) +
-          '<div class="hrow-a">' + (writable() ? '<button class="q" data-act="edit" data-id="' + esc(b.id) + '" title="Modifier">✎</button><button class="q" data-act="del" data-id="' + esc(b.id) + '" title="Supprimer">🗑</button>' : '') + '</div>' +
-          '</div>';
+      ? jours.map(function (j) {
+        var regles = j.paris.filter(ST.isSettled), p = regles.reduce(function (a, b) { return a + ST.betProfit(b); }, 0);
+        return '<div class="hday"><span>' + esc(jourTitre(j.d)) + '</span>' + (regles.length ? '<b class="' + U.cls(p) + '">' + smoney(p) + '</b>' : '') + '</div>' +
+          '<div class="hgrp">' + j.paris.map(function (b) {
+            return '<div class="hrow">' + betRow(b, { quick: b.status === 'pending', noEdit: true }) +
+              '<div class="hrow-f"><span>' + esc(b.bookmaker || 'Bookmaker non précisé') + (b.isLive ? ' · live' : '') + '</span>' +
+              (w ? '<span class="hrow-a"><button type="button" class="q" data-act="edit" data-id="' + esc(b.id) + '" title="Modifier" aria-label="Modifier">' + ico('edit') + '</button>' +
+                '<button type="button" class="q" data-act="del" data-id="' + esc(b.id) + '" title="Supprimer" aria-label="Supprimer">' + ico('trash') + '</button></span>' : '') + '</div></div>';
+          }).join('') + '</div>';
       }).join('') + (list.length > H.limit ? '<button class="btn btn-ghost btn-sm more-btn" data-act="more">Afficher plus (' + (list.length - H.limit) + ')</button>' : '')
       : '<div class="emptyline">Aucun pari ne correspond à ces filtres.</div>';
+  }
+  var JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  /** « Aujourd'hui », « Hier », « Demain », sinon « sam. 12 déc. » (et l'année si ce n'est pas la même). */
+  function jourTitre(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'Sans date';
+    var t = U.today(), n = U.dayDiff(t, d);
+    if (n === 0) return 'Aujourd\'hui';
+    if (n === -1) return 'Hier';
+    if (n === 1) return 'Demain';
+    var x = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)));
+    return JOURS[x.getUTCDay()] + ' ' + U.fdate(d) + (d.slice(0, 4) !== t.slice(0, 4) ? ' ' + d.slice(0, 4) : '');
   }
 
   /* ── Analyse ──────────────────────────────────────────────────────────── */
@@ -537,10 +598,10 @@
     }
     var k = mois.indexOf(cal.ym), avant = k > 0 ? mois[k - 1] : (k === -1 ? mois.filter(function (x) { return x < cal.ym; }).pop() : null);
     var apres = k !== -1 && k < mois.length - 1 ? mois[k + 1] : (k === -1 ? mois.filter(function (x) { return x > cal.ym; })[0] : null);
-    return '<div class="card cal"><div class="card-h"><h3>Calendrier des gains</h3>' +
-      '<div class="cal-nav"><button class="q" data-act="cal" data-ym="' + esc(avant || '') + '"' + (avant ? '' : ' disabled') + ' aria-label="Mois précédent">‹</button>' +
+    return '<div class="card cal"><div class="card-h"><h3>' + ico('calendar') + 'Calendrier des gains</h3>' +
+      '<div class="cal-nav"><button class="q" data-act="cal" data-ym="' + esc(avant || '') + '"' + (avant ? '' : ' disabled') + ' aria-label="Mois précédent"><svg class="i" aria-hidden="true" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button>' +
       '<b>' + MOIS_L[m - 1] + ' ' + y + '</b>' +
-      '<button class="q" data-act="cal" data-ym="' + esc(apres || '') + '"' + (apres ? '' : ' disabled') + ' aria-label="Mois suivant">›</button></div></div>' +
+      '<button class="q" data-act="cal" data-ym="' + esc(apres || '') + '"' + (apres ? '' : ' disabled') + ' aria-label="Mois suivant"><svg class="i" aria-hidden="true" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg></button></div></div>' +
       '<div class="cal-sum"><span>Mois <b class="mono ' + U.cls(c.profit) + '">' + smoney(c.profit) + '</b></span>' +
       '<span>' + c.n + ' pari' + (c.n > 1 ? 's' : '') + '</span>' +
       '<span><b class="pos">' + c.gagnants + '</b> jour' + (c.gagnants > 1 ? 's' : '') + ' gagnant' + (c.gagnants > 1 ? 's' : '') + ' · <b class="neg">' + c.perdants + '</b> perdant' + (c.perdants > 1 ? 's' : '') + '</span></div>' +
@@ -585,16 +646,16 @@
     var lies = settled.filter(function (b) { return b.selections && b.selections.length === 1 && b.selections[0].mu; });
     if (!lies.length) {
       if (!caps().mu) {
-        return '<div class="card"><div class="card-h"><h3>🎾 Lecture MatchUp</h3><span class="hint">avec MatchUp Premium</span></div><p class="hint">Avec MatchUp Premium, tes paris tennis ajoutés depuis le programme sont découpés ici : surface, circuit, tour du tableau, value MatchUp, style de jeu, cote face au marché. ' +
+        return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3><span class="hint">avec MatchUp Premium</span></div><p class="hint">Avec MatchUp Premium, tes paris tennis ajoutés depuis le programme sont découpés ici : surface, circuit, tour du tableau, value MatchUp, style de jeu, cote face au marché. ' +
           '<a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></p></div>';
       }
-      return '<div class="card"><div class="card-h"><h3>🎾 Lecture MatchUp</h3></div><p class="hint">Les paris tennis ajoutés depuis le programme MatchUp seront découpés ici : surface, circuit, tour du tableau, type de marché, value MatchUp, style de jeu et cote du marché.</p></div>';
+      return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3></div><p class="hint">Les paris tennis ajoutés depuis le programme MatchUp seront découpés ici : surface, circuit, tour du tableau, type de marché, value MatchUp, style de jeu et cote du marché.</p></div>';
     }
     var full = lies.some(function (b) { return b.selections[0].mu.full !== false; });
     var dims = MU_DIMS.filter(function (d) { return full || !d[3]; });
-    return '<div class="card"><div class="card-h"><h3>🎾 Lecture MatchUp</h3><span class="hint">tes paris reliés au programme, découpés avec les données MatchUp</span></div>' +
+    return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3><span class="hint">tes paris reliés au programme, découpés avec les données MatchUp</span></div>' +
       '<p class="disclaimer">Ces chiffres décrivent tes paris passés ; ils ne prédisent pas les prochains. Sous ' + ST.MIN_PCT + ' paris on n\'affiche pas de pourcentage, et sous ' + ST.FRAGILE + ' le chiffre est grisé.</p>' +
-      (full ? '' : '<p class="hint mu-lock">🔒 Value MatchUp, avantage de style et cote du marché : visibles pour les paris ajoutés avec un compte <a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">MatchUp Premium</a> connecté.</p>') +
+      (full ? '' : '<p class="hint mu-lock">' + ico('lock') + ' Value MatchUp, avantage de style et cote du marché : visibles pour les paris ajoutés avec un compte <a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">MatchUp Premium</a> connecté.</p>') +
       '<div class="mugrid">' + dims.map(function (d) {
         var rows = ST.split(S, d[0]).filter(function (r) { return HORS.indexOf(r.key) === -1 && r.key !== ST.NON_VISIBLE; });
         return '<div class="mucard"><h4>' + esc(d[1]) + '</h4>' + (d[2] ? '<p class="hint">' + esc(d[2]) + '</p>' : '') + SPLIT_HEAD + splitRows(rows) + '</div>';
@@ -605,7 +666,7 @@
     var z = $('v-ana'); if (!z) return;
     var S = BK.Store.vue(), g = ST.global(S);
     if (!g.nSettled) {
-      z.innerHTML = '<div class="empty"><div class="empty-ico">📊</div><h3>L\'analyse arrive avec tes premiers résultats</h3><p>Dès que des paris sont réglés, tu verras ici où tu gagnes vraiment : bookmakers, cotes, marchés, surfaces, circuits.</p></div>';
+      z.innerHTML = '<div class="empty"><div class="empty-ico">' + ico('chart') + '</div><h3>L\'analyse arrive avec tes premiers résultats</h3><p>Dès que des paris sont réglés, tu verras ici où tu gagnes vraiment : bookmakers, cotes, marchés, surfaces, circuits.</p></div>';
       return;
     }
     z.innerHTML =
@@ -623,10 +684,10 @@
       discCard(S) +
       muCard(S) +
       '<div class="cols2">' +
-      '<div class="card"><div class="card-h"><h3>Profit par mois</h3></div><div class="chart-box sm"><canvas id="ch-month"></canvas></div></div>' +
-      '<div class="card"><div class="card-h"><h3>Yield par tranche de cotes</h3></div><div class="chart-box sm"><canvas id="ch-odds"></canvas></div></div>' +
+      '<div class="card"><div class="card-h"><h3>' + ico('chart') + 'Profit par mois</h3></div><div class="chart-box sm"><canvas id="ch-month"></canvas></div></div>' +
+      '<div class="card"><div class="card-h"><h3>' + ico('target') + 'Yield par tranche de cotes</h3></div><div class="chart-box sm"><canvas id="ch-odds"></canvas></div></div>' +
       '</div>' +
-      '<div class="card"><div class="card-h"><h3>Tous les découpages</h3></div>' +
+      '<div class="card"><div class="card-h"><h3>' + ico('sliders') + 'Tous les découpages</h3></div>' +
       '<div class="tabs2">' + CLASSIC.map(function (c) { return '<button data-act="anatab" data-tab="' + c[0] + '" aria-pressed="' + (anaTab === c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>' +
       '<div data-z="classic">' + SPLIT_HEAD + splitRows(ST.split(S, anaTab)) + '</div></div>';
 
@@ -662,7 +723,7 @@
     var verdict = haut ? '⚠️ Tu mises plus après une perte qu\'après un gain : c\'est le réflexe « se refaire ». Une mise fixe, en unités, le coupe net.'
       : !d.hausses ? '✓ Pas de mise en hausse après une perte : tu tiens ta ligne.'
       : 'Une perte, puis une mise plus forte : ' + (d.hausses > 1 ? 'ces ' + d.hausses + ' paris-là méritent' : 'ce pari-là mérite') + ' un coup d\'œil dans l\'historique.';
-    return '<div class="card disc"><div class="card-h"><h3>🧠 Discipline</h3><span class="hint">des repères, pas un jugement</span></div>' +
+    return '<div class="card disc"><div class="card-h"><h3>' + ico('shield') + 'Discipline</h3><span class="hint">des repères, pas un jugement</span></div>' +
       '<div class="disc-g">' + items.map(function (i) {
         return '<div class="kpi"><div class="kpi-l">' + esc(i[0]) + '</div><div class="kpi-v ' + i[3] + '">' + esc(i[1]) + '</div><div class="disc-s">' + esc(i[2]) + '</div></div>';
       }).join('') + '</div><p class="disc-v">' + esc(verdict) + '</p></div>';
@@ -815,9 +876,9 @@
     var St = BK.Store, l = St.bankrolls();
     if (!St.multi()) {
       if (!w) return '';
-      return '<div class="card" id="bk-bkr"><div class="card-h"><h3>📂 Plusieurs bankrolls</h3></div>' +
+      return '<div class="card" id="bk-bkr"><div class="card-h"><h3>' + ico('layers') + 'Plusieurs bankrolls</h3></div>' +
         '<p class="hint">Sépare tes paris : une bankroll par sport, par stratégie ou par tipster, chacune avec ses chiffres, et une vue d\'ensemble de tout.</p>' +
-        '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="bkr-new">＋ Créer une autre bankroll</button></div></div>';
+        '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="bkr-new">' + ico('plus') + 'Créer une autre bankroll</button></div></div>';
     }
     var rows = l.map(function (b, i) {
       var v = St.vue(b.id), g = ST.global(v), n = v.bets.length;
@@ -826,9 +887,9 @@
         (w ? '<span class="bkr-a"><button type="button" class="lnk" data-act="bkr-edit" data-bk="' + esc(b.id) + '">Modifier</button>' +
           (b.id ? '<button type="button" class="lnk" data-act="bkr-del" data-bk="' + esc(b.id) + '">Supprimer</button>' : '') + '</span>' : '') + '</div>';
     }).join('');
-    return '<div class="card" id="bk-bkr"><div class="card-h"><h3>📂 Mes bankrolls</h3></div>' +
+    return '<div class="card" id="bk-bkr"><div class="card-h"><h3>' + ico('layers') + 'Mes bankrolls</h3></div>' +
       '<div class="bkr-t">' + rows + '</div>' +
-      (w && l.length <= St.MAX_BK ? '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="bkr-new">＋ Nouvelle bankroll</button></div>' : '') +
+      (w && l.length <= St.MAX_BK ? '<div class="row-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="bkr-new">' + ico('plus') + 'Nouvelle bankroll</button></div>' : '') +
       '<p class="hint">Un nouveau pari va dans la bankroll affichée (en haut, sous les onglets) ; son formulaire permet d\'en choisir une autre. Les garde-fous et les soldes des sites portent sur toutes.</p></div>';
   }
   /** Créer (id null) ou modifier une bankroll ('' : la principale). */
@@ -855,31 +916,31 @@
       : S.mode === 'demo' ? 'Exemple : rien n\'est enregistré.'
         : 'Tes paris sont enregistrés dans ce navigateur, sur cet appareil. Exporte-les de temps en temps : vider les données du navigateur les efface.';
     z.innerHTML =
-      '<form class="card" data-form="bankroll"><div class="card-h"><h3>💰 Bankroll</h3></div><div class="grid3">' +
+      '<form class="card" data-form="bankroll"><div class="card-h"><h3>' + ico('wallet') + 'Bankroll</h3></div><div class="grid3">' +
       '<label class="f"><span>' + (S.multi() ? 'Départ de « ' + esc(S.bankrolls()[0].nom) + ' »' : 'Bankroll de départ') + '</span><input name="initialBankroll" inputmode="decimal" value="' + v(s.initialBankroll) + '"' + dis + '></label>' +
       '<label class="f"><span>Valeur d\'une unité</span><input name="unitValue" inputmode="decimal" value="' + v(s.unitValue) + '"' + dis + '></label>' +
       '<label class="f"><span>Devise</span><select name="currency"' + dis + '>' + [['EUR', '€ Euro'], ['USD', '$ Dollar'], ['GBP', '£ Livre']].map(function (c) { return '<option value="' + c[0] + '"' + (s.currency === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="f"><span>Bookmaker par défaut</span><select name="defaultBook"' + dis + '><option value="">Aucun</option>' + U.books(s).map(function (b) { return '<option' + (s.defaultBook === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f wide2"><span>Tes bookmakers en plus (séparés par des virgules)</span><input name="customBooks" value="' + esc((s.customBooks || []).join(', ')) + '" placeholder="Ex. : Bet777, Feelingbet"' + dis + '></label>' +
-      '</div>' + (BK.Soldes && (w || (S.state.mvts || []).length) ? '<p class="hint">🏦 Ton argent site par site (soldes, dépôts, retraits) et tes freebets\u00a0: <button type="button" class="lnk" data-act="soldes">Mes bookmakers →</button></p>' : '') + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
+      '</div>' + (BK.Soldes && (w || (S.state.mvts || []).length) ? '<p class="hint">' + ico('bank') + ' Ton argent site par site (soldes, dépôts, retraits) et tes freebets\u00a0: <button type="button" class="lnk" data-act="soldes">Mes bookmakers →</button></p>' : '') + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
       bankrollsCard(w) +
-      '<form class="card" data-form="guard"><div class="card-h"><h3>🛡️ Garde-fous</h3><span class="hint">des alertes ; une pause si tu la choisis</span></div><div class="grid3">' +
+      '<form class="card" data-form="guard"><div class="card-h"><h3>' + ico('shield') + 'Garde-fous</h3><span class="hint">des alertes ; une pause si tu la choisis</span></div><div class="grid3">' +
       '<label class="f"><span>Mise max par pari (% de la bankroll)</span><input name="maxStakePct" inputmode="decimal" value="' + v(s.maxStakePct) + '"' + dis + '></label>' +
       '<label class="f"><span>Limite de perte par mois</span><input name="monthlyLossLimit" inputmode="decimal" value="' + v(s.monthlyLossLimit) + '" placeholder="aucune"' + dis + '></label>' +
       '<label class="f"><span>Alerte après X pertes d\'affilée</span><input name="lossStreakAlert" inputmode="numeric" value="' + v(s.lossStreakAlert) + '"' + dis + '></label>' +
       '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + pauseHTML(w) + '</form>' +
-      '<div class="card" id="bk-abo"><div class="card-h"><h3>👤 Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
+      '<div class="card" id="bk-abo"><div class="card-h"><h3>' + ico('user') + 'Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
       (BK.PWA ? BK.PWA.carte() : '') +
-      '<div class="card"><div class="card-h"><h3>💾 Tes données</h3></div>' +
+      '<div class="card"><div class="card-h"><h3>' + ico('data') + 'Tes données</h3></div>' +
       '<p class="hint">' + esc(donnees) + '</p>' +
       '<div class="row-btns">' +
-      '<button class="btn btn-ghost btn-sm" data-act="export-json">⬇ Sauvegarde (JSON)</button>' +
-      '<button class="btn btn-ghost btn-sm" data-act="export-csv">⬇ Export CSV (Excel)</button>' +
-      (w ? '<button class="btn btn-ghost btn-sm" data-act="import">⬆ Importer (Excel, CSV, JSON)</button>' : '') +
+      '<button class="btn btn-ghost btn-sm" data-act="export-json">' + ico('download') + 'Sauvegarde (JSON)</button>' +
+      '<button class="btn btn-ghost btn-sm" data-act="export-csv">' + ico('file') + 'Export CSV (Excel)</button>' +
+      (w ? '<button class="btn btn-ghost btn-sm" data-act="import">' + ico('upload') + 'Importer (Excel, CSV, JSON)</button>' : '') +
       (w ? '<button class="btn btn-danger btn-sm" data-act="reset">Tout effacer</button>' : '') +
       '</div><p class="hint">L\'import lit les classeurs Excel (.xlsx), les fichiers CSV (Excel, Google Sheets, autres outils de suivi) et les sauvegardes JSON de ce site, ancienne version comprise. ' +
       'Les colonnes sont reconnues toutes seules et tu vérifies avant d\'importer. Le fichier est lu sur ton appareil\u00a0: seuls les paris sont enregistrés, comme ceux que tu saisis.</p></div>' +
-      '<div class="card rg"><div class="card-h"><h3>Jouer reste un jeu</h3></div>' +
+      '<div class="card rg"><div class="card-h"><h3>' + ico('info') + 'Jouer reste un jeu</h3></div>' +
       '<p>Ce site t\'aide à suivre tes paris ; il ne prédit rien. Aucune analyse ne garantit un gain, et une bonne période peut être suivie d\'une mauvaise. ' +
       'Ne mise que ce que tu peux te permettre de perdre. Besoin d\'en parler ? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a> — 09 74 75 13 13 (appel non surtaxé).</p></div>';
   }
@@ -903,7 +964,7 @@
   }
 
   BK.UI = {
-    toast: toast, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
+    toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,

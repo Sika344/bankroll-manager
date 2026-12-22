@@ -15,8 +15,8 @@
   'use strict';
   var U = BK.U, ST = BK.Stats;
   var W = 1080, H = 1350, M = 72;
-  var C = { fond: '#0a0a0c', carte: '#121216', bord: '#26262c', txt: '#e8e8ea', txt2: '#9a9aa4', txt3: '#6b6b75', em: '#4ade80', red: '#f87171', amber: '#fbbf24' };
-  var SANS = "Satoshi, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  var C = { fond: '#07070a', carte: '#121217', bord: '#26262e', txt: '#f2f2f4', txt2: '#9e9eaa', txt3: '#7d7d89', em: '#4ade80', red: '#f87171', amber: '#fbbf24' };
+  var SANS = "'Inter Tight', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var PERIODES = [['mois', 'Ce mois-ci'], ['mois-1', 'Mois dernier'], ['annee', 'Cette année'], ['tout', 'Depuis le début']];
   var DECIDES = ['won', 'lost', 'halfwon', 'halflost'];
@@ -207,7 +207,7 @@
   /* ── Fenêtre de partage ───────────────────────────────────────────────── */
   function polices() {
     if (!document.fonts || !document.fonts.load) return Promise.resolve();
-    var p = Promise.all(['500', '600', '700', '800'].map(function (w) { return document.fonts.load(w + ' 40px Satoshi').catch(function () {}); }));
+    var p = Promise.all(['500', '600', '700', '800', '900'].map(function (w) { return document.fonts.load(w + ' 40px "Inter Tight"').catch(function () {}); }));
     return Promise.race([p, new Promise(function (r) { setTimeout(r, 1500); })]);
   }
   function nomFichier(d) { return 'bilan-' + (d.k === 'tout' ? 'complet' : d.nom.toLowerCase().replace(/\s+/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '')) + '.png'; }
