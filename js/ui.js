@@ -332,7 +332,7 @@
         '<span class="ens-n">' + esc(b.nom) + '<em>' + g.nSettled + ' réglé' + (g.nSettled > 1 ? 's' : '') + (g.nPending ? ' · ' + g.nPending + ' en cours' : '') + '</em></span>' +
         '<b class="mono">' + money(g.bankroll) + '</b>' +
         '<span class="mono ' + U.cls(g.profit) + '">' + smoney(g.profit) + '</span>' +
-        '<span class="mono ' + (g.yield == null ? 'dim' : U.cls(g.yield)) + '">' + (g.yield == null ? '—' : U.pct(g.yield)) + '</span></button>';
+        '<span class="mono ' + (g.yield == null ? 'dim' : U.pcls(g.yield)) + '">' + (g.yield == null ? '—' : U.pct(g.yield)) + '</span></button>';
     }).join('');
     return '<div class="card ens"><div class="card-h"><h3>' + ico('layers') + 'Mes bankrolls</h3><span class="hint">touche une bankroll pour l\'afficher</span></div>' +
       '<div class="ens-t"><div class="ens-l ens-th"><span>Bankroll</span><span>Actuelle</span><span>Profit</span><span>Yield</span></div>' + rows + '</div></div>';
@@ -390,17 +390,17 @@
     var st = g.streaks, sGagne = function (n) { return n + ' gagné' + (n > 1 ? 's' : ''); }, sPerdu = function (n) { return n + ' perdu' + (n > 1 ? 's' : ''); };
     // L'essentiel d'abord ; le reste replié sous « Plus de chiffres ».
     var k = [
-      kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), 'sur ' + money(g.staked, 0) + ' misés', U.cls(g.yield || 0)),
+      kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), 'sur ' + money(g.staked, 0) + ' misés', U.pcls(g.yield)),
       kpi('Réussite', g.nDecided < ST.MIN_PCT ? (g.nDecided ? g.nWon + '/' + g.nDecided : '—') : U.fr(g.winrate, 1) + ' %', g.nWon + ' gagné' + (g.nWon > 1 ? 's' : '') + ' sur ' + g.nDecided, ''),
       kpi('Cote moyenne', g.avgOdds ? U.odds(g.avgOdds) : '—', nRegles(g.nSettled), ''),
       kpi('Série en cours', st.type ? (st.type === 'W' ? sGagne : sPerdu)(st.current) : '—', st.type === 'L' ? 'pire série : ' + st.bestLoss : 'meilleure série : ' + st.bestWin, st.type === 'W' ? 'pos' : st.type === 'L' ? 'neg' : '')
     ];
     var plus = [
       kpi('Drawdown max', g.maxDD.value > 0 ? '−' + money(g.maxDD.value, 0) : '—', g.maxDD.value > 0 ? '−' + U.fr(g.maxDD.pct, 1) + ' % depuis le plus haut' : 'aucune baisse', g.maxDD.value > 0 ? 'neg' : ''),
-      kpi('CLV', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', g.clvN ? 'clôture battue ' + (g.clvN >= ST.MIN_PCT ? U.fr(g.clvBeat, 0) + ' %' : g.clvN + ' pari(s)') : 'cote obtenue vs clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '')
+      kpi('CLV', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', g.clvN ? 'clôture battue ' + (g.clvN >= ST.MIN_PCT ? U.fr(g.clvBeat, 0) + ' %' : g.clvN + ' pari(s)') : 'cote obtenue vs clôture', g.clvN >= ST.MIN_PCT ? U.pcls(g.clvAvg) : '')
     ];
     if (showMu) {
-      plus.push(kpi('Value MatchUp suivie', mv ? (mv.brut ? mv.won + '/' + mv.decided : U.pct(mv.yield)) : '—', mv ? mv.n + ' pari' + (mv.n > 1 ? 's' : '') + (mv.brut ? '' : ' · yield') : 'paris dans le sens d\'un signal', mv && !mv.brut ? U.cls(mv.yield) : ''));
+      plus.push(kpi('Value MatchUp suivie', mv ? (mv.brut ? mv.won + '/' + mv.decided : U.pct(mv.yield)) : '—', mv ? mv.n + ' pari' + (mv.n > 1 ? 's' : '') + (mv.brut ? '' : ' · yield') : 'paris dans le sens d\'un signal', mv && !mv.brut ? U.pcls(mv.yield) : ''));
       plus.push(kpi('Réglés tout seuls', String(g.nAuto), 'à partir des scores MatchUp', ''));
     } else {
       plus.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
@@ -703,7 +703,7 @@
     var max = Math.max.apply(null, rows.map(function (r) { return Math.abs(r.profit); }).concat([1]));
     return rows.map(function (r) {
       var y = r.brut ? '<span class="dim" title="Moins de ' + ST.MIN_PCT + ' paris : pas de pourcentage">' + r.won + '/' + r.decided + '</span>'
-        : '<span class="' + U.cls(r.yield) + (r.fragile ? ' fragile' : '') + '" title="' + (r.fragile ? 'Moins de ' + ST.FRAGILE + ' paris : à prendre avec prudence' : '') + '">' + U.pct(r.yield) + '</span>';
+        : '<span class="' + U.pcls(r.yield) + (r.fragile ? ' fragile' : '') + '" title="' + (r.fragile ? 'Moins de ' + ST.FRAGILE + ' paris : à prendre avec prudence' : '') + '">' + U.pct(r.yield) + '</span>';
       var w = Math.round(Math.abs(r.profit) / max * 100);
       return '<div class="srow' + (r.brut ? ' brut' : '') + '"><div class="srow-k">' + esc(r.key) + '</div>' +
         '<div class="srow-n mono">' + r.n + '</div>' +
@@ -789,13 +789,14 @@
     } else {
       p.innerHTML = '<div class="kpis">' +
         kpi('Profit', smoney(g.profit), money(g.staked, 0) + ' misés', U.cls(g.profit)) +
-        kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), g.nSettled + ' paris', U.cls(g.yield || 0)) +
+        kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), g.nSettled + ' paris', U.pcls(g.yield)) +
         kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', '') +
         kpi('Espérance / pari', smoney(g.evPerBet), 'écart-type ' + money(g.stdDev), U.cls(g.evPerBet)) +
         kpi('Mise moyenne', money(g.avgStake), g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', '') +
-        kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', 'pos') +
-        kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', 'neg') +
-        kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
+        // La couleur suit le montant : un « pire pari » encore gagnant reste vert.
+        kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', g.best ? U.cls(ST.betProfit(g.best)) : '') +
+        kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', g.worst ? U.cls(ST.betProfit(g.worst)) : '') +
+        kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.pcls(g.clvAvg) : '') +
         '</div>' + favCard(S) + discCard(S);
     }
   }
@@ -832,32 +833,55 @@
   var favSport = null;
   var FEM = ['Équipe', 'Paire', 'Compétition', 'Course', 'Organisation'];
   function prefere(nom) { return nom + (FEM.indexOf(nom) !== -1 ? ' préférée' : ' préféré'); }
+  /** « ton équipe préférée », « ta compétition préférée », « ton tournoi préféré ». */
+  function tonPrefere(nom) {
+    var f = FEM.indexOf(nom) !== -1;
+    return (f && !/^[aeiouéèêh]/i.test(nom) ? 'ta ' : 'ton ') + nom.toLowerCase() + (f ? ' préférée' : ' préféré');
+  }
+  // Les grands sports sont toujours au choix, joués ou pas : un compte tout tennis
+  // voit aussi où iront ses préférés foot, basket ou rugby.
+  var FAV_BASE = ['Football', 'Tennis', 'Basketball', 'Rugby'];
+  function favSports(S) {
+    var joues = ST.split(S, 'sport').filter(function (r) { return r.key !== BK.Sports.MULTI; });
+    var vus = joues.map(function (r) { return r.key; });
+    return joues.concat(FAV_BASE.filter(function (k) { return vus.indexOf(k) === -1; }).map(function (k) { return { key: k, n: 0, vide: true }; }));
+  }
   function favCard(S) {
-    var sports = ST.split(S, 'sport').filter(function (r) { return r.key !== BK.Sports.MULTI; });
-    if (!sports.length) return '';
+    var sports = favSports(S);
+    if (!sports.length || sports[0].vide) return '';
     if (!sports.some(function (r) { return r.key === favSport; })) favSport = sports[0].key;
     return '<div class="card favc"><div class="card-h"><h3>' + ico('star') + 'Tes préférés</h3><span class="hint">sport par sport</span></div>' +
-      (sports.length > 1 ? '<div class="tabs2" role="group" aria-label="Sport">' + sports.map(function (r) {
-        return '<button type="button" data-act="favsport" data-sport="' + esc(r.key) + '" aria-pressed="' + (r.key === favSport) + '">' + BK.Sports.icon(r.key) + ' ' + esc(r.key) + '</button>';
-      }).join('') + '</div>' : '') +
+      '<div class="tabs2" role="group" aria-label="Sport">' + sports.map(function (r) {
+        return '<button type="button" data-act="favsport" data-sport="' + esc(r.key) + '" aria-pressed="' + (r.key === favSport) + '"' +
+          (r.vide ? ' class="vide" title="Pas encore de pari réglé en ' + esc(r.key) + '"' : '') + '>' + BK.Sports.icon(r.key) + ' ' + esc(r.key) + '</button>';
+      }).join('') + '</div>' +
       '<div data-z="fav">' + favBody(S, sports.filter(function (r) { return r.key === favSport; })[0]) + '</div>' +
       '<p class="hint">Sur tes paris simples réglés (un combiné mélange plusieurs matchs). Touche un nom pour retrouver ses paris dans l\'historique.</p></div>';
   }
   function favBody(S, r) {
-    var sp = r.key, I = BK.Sports.info(sp), f = ST.favorites(S, sp);
+    var sp = r.key, I = BK.Sports.info(sp);
+    if (r.vide) {
+      return '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span><span>pas encore de pari réglé</span></div>' +
+        '<p class="emptyline">Dès 2 paris simples réglés sur le même nom, tu verras ici ' + tonPrefere(I.side) + ', ' + tonPrefere(I.compName) +
+        ', ton pari et ton bookmaker préférés.' + (writable() ? ' <button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button>' : '') + '</p>';
+    }
+    var f = ST.favorites(S, sp);
     var tete = '<div class="fav-h"><span class="fav-sp">' + BK.Sports.icon(sp) + ' ' + esc(sp) + '</span>' +
       '<span>' + r.n + ' pari' + (r.n > 1 ? 's' : '') + '</span>' +
       '<span class="mono ' + U.cls(r.profit) + '">' + smoney(r.profit) + '</span>' +
-      (r.brut ? '' : '<span>yield <b class="mono ' + U.cls(r.yield) + (r.fragile ? ' fragile' : '') + '">' + U.pct(r.yield) + '</b></span>') + '</div>';
-    // [libellé, groupe, lien vers ses paris dans l'historique : par recherche (q) ou par bookmaker (book)]
+      (r.brut ? '' : '<span>yield <b class="mono ' + U.pcls(r.yield) + (r.fragile ? ' fragile' : '') + '">' + U.pct(r.yield) + '</b></span>') + '</div>';
+    // Le préféré qui est aussi celui qui rapporte (ou coûte) le plus : dit sur sa case, pas en double.
+    var top = f.who.top;
+    var marque = top && f.who.best && f.who.best.key === top.key ? ['te rapporte le plus', 'pos']
+      : top && f.who.worst && f.who.worst.key === top.key ? ['te coûte le plus', 'neg'] : null;
+    // [libellé, groupe, lien vers ses paris dans l'historique : par recherche (q) ou par bookmaker (book), marque]
     var cases = [
-      [prefere(I.side), f.who.top, 'q'],
+      [prefere(I.side), f.who.top, 'q', marque],
       [prefere(I.compName), f.comp.top, 'q'],
       ['Pari préféré', f.market.top, null],
       ['Bookmaker préféré', f.book.top, 'book'],
-      // Déjà dit par la première case si c'est le même nom.
-      ['Te rapporte le plus', f.who.best && (!f.who.top || f.who.best.key !== f.who.top.key) ? f.who.best : null, 'q'],
-      ['Te coûte le plus', f.who.worst && (!f.who.top || f.who.worst.key !== f.who.top.key) ? f.who.worst : null, 'q']
+      ['Te rapporte le plus', f.who.best && (!top || f.who.best.key !== top.key) ? f.who.best : null, 'q'],
+      ['Te coûte le plus', f.who.worst && (!top || f.who.worst.key !== top.key) ? f.who.worst : null, 'q']
     ].filter(function (c) { return c[1]; });
     if (!cases.length) {
       return tete + '<p class="emptyline">' + (f.n
@@ -866,7 +890,7 @@
     }
     return tete + '<div class="fav-g">' + cases.map(function (c) {
       var g = c[1], lien = c[2] === 'q' ? ' data-q="' + esc(g.key) + '" data-sport="' + esc(sp) + '"' : c[2] === 'book' ? ' data-book="' + esc(g.key) + '" data-sport="' + esc(sp) + '"' : '';
-      var corps = '<span class="fav-l">' + esc(c[0]) + '</span><b class="fav-v">' + esc(g.key) + '</b>' +
+      var corps = '<span class="fav-l">' + esc(c[0]) + (c[3] ? '<span class="fav-tag ' + c[3][1] + '"><span class="fav-dot"> · </span>' + c[3][0] + '</span>' : '') + '</span><b class="fav-v">' + esc(g.key) + '</b>' +
         '<span class="fav-s"><span class="fav-n">' + g.n + ' paris</span><span class="fav-sep"> · </span><span class="fav-p mono ' + U.cls(g.profit) + '">' + smoney(g.profit, 0) + '</span></span>';
       return lien ? '<button type="button" class="fav" data-act="hfind"' + lien + ' title="Voir ces paris dans l\'historique">' + corps + ico('chev') + '</button>'
         : '<div class="fav">' + corps + '</div>';
@@ -875,7 +899,7 @@
   function setFavSport(sp) {
     favSport = sp;
     var z = $('v-ana'), S = BK.Store.vue(); if (!z) return;
-    var r = ST.split(S, 'sport').filter(function (x) { return x.key === sp; })[0], box = z.querySelector('[data-z=fav]');
+    var r = favSports(S).filter(function (x) { return x.key === sp; })[0], box = z.querySelector('[data-z=fav]');
     if (!r || !box) return;
     z.querySelectorAll('[data-act=favsport]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sport === sp)); });
     box.innerHTML = favBody(S, r);

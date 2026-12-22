@@ -367,7 +367,7 @@
       var p = U.num(F('estimatedProb') && F('estimatedProb').value);
       if (p > 0 && p < 100 && tot > 1) {
         var e = (p / 100 * tot - 1) * 100, kelly = Math.max(0, (p / 100 * tot - 1) / (tot - 1) * 100);
-        parts.push('ton edge <b class="' + U.cls(e) + '">' + U.pct(e) + '</b> · Kelly ' + U.fr(kelly, 1) + ' %');
+        parts.push('ton edge <b class="' + U.pcls(e) + '">' + U.pct(e) + '</b> · Kelly ' + U.fr(kelly, 1) + ' %');
       }
       var warn = '';
       if (so && !fbOn && stake > so.solde + 0.004) {

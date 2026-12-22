@@ -427,6 +427,8 @@ essai('tes préférés : par sport, sur les paris simples réglés ; camp joué,
   assert.equal(C({ event: 'Lakers vs Celtics', mk: { type: 'hcp', side: 'A', line: -4.5 } }), 'Lakers');
   assert.equal(C({ event: 'Lakers - Celtics', mk: { type: 'total', ou: 'over', line: 220.5 } }), null);
   assert.equal(C({ event: 'Grand Prix de Monaco', mk: { type: 'winner', side: 'A' } }), null);
+  // Couleur d'un pourcentage : celle de ce qui s'affiche (« 0,0 % » ni vert ni rouge).
+  assert.deepEqual([-0.04, -0.06, 0.04, 0.06, null].map(v => BK.U.pcls(v)), ['flat', 'neg', 'flat', 'pos', 'flat']);
   // Le mot de chaque sport pour sa compétition.
   assert.deepEqual(['Tennis', 'Football', 'MMA', 'F1'].map(x => BK.Sports.info(x).compName), ['Tournoi', 'Compétition', 'Organisation', 'Course']);
 });

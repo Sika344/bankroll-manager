@@ -51,6 +51,8 @@
   function odds(v) { return v ? Number(v).toFixed(2).replace('.', ',') : '—'; }
   function fr(v, dec) { return v == null || !isFinite(v) ? '—' : Number(v).toFixed(dec == null ? 1 : dec).replace('.', ','); }
   function cls(v) { return v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : 'flat'; }
+  /** Couleur d'un pourcentage d'après ce qui s'affiche : « 0,0 % » n'est ni vert ni rouge. */
+  function pcls(v, dec) { return v == null || !isFinite(v) ? 'flat' : cls(+v.toFixed(dec == null ? 1 : dec)); }
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function isoLocal(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -119,7 +121,7 @@
 
   BK.U = {
     esc: esc, uid: uid, num: num, money: money, signMoney: signMoney, pct: pct, odds: odds, fr: fr,
-    cls: cls, today: today, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
+    cls: cls, pcls: pcls, today: today, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
     normName: normName, lastName: lastName, BOOKS: BOOKS, books: books, SPORTS: SPORTS, STATUS: STATUS
   };
 })(window.BK = window.BK || {});

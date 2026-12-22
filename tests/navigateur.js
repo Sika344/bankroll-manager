@@ -687,6 +687,22 @@ scenario('programme tous sports : une cote touchée, le ticket prêt, la cote su
   // Analyse : le pari compte dans la CLV, sans cote de clôture tapée.
   await onglet(page, 'ana');
   await voir(page, '1 pari avec clôture', '#v-ana');
+  // Tes préférés avec un seul sport joué : le choix du sport quand même, les grands sports pas encore joués en pointillé.
+  const pastilles = () => page.$$eval('#v-ana [data-act=favsport]', b => b.map(x => x.dataset.sport + (x.classList.contains('vide') ? ' (vide)' : '') + (x.getAttribute('aria-pressed') === 'true' ? ' ✓' : '')));
+  assert.deepEqual(await pastilles(), ['Football ✓', 'Tennis (vide)', 'Basketball (vide)', 'Rugby (vide)']);
+  await voir(page, 'il faut au moins 2 paris simples réglés sur le même nom', '#v-ana .favc');
+  await page.click('#v-ana [data-act=favsport][data-sport=Tennis]');
+  assert.deepEqual(await pastilles(), ['Football', 'Tennis (vide) ✓', 'Basketball (vide)', 'Rugby (vide)']);
+  await voir(page, 'pas encore de pari réglé', '#v-ana .favc');
+  // Un seul pari, gagnant : le « pire pari » est un gain, donc vert.
+  assert.deepEqual(await page.$$eval('#v-ana .kpi', k => k.filter(x => /^(Meilleur|Pire) pari$/i.test(x.querySelector('.kpi-l').innerText.trim()))
+    .map(x => x.querySelector('.kpi-v').innerText.trim().replace(/\s+/g, ' ') + ' ' + (x.querySelector('.kpi-v').classList.contains('pos') ? 'vert' : x.querySelector('.kpi-v').classList.contains('neg') ? 'rouge' : 'neutre'))), ['+17 € vert', '+17 € vert']);
+  await voir(page, 'tu verras ici ton joueur préféré, ton tournoi préféré, ton pari et ton bookmaker préférés', '#v-ana .favc');
+  await page.click('#v-ana .favc [data-act=go][data-view=add]');
+  await page.waitForSelector('#v-add:not([hidden])');
+  await onglet(page, 'ana');
+  await page.click('#v-ana [data-act=favsport][data-sport=Basketball]');
+  await voir(page, 'ton équipe préférée, ta compétition préférée', '#v-ana .favc');
 });
 
 scenario('programme tous sports : match commencé (live, cote tapée), report suivi, prolongation possible → à vérifier', async ({ page, monde }) => {
@@ -1513,10 +1529,11 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   assert.deepEqual(await page.$$eval('#v-ana [data-act=favsport]', b => b.map(x => x.dataset.sport)), ['Football', 'Tennis', 'Basketball', 'Rugby', 'Hockey', 'MMA']);
   // Sur téléphone, une ligne par préféré : le « · » entre nombre et montant n'y est pas.
   const fav = async () => texte(page, '#v-ana [data-z=fav]');
-  assert.match(await fav(), /Équipe préférée Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
+  // PSG est le préféré et celui qui rapporte le plus : dit sur sa case, pas en double.
+  assert.match(await fav(), /Équipe préférée (?:· )?te rapporte le plus Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
   assert.match(await fav(), /Compétition préférée Ligue 1 8 paris/i);
   assert.match(await fav(), /Te coûte le plus Real Madrid 2 paris (?:· )?−25 €/i);
-  assert.doesNotMatch(await fav(), /Te rapporte le plus/i, 'pas deux fois le même nom (PSG est déjà le préféré)');
+  assert.equal(await page.$$eval('#v-ana .fav-l', x => x.filter(e => /^Te rapporte le plus$/i.test(e.innerText.trim())).length), 0, 'pas deux fois le même nom (PSG est déjà le préféré)');
   await capture(page, '56-exemple-preferes', '#v-ana .favc');
   await page.click('#v-ana [data-act=favsport][data-sport=Tennis]');
   assert.match(await fav(), /Joueur préféré Jannik Sinner 2 paris/i);
