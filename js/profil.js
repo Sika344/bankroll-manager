@@ -66,19 +66,23 @@
    * Les groupes de paris qui sortent du lot : [{dim, quoi, nom, n, profit, yield, sur, t}].
    * t : yield rapporté à son incertitude (2 et plus : au-delà de la chance, 19 fois sur 20).
    * Un groupe qui réunit presque tous les paris n'apprend rien : il est laissé de côté.
+   * min : le nombre de paris qu'il faut, {point, nom} (le rapport d'un mois se contente de moins).
    */
-  function groupes(state, mu) {
-    var regles = state.bets.filter(ST.isSettled), out = [];
-    function ajouter(dim, quoi, nom, l, min) {
+  function groupes(state, mu, min) {
+    var regles = state.bets.filter(ST.isSettled), out = [], MP = min && min.point || MIN_POINT, MN = min && min.nom || MIN_NOM;
+    function ajouter(dim, quoi, nom, l, min, sport) {
       if (l.length < min || l.length > regles.length * 0.85) return;
       var g = ST.groupe(nom), r = [];
-      l.forEach(function (b) { ST.compter(g, b); var m = ST.realStake(b); if (m > 0) r.push([ST.betProfit(b), m]); });
+      l.forEach(function (b) { ST.compter(g, b); var m = ST.realStake(b); if (m > 0) r.push([ST.betProfit(b), m, ST.oddsOf(b)]); });
       ST.decorate(g);
       if (g.yield == null || r.length < 5) return;
-      // Incertitude du yield affiché (gains / mises) : l'écart de chaque pari à ce yield, pesé par sa mise.
+      // Incertitude du yield affiché (gains / mises) : l'écart de chaque pari à ce yield, pesé par sa mise ; jamais moins que
+      // ce que des paris à ces cotes varient par nature (cinq gagnés sur cinq ne sont pas une certitude).
       var mises = r.reduce(function (a, x) { return a + x[1]; }, 0), y = r.reduce(function (a, x) { return a + x[0]; }, 0) / mises;
-      var se = Math.sqrt(r.reduce(function (a, x) { var e = x[0] - y * x[1]; return a + e * e; }, 0) * r.length / (r.length - 1)) / mises, t = se > 0 ? y / se : 0;
-      out.push({ dim: dim, quoi: quoi, nom: nom, n: g.n, profit: g.profit, yield: g.yield, won: g.won, decided: g.decided, t: t, sur: Math.abs(t) >= 1.96 });
+      var se = Math.sqrt(r.reduce(function (a, x) { var e = x[0] - y * x[1]; return a + e * e; }, 0) * r.length / (r.length - 1)) / mises;
+      se = Math.max(se, Math.sqrt(r.reduce(function (a, x) { return a + x[1] * x[1] * Math.max(0, x[2] - 1); }, 0)) / mises);
+      var t = se > 0 ? y / se : 0;
+      out.push({ dim: dim, quoi: quoi, nom: nom, n: g.n, profit: g.profit, yield: g.yield, won: g.won, decided: g.decided, sport: sport || null, t: t, sur: Math.abs(t) >= 1.96 && r.length >= MIN_POINT });
     }
     OU.forEach(function (d) {
       if (d[2] && !mu) return;
@@ -86,7 +90,7 @@
       regles.forEach(function (b) {
         ST.cles(b, d[0]).forEach(function (k) { if (VIDES.indexOf(k) === -1) (par[k] = par[k] || []).push(b); });
       });
-      Object.keys(par).forEach(function (k) { ajouter(d[0], d[1], k, par[k], MIN_POINT); });
+      Object.keys(par).forEach(function (k) { ajouter(d[0], d[1], k, par[k], MP); });
     });
     // Les camps joués, un par un : « Sinner », « PSG »…
     var noms = {};
@@ -96,7 +100,7 @@
       var k = BK.Sports.ofSel(s, b) + '|' + U.normName(c);
       (noms[k] = noms[k] || { nom: c, sport: BK.Sports.ofSel(s, b), l: [] }).l.push(b);
     });
-    Object.keys(noms).forEach(function (k) { ajouter('camp', BK.Sports.info(noms[k].sport).side, noms[k].nom, noms[k].l, MIN_NOM); });
+    Object.keys(noms).forEach(function (k) { ajouter('camp', BK.Sports.info(noms[k].sport).side, noms[k].nom, noms[k].l, MN, noms[k].sport); });
     return out;
   }
   /** Les meilleurs (signe 1) ou les pires (signe −1), un seul par famille, les plus sûrs d'abord ; un écart minuscule n'en est pas un. */

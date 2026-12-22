@@ -207,7 +207,7 @@
     if (r.length < 20) return null;
     var m = r.reduce(function (a, x) { return a + x; }, 0) / r.length;
     var v = r.reduce(function (a, x) { return a + (x - m) * (x - m); }, 0) / (r.length - 1);
-    return 1.96 * Math.sqrt(v / r.length) * 100;
+    return v > 0 ? 1.96 * Math.sqrt(v / r.length) * 100 : null;
   }
 
   /* ── Alertes à la saisie ──────────────────────────────────────────────── */
@@ -290,13 +290,13 @@
    * {n, note, lignes : [{k, titre, mal (le même, dit comme un point à surveiller), note, poids, dit}],
    *  manque : ce qui l'enrichirait}, ou null sous 15 paris.
    */
-  function indice(state) {
-    var d = ST.discipline(state), bets = state.bets, out = [], manque = [];
+  function indice(state, somme) {
+    var d = ST.discipline(state), bets = state.bets, out = [], manque = [], argent = somme || money;
     if (d.n < MIN_INDICE) return null;
     var mises = ST.enOrdre(bets).map(ST.realStake), tri = mises.slice().sort(function (a, b) { return a - b; }), med = tri[Math.floor(tri.length / 2)];
     var fortes = mises.filter(function (m) { return m > 3 * med + 1e-9; }).length;
     out.push({ k: 'mises', titre: 'Mises régulières', mal: 'Des mises irrégulières', note: borne(100 - 400 * fortes / mises.length), poids: 2,
-      dit: fortes ? pl(fortes, 'mise') + ' à plus de 3 fois ta mise habituelle (' + money(med) + ')' : 'aucune mise à plus de 3 fois ta mise habituelle (' + money(med) + ')' });
+      dit: fortes ? pl(fortes, 'mise') + ' à plus de 3 fois ta mise habituelle (' + argent(med) + ')' : 'aucune mise à plus de 3 fois ta mise habituelle (' + argent(med) + ')' });
     if (d.nApresPerte >= 5) out.push({ k: 'refaire', titre: 'Sang-froid après une perte', mal: 'Tu doubles après une perte', note: borne(100 - 500 * d.hausses / d.nApresPerte), poids: 2,
       dit: d.hausses ? pl(d.hausses, 'mise doublée', 'mises doublées') + ' ou plus juste après une perte, sur ' + d.nApresPerte : 'jamais de mise doublée juste après une perte' });
     if (d.limite && d.nAvecPct >= 5) out.push({ k: 'limite', titre: 'Limite par pari', mal: 'Limite par pari dépassée', note: borne(100 - 300 * d.horsLimite / d.nAvecPct), poids: 2,
@@ -415,6 +415,13 @@
       });
     });
     return Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 200);
+  }
+  /** Tapé tout en minuscules : écrit comme dans tes paris, sinon avec ses majuscules (« zverev » → « Zverev », « om » → « OM »). */
+  function nomPropre(t) {
+    var n = String(t || '').trim().replace(/\s+/g, ' ');
+    if (!n || n !== n.toLowerCase()) return n;
+    var connu = nomsJoues().filter(function (x) { return x.toLowerCase() === n; })[0];
+    return connu || (n.length <= 3 ? n.toUpperCase() : n.replace(/(^|[\s\-'’])([^\s\-'’])/g, function (_, a, b) { return a + b.toUpperCase(); }));
   }
   function sportFrequent() { var r = ST.split(S.state, 'sport')[0]; return r && BK.Sports.canon(r.key) && r.key !== BK.Sports.MULTI ? r.key : ''; }
 
@@ -575,9 +582,10 @@
     if (q !== 'noir' && q !== 'strat') return false;
     function val(n) { var x = f.querySelector('[name="' + n + '"]'); return !x ? null : x.type === 'checkbox' ? x.checked : x.value; }
     if (q === 'noir') {
-      var nom = String(val('nom') || '').trim(), sport = val('sport') || null, id = val('id') || null;
+      var nom = nomPropre(val('nom')), sport = val('sport') || null, id = val('id') || null;
       // Déjà dans la liste : on complète sa fiche au lieu d'en créer une deuxième.
       var deja = !id && noirs().filter(function (x) { return (x.sport || null) === sport && mots(x.nom).join(' ') === mots(nom).join(' '); })[0];
+      if (deja) nom = deja.nom;
       S.saveFiche({ id: id || (deja && deja.id) || null, type: 'noir', nom: nom, sport: sport, min: val('min'), note: val('note') });
       ui().toast(id ? 'Enregistré ✓' : nom + ' est sur ta black list ✓', 'ok');
       ouvrirNoir();
@@ -604,7 +612,7 @@
   BK.Regles = {
     noirs: noirs, noirDe: noirDe, bilanNoir: bilanNoir, suggestions: suggestions, memeNom: memeNom,
     strats: strats, stratDe: stratDe, tags: tags, regles: regles, ecarts: ecarts, respecte: respecte, bilanTag: bilanTag, marge: marge, aRegles: aRegles,
-    alertes: alertes, champTags: champTags, champJournal: champJournal, rangee: rangee, repondre: repondre,
+    alertes: alertes, nomPropre: nomPropre, champTags: champTags, champJournal: champJournal, rangee: rangee, repondre: repondre,
     indice: indice, verdict: verdict, tendances: tendances, onglet: onglet, anneau: anneau,
     ouvrirNoir: ouvrirNoir, ouvrirStrats: ouvrirStrats, voirTag: voirTag,
     onClick: onClick, onSubmit: onSubmit, onChange: onChange, MIN_INDICE: MIN_INDICE

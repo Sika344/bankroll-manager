@@ -465,7 +465,7 @@
     if (g.units != null) plus.push(kpi('En unités', (g.units > 0 ? '+' : g.units < 0 ? '−' : '') + U.fr(Math.abs(g.units), 1) + ' u', '1 u = ' + money(ST.unite(S)) + (s.unitMode === 'pct' ? ' (' + U.fr(s.unitPct, 1) + ' % de ta bankroll)' : ''), U.pcls(g.units, 1)));
     var tout = g.curve, courbe = tout.length >= 2, partage = !!BK.Bilan && g.nSettled >= ST.MIN_PCT;
     var cp = COURBE.filter(function (c) { return c[0] === courbeP; })[0], per = ST.courbeDepuis(tout, courbeP ? +courbeP : null), pts = per.pts;
-    z.innerHTML = alerts(gTous) + (BK.PWA && writable() ? BK.PWA.rappel(St.state.bets.length) : '') +
+    z.innerHTML = alerts(gTous) + (BK.PWA && writable() ? BK.PWA.rappel(St.state.bets.length) : '') + (BK.Rapport ? BK.Rapport.rappel(S) : '') +
       // Ordre du texte : nom, montant, « Départ … » (lu tel quel par les lecteurs d'écran) ; le bouton Partager, placé en haut à droite, vient en dernier.
       '<section class="hero' + (partage ? ' sh' : '') + '" aria-label="Ta bankroll">' +
       '<div class="hero-main"><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div>' +

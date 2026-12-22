@@ -2415,7 +2415,7 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
     for (const v of ['dash', 'add', 'hist', 'ana', 'set']) {
       await onglet(page, v);
       if (v === 'ana' && await page.locator('#v-ana [data-act=anav]').count()) {
-        for (const t of ['resume', 'cal', 'cuts', 'mu']) { await sousOnglet(page, t); await verifier(quoi + ', analyse ' + t); }
+        for (const t of ['resume', 'profil', 'disc', 'cal', 'cuts', 'mu']) { await sousOnglet(page, t); await verifier(quoi + ', analyse ' + t); }
         await sousOnglet(page, 'resume');
       } else if (v === 'hist' && await page.locator('#v-hist [role=tab]').count()) {
         for (const t of ['cours', 'fini']) { await sousHist(page, t); await verifier(quoi + ', historique ' + t); }
@@ -2610,6 +2610,9 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
       '  · ' + k + '\n      (' + ou.length + ' écran(s), dont : ' + ou.slice(0, 3).join(' ; ') + ')').join('\n'));
   }
 });
+
+/* ── Calculateur, black list, stratégies, journal, profil ───────────────── */
+require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, debordements });
 
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, debordements });

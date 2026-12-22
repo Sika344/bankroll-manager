@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -1832,6 +1832,8 @@ essai('black list : le bon nom et lui seul, une cote minimale, et les paris pris
   assert.deepEqual(brut(de({ sport: 'Football', event: 'Paris Saint-Germain - Lyon', mk: { type: 'res', side: 'A' }, odds: 1.4 })), ['PSG', false], 'surnom d\'une équipe');
   assert.equal(de({ sport: 'Football', event: 'Paris FC - Lyon', mk: { type: 'res', side: 'A' }, odds: 1.4 }), null);
   assert.equal(de({ sport: 'Football', event: 'Paris Saint-Germain - Lyon', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.7 }), null, 'un total ne joue aucun camp');
+  // Tapé en minuscules : écrit proprement, ou comme dans les paris déjà pris.
+  assert.deepEqual(['zverev', 'real madrid', 'om', 'jean-luc d\'arc', 'de Minaur'].map(R.nomPropre), ['Zverev', 'Real Madrid', 'OM', 'Jean-Luc D\'Arc', 'de Minaur']);
   // Prénoms : l'initiale doit être la bonne.
   assert.equal(R.memeNom('Mischa Zverev', 'Alexander Zverev', 'Tennis'), false);
   assert.equal(R.memeNom('A. Zverev', 'Alexander Zverev', 'Tennis'), true);
@@ -1943,8 +1945,107 @@ essai('profil : rien sous 15 paris réglés ; le type suit la façon de jouer ; 
   BK.Profil.groupes(S.state, false).forEach(g => assert.ok(Math.abs(g.yield) < 1e-9 || Math.sign(g.t) === Math.sign(g.yield), g.nom));
   const mixte = profil(serie(30, i => ({ st: i % 3 ? 'lost' : 'won', cote: i % 2 ? 1.6 : 2.4, b: { stake: i % 3 ? 5 : 40 } })));
   mixte.BK.Profil.groupes(mixte.S.state, false).forEach(g => assert.ok(Math.sign(g.t) === Math.sign(g.yield), g.nom + ' ' + g.t + ' ' + g.yield));
+  // Cinq sur cinq et zéro sur cinq (toujours le même résultat) : les deux ressortent, mais « à confirmer ».
+  const net = profil(serie(20, i => ({ qui: ['Alcaraz', 'Sinner', 'Fils', 'Humbert'][i % 4], st: i % 4 === 0 || i % 4 === 2 && i % 8 < 4 ? 'won' : i % 4 === 3 && i % 8 < 4 ? 'won' : 'lost', cote: 2 })));
+  const g5 = net.BK.Profil.groupes(net.S.state, false, { point: 5, nom: 5 }).filter(g => g.dim === 'camp');
+  assert.deepEqual(brut(['Alcaraz', 'Sinner'].map(n => { const g = g5.find(x => x.nom === n); return [g.n, g.yield, g.t > 1, g.t < -1, g.sur]; })), [[5, 100, true, false, false], [5, -100, false, true, false]]);
   // Un groupe qui réunit tous les paris n'apprend rien.
   assert.ok(!BK.Profil.groupes(S.state, false).some(g => g.dim === 'sport' || g.dim === 'surface'));
+});
+
+/* ── Rapport du mois et bilan en PDF ─────────────────────────────────────── */
+/** Un état de compte : 20 paris en mai, 30 en juin (Sinner perd presque toujours, Alcaraz gagne presque toujours), un dépôt et un retrait. */
+function deuxMois() {
+  const { BK } = site(), S = BK.Store;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 1000, unitValue: 10, defaultBankroll: 'perso' });
+  const mai = Array.from({ length: 20 }, (_, i) => tennis('mai' + (1000 + i), 'Ruud', 'Fils', 2, i % 2 ? 'won' : 'lost', '2026-05-' + ('0' + (i + 1)).slice(-2), { stake: 10 }));
+  const juin = Array.from({ length: 30 }, (_, i) => tennis('juin' + (1000 + i), i % 2 ? 'Alcaraz' : 'Sinner', 'Ruud', 2, (i % 2 ? i % 10 !== 1 : i % 10 === 0) ? 'won' : 'lost', '2026-06-' + ('0' + (i + 1)).slice(-2), { stake: i === 7 ? 20 : 10 }));
+  S.importData({ bets: mai.concat(juin) });
+  S.addMvt({ type: 'depot', montant: 200, date: '2026-05-10', book: 'Betclic' });
+  S.addMvt({ type: 'retrait', montant: 50, date: '2026-06-15', book: 'Betclic' });
+  BK.UI = { title: b => b.selections[0].pick };
+  return { BK, S, R: BK.Rapport };
+}
+essai('rapport : chaque mois ses chiffres, face au mois d\'avant ; bankroll du début à la fin, apports à part', () => {
+  const { S, R } = deuxMois(), e = S.vue();
+  assert.deepEqual(brut(R.periodes(e).map(x => [x.p, x.n])), [['m:2026-06', 30], ['m:2026-05', 20], ['an:2026', 50], ['', 50]]);
+  assert.equal(R.defaut(e), 'm:2026-06');
+  assert.deepEqual([R.nomDe('m:2026-08'), R.nomDe('an:2025'), R.nomDe('')], ['août 2026', 'année 2025', 'depuis le début']);
+  assert.deepEqual([R.avant('m:2026-01'), R.avant('m:2026-10'), R.avant('an:2026'), R.avant('')], ['m:2025-12', 'm:2026-09', 'an:2025', null]);
+  // Mai : 10 gagnés, 10 perdus à 2,00. Juin : Alcaraz 12 sur 15, Sinner 3 sur 15 ; le pari n° 7 (Alcaraz, gagné) à 20 €.
+  const m = R.lire(e, 'm:2026-05', false), j = R.lire(e, 'm:2026-06', false), t = R.lire(e, '', false);
+  assert.deepEqual([m.n, rond(m.g.profit), m.avant, m.ecart, j.n, rond(j.g.profit), rond(j.g.staked)], [20, 0, null, null, 30, 10, 310]);
+  assert.deepEqual([j.avant.n, rond(j.avant.yield), rond(j.ecart, 2)], [20, 0, rond(10 / 310 * 100, 2)]);
+  assert.deepEqual(brut([m.bk.debut, m.bk.apports, rond(m.bk.fin)]), [1000, 200, 1200]);
+  assert.deepEqual(brut([j.bk.debut, j.bk.apports, rond(j.bk.fin)]), [1200, -50, 1160]);
+  assert.deepEqual(brut([t.bk.debut, t.bk.apports, rond(t.bk.fin)]), [1000, 150, 1160], 'le tout retombe sur la bankroll affichée');
+  assert.equal(rond(t.bk.fin), rond(S.vue() && 1160));
+  assert.equal(j.courbe.length, 31, 'le départ, puis un point par jour joué');
+  assert.equal(rond(j.courbe[30].v), rond(j.g.profit));
+  assert.deepEqual([m.de, m.a, j.de, j.a], ['2026-05-01', '2026-05-31', '2026-06-01', '2026-06-30'], 'le dernier jour du mois, pas le 31 partout');
+  // Les noms : le plus joué, celui qui rapporte, celui qui coûte ; un nom joué une fois n'y entre pas.
+  assert.deepEqual([j.gagne.nom, j.perd.nom, j.marche[0].nom, j.coute[0].nom], ['Alcaraz', 'Sinner', 'Alcaraz', 'Sinner']);
+  // Les conseils : ce nom à laisser de côté (de quoi le mettre en black list), et le poids du hasard en dernier.
+  const c = j.conseils.find(x => x.nom);
+  assert.deepEqual([c.nom, c.sport, /malchance/.test(c.d)], ['Sinner', 'Tennis', true]);
+  assert.match(j.conseils[j.conseils.length - 1].d, /^Avec 30 paris à ces cotes, le hasard seul explique jusqu'à ± \d+ points de yield\./);
+  assert.ok(j.conseils.length <= 6);
+});
+essai('rapport : rien d\'inventé sous 5 paris, sur des freebets seuls ou sans pari ; un combiné ne compte pour aucun nom', () => {
+  const { BK } = site(), S = BK.Store, R = BK.Rapport;
+  S.boot(null);
+  assert.deepEqual([R.periodes(S.vue()).length, R.defaut(S.vue()), R.lire(S.vue(), 'm:2026-06', false).n], [0, '', 0]);
+  S.importData({ bets: Array.from({ length: 4 }, (_, i) => tennis('peu' + (1000 + i), 'Ruud', 'Fils', 2, 'won', '2026-06-0' + (i + 1), { stake: 10 })) });
+  const x = R.lire(S.vue(), 'm:2026-06', false);
+  assert.deepEqual([x.assez, x.ecart, x.marche.length, x.coute.length, x.marge, x.indice], [false, null, 0, 0, null, null]);
+  S.importData({ bets: Array.from({ length: 6 }, (_, i) => tennis('free' + (1000 + i), 'Fils', 'Ruud', 2, i % 2 ? 'won' : 'lost', '2026-07-0' + (i + 1), { stake: 10, isFreebet: true })) });
+  const f = R.lire(S.vue(), 'm:2026-07', false);
+  assert.deepEqual([f.assez, f.g.yield, f.ecart, f.top, rond(f.g.profit)], [true, null, null, null, 30]);
+  // Le PDF sort quand même (pas de yield à montrer).
+  BK.UI = { title: b => b.selections[0].pick };
+  assert.ok(R.pdf(S.vue(), 'm:2026-07', {}).octets().length > 2000);
+  assert.ok(R.pdf(S.vue(), 'm:2026-07', { euros: false }).octets().length > 2000);
+});
+essai('rapport : annoncé les dix premiers jours du mois, une fois lu il ne revient pas', () => {
+  const { S, R } = deuxMois(), e = S.vue();
+  assert.deepEqual(brut(R.pret(e, '2026-07-02')), { p: 'm:2026-06', nom: 'juin' });
+  assert.equal(R.pret(e, '2026-07-11'), null, 'passé le 10, on n\'insiste pas');
+  assert.equal(R.pret(e, '2026-08-02'), null, 'rien en juillet : rien à annoncer');
+  assert.match(R.rappel(e).replace(/\s/g, ' ') || '-', /^-$|Ton rapport/);
+});
+essai('PDF : un vrai fichier (positions exactes, pages, titre), accents et € lisibles, noms étrangers sans rien perdre', () => {
+  const { BK, S, R } = deuxMois(), lire = d => Buffer.from(d.octets()).toString('latin1');
+  const s = lire(R.pdf(S.vue(), '', { euros: true, bk: 'Perso' }));
+  assert.ok(s.startsWith('%PDF-1.4') && s.trimEnd().endsWith('%%EOF'));
+  // La table des positions : chaque objet commence exactement où elle le dit.
+  const x = +/startxref\n(\d+)\n/.exec(s)[1];
+  assert.equal(s.slice(x, x + 4), 'xref');
+  const pos = s.slice(x).split('\n').slice(3).filter(l => / 00000 n $/.test(l)).map(l => +l.slice(0, 10));
+  pos.forEach((p, i) => assert.ok(s.slice(p).startsWith((i + 1) + ' 0 obj\n'), 'objet ' + (i + 1)));
+  assert.equal(+/\/Size (\d+)/.exec(s)[1], pos.length + 1);
+  // Chaque flux a la longueur annoncée.
+  for (const m of s.matchAll(/<<\/Length (\d+)>>\nstream\n/g)) assert.equal(s.slice(m.index + m[0].length + +m[1], m.index + m[0].length + +m[1] + 10), '\nendstream');
+  const pages = +/\/Count (\d+)/.exec(s)[1];
+  assert.ok(pages >= 2);
+  assert.equal((s.match(/\/Type\/Page\//g) || []).length, pages);
+  assert.equal((s.match(/09 74 75 13 13/g) || []).length, pages, 'l\'aide aux joueurs, au pied de chaque page');
+  assert.ok(s.includes('(' + pages + ' / ' + pages + ')'));
+  // 50 paris : tous dans le tableau.
+  assert.equal((s.match(/\((?:Gagn\\351|Perdu)\) Tj/g) || []).length, 50);
+  // Les textes : « é » et « € » dans l'encodage du PDF, le tiret long, les parenthèses protégées, « Świątek » écrit « Swiatek », les émojis ôtés.
+  const d = BK.PDF.nouveau({ titre: 'Été' }).page();
+  d.texte('Été (12\u00a0€) − Świątek 🎾 ok', 40, 40, { taille: 10 });
+  assert.ok(lire(d).includes('(\\311t\\351 \\(12\\240\\200\\) \\226 Swiatek  ok) Tj'));
+  assert.ok(lire(d).includes('/Title <FEFF00C9007400E9>'));
+  // Couper et mesurer : jamais plus large que demandé, et les nombres ne se séparent pas de leur unité.
+  const l = BK.PDF.lignes('Avec 30 paris à ces cotes, le hasard seul explique jusqu\'à ± 36\u00a0% de yield, pas plus.', 120, 10);
+  l.forEach(t => assert.ok(BK.PDF.largeur(t, 10) <= 120, t));
+  assert.ok(l.length > 2 && l.join(' ').includes('36\u00a0%') && !l.some(t => /36$/.test(t)));
+  // Sans les euros : des unités partout, aucun montant.
+  const u = lire(R.pdf(S.vue(), '', { euros: false }));
+  assert.ok(!/\\200/.test(u), 'aucun « € »');
+  assert.ok(/\\240u\)/.test(u));
 });
 
 (async () => {

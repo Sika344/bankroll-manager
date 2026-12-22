@@ -215,6 +215,9 @@
 
   function saisie(e) {
     var t = e.target, k = t.dataset.c;
+    // Un champ quitté (« change ») a déjà été lu lettre par lettre : tout redessiner à cet instant
+    // enlèverait le bouton sous le doigt, et le geste serait perdu.
+    if (e.type === 'change' && t.tagName !== 'SELECT') return;
     if (t.dataset.i != null) C.v.cotes[+t.dataset.i] = t.value;
     else if (k) { C.v[k] = t.value; lier(k); }
     else return;
