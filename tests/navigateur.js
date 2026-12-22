@@ -49,6 +49,11 @@ async function voir(page, texte, dans) {
 }
 async function texte(page, sel) { return (await page.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim(); }
 async function onglet(page, vue) { await page.click('.bk-tabs [data-view=' + vue + ']'); }
+/** Un sous-onglet de l'Analyse : resume, cal, cuts, mu. */
+async function sousOnglet(page, v) {
+  await page.click('#v-ana [data-act=anav][data-v=' + v + ']');
+  await page.locator('#v-ana [data-act=anav][data-v=' + v + '][aria-selected=true]').waitFor({ timeout: T });
+}
 /** n paris ajoutés par le magasin (comme le formulaire, en plus rapide). */
 async function ajouterParis(page, n) {
   await page.evaluate(n => {
@@ -1419,12 +1424,14 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   await capture(page, '22-historique-sport');
   // Analyse : calendrier des gains du mois, découpage par compétition.
   await onglet(page, 'ana');
+  await sousOnglet(page, 'cal');
   await voir(page, 'Calendrier des gains', '#v-ana');
   assert.match(await texte(page, '#v-ana .cal-sum'), /^Mois \+92,10 € 5 paris 1 jour gagnant · 0 perdant$/);
   assert.equal(await page.locator('#v-ana .cal-d.gain').count(), 1);
+  await capture(page, '23-calendrier', '#v-ana .card.cal');
+  await sousOnglet(page, 'cuts');
   await page.click('#v-ana [data-act=anatab][data-tab=competition]');
   assert.match(await texte(page, '#v-ana [data-z=classic]'), /NHL 2/);
-  await capture(page, '23-calendrier', '#v-ana .card.cal');
 });
 
 scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistrés', async ({ page }) => {
@@ -1464,9 +1471,31 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
   assert.match(await texte(page, '#v-hist [data-z=count]'), /^\d+ paris/);
   await onglet(page, 'ana');
+  // Analyse en sous-onglets : le résumé d'abord, un seul sous-onglet affiché à la fois.
+  assert.deepEqual(await page.$$eval('#v-ana [data-act=anav]', b => b.map(x => x.textContent + (x.getAttribute('aria-selected') === 'true' ? ' ✓' : ''))),
+    ['Résumé ✓', 'Calendrier', 'Découpages', 'MatchUp']);
+  await voir(page, 'Profit factor', '#v-ana');
+  assert.equal(await page.locator('#v-ana .card.cal, #v-ana [data-z=classic], #v-ana canvas').count(), 0, 'rien des autres sous-onglets');
+  await sousOnglet(page, 'cuts');
+  assert.equal(await page.locator('#v-ana .kpis').count(), 0, 'le résumé laisse la place');
   await page.click('#v-ana [data-act=anatab][data-tab=sport]');
   for (const sp of ['Football', 'Tennis', 'Basketball', 'Rugby']) await voir(page, sp, '#v-ana [data-z=classic]');
   await capture(page, '27-exemple-analyse-sport', '#v-ana [data-z=classic]');
+  // Au clavier : les flèches passent d'un sous-onglet à l'autre.
+  await page.focus('#v-ana [data-act=anav][data-v=cuts]');
+  await page.keyboard.press('ArrowRight');
+  await page.locator('#v-ana [data-act=anav][data-v=mu][aria-selected=true]').waitFor({ timeout: T });
+  await voir(page, 'Lecture MatchUp', '#v-ana');
+  // Lecture MatchUp : un découpage à la fois, choisi par pastille.
+  assert.equal(await page.locator('#v-ana .mu-t').count(), 1);
+  await page.click('#v-ana [data-act=mutab][data-tab=muSurface]');
+  assert.equal(await texte(page, '#v-ana .mu-t'), 'Surface');
+  assert.match(await texte(page, '#v-ana [data-z=mu]'), /Dur/);
+  // Le sous-onglet choisi reste choisi quand on revient à l'Analyse.
+  await onglet(page, 'dash');
+  await onglet(page, 'ana');
+  assert.equal(await texte(page, '#v-ana .mu-t'), 'Surface');
+  await sousOnglet(page, 'resume');
   // Fin de l'exemple : retour à un site vide, rien n'a été gardé.
   await page.click('#bk-gate [data-act=demo-stop]');
   await attendre(page, () => BK.Store.mode === 'device' && BK.Store.state.bets.length === 0, null, 'retour au site vide');
@@ -1800,7 +1829,14 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
     }
     await page.setViewportSize(base);
   };
-  const vues = async quoi => { for (const v of ['dash', 'add', 'hist', 'ana', 'set']) { await onglet(page, v); await verifier(quoi + ', onglet ' + v); } };
+  const vues = async quoi => {
+    for (const v of ['dash', 'add', 'hist', 'ana', 'set']) {
+      await onglet(page, v);
+      if (v !== 'ana' || !(await page.locator('#v-ana [data-act=anav]').count())) { await verifier(quoi + ', onglet ' + v); continue; }
+      for (const t of ['resume', 'cal', 'cuts', 'mu']) { await sousOnglet(page, t); await verifier(quoi + ', analyse ' + t); }
+      await sousOnglet(page, 'resume');
+    }
+  };
   const fermer = async () => { await page.click('#bk-modal [data-act=mclose]'); await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fermeture'); };
   const abo = (statut, jours, o) => Object.assign({ statut, fin: sim.dans(jours), resilie: false, client: true }, o);
   const comptes = [

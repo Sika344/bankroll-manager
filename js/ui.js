@@ -61,7 +61,7 @@
   function chart(id, cfg) {
     if (charts[id]) { charts[id].destroy(); delete charts[id]; }
     var c = $(id);
-    if (!c || typeof Chart === 'undefined') return;
+    if (!c || !cfg || typeof Chart === 'undefined') return;
     Chart.defaults.font.family = "'Inter Tight', ui-sans-serif, system-ui, sans-serif";
     Chart.defaults.font.size = 11;
     Chart.defaults.font.weight = 600;
@@ -558,22 +558,25 @@
   }
 
   /* ── Analyse ──────────────────────────────────────────────────────────── */
-  // [dimension, titre, aide, demande l'analyse d'abonné]
+  // [dimension, titre, aide, demande l'analyse d'abonné, pastille]
   var MU_DIMS = [
-    ['muValue', 'Avec ou contre la value MatchUp', 'Ton pari allait-il dans le sens d\'un signal value (ATP) au moment où tu l\'as pris ?', true],
-    ['muFav', 'Favori ou outsider', 'D\'après la proba du marché (Pinnacle) au moment du pari.', true],
-    ['muStyle', 'Avantage de style', 'Matrice style × style × surface de MatchUp, vue du joueur que tu as joué.', true],
-    ['muPrice', 'Ta cote face au marché', 'Cote obtenue comparée à la cote du marché au moment du pari (vainqueur du match).', true],
-    ['muSurface', 'Surface', '', false],
-    ['muCircuit', 'Circuit', '', false],
-    ['muRound', 'Tour du tableau', '', false],
-    ['muMarket', 'Type de marché', '', false],
-    ['muArch', 'Style du joueur joué', '', true]
+    ['muValue', 'Avec ou contre la value MatchUp', 'Ton pari allait-il dans le sens d\'un signal value (ATP) au moment où tu l\'as pris ?', true, 'Value MatchUp'],
+    ['muFav', 'Favori ou outsider', 'D\'après la proba du marché (Pinnacle) au moment du pari.', true, 'Favori ou outsider'],
+    ['muStyle', 'Avantage de style', 'Matrice style × style × surface de MatchUp, vue du joueur que tu as joué.', true, 'Avantage de style'],
+    ['muPrice', 'Ta cote face au marché', 'Cote obtenue comparée à la cote du marché au moment du pari (vainqueur du match).', true, 'Cote vs marché'],
+    ['muSurface', 'Surface', '', false, 'Surface'],
+    ['muCircuit', 'Circuit', '', false, 'Circuit'],
+    ['muRound', 'Tour du tableau', '', false, 'Tour'],
+    ['muMarket', 'Type de marché', '', false, 'Type de marché'],
+    ['muArch', 'Style du joueur joué', '', true, 'Style joué']
   ];
   var HORS = ['Hors programme MatchUp', 'Combinés'];
   var CLASSIC = [['bookmaker', 'Bookmaker'], ['sport', 'Sport'], ['competition', 'Compétition'], ['oddsRange', 'Tranche de cotes'], ['betType', 'Type'],
     ['market', 'Marché'], ['live', 'Live'], ['confidence', 'Confiance'], ['tipster', 'Source'], ['source', 'Ajout'], ['month', 'Mois'], ['weekday', 'Jour']];
   var anaTab = 'bookmaker';
+  // Sous-onglets de l'Analyse : [clé, libellé, icône]. Un seul affiché à la fois.
+  var ANAV = [['resume', 'Résumé', 'chart'], ['cal', 'Calendrier', 'calendar'], ['cuts', 'Découpages', 'sliders'], ['mu', 'MatchUp', 'tennis']];
+  var anaVue = 'resume', muTab = null;
 
   /* Calendrier des gains : un mois, jour par jour (jour du match). */
   var cal = { ym: null };
@@ -653,49 +656,91 @@
     }
     var full = lies.some(function (b) { return b.selections[0].mu.full !== false; });
     var dims = MU_DIMS.filter(function (d) { return full || !d[3]; });
+    if (!dims.some(function (d) { return d[0] === muTab; })) muTab = dims[0][0];
     return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3><span class="hint">tes paris reliés au programme, découpés avec les données MatchUp</span></div>' +
       '<p class="disclaimer">Ces chiffres décrivent tes paris passés ; ils ne prédisent pas les prochains. Sous ' + ST.MIN_PCT + ' paris on n\'affiche pas de pourcentage, et sous ' + ST.FRAGILE + ' le chiffre est grisé.</p>' +
       (full ? '' : '<p class="hint mu-lock">' + ico('lock') + ' Value MatchUp, avantage de style et cote du marché : visibles pour les paris ajoutés avec un compte <a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">MatchUp Premium</a> connecté.</p>') +
-      '<div class="mugrid">' + dims.map(function (d) {
-        var rows = ST.split(S, d[0]).filter(function (r) { return HORS.indexOf(r.key) === -1 && r.key !== ST.NON_VISIBLE; });
-        return '<div class="mucard"><h4>' + esc(d[1]) + '</h4>' + (d[2] ? '<p class="hint">' + esc(d[2]) + '</p>' : '') + SPLIT_HEAD + splitRows(rows) + '</div>';
-      }).join('') + '</div></div>';
+      '<div class="tabs2" role="group" aria-label="Découpage MatchUp">' + dims.map(function (d) {
+        return '<button type="button" data-act="mutab" data-tab="' + d[0] + '" aria-pressed="' + (muTab === d[0]) + '">' + esc(d[4]) + '</button>';
+      }).join('') + '</div>' +
+      '<div data-z="mu">' + muTable(S, muTab) + '</div></div>';
+  }
+  /** Un découpage MatchUp : titre, aide, tableau. */
+  function muTable(S, dim) {
+    var d = MU_DIMS.filter(function (x) { return x[0] === dim; })[0];
+    if (!d) return '';
+    var rows = ST.split(S, d[0]).filter(function (r) { return HORS.indexOf(r.key) === -1 && r.key !== ST.NON_VISIBLE; });
+    return '<h4 class="mu-t">' + esc(d[1]) + '</h4>' + (d[2] ? '<p class="hint">' + esc(d[2]) + '</p>' : '') + SPLIT_HEAD + splitRows(rows);
+  }
+  function setMuTab(t) {
+    if (!MU_DIMS.some(function (x) { return x[0] === t; })) return;
+    muTab = t;
+    var z = $('v-ana'); if (!z) return;
+    z.querySelectorAll('[data-act=mutab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === t)); });
+    var box = z.querySelector('[data-z=mu]');
+    if (box) box.innerHTML = muTable(BK.Store.vue(), t);
   }
 
   function ana() {
     var z = $('v-ana'); if (!z) return;
     var S = BK.Store.vue(), g = ST.global(S);
     if (!g.nSettled) {
+      chart('ch-month', null); chart('ch-odds', null);
       z.innerHTML = '<div class="empty"><div class="empty-ico">' + ico('chart') + '</div><h3>L\'analyse arrive avec tes premiers résultats</h3><p>Dès que des paris sont réglés, tu verras ici où tu gagnes vraiment : bookmakers, cotes, marchés, surfaces, circuits.</p></div>';
       return;
     }
-    z.innerHTML =
-      '<div class="kpis">' +
-      kpi('Profit', smoney(g.profit), money(g.staked, 0) + ' misés', U.cls(g.profit)) +
-      kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), g.nSettled + ' paris', U.cls(g.yield || 0)) +
-      kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', '') +
-      kpi('Espérance / pari', smoney(g.evPerBet), 'écart-type ' + money(g.stdDev), U.cls(g.evPerBet)) +
-      kpi('Mise moyenne', money(g.avgStake), g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', '') +
-      kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', 'pos') +
-      kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', 'neg') +
-      kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
-      '</div>' +
-      calHTML(S) +
-      discCard(S) +
-      muCard(S) +
-      '<div class="cols2">' +
-      '<div class="card"><div class="card-h"><h3>' + ico('chart') + 'Profit par mois</h3></div><div class="chart-box sm"><canvas id="ch-month"></canvas></div></div>' +
-      '<div class="card"><div class="card-h"><h3>' + ico('target') + 'Yield par tranche de cotes</h3></div><div class="chart-box sm"><canvas id="ch-odds"></canvas></div></div>' +
-      '</div>' +
-      '<div class="card"><div class="card-h"><h3>' + ico('sliders') + 'Tous les découpages</h3></div>' +
-      '<div class="tabs2">' + CLASSIC.map(function (c) { return '<button data-act="anatab" data-tab="' + c[0] + '" aria-pressed="' + (anaTab === c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>' +
-      '<div data-z="classic">' + SPLIT_HEAD + splitRows(ST.split(S, anaTab)) + '</div></div>';
-
+    z.innerHTML = '<div class="anav" role="tablist" aria-label="Analyse">' + ANAV.map(function (t) {
+      return '<button type="button" role="tab" id="anav-' + t[0] + '" data-act="anav" data-v="' + t[0] + '" aria-controls="ana-pane" aria-selected="' + (anaVue === t[0]) + '">' +
+        ico(t[2]) + '<span>' + t[1] + '</span></button>';
+    }).join('') + '</div><div id="ana-pane" role="tabpanel"></div>';
+    anaPane(S, g);
+  }
+  /** Le contenu du sous-onglet choisi (les graphiques ne sont dessinés que là où ils se voient). */
+  function anaPane(S, g) {
+    var p = $('ana-pane'); if (!p) return;
+    chart('ch-month', null); chart('ch-odds', null);
+    p.setAttribute('aria-labelledby', 'anav-' + anaVue);
+    if (anaVue === 'cal') {
+      p.innerHTML = calHTML(S) +
+        '<div class="card"><div class="card-h"><h3>' + ico('chart') + 'Profit par mois</h3></div><div class="chart-box sm"><canvas id="ch-month"></canvas></div></div>';
+      monthChart(S);
+    } else if (anaVue === 'cuts') {
+      p.innerHTML = '<div class="card"><div class="card-h"><h3>' + ico('sliders') + 'Où tu gagnes, où tu perds</h3></div>' +
+        '<div class="tabs2" role="group" aria-label="Découpage">' + CLASSIC.map(function (c) { return '<button type="button" data-act="anatab" data-tab="' + c[0] + '" aria-pressed="' + (anaTab === c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>' +
+        '<div data-z="classic">' + SPLIT_HEAD + splitRows(ST.split(S, anaTab)) + '</div></div>' +
+        '<div class="card"><div class="card-h"><h3>' + ico('target') + 'Yield par tranche de cotes</h3></div><div class="chart-box sm"><canvas id="ch-odds"></canvas></div></div>';
+      oddsChart(S);
+    } else if (anaVue === 'mu') {
+      p.innerHTML = muCard(S);
+    } else {
+      p.innerHTML = '<div class="kpis">' +
+        kpi('Profit', smoney(g.profit), money(g.staked, 0) + ' misés', U.cls(g.profit)) +
+        kpi('Yield', g.yield == null ? '—' : U.pct(g.yield), g.nSettled + ' paris', U.cls(g.yield || 0)) +
+        kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', '') +
+        kpi('Espérance / pari', smoney(g.evPerBet), 'écart-type ' + money(g.stdDev), U.cls(g.evPerBet)) +
+        kpi('Mise moyenne', money(g.avgStake), g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', '') +
+        kpi('Meilleur pari', g.best ? smoney(ST.betProfit(g.best), 0) : '—', g.best ? esc(title(g.best)) : '', 'pos') +
+        kpi('Pire pari', g.worst ? smoney(ST.betProfit(g.worst), 0) : '—', g.worst ? esc(title(g.worst)) : '', 'neg') +
+        kpi('CLV moyen', g.clvN >= ST.MIN_PCT ? U.pct(g.clvAvg) : '—', (g.clvN >= ST.MIN_PCT ? 'clôture battue ' + U.fr(g.clvBeat, 0) + ' % du temps · ' : '') + g.clvN + ' pari' + (g.clvN > 1 ? 's' : '') + ' avec clôture', g.clvN >= ST.MIN_PCT ? U.cls(g.clvAvg) : '') +
+        '</div>' + discCard(S);
+    }
+  }
+  function setAnaVue(v) {
+    if (!ANAV.some(function (t) { return t[0] === v; })) return;
+    anaVue = v;
+    var z = $('v-ana'); if (!z || !$('ana-pane')) return;
+    z.querySelectorAll('[data-act=anav]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.v === v)); });
+    var S = BK.Store.vue();
+    anaPane(S, ST.global(S));
+  }
+  function monthChart(S) {
     var months = ST.split(S, 'month');
     chart('ch-month', { type: 'bar', data: { labels: months.map(function (m) { return m.key; }),
       datasets: [{ data: months.map(function (m) { return +m.profit.toFixed(2); }), backgroundColor: months.map(function (m) { return m.profit >= 0 ? 'rgba(74,222,128,.7)' : 'rgba(239,68,68,.7)'; }), borderRadius: 4 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
         scales: { x: { grid: { display: false } }, y: { grid: GRID, ticks: { callback: function (v) { return money(v, 0); } } } } } });
+  }
+  function oddsChart(S) {
     // Une tranche sous 5 paris n'a pas de yield (garde-fou) : on ne la dessine
     // pas à 0 %, ce qui ferait croire à un résultat nul.
     var odds = ST.split(S, 'oddsRange').filter(function (r) { return r.key !== 'Cote inconnue' && !r.brut; });
@@ -965,7 +1010,7 @@
 
   BK.UI = {
     toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
-    syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab,
+    syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, ana: ana, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,
     scopeBar: scopeBar, bankrollModal: bankrollModal

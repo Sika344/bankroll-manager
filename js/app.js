@@ -324,6 +324,8 @@
           break;
         case 'more': UI.H.limit += 100; UI.hist(); break;
         case 'anatab': UI.setAnaTab(b.dataset.tab); break;
+        case 'anav': UI.setAnaVue(b.dataset.v); break;
+        case 'mutab': UI.setMuTab(b.dataset.tab); break;
         case 'cal': UI.calGo(b.dataset.ym); break;
         case 'export-json': download('bankroll-' + U.today() + '.json', JSON.stringify(S.exportData(), null, 2), 'application/json'); break;
         case 'export-csv': exportCSV(); break;
@@ -505,7 +507,16 @@
     document.addEventListener('submit', onSubmit);
     document.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT') onInput(e); });
     document.addEventListener('change', onChange);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('bk-modal').hidden) UI.closeModal(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !$('bk-modal').hidden) UI.closeModal();
+      // Sous-onglets de l'Analyse : les flèches passent de l'un à l'autre.
+      var t = e.target;
+      if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && t && t.matches && t.matches('.anav [role=tab]')) {
+        var l = Array.prototype.slice.call(t.parentNode.querySelectorAll('[role=tab]'));
+        var n = l[(l.indexOf(t) + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length];
+        e.preventDefault(); n.click(); n.focus();
+      }
+    });
     $('bk-modal').addEventListener('click', function (e) { if (e.target.id === 'bk-modal') UI.closeModal(); });
     window.addEventListener('hashchange', function () { go(location.hash.slice(1), false); });
     document.addEventListener('visibilitychange', function () {
