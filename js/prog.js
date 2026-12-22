@@ -128,7 +128,12 @@
     } catch (net) { var e1 = new Error('Pas de connexion'); e1.status = 0; throw e1; }
     var data = null;
     try { data = await res.json(); } catch (_) { data = null; }
-    if (!res.ok) { var e2 = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status)); e2.status = res.status; throw e2; }
+    if (!res.ok) {
+      var e2 = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+      // 403 sans réponse de l'API : la page d'un pare-feu, pas un abonnement fini.
+      e2.status = !data && res.status === 403 ? 0 : res.status;
+      throw e2;
+    }
     return data;
   }
 

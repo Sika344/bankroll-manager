@@ -69,6 +69,9 @@ function creerMonde() {
     bloquees: [],          // adresses non simulées
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
     horsLigne: false,      // true : plus aucune réponse (le réseau est coupé)
+    pannes: 0,             // prochaines lectures du compte arrêtées par le pare-feu de l'hébergeur : sans
+                           // en-têtes CORS, une panne de réseau pour le navigateur (nombre impair) ; ou
+                           // une page 403 lisible (nombre pair), qui n'est pas un refus d'accès
     annuel: true,          // false : serveur d'avant la formule annuelle (ni « formules » ni écho)
     mouvements: true,      // false : serveur d'avant le 21/12, qui rend les mouvements des bookmakers
                            // (data.kind 'mvt') mêlés aux paris, dans « bets »
@@ -219,6 +222,10 @@ async function apiBankroll(route, m) {
   // ne lit pas le paramètre et rend les paris, comme le vrai.
   const prog = req.method() === 'GET' && new URL(req.url()).searchParams.get('programme') === '1' && m.programme !== null;
   m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id, programme: prog });
+  if (m.pannes > 0 && req.method() === 'GET' && !prog) {
+    if (m.pannes-- % 2) return route.abort('failed');
+    return route.fulfill({ status: 403, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '<!DOCTYPE html><title>Vérification</title>' });
+  }
   if (!c || cl.exp * 1000 < Date.now()) return rep(401, { error: 'invalid_token' });
   const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
   const acces = () => premium || actif(c.abonnement);

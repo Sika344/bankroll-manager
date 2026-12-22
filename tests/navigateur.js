@@ -2213,6 +2213,49 @@ scenario('hors ligne avec un compte : paris affichés et ajoutés sans réseau, 
   assert.equal(c.paris.size, 3, 'pari ajouté hors ligne reçu par le compte');
 }, { sw: true });
 
+scenario('compte qui ne répond pas : dit clairement (jamais « Aucun pari »), relu tout seul, puis à jour', async ({ page, monde }) => {
+  const c = monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true },
+    paris: [sim.pari(1), sim.pari(2)], reglages: { initialBankroll: 400, currency: 'EUR', initialized: true } });
+  const lectures = () => monde.requetes.filter(r => r.svc === 'bankroll' && r.methode === 'GET' && !r.programme).length;
+  // Première connexion sur cet appareil : le pare-feu de l'hébergeur arrête les deux premières lectures.
+  monde.pannes = 2;
+  await ouvrir(page);
+  await seConnecter(page, 'abo@exemple.fr', 'secret12');
+  await voir(page, 'Ton compte ne répond pas', '#v-dash');
+  await voir(page, 'compte injoignable, nouvel essai…', '#bk-sync');
+  assert.match(await texte(page, '#v-dash'), /Rien n'est perdu\s?: les paris enregistrés sur ton compte y sont toujours/);
+  assert.doesNotMatch(await texte(page, '#v-dash'), /Aucun pari|sans inscription/, 'pas d\'écran vide pour quelqu\'un qui a des paris');
+  assert.equal(await page.locator('#bk-onboard form').count(), 0, 'pas de bankroll de départ demandée en attendant');
+  await capture(page, '62-compte-muet', '#v-dash .attente');
+  for (const v of ['hist', 'ana']) { await onglet(page, v); await voir(page, 'Ton compte ne répond pas', '#v-' + v); }
+  assert.deepEqual(await page.evaluate(debordements), [], 'rien ne déborde');
+  // Nouvel essai tout seul (2 s), raté lui aussi ; puis le bouton, sans attendre.
+  await attendre(page, () => BK.Store.lecture === false && document.querySelector('#v-ana [data-act=relire]:not([disabled])'), null, 'bouton prêt');
+  for (let i = 0; i < 40 && lectures() < 2; i++) await page.waitForTimeout(100);
+  assert.equal(lectures(), 2, 'relu tout seul au bout de 2 secondes');
+  await attendre(page, () => !BK.Store.lecture && BK.Store.reason === 'pending', null, 'deuxième lecture ratée');
+  await page.click('#v-ana [data-act=relire]');
+  await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced' && BK.Store.state.bets.length === 2, null, 'paris du compte');
+  await voir(page, 'Synchronisé', '#bk-sync');
+  assert.equal(lectures(), 3);
+
+  // Appareil déjà connu : ses derniers paris s'affichent, et un pari ajouté ailleurs arrive dès que le compte répond.
+  c.paris.set('srv00003', sim.pari(3));
+  monde.pannes = 1;
+  await page.reload({ waitUntil: 'load' });
+  await voir(page, 'Compte injoignable — derniers paris connus, nouvel essai…', '#bk-sync');
+  assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 2, 'derniers paris connus affichés');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.state.bets.length === 3, null, 'relu tout seul');
+
+  // Retour sur l'onglet : jamais « Synchronisé » sans avoir relu le compte.
+  c.paris.set('srv00004', sim.pari(4));
+  monde.pannes = 1;
+  await page.evaluate(() => BK.Store.pull());
+  assert.equal(await page.evaluate(() => BK.Store.sync.status), 'offline');
+  await page.evaluate(() => BK.Store.flush());
+  assert.deepEqual(await page.evaluate(() => [BK.Store.sync.status, BK.Store.state.bets.length]), ['synced', 4], 'relu, pas seulement annoncé');
+});
+
 scenario('import d\'un tableur : CSV d\'Excel (Windows-1252, titre, lignes fautives), aperçu corrigeable, essai gratuit respecté, réimport sans doublon', async ({ page }) => {
   await ouvrir(page);
   // Depuis l'accueil vide : le vrai bouton ouvre le sélecteur de fichier.

@@ -92,6 +92,7 @@
     // Ce que le serveur dit du compte connecté (api/bankroll) : connu = une
     // réponse reçue depuis la connexion.
     access: noAccess(),
+    lecture: false,      // lecture du compte en cours
     notice: null,
     _before: null,
     _listeners: []
@@ -474,7 +475,10 @@
     try { data = await res.json(); } catch (_) { data = null; }
     if (!res.ok) {
       var e = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
-      e.status = res.status; e.code = data && data.code; e.body = data;
+      // Page d'un intermédiaire (pare-feu de l'hébergeur) et non réponse du
+      // serveur de paris : le compte est injoignable, l'accès n'est pas refusé.
+      var intermediaire = !data && (res.status === 403 || res.status === 429);
+      e.status = intermediaire ? 0 : res.status; e.code = data && data.code; e.body = data;
       throw e;
     }
     return data || {};
@@ -535,7 +539,9 @@
     if (S.mode !== 'cloud') return;
     if (flushing) return flushing;
     var q = queue();
-    if (!q.length) { setStatus('synced'); return; }
+    // Rien à envoyer, mais le compte n'a pas pu être lu : le relire, plutôt
+    // que d'annoncer « synchronisé » sur une copie peut-être ancienne.
+    if (!q.length) { if (relire) await pull(); else setStatus('synced'); return; }
     flushing = (async function () {
       setStatus('saving');
       try {
@@ -556,9 +562,10 @@
           await api('POST', { op: 'delete', ids: lotD.map(function (x) { return x.id; }) });
           drop(function (x) { return x.op === 'del' && lotD.some(function (y) { return y.id === x.id && x.t <= y.t; }); });
         }
-        setStatus(queue().length ? 'saving' : 'synced');
+        setStatus(queue().length ? 'saving' : relire ? 'loading' : 'synced');
         if (queue().length) scheduleFlush(300);
         else {
+          if (relire) scheduleFlush(0);
           if (sansCopie[S.uid]) persist();
           if (S.notice && S.notice.memoire) { S.notice = null; emit('notice'); }
         }
@@ -633,19 +640,27 @@
     return S.mode;
   }
 
+  /* Dernière lecture du compte ratée (réseau, serveur muet) : ce qui s'affiche
+     n'est pas forcément à jour. L'application réessaie (js/app.js, brancher). */
+  var relire = false;
+  function aRelire() { return S.mode === 'cloud' ? relire : S.mode === 'device' && S.reason === 'pending'; }
+
   async function pull() {
     var uid = S.uid;
     if (!uid) return false;
     if (S.mode === 'cloud') setStatus('loading');
     var r;
-    try { r = await api('GET'); }
+    S.lecture = true;
+    try { r = await api('GET'); S.lecture = relire = false; }
     catch (e) {
+      S.lecture = false;
       if (S.uid !== uid) return false;
+      relire = true;
       if (S.mode !== 'cloud') {
         // Jamais synchronisé sur cet appareil et serveur muet : on reste sur
         // l'appareil, l'application réessaiera.
         if (indisponible(e)) { useDevice('unavailable'); return false; }
-        if (e.status === 403) { useDevice('free'); return false; }
+        if (e.status === 403) { S.access = Object.assign(noAccess(), { connu: true }); useDevice('free'); return false; }
         useDevice('pending');
         return false;
       }
@@ -754,7 +769,7 @@
   async function disconnect() {
     var uid = S.uid, reste = 0;
     if (S.mode === 'cloud' && uid) {
-      try { await flush(); } catch (_) { /* gardé dans la file */ }
+      try { if (queue(uid).length) await flush(); } catch (_) { /* gardé dans la file */ }
       reste = queue(uid).length;
       if (!reste) { removeLS(K.cache(uid)); oublierFile(uid); }
     }
@@ -1223,7 +1238,7 @@
 
   BK.Store = Object.assign(S, {
     K: K, defaults: defaults, normalizeBet: normalizeBet, normalizeMvt: normalizeMvt, cleanSettings: cleanSettings, on: on, emit: emit,
-    boot: boot, connect: connect, disconnect: disconnect, pull: pull, flush: flush, pendingWrites: pendingWrites,
+    boot: boot, connect: connect, disconnect: disconnect, pull: pull, flush: flush, aRelire: aRelire, pendingWrites: pendingWrites,
     mergeDevice: mergeDevice, mergeLater: mergeLater, mergeDismissed: mergeDismissed,
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,

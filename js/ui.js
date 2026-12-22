@@ -84,6 +84,23 @@
   function caps() { return BK.Caps || {}; }
   var LINKS = function () { return BK.CONF.LINKS; };
 
+  /** Compte connecté pas encore lu sur cet appareil, et rien à montrer en
+   *  attendant : 'charge' (première lecture), 'muet' (lecture ratée), sinon ''. */
+  function attendCompte() {
+    var S = BK.Store;
+    if (S.mode !== 'device' || S.state.bets.length || !(BK.Auth && BK.Auth.user) || S.access.connu || S.reason === 'unavailable') return '';
+    return S.reason === 'pending' ? 'muet' : 'charge';
+  }
+  /** Dit ce qui se passe, plutôt que « Aucun pari » à quelqu'un qui en a sur son compte. */
+  function attente() {
+    if (attendCompte() !== 'muet') return '<div class="empty attente" role="status"><div class="empty-ico"><span class="spin"></span></div><h3>Chargement de ton compte…</h3><p>Tes paris arrivent.</p></div>';
+    var essai = BK.Store.lecture;
+    return '<div class="empty attente" role="status"><div class="empty-ico">' + ico('refresh') + '</div><h3>Ton compte ne répond pas</h3>' +
+      '<p>Rien n\'est perdu : les paris enregistrés sur ton compte y sont toujours. Un nouvel essai part tout seul dans quelques secondes.</p>' +
+      '<div class="empty-cta"><button type="button" class="btn btn-primary" data-act="relire"' + (essai ? ' disabled' : '') + '>' +
+      (essai ? '<span class="spin"></span>Nouvel essai…' : ico('refresh') + 'Réessayer maintenant') + '</button></div></div>';
+  }
+
   function syncBar() {
     var z = $('bk-sync'); if (!z) return;
     var S = BK.Store, s = S.sync, txt, cls = 'sync';
@@ -97,18 +114,22 @@
         lapsed: 'Enregistré sur cet appareil (synchro arrêtée)',
         pending: 'Enregistré sur cet appareil — compte injoignable, nouvel essai…'
       }[S.reason] || 'Enregistré sur cet appareil';
-      if (e && S.reason !== 'pending') {
+      var lit = BK.Auth && BK.Auth.user && !S.access.connu && S.reason !== 'pending' && S.reason !== 'unavailable';
+      if (lit) txt = 'Connexion à ton compte…';
+      else if (e && S.reason !== 'pending') {
         txt = e.plein ? 'Essai gratuit terminé · ' + e.utilises + ' paris enregistrés sur cet appareil, toujours consultables'
           : 'Essai gratuit : ' + e.utilises + '/' + e.limite + ' paris · enregistrés sur cet appareil';
       }
-      z.innerHTML = '<span class="sync' + (S.reason === 'pending' || e && e.plein ? ' warn' : '') + '">' + esc(txt) + '</span>';
+      z.innerHTML = '<span class="sync' + (S.reason === 'pending' || !lit && e && e.plein ? ' warn' : '') + '">' + esc(txt) + '</span>';
       return;
     }
     switch (s.status) {
       case 'synced': txt = 'Synchronisé avec ton compte'; cls += ' ok'; break;
       case 'saving': txt = 'Enregistrement…'; break;
       case 'loading': txt = 'Chargement de tes paris…'; break;
-      case 'offline': txt = 'Hors connexion — ' + s.pending + ' modif. en attente'; cls += ' warn'; break;
+      case 'offline':
+        txt = (navigator.onLine === false ? 'Hors connexion' : 'Compte injoignable') + (s.pending ? ' — ' + s.pending + ' modif. en attente' : ' — derniers paris connus, nouvel essai…');
+        cls += ' warn'; break;
       case 'error': txt = s.error || 'Erreur de synchronisation'; cls += ' err'; break;
       default: txt = '';
     }
@@ -179,7 +200,7 @@
   function onboard() {
     var z = $('bk-onboard'); if (!z) return;
     var S = BK.Store, s = S.state.settings;
-    if (!writable() || s.initialized || S.state.bets.length) { z.innerHTML = ''; return; }
+    if (!writable() || s.initialized || S.state.bets.length || attendCompte()) { z.innerHTML = ''; return; }
     if (z.querySelector('form[data-form=onboard]')) return;   // ne pas effacer une saisie en cours
     z.innerHTML = '<form class="onboard" data-form="onboard">' +
       '<div class="onb-h"><span class="onb-n" aria-hidden="true">1</span><div><b>Pour commencer : combien as-tu sur tes comptes de paris ?</b>' +
@@ -376,6 +397,7 @@
     var mv = ST.split(S, 'muValue').find(function (x) { return x.key === 'Dans le sens de la value'; });
     var aSaisir = writable() && BK.Score ? BK.Score.joues(S.bets) : [];
 
+    if (attendCompte()) { z.innerHTML = attente(); return; }
     if (!St.state.bets.length && writable()) {
       var e0 = BK.Store.essai();
       z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
@@ -505,6 +527,7 @@
   function hist() {
     var z = $('v-hist'); if (!z) return;
     var S = BK.Store.vue();
+    if (attendCompte()) { z.innerHTML = attente(); return; }
     if (!S.bets.length) {
       z.innerHTML = '<div class="empty"><div class="empty-ico">' + ico('history') + '</div><h3>Ton historique est vide</h3>' +
         '<p>Chaque pari ajouté arrive ici : dans « En cours » jusqu\'au résultat, puis dans « Terminés ».</p>' +
@@ -778,6 +801,7 @@
     var S = BK.Store.vue(), g = ST.global(S);
     if (!g.nSettled) {
       chart('ch-month', null); chart('ch-odds', null);
+      if (attendCompte()) { z.innerHTML = attente(); return; }
       z.innerHTML = '<div class="empty"><div class="empty-ico">' + ico('chart') + '</div><h3>L\'analyse arrive avec tes premiers résultats</h3><p>Dès que des paris sont réglés, tu verras ici où tu gagnes vraiment : bookmakers, cotes, marchés, surfaces, circuits.</p></div>';
       return;
     }
@@ -1317,7 +1341,7 @@
 
   BK.UI = {
     toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
-    syncBar: syncBar, gate: gate, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
+    syncBar: syncBar, attendCompte: attendCompte, gate: gate, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
     favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,

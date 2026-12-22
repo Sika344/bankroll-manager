@@ -15,7 +15,9 @@
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, esc = U.esc;
   var VIEWS = ['dash', 'add', 'hist', 'ana', 'set'];
-  var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, connexion: Promise.resolve(), retour: null };
+  var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, rates: 0, connexion: Promise.resolve(), retour: null };
+  // Lecture du compte ratée : secondes avant chaque nouvel essai (le dernier délai se répète).
+  var ESSAIS = [2, 4, 8, 15, 30, 60];
   BK.Caps = { account: false, premium: false, mu: false, autoSettle: false, acces: false, abonne: false };
 
   /** BK.Caps d'après le compte (profil) et la réponse du serveur (S.access). */
@@ -58,7 +60,7 @@
       // Une fois des paris enregistrés, l'accroche d'accueil laisse la place
       // aux chiffres (sur téléphone elle occupait le premier écran).
       // Un compte qui a l'accès (abonné, Premium) n'a pas besoin de l'accroche non plus.
-      document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces);
+      document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces || !!UI.attendCompte());
       UI.acct(); UI.syncBar(); UI.gate(); renderView();
     });
   }
@@ -72,16 +74,31 @@
     app.key = key;
     majCaps();
     BK.MU.invalidate();                     // Premium ↔ rien de MatchUp
+    app.rates = 0;
+    brancher();
+  }
+  /** Lit le compte connecté. Lecture ratée (réseau, serveur muet) : retentée
+   *  toute seule, vite d'abord, puis de moins en moins souvent. */
+  function brancher() {
+    var A = BK.Auth, user = A && A.user;
     clearTimeout(app.retry);
     app.connexion = S.connect(user ? user.id : null).then(function () {
       majCaps();
       renderAll();
-      if (S.mode === 'device' && S.reason === 'pending') app.retry = setTimeout(function () { app.key = null; onAuth(BK.Auth); }, 60e3);
+      var rate = S.aRelire();
+      if (rate) app.retry = setTimeout(function () { if (S.aRelire()) brancher(); }, ESSAIS[Math.min(app.rates++, ESSAIS.length - 1)] * 1e3);
+      else app.rates = 0;
+      if (app.rates > 1) return;            // encore raté : la suite a déjà été faite au premier essai
       if (BK.Caps.mu) BK.MU.load().catch(function () { /* affiché dans la vue */ });
       if (BK.Caps.mu || BK.Caps.acces) autoSettle(true);
       if (A && A.ready) apresRetour();
     }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
+  }
+  /** Réseau revenu, onglet repris ou bouton « Réessayer » : tout de suite, sans attendre le prochain essai. */
+  function reprendre() {
+    if (S.aRelire()) { app.rates = 0; brancher(); }
+    else if (S.mode === 'cloud') S.flush();
   }
 
   /* ── Abonnement ───────────────────────────────────────────────────────── */
@@ -311,6 +328,7 @@
         case 'copy': { var c = S.copyAccount(); UI.toast(c + ' pari' + (c > 1 ? 's copiés' : ' copié') + ' sur cet appareil ✓', 'ok'); break; }
         case 'copy-later': S.copyLater(); renderAll(); break;
         case 'notice-ok': S.notice = null; renderAll(); break;
+        case 'relire': reprendre(); break;
         case 'demo': S.startDemo(BK.Demo.build()); go('dash'); window.scrollTo({ top: 0 }); break;
         case 'demo-stop': S.stopDemo(); go('dash'); break;
         case 'settle': {
@@ -535,14 +553,14 @@
     window.addEventListener('hashchange', function () { go(location.hash.slice(1), false); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') return;
-      if (S.mode === 'cloud') S.flush();
+      reprendre();
       // Retour sur l'onglet après un abonnement pris sur matchup-tennis.fr.
       if (BK.Auth.user) BK.Auth.refresh(false);
       autoSettle(false);
     });
     setInterval(function () { if (document.visibilityState === 'visible') autoSettle(false); }, 10 * 60e3);
     // Retour du réseau : ce qui attendait part tout de suite (sans attendre le prochain essai).
-    window.addEventListener('online', function () { if (S.mode === 'cloud') S.flush(); });
+    window.addEventListener('online', reprendre);
 
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }
