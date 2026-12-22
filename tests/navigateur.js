@@ -1573,16 +1573,6 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   assert.match(await fav(), /Organisation préférée UFC 2 paris/i);
   await page.click('#v-ana [data-act=favsport][data-sport=Hockey]');
   assert.doesNotMatch(await fav(), /préférée? (Toronto|Edmonton)/i, 'aucune équipe jouée deux fois');
-  // Un nom mène à ses paris terminés dans l'historique.
-  await page.click('#v-ana [data-act=favsport][data-sport=Football]');
-  await page.click('#v-ana .fav[data-q="Paris Saint-Germain"]');
-  await attendre(page, () => !document.getElementById('v-hist').hidden, null, 'historique affiché');
-  assert.deepEqual(await histOnglets(page), ['En cours 0', 'Terminés 3 ✓']);
-  assert.equal(await texte(page, '#v-hist [data-z=count]'), '3 paris · +13,00 € Effacer les filtres');
-  assert.deepEqual([await page.inputValue('#v-hist [data-h=q]'), await page.inputValue('#v-hist [data-h=sport]')], ['Paris Saint-Germain', 'Football']);
-  await page.click('#v-hist [data-act=hreset]');
-  assert.equal(await page.inputValue('#v-hist [data-h=q]'), '');
-  await onglet(page, 'ana');
   await sousOnglet(page, 'cuts');
   assert.equal(await page.locator('#v-ana .kpis').count(), 0, 'le résumé laisse la place');
   await page.click('#v-ana [data-act=anatab][data-tab=sport]');
@@ -1606,6 +1596,132 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   // Fin de l'exemple : retour à un site vide, rien n'a été gardé.
   await page.click('#bk-gate [data-act=demo-stop]');
   await attendre(page, () => BK.Store.mode === 'device' && BK.Store.state.bets.length === 0, null, 'retour au site vide');
+});
+
+scenario('tes préférés : une case ouvre l\'analyse de tout l\'axe ; de là, un bouton mène à ses paris dans l\'historique', async ({ page }) => {
+  const D = '#bk-modal .fd', titre = () => texte(page, '#bk-modal [data-z=mtitle]');
+  /** Les noms de la liste ; seulement ceux qui sont ouverts avec « .on ». */
+  const noms = s => page.$$eval(D + ' .fd-i' + (s || '') + ' .srow-k', x => x.map(e => e.innerText.trim()));
+  const ligne = nom => page.locator(D + ' .fd-i', { has: page.locator('.srow-k', { hasText: nom }) });
+  /** Une rangée d'onglets ou de pastilles (✓ : le choix en cours). */
+  const rangee = act => page.$$eval(D + ' [data-act=' + act + ']', b => b.map(x => x.innerText.trim() + ((x.getAttribute('aria-selected') || x.getAttribute('aria-pressed')) === 'true' ? ' ✓' : '')));
+  const panneau = async nom => (await ligne(nom).locator('.fd-p').innerText()).replace(/\s+/g, ' ').trim();
+  const fermee = () => attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fenêtre fermée');
+  await ouvrir(page);
+  await page.click('#v-dash [data-act=demo]');
+  await onglet(page, 'ana');
+
+  // « Pari préféré » : l'analyse par type de pari, par-dessus l'onglet ; le type touché en tête, ouvert.
+  await page.click('#v-ana [data-act=favsport][data-sport=Football]');
+  assert.equal(await page.locator('#v-ana .fav').count(), await page.locator('#v-ana button.fav').count(), 'chaque case s\'ouvre');
+  await page.click('#v-ana .fav[data-axe=market]');
+  assert.equal(await titre(), 'Tes types de paris ⚽ Football · 19 paris simples · 7 types');
+  assert.ok(await page.isVisible('#v-ana') && !(await page.isVisible('#v-hist')), 'l\'historique ne s\'ouvre pas');
+  assert.deepEqual(await rangee('fdaxe'), ['Équipes', 'Compétitions', 'Types de paris ✓', 'Bookmakers']);
+  assert.deepEqual(await rangee('fdtri'), ['Les plus joués ✓', 'Te rapportent', 'Te coûtent']);
+  assert.deepEqual(await noms(), ['Résultat (1N2)', 'Nombre de buts', 'Handicap asiatique', 'Les deux équipes marquent', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul']);
+  assert.deepEqual(await noms('.on'), ['Résultat (1N2)']);
+  assert.match(await panneau('Résultat (1N2)'), new RegExp('^Gagnés 3/5 Réussite 60 % Cote moy\\. 2,1[78] Mise moy\\. 13,33 € Derniers paris P P C G G G ' +
+    'Ce que tu joues 3 sur 6 Paris Saint-Germain 1 pari \\+11 € Marseille 1 pari \\+6 € Lyon 1 pari −15 € ' +
+    'Compétitions Ligue 1 4 paris \\+14 € Ligue des champions 1 pari −15 € Premier League 1 pari \\+13 € Voir ces 6 paris dans l\'historique$', 'i'));
+  await capture(page, '57-exemple-types-de-paris', D);
+
+  // Un autre nom s'ouvre sur place, le premier se referme ; un pari seul se montre lui-même.
+  await ligne('Double chance').locator('[data-act=fdl]').click();
+  assert.deepEqual(await noms('.on'), ['Résultat (1N2)', 'Double chance']);
+  assert.match(await panneau('Double chance'), /^Gagnés 0\/1 Réussite — Cote moy\. 1,30 Mise moy\. 20,00 € .*Ligue 1.* −20,00 € .*Perdu Voir ce pari dans l'historique$/);
+  await ligne('Résultat (1N2)').locator('[data-act=fdl]').click();
+  assert.deepEqual(await noms('.on'), ['Double chance']);
+  assert.equal(await ligne('Résultat (1N2)').locator('[data-act=fdl]').getAttribute('aria-expanded'), 'false');
+
+  // Classer : ce qui rapporte, ce qui coûte ; un type joué une seule fois après les autres, même s'il coûte plus.
+  await page.click(D + ' [data-act=fdtri][data-v=best]');
+  assert.deepEqual(await noms(), ['Les deux équipes marquent', 'Handicap asiatique', 'Résultat (1N2)']);
+  await page.click(D + ' [data-act=fdtri][data-v=worst]');
+  assert.deepEqual(await noms(), ['Nombre de buts', 'Double chance', 'Buts d\'une équipe', 'Remboursé si match nul']);
+  assert.match(await texte(page, D + ' .fd-sep'), /^Joués une seule fois$/i);
+  // Longue liste : le titre et la croix restent à l'écran.
+  await page.$eval('#bk-modal', m => m.scrollTo({ top: m.scrollHeight, behavior: 'instant' }));
+  const croix = await page.locator('#bk-modal [data-act=mclose]').boundingBox();
+  assert.ok(croix.y >= 0 && croix.y < 100, 'croix à l\'écran : ' + JSON.stringify(croix));
+
+  // Les autres axes du sport, sans refermer (à la souris, puis au clavier) : le classement choisi reste.
+  await page.click(D + ' [data-act=fdaxe][data-v=who]');
+  assert.equal(await titre(), 'Tes équipes ⚽ Football · 11 paris simples · 7 équipes');
+  assert.deepEqual([await rangee('fdtri'), await noms()], [['Les plus jouées', 'Te rapportent', 'Te coûtent ✓'], ['Real Madrid', 'Marseille', 'Lyon', 'Atlético Madrid']]);
+  await page.focus(D + ' [data-act=fdaxe][data-v=who]');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await titre(), 'Tes compétitions ⚽ Football · 19 paris simples · 6 compétitions');
+  await page.click(D + ' [data-act=fdtri][data-v=n]');
+  assert.deepEqual((await noms()).slice(0, 2), ['Ligue 1', 'Premier League']);
+  assert.match(await panneau('Ligue 1'), /^Gagnés 4\/7 Réussite 57 % Cote moy\. 2,00 Mise moy\. 13,75 € Derniers paris G G P C G P P G Types de paris 3 sur 4 .* Équipes 3 sur 4 Marseille 2 paris −14 € Paris Saint-Germain 2 paris \+23 € Lille 1 pari \+14 € Voir ces 8 paris/i);
+  // Fermée au clavier : de retour sur la case d'où l'on vient.
+  await page.keyboard.press('Escape');
+  await fermee();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.axe), 'market');
+
+  // « Te coûte le plus » : la même analyse, classée par ce qui coûte. Tennis : les mots du sport, la surface.
+  await page.click('#v-ana .fav[data-tri=worst]');
+  assert.deepEqual([await rangee('fdtri'), await noms('.on')], [['Les plus jouées', 'Te rapportent', 'Te coûtent ✓'], ['Real Madrid']]);
+  await page.click('#bk-modal [data-act=mclose]');
+  await page.click('#v-ana [data-act=favsport][data-sport=Tennis]');
+  await page.click('#v-ana .fav[data-axe=market]');
+  assert.deepEqual(await rangee('fdaxe'), ['Joueurs', 'Tournois', 'Types de paris ✓', 'Bookmakers']);
+  assert.match(await panneau('Vainqueur du match'), /Surfaces Dur \(salle\) 5 paris \+26 € Terre battue 1 pari \+11 € Dur 1 pari −10 €/i);
+  await page.click('#bk-modal [data-act=mclose]');
+
+  // Le bouton : les paris de ce nom dans l'historique, exactement ceux qui sont comptés.
+  await page.click('#v-ana [data-act=favsport][data-sport=Football]');
+  await page.click('#v-ana .fav[data-axe=who][data-tri=n]');
+  assert.match(await panneau('Paris Saint-Germain'), /^Gagnés 2\/3 Réussite — Cote moy\. 2,05 Mise moy\. 13,33 € Derniers paris G P G .* Voir ces 3 paris dans l'historique$/i);
+  await ligne('Paris Saint-Germain').locator('[data-act=fdh]').click();
+  await attendre(page, () => !document.getElementById('v-hist').hidden, null, 'historique affiché');
+  await fermee();
+  assert.deepEqual(await histOnglets(page), ['En cours 0', 'Terminés 3 ✓']);
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '3 paris simples · +13,00 € Effacer les filtres');
+  assert.equal(await texte(page, '#v-hist [data-act=hfavx]'), '⚽ Paris Saint-Germain');
+  assert.deepEqual([await page.inputValue('#v-hist [data-h=q]'), await page.inputValue('#v-hist [data-h=sport]')], ['', 'Football']);
+  await capture(page, '58-historique-d-un-nom');
+  // De l'historique à l'analyse et retour, sur un autre nom.
+  await page.click('#v-hist [data-act=fdet]');
+  assert.deepEqual([await titre(), await noms('.on')], ['Tes équipes ⚽ Football · 11 paris simples · 7 équipes', ['Paris Saint-Germain']]);
+  await ligne('Marseille').locator('[data-act=fdl]').click();
+  await ligne('Marseille').locator('[data-act=fdh]').click();
+  await fermee();
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '2 paris simples · −14,00 € Effacer les filtres');
+  // Le nom retiré, le sport reste (combinés compris) ; un autre sport retire le nom ; « Effacer » remet tout.
+  await page.click('#v-hist [data-act=hfavx]');
+  const foot = await page.evaluate(() => BK.Store.state.bets.filter(b => BK.Stats.isSettled(b) && b.selections.some(s => BK.Sports.ofSel(s, b) === 'Football')).length);
+  assert.ok(foot > 19, 'les 19 simples et des combinés : ' + foot);
+  assert.match(await texte(page, '#v-hist [data-z=count]'), new RegExp('^' + foot + ' paris · '));
+  assert.equal(await page.isVisible('#v-hist [data-z=hfav]'), false);
+  await onglet(page, 'ana');
+  await page.click('#v-ana .fav[data-axe=book]');
+  assert.match(await panneau('Winamax'), /Voir ces 8 paris dans l'historique$/);
+  await ligne('Winamax').locator('[data-act=fdh]').click();
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '8 paris simples · +45,00 € Effacer les filtres');
+  await page.selectOption('#v-hist [data-h=sport]', 'Rugby');
+  assert.equal(await page.isVisible('#v-hist [data-z=hfav]'), false);
+  assert.deepEqual(await histOnglets(page), ['En cours 1', 'Terminés 5 ✓']);
+  await page.click('#v-hist [data-act=hreset]');
+  assert.equal(await texte(page, '#v-hist [data-z=count]'), '48 paris · +25,04 €');
+
+  // Tes propres paris : au-delà de dix noms, « Afficher plus ».
+  await page.click('#bk-gate [data-act=demo-stop]');
+  await attendre(page, () => BK.Store.mode === 'device' && BK.Store.state.bets.length === 0, null, 'retour au site vide');
+  await page.evaluate(() => {
+    for (let i = 0; i < 13; i++) BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', eventDate: BK.U.today(), status: i % 3 ? 'lost' : 'won',
+      selections: [{ sport: 'Football', comp: 'Ligue 1', event: 'Équipe ' + Math.max(1, i) + ' - Adversaire', mk: { type: 'res', side: 'A' }, odds: 2 }] });
+  });
+  await onglet(page, 'ana');
+  await page.click('#v-ana .fav[data-axe=who]');
+  assert.deepEqual([(await noms()).length, (await noms())[0], await texte(page, D + ' [data-act=fdplus]')], [10, 'Équipe 1', 'Afficher plus (2)']);
+  assert.match(await texte(page, D + ' .fd-sep'), /^Jouées une seule fois$/i);
+  await page.click(D + ' [data-act=fdplus]');
+  assert.equal((await noms()).length, 12);
+  assert.equal(await page.locator(D + ' [data-act=fdplus]').count(), 0);
+  await page.click(D + ' [data-act=fdtri][data-v=best]');
+  assert.equal((await noms()).includes('Équipe 2'), false, 'un pari perdu ne rapporte rien');
 });
 
 /* ── Application installable, hors ligne ─────────────────────────────────── */
@@ -1961,10 +2077,27 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   ];
   for (const [email, o] of comptes) monde.compte(Object.assign({ email, paris: [sim.pari(1), sim.pari(2, { status: 'won' })] }, o));
 
+  /** Le détail de « Tes préférés » d'un sport, axe par axe, tous les noms ouverts ; puis l'historique du premier. */
+  const preferes = async (quoi, sport) => {
+    await onglet(page, 'ana');
+    await page.click('#v-ana [data-act=favsport][data-sport="' + sport + '"]');
+    await page.locator('#v-ana .fav').first().click();
+    for (const axe of await page.$$eval('#bk-modal [data-act=fdaxe]', b => b.map(x => x.dataset.v))) {
+      await page.click('#bk-modal [data-act=fdaxe][data-v=' + axe + ']');
+      await page.$$eval('#bk-modal .fd-i:not(.on) [data-act=fdl]', b => b.forEach(x => x.click()));
+      await verifier(quoi + ', préférés ' + sport + ' par ' + axe);
+    }
+    await page.locator('#bk-modal [data-act=fdh]').first().click();
+    await verifier(quoi + ', historique d\'un nom');
+    await page.click('#v-hist [data-act=hreset]');
+  };
+
   await ouvrir(page);
   await verifier('visiteur, accueil');
   await page.click('#v-dash [data-act=demo]');
   await vues('exemple tous sports');
+  await preferes('exemple', 'Football');
+  await preferes('exemple', 'Tennis');
   await page.click('#bk-gate [data-act=demo-stop]');
   await attendre(page, () => BK.Store.mode === 'device' && !BK.Store.state.bets.length, null, 'fin de l\'exemple');
   await bankrollDeDepart(page, 500);
@@ -2036,6 +2169,16 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   // Réglés : calendrier et découpages à 320 px.
   await page.evaluate(() => BK.Store.state.bets.forEach((b, i) => BK.Store.updateBet(b.id, { status: i % 2 ? 'won' : 'lost' }, { manual: true })));
   await vues('paris tous sports réglés');
+  // Des noms très longs parmi les préférés.
+  await page.evaluate(() => {
+    const t = BK.U.today();
+    const add = (event, comp, mk, status, stake) => BK.Store.addBet({ stake, bookmaker: 'Parions Sport En Ligne (FDJ)', eventDate: t, status, selections: [{ sport: 'Football', comp, event, mk, odds: 12.5 }] });
+    for (const [mk, st] of [[{ type: 'res', side: 'B' }, 'won'], [{ type: 'hcp3', side: 'B', line: -1 }, 'lost'], [{ type: 'dnb', side: 'B' }, 'halfwon'], [{ type: 'res', side: 'B' }, 'void']]) {
+      add('Borussia Mönchengladbach - Wolverhampton Wanderers', 'Ligue des champions féminine de l\'UEFA', mk, st, 1250.5);
+    }
+    add('Borussia Mönchengladbach - Wolverhampton Wanderers', 'Ligue Europa Conférence', { type: 'team_total', side: 'A', ou: 'over', line: 1.5 }, 'lost', 1000);
+  });
+  await preferes('noms longs', 'Football');
   await page.evaluate(() => BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id)));
   await onglet(page, 'add');
   await page.click('#v-add [data-act=mode][data-mode=prog]');

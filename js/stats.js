@@ -248,18 +248,24 @@
     return g;
   }
 
+  function groupe(nom) { return { key: nom, n: 0, won: 0, decided: 0, staked: 0, profit: 0 }; }
+  /** Ajoute un pari réglé à un groupe. */
+  function compter(g, b) {
+    g.n++;
+    g.staked += realStake(b);
+    g.profit += betProfit(b);
+    if (DECIDED.indexOf(b.status) !== -1) {
+      g.decided++;
+      if (b.status === 'won' || b.status === 'halfwon') g.won++;
+    }
+    return g;
+  }
+
   function split(state, dim, filter) {
     var groups = {};
     state.bets.filter(isSettled).filter(filter || function () { return true; }).forEach(function (b) {
       var k = key(b, dim);
-      var g = groups[k] || (groups[k] = { key: k, n: 0, won: 0, decided: 0, staked: 0, profit: 0 });
-      g.n++;
-      g.staked += realStake(b);
-      g.profit += betProfit(b);
-      if (DECIDED.indexOf(b.status) !== -1) {
-        g.decided++;
-        if (b.status === 'won' || b.status === 'halfwon') g.won++;
-      }
+      compter(groups[k] || (groups[k] = groupe(k)), b);
     });
     var arr = Object.keys(groups).map(function (k) { return decorate(groups[k]); });
     if (dim === 'month') arr.sort(function (a, b) { return a.key.localeCompare(b.key); });
@@ -283,56 +289,130 @@
     var c = BK.Settle.campsOf(sel);
     return c && c[s === 'A' ? 0 : 1] ? String(c[s === 'A' ? 0 : 1]).trim() : null;
   }
+  /* Ce qu'un pari SIMPLE dit sur chaque axe : le camp joué, la compétition, le
+     type de pari, le bookmaker. Un combiné n'en dit rien : il mélange plusieurs
+     matchs, son gain ne se partage pas entre eux. */
+  var AXES = {
+    who: function (b, s) { return campJoue(s); },
+    comp: function (b, s) { return s.comp || (s.mu && s.mu.tournament) || b.competition; },
+    market: function (b) { var m = key(b, 'market'); return m === 'Autre' || m === 'Autre marché' ? null : m; },
+    book: function (b) { return b.bookmaker; }
+  };
+  /** Nom d'un pari sur un axe (« PSG », « Ligue 1 »…), ou '' : combiné, autre sport, rien à en dire. */
+  function favNom(b, axe, sport) {
+    var s = single(b);
+    if (!s || !AXES[axe] || BK.Sports.ofSel(s, b) !== sport) return '';
+    return String(AXES[axe](b, s) || '').trim();
+  }
+  /** Sa clé : les noms se regroupent sans tenir compte des majuscules ni des accents. */
+  function favCle(b, axe, sport) { return U.normName(favNom(b, axe, sport)); }
+
+  // À égalité de paris : celui où tu as misé le plus.
+  var TRIS = {
+    n: function (a, b) { return b.n - a.n || b.staked - a.staked || b.profit - a.profit || a.key.localeCompare(b.key); },
+    best: function (a, b) { return b.profit - a.profit || b.n - a.n || a.key.localeCompare(b.key); },
+    worst: function (a, b) { return a.profit - b.profit || b.n - a.n || a.key.localeCompare(b.key); }
+  };
+  /** Les noms d'un axe et leurs chiffres, sur les paris simples réglés d'un sport : {n: paris comptés, rows}. */
+  function favNoms(state, sport, axe) {
+    var m = {}, n = 0;
+    state.bets.filter(isSettled).forEach(function (b) {
+      var nom = favNom(b, axe, sport), k = U.normName(nom);
+      if (!k) return;
+      n++;
+      if (!m[k]) { m[k] = groupe(nom); m[k].k = k; }
+      compter(m[k], b);
+    });
+    return { n: n, rows: Object.keys(m).map(function (k) { return decorate(m[k]); }) };
+  }
+  /** Classés : 'n' (les plus joués), 'best' (rapportent le plus), 'worst' (coûtent le plus). Un nom
+   *  joué une seule fois passe après les autres : un pari seul ne dit pas ce qui rapporte. */
+  function ranger(rows, tri) {
+    var ordre = TRIS[tri] || TRIS.n;
+    return rows.slice().sort(function (a, b) { return (a.n < 2) - (b.n < 2) || ordre(a, b); });
+  }
+  /** Tout un axe d'un sport (toutes tes équipes, tous tes tournois…), classé. */
+  function favAxe(state, sport, axe, tri) {
+    var x = favNoms(state, sport, axe);
+    return { n: x.n, rows: ranger(x.rows, tri) };
+  }
   /**
-   * Tes préférés dans un sport, sur tes paris SIMPLES réglés : un combiné
-   * mélange plusieurs matchs, son gain ne se partage pas entre eux. Pour
-   * chaque axe (camp joué, compétition, marché, bookmaker) : le plus joué
-   * (top, à partir de 2 paris), celui qui rapporte le plus (best) et celui
-   * qui coûte le plus (worst), ces deux-là à partir de 2 paris aussi.
-   * Les noms se regroupent sans tenir compte des majuscules ni des accents.
+   * Tes préférés dans un sport. Pour chaque axe (camp joué, compétition,
+   * marché, bookmaker) : le plus joué (top), celui qui rapporte le plus (best)
+   * et celui qui coûte le plus (worst), à partir de 2 paris sur le même nom.
    */
   function favorites(state, sport) {
-    var ax = { who: {}, comp: {}, market: {}, book: {} }, n = 0;
-    function add(m, name, b) {
-      name = String(name || '').trim();
-      var k = U.normName(name);
-      if (!k) return;
-      var g = m[k] || (m[k] = { key: name, n: 0, won: 0, decided: 0, staked: 0, profit: 0 });
-      g.n++;
-      g.staked += realStake(b);
-      g.profit += betProfit(b);
-      if (DECIDED.indexOf(b.status) !== -1) {
-        g.decided++;
-        if (b.status === 'won' || b.status === 'halfwon') g.won++;
-      }
+    function lire(axe) {
+      var rows = favNoms(state, sport, axe).rows;
+      function premier(tri) { var g = ranger(rows, tri)[0]; return g && g.n >= 2 ? g : null; }
+      var best = premier('best'), worst = premier('worst');
+      return { n: rows.length, top: premier('n'), best: best && best.profit >= 0.005 ? best : null, worst: worst && worst.profit <= -0.005 ? worst : null };
     }
-    state.bets.filter(isSettled).forEach(function (b) {
-      var s = b.selections && b.selections.length === 1 ? b.selections[0] : null;
-      if (!s || BK.Sports.ofSel(s, b) !== sport) return;
-      n++;
-      add(ax.who, campJoue(s), b);
-      add(ax.comp, s.comp || (s.mu && s.mu.tournament) || b.competition, b);
-      var mk = key(b, 'market');
-      if (mk !== 'Autre' && mk !== 'Autre marché') add(ax.market, mk, b);
-      add(ax.book, b.bookmaker, b);
-    });
-    function lire(m) {
-      var arr = Object.keys(m).map(function (k) { return decorate(m[k]); });
-      var deux = arr.filter(function (g) { return g.n >= 2; });
-      return {
-        n: arr.length,
-        // À égalité de paris : celui où tu as misé le plus.
-        top: deux.slice().sort(function (a, b) { return b.n - a.n || b.staked - a.staked || b.profit - a.profit || a.key.localeCompare(b.key); })[0] || null,
-        best: deux.filter(function (g) { return g.profit >= 0.005; }).sort(function (a, b) { return b.profit - a.profit || b.n - a.n; })[0] || null,
-        worst: deux.filter(function (g) { return g.profit <= -0.005; }).sort(function (a, b) { return a.profit - b.profit || b.n - a.n; })[0] || null
-      };
+    return {
+      sport: sport,
+      n: state.bets.filter(function (b) { var s = single(b); return s && isSettled(b) && BK.Sports.ofSel(s, b) === sport; }).length,
+      who: lire('who'), comp: lire('comp'), market: lire('market'), book: lire('book')
+    };
+  }
+
+  /** Ce que tu as joué dans un type de pari : le camp, sinon l'option (« Plus de 2,5 buts », « Match nul »). */
+  function favOption(b) {
+    var s = single(b), camp = s && s.mk && s.mk.type !== 'team_total' ? campJoue(s) : null;
+    if (camp || !s) return camp || '';
+    var c = BK.Settle.campsOf(s) || [];
+    return String((s.mk && s.mk.type !== 'other' && BK.Markets.describe(s.mk, c[0] || '?', c[1] || '?', BK.Sports.ofSel(s, b)).pick) || s.pick || '').trim();
+  }
+  // Découpages montrés dans le détail d'un nom, du plus parlant au moins parlant.
+  var CROIX = { who: ['market', 'comp'], comp: ['market', 'who'], market: ['option', 'comp'], book: ['market', 'comp'] };
+  /**
+   * Le détail d'un nom (une équipe, un tournoi, un type de pari…) : son
+   * groupe, cote et mise moyennes, ses paris du plus récent au plus ancien, et
+   * ses deux découpages {axe, rows}. Tennis : la surface à la place du tournoi
+   * dès qu'un pari relié à MatchUp la connaît. null si aucun pari réglé.
+   */
+  function favDetail(state, sport, axe, k) {
+    var paris = state.bets.filter(function (b) { return isSettled(b) && favCle(b, axe, sport) === k; }).sort(recents);
+    if (!paris.length) return null;
+    var g = paris.reduce(compter, groupe(favNom(paris[0], axe, sport)));
+    var cotes = paris.map(oddsOf).filter(function (o) { return o > 0; });
+    function surface(b) { var mu = single(b).mu; return mu && SURF[mu.surface] ? muKey(b, 'muSurface') : ''; }
+    // Totaux : la ligne quand il y en a peu (2,5 buts…), sinon seulement le sens (basket : 220,5, 223,5…).
+    var lignes = {};
+    paris.forEach(function (b) { var mk = single(b).mk; if (mk && mk.ou && mk.type !== 'team_total') lignes[mk.line] = true; });
+    var sens = Object.keys(lignes).length > 4;
+    function option(b) {
+      var mk = single(b).mk;
+      return sens && mk && mk.ou && mk.type !== 'team_total' ? (mk.ou === 'under' ? 'Moins de…' : 'Plus de…') : favOption(b);
     }
-    return { sport: sport, n: n, who: lire(ax.who), comp: lire(ax.comp), market: lire(ax.market), book: lire(ax.book) };
+    function couper(a) {
+      var m = {};
+      paris.forEach(function (b) {
+        var nom = a === 'option' ? option(b) : a === 'surface' ? surface(b) : favNom(b, a, sport);
+        // Signes gardés (« −1,5 » n'est pas « +1,5 ») ; majuscules et accents, non.
+        var c = a === 'option' || a === 'surface' ? nom.toLowerCase() : U.normName(nom);
+        if (c) compter(m[c] || (m[c] = groupe(nom)), b);
+      });
+      return { axe: a, rows: Object.keys(m).map(function (c) { return decorate(m[c]); }).sort(TRIS.n) };
+    }
+    var coupes = CROIX[axe].map(couper), surf = coupes[1].axe === 'comp' ? couper('surface') : null;
+    if (surf && surf.rows.length) coupes[1] = surf;
+    decorate(g);
+    g.k = k;
+    g.cote = cotes.length ? cotes.reduce(function (a, b) { return a + b; }, 0) / cotes.length : null;
+    g.mise = g.staked / g.n;
+    g.paris = paris;
+    g.coupes = coupes.filter(function (c) { return c.rows.length; });
+    return g;
   }
 
   /* ── Calendrier des gains ─────────────────────────────────────────────── */
   /** Jour d'un pari pour le calendrier : celui du match (sinon du règlement). */
   function jourDe(b) { return String(b.eventDate || sortKey(b)).slice(0, 10); }
+  /** L'ordre de l'historique : le match le plus récent d'abord, puis le dernier réglé. */
+  function recents(a, b) {
+    function j(x) { return String(x.eventDate || x.betDate || '').slice(0, 10); }
+    return j(b).localeCompare(j(a)) || String(b.settledAt || '').localeCompare(String(a.settledAt || '')) || String(b.createdAt).localeCompare(String(a.createdAt));
+  }
   /** Mois (« 2026-12 ») qui ont des paris réglés, du plus ancien au plus récent. */
   function calMonths(state) {
     var m = {};
@@ -475,7 +555,8 @@
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks, flux: flux, fluxOf: fluxOf,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
-    calMonths: calMonths, calendar: calendar, jourDe: jourDe, campJoue: campJoue, favorites: favorites,
+    calMonths: calMonths, calendar: calendar, jourDe: jourDe, recents: recents, campJoue: campJoue,
+    favorites: favorites, favAxe: favAxe, favCle: favCle, favDetail: favDetail,
     miseHabituelle: miseHabituelle, chasing: chasing, discipline: discipline
   };
 })(window.BK = window.BK || {});

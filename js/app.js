@@ -326,9 +326,16 @@
         case 'more': UI.H.limit += 60; UI.hist(); break;
         case 'hnav': UI.setHistTab(b.dataset.v); break;
         case 'hreset': UI.histReset(); break;
-        // « Tes préférés » → les paris terminés de ce nom (ou de ce bookmaker) dans l'historique.
-        case 'hfind': UI.histFind(b.dataset); go('hist'); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+        case 'hfavx': UI.histSansFav(); break;
         case 'favsport': UI.setFavSport(b.dataset.sport); break;
+        // « Tes préférés » : une case ouvre l'analyse de l'axe (équipes, compétitions, types de paris…)…
+        case 'fdet': UI.favDetail(b.dataset); break;
+        case 'fdaxe': UI.fdAxe(b.dataset.v); break;
+        case 'fdtri': UI.fdTri(b.dataset.v); break;
+        case 'fdl': UI.fdLigne(b); break;
+        case 'fdplus': UI.fdPlus(); break;
+        // … et de là, les paris de ce nom dans l'historique.
+        case 'fdh': UI.histFav(b.dataset.k); UI.closeModal(); go('hist'); window.scrollTo({ top: 0 }); break;
         case 'anatab': UI.setAnaTab(b.dataset.tab); break;
         case 'anav': UI.setAnaVue(b.dataset.v); break;
         case 'mutab': UI.setMuTab(b.dataset.tab); break;

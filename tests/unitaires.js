@@ -433,6 +433,90 @@ essai('tes préférés : par sport, sur les paris simples réglés ; camp joué,
   assert.deepEqual(['Tennis', 'Football', 'MMA', 'F1'].map(x => BK.Sports.info(x).compName), ['Tournoi', 'Compétition', 'Organisation', 'Course']);
 });
 
+essai('détail d\'un préféré : tout l\'axe classé, un nom et ses découpages, exactement ses paris simples réglés', () => {
+  const { BK } = site();
+  const { favAxe, favCle, favDetail } = BK.Stats;
+  BK.Store.boot(null);
+  let jour = 0;
+  const add = (status, stake, odds, sels, book) => {
+    const d = '2026-11-' + String(++jour).padStart(2, '0');
+    return BK.Store.addBet({ stake, bookmaker: book || 'Winamax', eventDate: d, betDate: d, status,
+      settledAt: status === 'pending' ? null : d + 'T21:00:00.000Z', selections: sels.map(x => Object.assign({ odds }, x)) });
+  };
+  const foot = (event, mk, comp) => ({ sport: 'Football', comp: comp || 'Ligue 1', event, mk });
+  const S = () => BK.Store.state, arrondi = x => Math.round(x * 100) / 100;
+  const lignes = r => brut(r.map(g => [g.key, g.n, arrondi(g.profit)]));
+  add('won', 10, 2, [foot('PSG - Lyon', { type: 'res', side: 'A' })]);                                   // PSG +10
+  add('lost', 20, 1.5, [foot('Lens - psg', { type: 'dnb', side: 'B' })], 'Betclic');                      // PSG −20
+  add('void', 10, 1.8, [foot('PSG - Nice', { type: 'res', side: 'A' }, 'Coupe de France')]);              // PSG 0 (remboursé)
+  add('lost', 10, 1.9, [foot('Marseille - Nice', { type: 'res', side: 'A' })]);                           // Marseille −10
+  add('lost', 10, 1.9, [foot('Marseille - Metz', { type: 'res', side: 'A' })]);                           // Marseille −10
+  add('won', 50, 3, [foot('Brest - Metz', { type: 'res', side: 'A' })]);                                  // Brest +100, une seule fois
+  add('lost', 90, 3, [foot('Lille - Metz', { type: 'res', side: 'A' })]);                                 // Lille −90, une seule fois
+  add('lost', 10, 1.9, [foot('PSG - Monaco', { type: 'res', side: 'A' }), foot('Lens - Brest', { type: 'res', side: 'A' })]); // combiné
+  const attente = add('pending', 10, 2, [foot('PSG - Nantes', { type: 'res', side: 'A' })]);
+  add('won', 10, 1.6, [{ sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'winner', side: 'A' } }]);
+
+  // Tout l'axe, dans les trois ordres : un nom joué une seule fois passe après les autres.
+  const eq3 = favAxe(S(), 'Football', 'who', 'n');
+  assert.equal(eq3.n, 7, 'ni combiné, ni pari en attente, ni autre sport');
+  assert.deepEqual(lignes(eq3.rows), [['PSG', 3, -10], ['Marseille', 2, -20], ['Lille', 1, -90], ['Brest', 1, 100]]);
+  assert.deepEqual(lignes(favAxe(S(), 'Football', 'who', 'best').rows).map(r => r[0]), ['PSG', 'Marseille', 'Brest', 'Lille']);
+  assert.deepEqual(lignes(favAxe(S(), 'Football', 'who', 'worst').rows).map(r => r[0]), ['Marseille', 'PSG', 'Lille', 'Brest']);
+  // Les cases de « Tes préférés » sont les premiers de ces classements.
+  const f = BK.Stats.favorites(S(), 'Football');
+  for (const axe of ['who', 'comp', 'market', 'book']) {
+    for (const [tri, g] of [['n', f[axe].top], ['worst', f[axe].worst]]) if (g) assert.equal(g.k, favAxe(S(), 'Football', axe, tri).rows[0].k, axe + ' ' + tri);
+  }
+  assert.equal(f.who.best, null, 'aucune équipe jouée deux fois ne rapporte');
+
+  // Le détail d'une équipe : ses chiffres, ses paris (le plus récent d'abord), et par type de pari et par compétition.
+  const k = favCle(S().bets.find(b => b.id === attente.id), 'who', 'Football');
+  assert.equal(k, BK.U.normName('psg'));
+  const g = favDetail(S(), 'Football', 'who', k);
+  assert.deepEqual([g.key, g.n, g.won, g.decided, arrondi(g.profit), arrondi(g.cote), arrondi(g.mise)], ['PSG', 3, 1, 2, -10, 1.77, 13.33]);
+  assert.deepEqual(brut(g.paris.map(b => b.status)), ['void', 'lost', 'won']);
+  assert.deepEqual(brut(g.coupes.map(c => c.axe)), ['market', 'comp']);
+  assert.deepEqual(lignes(g.coupes[0].rows), [['Résultat (1N2)', 2, 10], ['Remboursé si match nul', 1, -20]]);
+  assert.deepEqual(lignes(g.coupes[1].rows), [['Ligue 1', 2, -10], ['Coupe de France', 1, 0]]);
+  // Sur chaque axe, chaque nom : les mêmes paris que le filtre de l'historique, et des découpages qui retombent sur le total.
+  for (const sport of ['Football', 'Basketball']) for (const axe of ['who', 'comp', 'market', 'book']) {
+    for (const r of favAxe(S(), sport, axe, 'n').rows) {
+      const d = favDetail(S(), sport, axe, r.k), filtre = S().bets.filter(b => BK.Stats.isSettled(b) && favCle(b, axe, sport) === r.k);
+      assert.deepEqual([d.n, arrondi(d.profit)], [filtre.length, arrondi(filtre.reduce((a, b) => a + BK.Stats.betProfit(b), 0))], axe + ' ' + r.key);
+      assert.deepEqual([r.n, arrondi(r.profit)], [d.n, arrondi(d.profit)]);
+      if (axe === 'comp') assert.equal(d.coupes[0].rows.reduce((a, x) => a + x.n, 0), d.n);
+    }
+  }
+  assert.equal(favDetail(S(), 'Football', 'who', 'inconnu'), null);
+  assert.equal(favCle(S().bets.find(b => b.selections.length > 1), 'who', 'Football'), '', 'un combiné n\'a pas de clé');
+  assert.equal(favCle(S().bets.find(b => b.id === attente.id), 'who', 'Tennis'), '', 'un autre sport non plus');
+});
+
+essai('détail d\'un type de pari : ce que tu y joues (camp, option, sens d\'un total), surface en tennis', () => {
+  const { BK } = site();
+  const { favDetail } = BK.Stats;
+  BK.Store.boot(null);
+  const add = (sel, status) => BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', eventDate: '2026-11-01', status: status || 'won', selections: [Object.assign({ odds: 2 }, sel)] });
+  const cle = nom => BK.U.normName(nom);
+  const coupe = (sport, axe, nom, i) => { const c = favDetail(BK.Store.state, sport, axe, cle(nom)).coupes[i]; return [c.axe].concat(brut(c.rows.map(r => r.key + ' ' + r.n))); };
+  const foot = (event, mk) => ({ sport: 'Football', comp: 'Ligue 1', event, mk });
+  add(foot('PSG - Lyon', { type: 'res', side: 'A' })); add(foot('Lens - Lyon', { type: 'res', side: 'X' })); add(foot('Nice - PSG', { type: 'res', side: 'B' }));
+  assert.deepEqual(coupe('Football', 'market', 'Résultat (1N2)', 0), ['option', 'PSG 2', 'Match nul 1']);
+  // Peu de lignes différentes : chacune ; plus de quatre : seulement le sens.
+  for (const l of [2.5, 2.5, 3.5]) add(foot('PSG - Lyon', { type: 'total', ou: 'over', line: l }));
+  add(foot('PSG - Lyon', { type: 'total', ou: 'under', line: 2.5 }));
+  assert.deepEqual(coupe('Football', 'market', 'Nombre de buts', 0), ['option', 'Plus de 2,5 buts 2', 'Moins de 2,5 buts 1', 'Plus de 3,5 buts 1']);
+  for (const l of [210.5, 215.5, 220.5, 225.5, 230.5]) add({ sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'total', ou: l > 220 ? 'over' : 'under', line: l } });
+  assert.deepEqual(coupe('Basketball', 'market', 'Total de points', 0), ['option', 'Plus de… 3', 'Moins de… 2']);
+  // Tennis : la surface à la place du tournoi dès qu'un pari relié à MatchUp la connaît, sinon le tournoi.
+  const tennis = (surface, comp) => ({ sport: 'Tennis', comp, mu: Object.assign({ pa: 'Jannik Sinner', pb: 'Carlos Alcaraz', tournament: comp }, surface ? { surface } : {}), mk: { type: 'winner', side: 'A' } });
+  add(tennis('', 'Rome')); add(tennis('', 'Madrid'));
+  assert.deepEqual(coupe('Tennis', 'who', 'Jannik Sinner', 1), ['comp', 'Madrid 1', 'Rome 1']);
+  add(tennis('Clay', 'Rome'));
+  assert.deepEqual(coupe('Tennis', 'who', 'Jannik Sinner', 1), ['surface', 'Terre battue 1']);
+});
+
 /* ── Import d'un tableur (js/import.js) ──────────────────────────────────── */
 /** Texte CSV → {carte, res} comme l'aperçu : en-tête trouvée, colonnes reconnues, lignes converties. */
 function lireTableur(BK, texte, o) {
