@@ -60,13 +60,98 @@ function site(reponses, reglages, o) {
   Object.assign(BK.CONF, reglages || {});
   BK.Auth = { user: { id: 'u1' }, token: async () => 'jeton-u1' };
   BK.Caps = { premium: false };
-  return { BK, envois, ls };
+  return { BK, envois, ls, ctx };
+}
+/** js/potes.js sans écran : ses règles seules (le même pari, les unités, « il y a »). */
+function potes() {
+  const s = site(), rien = () => {};
+  s.BK.UI = { ico: () => '' };
+  s.ctx.document = { addEventListener: rien, getElementById: () => null, querySelector: () => null, visibilityState: 'visible' };
+  s.ctx.setInterval = () => 0;
+  vm.runInContext(fs.readFileSync(path.join(JS, 'potes.js'), 'utf8'), s.ctx, { filename: 'potes.js' });
+  return Object.assign(s, { P: s.BK.Potes });
 }
 const pari = i => ({ selections: [{ event: 'Match ' + i, pick: 'Équipe ' + i, odds: 1.9 }], stake: 10, bookmaker: 'Winamax' });
 function remplir(BK, n) { for (let i = 0; i < n; i++) BK.Store.addBet(pari(i)); }
 /** Réponse GET de api/bankroll. */
 const etat = (o) => Object.assign({ premium: false, acces: false, abonnement: { actif: false, statut: null, fin: null, resilie: false, client: false },
   paiement: true, bets: [], settings: null, total: 0 }, o);
+
+/* ── Mode potes : le même pari ───────────────────────────────────────────── */
+essai('potes : le même pari qu\'un pote, et seulement lui (il peut régler le mien)', () => {
+  const { BK, P } = potes(), J = '2026-12-20';
+  const ligne = o => Object.assign({ sport: 'Football', comp: 'Ligue 1', event: 'Paris SG - Marseille', market: '', pick: '', mk: null, mu: null, ev: null }, o);
+  /** Ma ligne m, celle du pote l ; mon jour, le sien. */
+  const meme = (m, l, j1, j2) => { const s = ligne(m); return P._memePari(s, { eventDate: j1 || J, sport: s.sport }, ligne(l), j2 || J); };
+  const res = { type: 'res', side: 'A' }, but = { type: 'p_goal', player: 'Ousmane Dembélé' };
+  // Le même : nom complet ou abrégé, accents, un jour d'écart (match de nuit).
+  assert.ok(meme({ mk: res }, { mk: res }));
+  assert.ok(meme({ mk: res }, { mk: res, event: 'Paris Saint-Germain - Olympique de Marseille' }));
+  assert.ok(meme({ mk: but }, { mk: { type: 'p_goal', player: 'ousmane dembele' } }));
+  assert.ok(meme({ mk: res }, { mk: res }, J, '2026-12-21'));
+  // Pas le même : jour, sport, match, marché, camp, sens, ligne, joueur.
+  assert.ok(!meme({ mk: res }, { mk: res }, J, '2026-12-22'));
+  assert.ok(!meme({ mk: res }, { mk: res, sport: 'Handball' }));
+  assert.ok(!meme({ mk: res }, { mk: res, event: 'Paris FC - Marseille' }), 'Paris FC n\'est pas le Paris SG');
+  assert.ok(!meme({ mk: res }, { mk: res, event: 'Paris SG - Monaco' }));
+  assert.ok(!meme({ mk: res }, { mk: { type: 'dnb', side: 'A' } }));
+  assert.ok(!meme({ mk: res }, { mk: { type: 'res', side: 'B' } }));
+  assert.ok(!meme({ mk: res }, { mk: { type: 'res', side: 'X' } }));
+  assert.ok(!meme({ mk: but }, { mk: { type: 'p_goal1', player: 'Ousmane Dembélé' } }), 'buteur n\'est pas premier buteur');
+  assert.ok(!meme({ mk: but }, { mk: { type: 'p_goal', player: 'Bradley Barcola' } }));
+  const plus = { type: 'total', ou: 'over', line: 2.5 };
+  assert.ok(meme({ mk: plus }, { mk: { type: 'total', ou: 'over', line: 2.5 } }));
+  assert.ok(!meme({ mk: plus }, { mk: { type: 'total', ou: 'under', line: 2.5 } }));
+  assert.ok(!meme({ mk: plus }, { mk: { type: 'total', ou: 'over', line: 3.5 } }));
+  assert.ok(!meme({ mk: { type: 'btts', yes: true } }, { mk: { type: 'btts', yes: false } }));
+  // Affiche notée à l'envers : le camp suit, handicap et score compris.
+  const inv = { event: 'Marseille - Paris SG' };
+  assert.ok(meme({ mk: res }, Object.assign({ mk: { type: 'res', side: 'B' } }, inv)));
+  assert.ok(!meme({ mk: res }, Object.assign({ mk: res }, inv)));
+  assert.ok(meme({ mk: { type: 'hcp', side: 'A', line: -1.5 } }, Object.assign({ mk: { type: 'hcp', side: 'B', line: -1.5 } }, inv)));
+  assert.ok(meme({ mk: { type: 'score', score: '2-1' } }, Object.assign({ mk: { type: 'score', score: '1-2' } }, inv)));
+  assert.ok(!meme({ mk: { type: 'score', score: '2-1' } }, Object.assign({ mk: { type: 'score', score: '2-1' } }, inv)));
+  assert.ok(meme({ mk: plus }, Object.assign({ mk: plus }, inv)));
+  // Match du programme ou de MatchUp : la référence tranche (deux matchs du même jour entre les mêmes).
+  const ev = id => ({ id, a: 'Paris SG', b: 'Marseille', day: J });
+  assert.ok(meme({ mk: res, ev: ev('oa:1') }, { mk: res, ref: 'ev:oa:1', event: 'PSG - OM' }));
+  assert.ok(!meme({ mk: res, ev: ev('oa:1') }, { mk: res, ref: 'ev:oa:2' }));
+  assert.ok(meme({ mk: res, ev: ev('oa:1') }, { mk: res }), 'le pote l\'a tapé à la main');
+  const mu = { sport: 'Tennis', event: 'Ugo Humbert - Alex de Minaur', mk: { type: 'winner', side: 'A' }, mu: { id: '7', src: 'm', pa: 'Ugo Humbert', pb: 'Alex de Minaur', day: J } };
+  assert.ok(meme(mu, { sport: 'Tennis', event: 'Humbert - De Minaur', mk: { type: 'winner', side: 'A' }, ref: 'mu:m:7' }));
+  assert.ok(meme(mu, { sport: 'Tennis', event: 'Ugo Humbert - Alex de Minaur', mk: { type: 'winner', side: 'A' }, ref: 'ev:oa:9' }), 'deux programmes, le même match');
+  assert.ok(!meme(mu, { sport: 'Tennis', event: 'Ugo Humbert - Alex de Minaur', mk: { type: 'winner', side: 'A' }, ref: 'mu:m:8' }));
+  // Marché libre : le texte, mot pour mot ; sans rien de lisible, jamais.
+  const libre = { mk: { type: 'other' }, market: 'Mi-temps / fin', pick: 'PSG / PSG' };
+  assert.ok(meme(libre, { mk: { type: 'other' }, market: 'mi-temps / fin', pick: 'psg / psg' }));
+  assert.ok(!meme(libre, { mk: { type: 'other' }, market: 'Mi-temps / fin', pick: 'Nul / PSG' }));
+  assert.ok(!meme(libre, { mk: res, market: 'Mi-temps / fin', pick: 'PSG / PSG' }));
+  assert.ok(!meme({}, {}));
+  assert.ok(!meme({ event: '', mk: res }, { event: '', mk: res }), 'sans match, on ne dit rien');
+  // Chaque marché à l'envers reste le même pari, dit avec les mêmes mots (« Nul ou PSG », « 1-2 » : l'ordre suit l'affiche).
+  const M = BK.Markets, ex = { side: 'A', side3: 'A', ou: 'over', line: 1.5, iline: -1, yes: true, score: '2-1', gscore: '2-1', dc: '1X', par: 'odd', player: 'Ousmane Dembélé', texte: 'plus de 1,5 tacle' };
+  Object.keys(M.NEEDS).filter(x => x !== 'other').forEach(type => {
+    const mk = { type };
+    M.NEEDS[type].forEach(k => { mk[k === 'side3' ? 'side' : k === 'iline' ? 'line' : k === 'gscore' ? 'score' : k] = ex[k]; });
+    assert.ok(M.valid(mk), type);
+    assert.ok(meme({ mk }, Object.assign({ mk: M.flip(mk) }, inv)), type + ' à l\'envers');
+    if (!/^(dc|hcp3|score)$/.test(type)) assert.equal(M.describe(M.flip(mk), 'Marseille', 'Paris SG', 'Football').pick, M.describe(mk, 'Paris SG', 'Marseille', 'Football').pick, type);
+  });
+});
+
+essai('potes : unités et dates dites comme on les dit', () => {
+  const { P } = potes(), lisse = t => t.replace(/\u00a0/g, ' ');
+  assert.deepEqual([1, 0.5, 1.25, 1000, 0].map(x => lisse(P._un(x))), ['1 u', '0,5 u', '1,25 u', '1000 u', '0 u']);
+  assert.deepEqual([0.85, -0.5, 0, 0.001, -2].map(x => lisse(P._un(x, true))), ['+0,85 u', '−0,5 u', '0 u', '0 u', '−2 u']);
+  const il = ms => lisse(P._ilya(new Date(Date.now() - ms).toISOString()));
+  assert.equal(il(5e3), 'à l\'instant');
+  assert.equal(il(125e3), 'il y a 2 min');
+  assert.equal(il(3 * 3600e3), 'il y a 3 h');
+  assert.match(il(28 * 3600e3), /^hier$|^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)$/);
+  assert.match(il(40 * 24 * 3600e3), /^\d{1,2} \S+/);
+  assert.equal(P._ilya('n\'importe quoi'), '');
+  assert.equal(P._ilya(null), '');
+});
 
 /* ── Essai gratuit ───────────────────────────────────────────────────────── */
 essai('essai : 20 paris sur l\'appareil, le 21e refusé (code « essai »)', () => {
@@ -197,7 +282,7 @@ essai('paiement : demande conforme (version des CGV, accès immédiat, page de r
   BK.Store.boot(null);
   assert.equal(await BK.Store.checkout(), 'https://checkout.stripe.com/c/pay/cs_test_1');
   const d = envois.find(e => e.corps && e.corps.op === 'checkout');
-  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: '2026-12-21', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
+  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: '2026-12-22', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
   assert.equal(d.methode, 'POST');
 });
 

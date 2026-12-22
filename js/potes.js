@@ -30,22 +30,22 @@
   var COUL = [['124,176,255', 'Bleu'], ['240,166,251', 'Rose'], ['251,191,36', 'Jaune'], ['103,232,249', 'Turquoise'], ['196,181,253', 'Violet'], ['253,186,116', 'Orange'], ['226,207,174', 'Sable'], ['185,196,214', 'Gris']];
   var SIGNES = { feu: ['🔥', 'Chaud'], bravo: ['👏', 'Bravo'], rire: ['😂', 'Drôle'], dur: ['😭', 'Dur'], oeil: ['👀', 'Je regarde'] };
   var DIT = {
-    reseau: 'Pas de connexion : réessaie quand le réseau revient.',
-    panne: 'Le mode potes ne répond pas : réessaie dans un instant.',
-    bientot: 'Le mode potes ouvre bientôt : reviens dans quelques jours.',
-    connexion: 'Session expirée : reconnecte-toi.',
+    reseau: 'Pas de connexion\u00a0: réessaie quand le réseau revient.',
+    panne: 'Le mode potes ne répond pas\u00a0: réessaie dans un instant.',
+    bientot: 'Le mode potes ouvre bientôt\u00a0: reviens dans quelques jours.',
+    connexion: 'Session expirée\u00a0: reconnecte-toi.',
     exclu: 'Ton accès au mode potes est coupé.',
     profil_requis: 'Choisis d\'abord ton pseudo.',
-    age_requis: 'Le mode potes est réservé aux 18 ans et plus : coche la case.',
+    age_requis: 'Le mode potes est réservé aux 18 ans et plus\u00a0: coche la case.',
     regles_requises: 'Accepte les règles pour continuer.',
-    pseudo_invalide: 'Pseudo refusé : 2 à 20 caractères, sans lien ni symbole.',
-    pseudo_pris: 'Quelqu\'un a déjà ce pseudo dans le groupe : choisis-en un autre.',
-    nom_invalide: 'Nom refusé : 2 à 30 caractères, sans lien ni symbole.',
-    lien_invalide: 'Ce lien ne marche plus : demande le nouveau à ton pote.',
+    pseudo_invalide: 'Pseudo refusé\u00a0: 2 à 20 caractères, sans lien ni symbole.',
+    pseudo_pris: 'Quelqu\'un a déjà ce pseudo dans le groupe\u00a0: choisis-en un autre.',
+    nom_invalide: 'Nom refusé\u00a0: 2 à 30 caractères, sans lien ni symbole.',
+    lien_invalide: 'Ce lien ne marche plus\u00a0: demande le nouveau à ton pote.',
     groupe_introuvable: 'Ce groupe n\'existe plus, ou tu n\'en fais plus partie.',
     groupe_plein: 'Ce groupe est complet (30 personnes).',
-    trop_de_groupes: 'Tu es déjà dans 10 groupes : c\'est le maximum.',
-    trop_vite: 'Doucement : réessaie dans un petit moment.',
+    trop_de_groupes: 'Tu es déjà dans 10 groupes\u00a0: c\'est le maximum.',
+    trop_vite: 'Doucement\u00a0: réessaie dans un petit moment.',
     reserve_createur: 'Seule la personne qui a créé le groupe peut faire ça.',
     reserve_moderateur: 'Réservé à la modération.',
     pote_introuvable: 'Cette personne n\'est plus dans le groupe.',
@@ -59,7 +59,7 @@
   /** Ce qu'on sait pour un compte (uid), ou pour l'exemple (ex). */
   function neuf(uid, ex) {
     return { uid: uid, ex: !!ex, etat: null, g: null, vue: 'fil', mois: '', qui: null, retour: 0,
-      fils: {}, rangs: {}, gens: {}, at: {}, en: {}, rate: {}, palette: '', fen: null };
+      fils: {}, rangs: {}, gens: {}, at: {}, en: {}, rate: {}, palette: '', fen: null, tour: 0 };
   }
   var P = neuf('');
   var PORTE = { bientot: false, at: 0 };   // base pas encore prête (réponse PGRST202)
@@ -91,6 +91,8 @@
   }
   function garder() {
     if (P.ex || !P.uid) return;
+    // Pas (ou plus) de profil : rien ne reste sur l'appareil, sauf pour la modération, qui n'en a pas besoin.
+    if (P.etat && !P.etat.profil && P.etat.signalements == null) { ecrireLS(CLE, null); return; }
     var f = P.fils[P.g];
     ecrireLS(CLE, { uid: P.uid, etat: P.etat, g: P.g, fil: f ? { fiche: f.fiche, cartes: f.cartes.slice(0, 15), pour: [], vu: f.vu } : null });
   }
@@ -102,10 +104,14 @@
     if (x.code === 'panne') console.warn('[bk] potes', e);
     return x;
   }
+  /** Les gestes qui lisent ; tous les autres changent quelque chose : une lecture partie avant date d'avant eux. */
+  var LIT = /^(invitation|etat|fil|classement|membre|commentaires)$/;
   async function appeler(geste, p) {
     var sb = BK.Auth && BK.Auth.client, r;
     if (!sb) throw erreur('panne', 'client absent');
+    if (!LIT.test(geste)) P.tour++;
     try { r = await sb.rpc('potes', { geste: geste, p: p || {} }); } catch (e) { throw erreur('reseau', e); }
+    if (!LIT.test(geste)) P.tour++;
     var e = r.error;
     if (!e) return r.data;
     // Fonction absente (404 PGRST202) : sql/potes.sql pas encore lancé.
@@ -132,9 +138,13 @@
     var la = P;
     if (la.ex) { poser(EX().repondre(nom, p)); la.at[quoi] = Date.now(); return Promise.resolve(true); }
     if (la.en[quoi]) return la.en[quoi];
-    la.en[quoi] = (nom === 'fil' ? envoyer() : Promise.resolve()).then(function () { return appeler(nom, p); }).then(function (r) {
+    var tour;
+    la.en[quoi] = (nom === 'fil' ? envoyer() : Promise.resolve()).then(function () { tour = la.tour; return appeler(nom, p); }).then(function (r) {
       if (la !== P) return false;                       // compte changé pendant la lecture
-      la.rate[quoi] = null; la.at[quoi] = Date.now();
+      la.rate[quoi] = null;
+      // Réaction, commentaire, départ… faits pendant la lecture : elle les effacerait de l'écran. On relit.
+      if (la.tour !== tour && quoi !== 'suite') { la.at[quoi] = 0; return false; }
+      la.at[quoi] = Date.now();
       poser(r); garder();
       return true;
     }, function (e) {
@@ -399,8 +409,8 @@
     var combi = !P.ex && b.selections.length > 1, k = ' data-k="' + esc(o.k) + '"';
     return '<section class="card regle" aria-label="Résultat donné par un pote"><h3>' + ico('zap') + '<span>' + esc(noms) + (o.qui.length > 1 ? ' ont' : ' a') + ' déjà répondu pour toi</span>' +
       '<button type="button" class="leg-x" data-act="pt-ecarter"' + k + ' aria-label="Ne plus proposer">' + ico('x') + '</button></h3>' +
-      '<p><b>' + esc(s.pick || s.event) + '</b> : ' + dit + (s.event && s.event !== s.pick ? ' (' + esc(s.event) + ')' : '') + '. ' +
-      (combi ? 'C\'est une ligne de ton combiné.' : 'Tu as le même pari en attente : un geste, et il est réglé.') + '</p>' +
+      '<p><b>' + esc(s.pick || s.event) + '</b>\u00a0: ' + dit + (s.event && s.event !== s.pick ? ' (' + esc(s.event) + ')' : '') + '. ' +
+      (combi ? 'C\'est une ligne de ton combiné.' : 'Tu as le même pari en attente\u00a0: un geste, et il est réglé.') + '</p>' +
       '<div class="row-btns">' + bouton('pt-regler', ico('check') + 'Valider' + (P.ex || regles.length ? ', ' + esc(P.ex ? un(gain, true) : U.signMoney(gain, S.state.settings.currency)) : ''), 'btn btn-primary btn-sm', k) +
       (P.ex || BK.Score.aRegler(b) ? bouton('pt-verif', 'Vérifier le score', 'btn btn-ghost btn-sm', ' data-id="' + esc(b ? b.id : '') + '"') : '') + '</div></section>';
   }
@@ -409,13 +419,13 @@
     if (!l.length) return '';
     return '<section class="card pm"><div class="card-h"><h3>' + ico('chat') + 'On te répond</h3></div>' + l.map(function (x) {
       return '<button type="button" class="der" data-act="pt-com" data-u="' + esc(x.pu) + '" data-id="' + esc(x.id) + '">' + av(pote(x.u), 'p') +
-        '<span><b>' + esc(pote(x.u).pseudo) + '</b> sur « ' + esc(x.titre) + ' »<small>' + esc(x.t) + '</small></span></button>';
+        '<span><b>' + esc(pote(x.u).pseudo) + '</b> sur «\u00a0' + esc(x.titre) + '\u00a0»<small>' + esc(x.t) + '</small></span></button>';
     }).join('') + '</section>';
   }
   function filHTML(f) {
     var seul = f.fiche.membres.length < 2, h = '';
     if (!P.ex && seul) {
-      h += '<section class="card appel"><h3>Il manque tes potes</h3><p>Envoie-leur le lien : ils entrent en une minute, et c\'est gratuit pour lire, réagir et commenter.</p>' +
+      h += '<section class="card appel"><h3>Il manque tes potes</h3><p>Envoie-leur le lien\u00a0: ils entrent en une minute, et c\'est gratuit pour lire, réagir et commenter.</p>' +
         '<div class="row-btns">' + bouton('pt-inviter', ico('send') + 'Envoyer le lien', 'btn btn-primary') + '</div></section>';
     }
     // Essai gratuit : ses paris restent sur l'appareil, autant le dire tout de suite.
@@ -456,7 +466,7 @@
       return '<button type="button" class="rg-l' + (ok ? i === 0 ? ' un' : '' : ' peu') + '" data-act="pt-qui" data-u="' + esc(x.u) + '"><span class="n">' + (ok ? i + 1 : '–') + '</span>' + av(g) +
         '<span class="qui"><b>' + esc(g.pseudo) + '</b><span>' + reussite(x) + '</span></span><span class="y ' + (ok ? c : 'flat') + '">' + (ok ? U.pct(x.y) : '—') + '</span>' +
         (ok ? '<span class="barre"><i class="' + c + '" style="width:' + Math.max(4, Math.abs(x.y) / max * 100).toFixed(0) + '%"></i></span>' : '') + '</button>';
-    }).join('') + '<p class="hint">Classé à partir de ' + MIN + ' paris réglés dans le mois, jamais sur l\'argent gagné. Tous les paris comptent, même cachés : on ne trie pas ses résultats.' +
+    }).join('') + '<p class="hint">Classé à partir de ' + MIN + ' paris réglés dans le mois, jamais sur l\'argent gagné. Tous les paris comptent, même cachés\u00a0: on ne trie pas ses résultats.' +
       (muets.length ? ' ' + esc(liste(muets.map(function (m) { return pote(m.u).pseudo; }))) + (muets.length > 1 || pote(muets[0].u).moi ? ' ne ' + (muets.length > 1 ? 'partagent' : 'partages') : ' ne partage') + ' pas ' + (muets.length > 1 ? 'leurs' : pote(muets[0].u).moi ? 'tes' : 'ses') + ' résultats.' : '') + '</p></section>' + (P.mois ? '' : semaineHTML(r.semaine));
   }
   function semaineHTML(l) {
@@ -465,7 +475,7 @@
     var best = l.slice().sort(function (a, b) { return b.gain - a.gain; })[0], y = t.mise > 0 && t.n >= ST.MIN_PCT ? t.gain / t.mise * 100 : null;
     return '<section class="card semaine"><div class="card-h"><h3>' + ico('calendar') + 'Les 7 derniers jours</h3></div><div class="tiers"><div><span>Paris réglés</span><b>' + t.n + '</b></div><div><span>Gagnés</span><b>' + t.g + (t.d ? '<small> / ' + t.d + '</small>' : '') + '</b></div>' +
       '<div><span>Yield</span><b class="' + U.pcls(y) + '">' + U.pct(y) + '</b></div></div>' +
-      (l.length > 1 && best.gain > 0.004 ? '<p>Meilleure semaine : <b>' + esc(best.u === moi() ? 'toi' : pote(best.u).pseudo) + '</b>, ' + pl(best.g, 'gagné') + ' sur ' + best.d + ' (' + un(best.gain, true) + ').</p>' : '') + '</section>';
+      (l.length > 1 && best.gain > 0.004 ? '<p>Meilleure semaine\u00a0: <b>' + esc(best.u === moi() ? 'toi' : pote(best.u).pseudo) + '</b>, ' + pl(best.g, 'gagné') + ' sur ' + best.d + ' (' + un(best.gain, true) + ').</p>' : '') + '</section>';
   }
 
   /* ── Le profil d'une personne ─────────────────────────────────────────── */
@@ -474,7 +484,7 @@
     var W = 320, H = 120, g = 4, d = 58, h = 10, b = 12, mn = Math.min.apply(null, pts), mx = Math.max.apply(null, pts);
     var X = function (i) { return g + i / (pts.length - 1) * (W - g - d); }, Y = function (v) { return h + (mx - v) / (mx - mn || 1) * (H - h - b); };
     var l = pts.map(function (v, i) { return X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join(' L'), f = pts[pts.length - 1], c = f < 0 ? '#f87171' : '#4ade80', y0 = Y(0).toFixed(1), xf = X(pts.length - 1);
-    return '<svg class="courbe" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gains du mois en unités, pari après pari : ' + un(f, true) + '"><defs><linearGradient id="ptc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".26"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient></defs>' +
+    return '<svg class="courbe" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gains du mois en unités, pari après pari\u00a0: ' + un(f, true) + '"><defs><linearGradient id="ptc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".26"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient></defs>' +
       '<path d="M' + X(0) + ' ' + y0 + 'H' + (W - d) + '" stroke="rgba(255,255,255,.16)" stroke-width="1"/><path d="M' + l + ' L' + xf.toFixed(1) + ' ' + y0 + ' L' + X(0) + ' ' + y0 + 'Z" fill="url(#ptc)"/>' +
       '<path d="M' + l + '" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="' + xf.toFixed(1) + '" cy="' + Y(f).toFixed(1) + '" r="4.5" fill="' + c + '" stroke="#121217" stroke-width="2"/>' +
       '<text x="' + (W - d + 9) + '" y="' + (Y(f) + 4).toFixed(1) + '" fill="#f2f2f4" font-size="12.5" font-weight="800">' + un(f, true) + '</text></svg>';
@@ -506,7 +516,7 @@
       if (r.fil.length) h += '<h3 class="st">Derniers paris</h3>' + r.fil.map(carte).join('');
       else h += '<p class="emptyline">Aucun pari montré ces 30 derniers jours.</p>';
       var cache = [r.unites ? '' : 'ses cotes et ses mises', r.stats ? '' : 'ses résultats du mois', r.euros ? '' : 'ses montants en euros'].filter(Boolean);
-      h += '<section class="card"><p class="prive">' + ico('lock') + '<span>' + (self ? 'C\'est ce que tes potes voient de toi. Tu changes tout dans « Mon partage ».'
+      h += '<section class="card"><p class="prive">' + ico('lock') + '<span>' + (self ? 'C\'est ce que tes potes voient de toi. Tu changes tout dans «\u00a0Mon partage\u00a0».'
         : cache.length ? esc(x.pseudo) + ' garde pour ' + 'soi ' + liste(cache) + '.' : esc(x.pseudo) + ' partage tout, même ses montants.') + '</span></p></section>';
     }
     return tete + h;
@@ -527,8 +537,8 @@
         (INVIT.erreur === 'pseudo_pris' ? bouton('pt-profil', 'Changer de pseudo', 'btn btn-primary') : '') + bouton('pt-invit-non', 'OK', 'btn btn-ghost') + '</div></section>';
     }
     if (!INVIT.nom) return '<section class="card invit"><h2>Invitation</h2><p><span class="spin"></span> On ouvre ton invitation…</p></section>';
-    return '<section class="card invit"><div class="empty-ico">' + ico('users') + '</div><h2>' + (INVIT.de ? esc(INVIT.de) + ' t\'invite dans' : 'Tu es invité dans') + ' « ' + esc(INVIT.nom) + ' »</h2>' +
-      '<p>' + (INVIT.n > 1 ? INVIT.n + ' potes y suivent' : 'Un groupe pour suivre') + ' leurs paris ensemble : le fil, les commentaires, le classement. Groupe privé, on n\'entre qu\'avec le lien.</p>' +
+    return '<section class="card invit"><div class="empty-ico">' + ico('users') + '</div><h2>' + (INVIT.de ? esc(INVIT.de) + ' t\'invite dans' : 'Tu es invité dans') + ' «\u00a0' + esc(INVIT.nom) + '\u00a0»</h2>' +
+      '<p>' + (INVIT.n > 1 ? INVIT.n + ' potes y suivent leurs paris' : 'Pour suivre vos paris') + ' ensemble\u00a0: le fil, les commentaires, le classement. Groupe privé, on n\'entre qu\'avec le lien.</p>' +
       (etape === 'compte' ? '<div class="row-btns">' + bouton('pt-compte', 'Créer mon compte gratuit', 'btn btn-primary') + bouton('pt-login', 'J\'ai déjà un compte') + '</div><p class="hint">Un e-mail, un mot de passe, et tu y es. 18 ans et plus.</p>'
         : etape === 'pseudo' ? '' : '<div class="row-btns">' + bouton('pt-entrer', 'Rejoindre le groupe', 'btn btn-primary') + bouton('pt-invit-non', 'Non merci', 'btn btn-ghost') + '</div>') + '</section>';
   }
@@ -538,22 +548,22 @@
     var connu = !!(BK.Auth && BK.Auth.user);              // compte connecté, exemple du site ouvert
     if (INVIT && !bientot && !connu) tete = invitHTML('compte');
     else {
-      var pts = [['chat', 'Le fil du groupe', 'Qui joue quoi, à quelle cote, et comment ça finit. Tu réagis, tu commentes.'], ['plus', '« Je l\'ai aussi »', 'Le pari d\'un pote passe dans ta bankroll, sans rien retaper.'],
-        ['trophy', 'Un classement au yield', 'Jamais à l\'argent gagné : les euros restent cachés, on compare en unités.']];
+      var pts = [['chat', 'Le fil du groupe', 'Qui joue quoi, à quelle cote, et comment ça finit. Tu réagis, tu commentes.'], ['plus', '«\u00a0Je l\'ai aussi\u00a0»', 'Le pari d\'un pote passe dans ta bankroll, sans rien retaper.'],
+        ['trophy', 'Un classement au yield', 'Jamais à l\'argent gagné\u00a0: les euros restent cachés, on compare en unités.']];
       tete = '<section class="card invit"><h2>Suis la bankroll de tes potes</h2><p>Un groupe privé, entre vous. On n\'y entre qu\'avec ton lien.</p><ul class="pts">' + pts.map(function (x) {
         return '<li>' + ico(x[0]) + '<span><b>' + x[1] + '</b>' + x[2] + '</span></li>';
       }).join('') + '</ul>' + (bientot ? '<p class="soon">' + ico('clock') + '<span><b>Ça ouvre bientôt.</b> En attendant, touche à tout dans l\'exemple juste en dessous.</span></p>'
-        : connu ? '' : '<div class="row-btns">' + bouton('pt-compte', 'Créer mon groupe', 'btn btn-primary') + bouton('pt-login', 'J\'ai déjà un compte') + '</div><p class="hint">Lire, réagir et commenter, c\'est gratuit : il faut juste un compte, et 18 ans ou plus.</p>') + '</section>';
+        : connu ? '' : '<div class="row-btns">' + bouton('pt-compte', 'Créer mon groupe', 'btn btn-primary') + bouton('pt-login', 'J\'ai déjà un compte') + '</div><p class="hint">Lire, réagir et commenter, c\'est gratuit\u00a0: il faut juste un compte, et 18 ans ou plus.</p>') + '</section>';
     }
     return tete;
   }
   function champsProfil(p, neufProfil) {
-    return '<label class="f"><span>Pseudo</span><input name="pseudo" maxlength="20" autocomplete="nickname" autocapitalize="words" spellcheck="false" value="' + esc(p.pseudo || '') + '" placeholder="Ex. : Lucas"></label>' +
+    return '<label class="f"><span>Pseudo</span><input name="pseudo" maxlength="20" autocomplete="nickname" autocapitalize="words" spellcheck="false" value="' + esc(p.pseudo || '') + '" placeholder="Ex.\u00a0: Lucas"></label>' +
       '<fieldset class="couls"><legend>Ta couleur</legend>' + COUL.map(function (c, i) {
         return '<label style="--c:' + c[0] + '"><input type="radio" name="couleur" value="' + i + '"' + (i === p.couleur ? ' checked' : '') + ' aria-label="' + c[1] + '"><i></i></label>';
       }).join('') + '</fieldset>' +
       (neufProfil ? '<label class="cgv"><input type="checkbox" name="majeur"> <span>J\'ai 18 ans ou plus.</span></label>' +
-        '<label class="cgv"><input type="checkbox" name="regles"> <span>J\'accepte les <a href="cgv.html#potes" target="_blank" rel="noopener">règles du mode potes</a> : du respect, pas de pub, pas de pronos vendus.</span></label>' : '') +
+        '<label class="cgv"><input type="checkbox" name="regles"> <span>J\'accepte les <a href="cgv.html#potes" target="_blank" rel="noopener">règles du mode potes</a>\u00a0: du respect, pas de pub, pas de pronos vendus.</span></label>' : '') +
       '<div data-z="msg" class="loginmsg" role="alert"></div>';
   }
   function sansProfilHTML() {
@@ -563,17 +573,17 @@
       '<p class="hint">Tes potes verront tes paris, tes cotes, tes mises en unités et ton yield. Tes notes restent à toi, tes montants en euros aussi. Tu règles tout ça ensuite.</p></form>';
   }
   function formsGroupe() {
-    return '<form class="card bk-form" data-form="pt-creer" novalidate autocomplete="off"><h2 class="ti">Crée ton groupe</h2><label class="f"><span>Nom du groupe</span><input name="nom" maxlength="30" placeholder="Ex. : Les Frérots"></label>' +
-      '<div data-z="msg" class="loginmsg" role="alert"></div><div class="form-end"><button type="submit" class="btn btn-primary">' + ico('users') + 'Créer le groupe</button></div><p class="hint">Tu reçois un lien à envoyer à tes potes : sans lui, personne n\'entre.</p></form>' +
-      '<form class="card bk-form" data-form="pt-rejoindre" novalidate autocomplete="off"><h2 class="ti">On t\'a envoyé un lien ?</h2><label class="f"><span>Colle-le ici</span><input name="lien" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…#rejoindre-…"></label>' +
+    return '<form class="card bk-form" data-form="pt-creer" novalidate autocomplete="off"><h2 class="ti">Crée ton groupe</h2><label class="f"><span>Nom du groupe</span><input name="nom" maxlength="30" placeholder="Ex.\u00a0: Les Frérots"></label>' +
+      '<div data-z="msg" class="loginmsg" role="alert"></div><div class="form-end"><button type="submit" class="btn btn-primary">' + ico('users') + 'Créer le groupe</button></div><p class="hint">Tu reçois un lien à envoyer à tes potes\u00a0: sans lui, personne n\'entre.</p></form>' +
+      '<form class="card bk-form" data-form="pt-rejoindre" novalidate autocomplete="off"><h2 class="ti">On t\'a envoyé un lien\u00a0?</h2><label class="f"><span>Colle-le ici</span><input name="lien" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…#rejoindre-…"></label>' +
       '<div data-z="msg" class="loginmsg" role="alert"></div><div class="form-end"><button type="submit" class="btn btn-ghost">Rejoindre</button></div></form>';
   }
   function excluHTML() {
-    return '<div class="empty"><div class="empty-ico">' + ico('lock') + '</div><h3>Ton accès au mode potes est coupé</h3><p>Un signalement a été retenu contre ton compte. Le reste du site marche normalement. Tu penses que c\'est une erreur ? Écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>.</p></div>';
+    return '<div class="empty"><div class="empty-ico">' + ico('lock') + '</div><h3>Ton accès au mode potes est coupé</h3><p>Un signalement a été retenu contre ton compte. Le reste du site marche normalement. Tu penses que c\'est une erreur\u00a0? Écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>.</p></div>';
   }
   function pauseHTML(p) {
-    return '<div class="empty"><div class="empty-ico">' + ico('pause') + '</div><h3>Tu es en pause</h3><p>Le fil de tes potes aussi, jusqu\'au ' + esc(UI.quand(p.fin)) + '. Rien n\'est perdu : tu le retrouveras à la fin.</p>' +
-      '<p class="hint">Besoin d\'en parler ? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a>, 09 74 75 13 13 (appel non surtaxé).</p></div>';
+    return '<div class="empty"><div class="empty-ico">' + ico('pause') + '</div><h3>Tu es en pause</h3><p>Le fil de tes potes aussi, jusqu\'au ' + esc(UI.quand(p.fin)) + '. Rien n\'est perdu\u00a0: tu le retrouveras à la fin.</p>' +
+      '<p class="hint">Besoin d\'en parler\u00a0? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a>, 09 74 75 13 13 (appel non surtaxé).</p></div>';
   }
 
   /* ── L'écran du groupe ────────────────────────────────────────────────── */
@@ -648,7 +658,7 @@
     var l = !P.ex && P.etat && P.etat.groupes || [], n = 0, neuf = false;
     if (S.pause && S.pause()) l = [];
     l.forEach(function (g) { var x = g.neufs || {}; n += x.moi || 0; if (x.com || x.paris) neuf = true; });
-    if (INVIT && !INVIT.erreur && P.uid && !P.ex) neuf = true;
+    if ((INVIT && !INVIT.erreur && P.uid && !P.ex) || (!P.ex && P.etat && P.etat.signalements)) neuf = true;
     z.hidden = !n && !neuf;
     z.className = 'tab-n' + (n ? '' : ' rien');
     z.innerHTML = '<span aria-hidden="true">' + (n ? (n > 9 ? '9+' : n) : '') + '</span><span class="vh">' + (n ? pl(n, 'réponse') + ' pour toi' : 'du nouveau') + '</span>';
@@ -709,9 +719,11 @@
     var w = P.fen, la = P;
     if (!w || w.lit) return;
     w.lit = true;
+    var tour = la.tour;
     geste('commentaires', { u: w.u, id: w.id }).then(function (r) {
       w.lit = false;
       if (la !== P) return;
+      if (la.tour !== tour) { if (w === P.fen) lireCom(); return; }   // écrit ou effacé entre-temps : on relit
       w.com = r.com; w.rate = '';
       poserCarte(r.carte);
     }, function (e) { w.lit = false; w.rate = e.message; if (la === P) fenetreCom(); });
@@ -751,7 +763,7 @@
   }
   function effacer(id) {
     var w = P.fen;
-    if (!w || !confirm('Supprimer ce commentaire ?')) return;
+    if (!w || !confirm('Supprimer ce commentaire\u00a0?')) return;
     geste('effacer', { com: +id }).then(function (r) { w.com = r.com; w.menu = null; lireCom(); fenetreCom(); }, dire);
   }
 
@@ -779,14 +791,14 @@
     var c = trouver(u, id);
     if (!c) return;
     var x = pote(u);
-    if (P.ex) { geste('aussi', { u: u, id: id }).then(function (r) { poserCarte(r.carte); }); UI.toast('En vrai, le pari de ' + x.pseudo + ' arrive dans ta bankroll : tu n\'as plus qu\'à mettre ta mise.', 'ok'); return; }
+    if (P.ex) { geste('aussi', { u: u, id: id }).then(function (r) { poserCarte(r.carte); }); UI.toast('En vrai, le pari de ' + x.pseudo + ' arrive dans ta bankroll\u00a0: tu n\'as plus qu\'à mettre ta mise.', 'ok'); return; }
     // Passé par le magasin : un pari venu d'ailleurs n'apporte que des champs connus.
     var sels = S.normalizeBet({ selections: c.sel.map(reprendre) }).selections, s = S.state.settings;
     var prod = c.sel.reduce(function (a, l) { return a * (l.odds || NaN); }, 1);
     var d = { selections: sels, bookmaker: s.defaultBook || '', stake: s.unitValue > 0 ? s.unitValue : '', eventDate: c.jour || '',
       totalOdds: c.sel.length > 1 && c.cote > 1 && !(Math.abs(prod - c.cote) < 0.02 * c.cote) ? c.cote : null };
     UI.modal('Ajouter à ma bankroll', function (body) {
-      body.innerHTML = '<p class="hint">Même pari que <b>' + esc(x.pseudo) + '</b> : mets ta cote et ta mise. C\'est ton suivi, aucun pari n\'est placé chez un bookmaker.</p><div data-z="f"></div>';
+      body.innerHTML = '<p class="hint pt-copie">Même pari que <b>' + esc(x.pseudo) + '</b>\u00a0: mets ta cote et ta mise. C\'est ton suivi, aucun pari n\'est placé chez un bookmaker.</p><div data-z="f"></div>';
       BK.Form.mount(body.querySelector('[data-z=f]'), d, {
         saveLabel: 'Enregistrer dans mes paris', toast: UI.toast, onCancel: UI.closeModal,
         linkPicker: BK.Caps.mu ? BK.Add.linkPicker : null, progPicker: BK.Prog.ok() ? BK.Prog.picker : null,
@@ -826,13 +838,13 @@
     var f = fiche(), chef = f && f.chef;
     if (!f) return;
     if (!f.code) {
-      UI.modal('Inviter un pote', '<p class="acct-p">Les entrées sont fermées : l\'ancien lien ne marche plus.' + (chef ? '' : ' La personne qui a créé le groupe peut les rouvrir.') + '</p>' + (chef ? '<div class="row-btns">' + bouton('pt-ouvert', 'Rouvrir les entrées', 'btn btn-primary', ' data-on="1"') + '</div>' : ''));
+      UI.modal('Inviter un pote', '<p class="acct-p">Les entrées sont fermées\u00a0: l\'ancien lien ne marche plus.' + (chef ? '' : ' La personne qui a créé le groupe peut les rouvrir.') + '</p>' + (chef ? '<div class="row-btns">' + bouton('pt-ouvert', 'Rouvrir les entrées', 'btn btn-primary', ' data-on="1"') + '</div>' : ''));
       return;
     }
     UI.modal('Inviter un pote', '<p class="acct-p">Envoie ce lien à tes potes. Lire, réagir et commenter, c\'est gratuit. Pour que leurs paris arrivent dans le fil, il leur faut l\'abonnement (' + esc(BK.CONF.PRIX) + ') ou MatchUp Premium.</p>' +
       '<div class="lienbox"><span>' + esc(lienDe(f.code)) + '</span>' + bouton('pt-copier', ico('copy') + 'Copier', 'btn btn-primary btn-sm') + '</div>' +
       (navigator.share ? '<div class="row-btns">' + bouton('pt-partager', ico('send') + 'Partager…', 'btn btn-ghost') + '</div>' : '') +
-      '<p class="hint">Qui a le lien peut entrer : garde-le entre vous. ' + (chef ? 'Tu peux le changer ou fermer les entrées dans les réglages du groupe. ' : '') + '30 personnes au plus, 18 ans et plus.</p>');
+      '<p class="hint">Qui a le lien peut entrer\u00a0: garde-le entre vous. ' + (chef ? 'Tu peux le changer ou fermer les entrées dans les réglages du groupe. ' : '') + '30 personnes au plus, 18 ans et plus.</p>');
   }
   function copier() {
     var f = fiche(), t = f && f.code && lienDe(f.code);
@@ -841,20 +853,20 @@
     var main = function () {
       var z = document.querySelector('#bk-modal .lienbox span'), s = window.getSelection(), r = document.createRange();
       try { r.selectNodeContents(z); s.removeAllRanges(); s.addRange(r); if (document.execCommand('copy')) { ok(); return; } } catch (_) { /* rien */ }
-      UI.toast('Copie impossible ici : garde le doigt sur le lien pour le copier.', 'info');
+      UI.toast('Copie impossible ici\u00a0: garde le doigt sur le lien pour le copier.', 'info');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, main); else main();
   }
   function partager() {
     var f = fiche();
-    if (f && f.code) navigator.share({ title: 'Bankroll Manager', text: 'Rejoins « ' + f.nom + ' » pour suivre nos paris ensemble :', url: lienDe(f.code) }).catch(function () { /* fermé */ });
+    if (f && f.code) navigator.share({ title: 'Bankroll Manager', text: 'Rejoins «\u00a0' + f.nom + '\u00a0» pour suivre nos paris ensemble\u00a0:', url: lienDe(f.code) }).catch(function () { /* fermé */ });
   }
   function reglages() {
     if (P.ex) { compte(); return; }
     var f = fiche(), chef = f && f.chef;
     if (!f) return;
     var gens = f.membres.filter(function (m) { return m.u !== moi(); });
-    UI.modal('« ' + f.nom + ' »', (chef ? '<form class="bk-form enligne" data-form="pt-nom" novalidate autocomplete="off"><label class="f"><span>Nom du groupe</span><input name="nom" maxlength="30" value="' + esc(f.nom) + '"></label><button type="submit" class="btn btn-ghost">Renommer</button><div data-z="msg" class="loginmsg" role="alert"></div></form>' : '') +
+    UI.modal('«\u00a0' + f.nom + '\u00a0»', (chef ? '<form class="bk-form enligne" data-form="pt-nom" novalidate autocomplete="off"><label class="f"><span>Nom du groupe</span><input name="nom" maxlength="30" value="' + esc(f.nom) + '"></label><button type="submit" class="btn btn-ghost">Renommer</button><div data-z="msg" class="loginmsg" role="alert"></div></form>' : '') +
       '<div class="ops">' + ligneOp('pt-part', 'Ce que mes potes voient', 'Ton partage, avec ce groupe et en général.') +
       (chef ? interrupteur('pt-ouvert', '', f.ouvert, 'Entrées ouvertes', f.ouvert ? 'Qui a le lien peut entrer.' : 'Personne ne peut plus entrer.') + (f.ouvert ? ligneOp('pt-lien', 'Changer le lien', 'L\'ancien ne marche plus.') : '') : '') +
       ligneOp('pt-nouveau', 'Un autre groupe', 'En créer un, ou en rejoindre un.') + '</div>' +
@@ -887,11 +899,11 @@
     if (!pr) return;
     var m = pr.montre, u = P.etat.unite;
     UI.modal('Ce que mes potes voient', '<div class="ops">' + P.etat.groupes.map(function (g) {
-      return interrupteur('pt-avec', esc(g.id), g.partage, 'Mes paris avec « ' + esc(g.nom) + ' »', g === x || P.etat.groupes.length === 1 ? 'Coupé : tu lis et tu commentes, ils ne voient plus rien de toi.' : '');
+      return interrupteur('pt-avec', esc(g.id), g.partage, 'Mes paris avec «\u00a0' + esc(g.nom) + '\u00a0»', g === x || P.etat.groupes.length === 1 ? 'Si tu coupes\u00a0: tu lis et tu commentes, mais plus personne n\'y voit tes paris ni tes résultats.' : '');
     }).join('') + interrupteur('pt-montre', 'unites', m.unites, 'Mes cotes et mes mises en unités', u ? '1' + NB + 'u = ' + esc(U.money(u, S.state.settings.currency, u % 1 ? 2 : 0)) + ', ' + (S.state.settings.unitValue > 0 ? 'ta valeur d\'une unité (Réglages)' : 'ta mise habituelle') + '. Ce montant, toi seul le vois.' : '1' + NB + 'u = ta mise habituelle.') +
-      interrupteur('pt-montre', 'stats', m.stats, 'Mon yield et ma réussite', 'Coupé : tu sors du classement.') + interrupteur('pt-montre', 'book', m.book, 'Mes bookmakers', '') +
-      interrupteur('pt-montre', 'euros', m.euros, 'Mes montants en euros', 'Caché par défaut : on compare des paris, pas des portefeuilles.') + '</div>' +
-      '<p class="hint">Un seul pari à garder pour toi ? « Cacher » sous le pari dans le fil, ou la case « Caché à mes potes » quand tu l\'enregistres. Il compte quand même dans ton yield. Tes notes, tes sources et tes soldes ne sont jamais montrés.</p>' +
+      interrupteur('pt-montre', 'stats', m.stats, 'Mon yield et ma réussite', 'Si tu coupes\u00a0: tu sors du classement.') + interrupteur('pt-montre', 'book', m.book, 'Mes bookmakers', '') +
+      interrupteur('pt-montre', 'euros', m.euros, 'Mes montants en euros', 'Caché par défaut\u00a0: on compare des paris, pas des portefeuilles.') + '</div>' +
+      '<p class="hint">Un seul pari à garder pour toi\u00a0? «\u00a0Cacher\u00a0» sous le pari dans le fil, ou la case «\u00a0Caché à mes potes\u00a0» quand tu l\'enregistres. Il compte quand même dans ton yield. Tes notes, tes sources et tes soldes ne sont jamais montrés.</p>' +
       (P.etat.bloques.length ? '<h4 class="st">Bloqués</h4><div class="mbr">' + P.etat.bloques.map(function (b) { return '<div>' + av(b, 'p') + '<span>' + esc(b.pseudo) + '</span>' + bouton('pt-bloquer', 'Débloquer', 'lnk', ' data-u="' + esc(b.u) + '" data-on="0"') + '</div>'; }).join('') + '</div>' : '') +
       '<div class="row-btns">' + bouton('pt-profil', 'Modifier mon profil', 'btn btn-ghost btn-sm') + '</div>');
   }
@@ -909,7 +921,7 @@
   function souci(u) {
     if (P.ex) { UI.toast('En vrai, tu peux bloquer quelqu\'un ou le signaler ici.', 'info'); return; }
     var x = pote(u);
-    UI.modal('Un souci avec ' + x.pseudo + ' ?', '<p class="acct-p"><b>Bloquer</b> : vous ne voyez plus rien l\'un de l\'autre. Personne n\'est prévenu, et tu peux revenir en arrière.</p><p class="acct-p"><b>Signaler</b> : on regarde, et on coupe l\'accès s\'il le faut.</p>' +
+    UI.modal('Un souci avec ' + x.pseudo + '\u00a0?', '<p class="acct-p"><b>Bloquer</b>\u00a0: vous ne voyez plus rien l\'un de l\'autre. Personne n\'est prévenu, et tu peux revenir en arrière.</p><p class="acct-p"><b>Signaler</b>\u00a0: on regarde, et on coupe l\'accès s\'il le faut.</p>' +
       '<div class="deux">' + bouton('pt-bloquer', 'Bloquer', 'btn btn-ghost', ' data-u="' + esc(u) + '" data-on="1"') + bouton('pt-sig', 'Signaler', 'btn btn-danger', ' data-u="' + esc(u) + '"') + '</div>');
   }
   /** o : {com} (un commentaire) ou {u} (une personne). */
@@ -928,7 +940,7 @@
       if (!r.signalements.length) { if (p) UI.toast('Tout est traité ✓', 'ok'); UI.closeModal(); return; }
       UI.modal('Signalements', r.signalements.map(function (s) {
         var d = function (v, t, c) { return bouton('pt-dec', t, 'btn btn-sm ' + c, ' data-c="' + s.id + '" data-v="' + v + '"'); };
-        return '<div class="sig"><p><b>' + esc(s.pseudo || 'Compte supprimé') + '</b> dans « ' + esc(s.groupe || 'groupe supprimé') + ' » · ' + ilya(s.le) + ' · ' + esc(s.motif) + '</p>' + (s.t ? '<blockquote>' + esc(s.t) + '</blockquote>' : '') +
+        return '<div class="sig"><p><b>' + esc(s.pseudo || 'Compte supprimé') + '</b> dans «\u00a0' + esc(s.groupe || 'groupe supprimé') + '\u00a0» · ' + ilya(s.le) + ' · ' + esc(s.motif) + '</p>' + (s.t ? '<blockquote>' + esc(s.t) + '</blockquote>' : '') +
           '<div class="row-btns">' + d('laisser', s.type === 'commentaire' ? 'Laisser' : 'Classer', 'btn-ghost') + (s.type === 'commentaire' && s.encore ? d('supprimer', 'Supprimer', 'btn-ghost') : '') + d('exclure', 'Couper l\'accès', 'btn-danger') + '</div></div>';
       }).join(''));
     }).catch(dire);
@@ -937,8 +949,8 @@
   /* ── Compte gratuit et invitation ─────────────────────────────────────── */
   function compte() {
     if (PORTE.bientot) { UI.toast(DIT.bientot, 'info'); return; }
-    if (BK.Auth && BK.Auth.user) { UI.toast('C\'est l\'exemple : ferme-le pour créer ton groupe.', 'info'); return; }
-    UI.modal('Ton compte gratuit', '<form class="bk-form" data-form="pt-compte" autocomplete="on"><p class="hint">Sans carte bancaire. Tu as déjà un compte MatchUp Tennis ou Bankroll Manager ? <button type="button" class="lnk" data-act="pt-login">Connecte-toi</button>, c\'est le même.</p>' +
+    if (BK.Auth && BK.Auth.user) { UI.toast('C\'est l\'exemple\u00a0: ferme-le pour créer ton groupe.', 'info'); return; }
+    UI.modal('Ton compte gratuit', '<form class="bk-form" data-form="pt-compte" autocomplete="on"><p class="hint">Sans carte bancaire. Tu as déjà un compte MatchUp Tennis ou Bankroll Manager\u00a0? <button type="button" class="lnk" data-act="pt-login">Connecte-toi</button>, c\'est le même.</p>' +
       '<label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" inputmode="email" required></label>' +
       '<label class="f"><span>Mot de passe (6 caractères minimum)</span><input name="password" type="password" autocomplete="new-password" required minlength="6"></label>' +
       '<div data-z="msg" class="loginmsg" role="alert"></div><div class="form-end"><button type="submit" class="btn btn-primary">Créer mon compte</button></div></form>');
@@ -978,7 +990,7 @@
     return appeler('rejoindre', { code: i.code }).then(function (r) {
       oublierInvit();
       poserEtat(r); ouvrirGroupe(r.groupe);
-      UI.toast('Bienvenue dans « ' + (groupe(r.groupe) || {}).nom + ' » ✓', 'ok');
+      UI.toast('Bienvenue dans «\u00a0' + (groupe(r.groupe) || {}).nom + '\u00a0» ✓', 'ok');
     }, function (e) {
       // Pseudo déjà pris, groupe plein… : dit sur la carte de l'invitation.
       if (e.code === 'reseau' || e.code === 'panne' || e.code === 'trop_vite') { dire(e); return; }
@@ -1010,13 +1022,13 @@
       case 'suite': suite(); break;
       case 'cacher':
         if (P.ex) { UI.toast('En vrai, tes potes ne voient plus ce pari. Il compte toujours dans ton yield.', 'info'); break; }
-        if (!S.updateBet(d.id, { prive: true })) { UI.toast('Ce pari vient d\'un autre appareil : recharge la page, puis réessaie.', 'info'); break; }
+        if (!S.updateBet(d.id, { prive: true })) { UI.toast('Ce pari vient d\'un autre appareil\u00a0: recharge la page, puis réessaie.', 'info'); break; }
         partout(function (l) { return l.filter(function (c) { return !(c.u === moi() && c.id === d.id); }); });
         UI.toast('Caché à tes potes. Il compte toujours dans ton yield.', 'ok');
         apresEcriture();
         break;
       case 'regler': regler(d.k); break;
-      case 'verif': if (P.ex) UI.toast('En vrai, la fenêtre « Saisir le score » s\'ouvre ici.', 'info'); else BK.Score.open(d.id); break;
+      case 'verif': if (P.ex) UI.toast('En vrai, la fenêtre «\u00a0Saisir le score\u00a0» s\'ouvre ici.', 'info'); else BK.Score.open(d.id); break;
       case 'ecarter':
         if (P.ex) P.fils[P.g].exemple = null; else ecrireLS(CLE_ECARTS, (lireLS(CLE_ECARTS) || []).concat(d.k).slice(-60));
         dessiner(); break;
@@ -1028,31 +1040,31 @@
       case 'nouveau': nouveau(); break;
       case 'part': partage(); break;
       case 'profil': profil(); break;
-      case 'lien': changer('groupe', { op: 'lien' }, function () { UI.toast('Nouveau lien prêt : l\'ancien ne marche plus.', 'ok'); inviter(); }); break;
+      case 'lien': changer('groupe', { op: 'lien' }, function () { UI.toast('Nouveau lien prêt\u00a0: l\'ancien ne marche plus.', 'ok'); inviter(); }); break;
       case 'ouvert': changer('groupe', { op: 'ouvert', on: d.on === '1' }, function () { if (b.matches('.op')) reglages(); else inviter(); }); break;
       case 'retirer':
-        if (confirm('Retirer ' + pote(d.u).pseudo + ' du groupe ? Le lien d\'invitation change en même temps.')) changer('groupe', { op: 'retirer', u: d.u }, function () { P.rangs = {}; P.at['fil:' + P.g] = 0; reglages(); completer(); });
+        if (confirm('Retirer ' + pote(d.u).pseudo + ' du groupe\u00a0? Le lien d\'invitation change en même temps.')) changer('groupe', { op: 'retirer', u: d.u }, function () { P.rangs = {}; P.at['fil:' + P.g] = 0; reglages(); completer(); });
         break;
       case 'quitter':
-        if (confirm('Quitter « ' + (groupe(P.g) || {}).nom + ' » ? Tes commentaires et tes réactions dans ce groupe sont effacés.')) changer('quitter', {}, function () { UI.closeModal(); UI.toast('Tu as quitté le groupe.', 'info'); });
+        if (confirm('Quitter «\u00a0' + (groupe(P.g) || {}).nom + '\u00a0»\u00a0? Tes commentaires et tes réactions dans ce groupe sont effacés.')) changer('quitter', {}, function () { UI.closeModal(); UI.toast('Tu as quitté le groupe.', 'info'); });
         break;
       case 'dissoudre':
-        if (confirm('Supprimer « ' + (groupe(P.g) || {}).nom + ' » pour tout le monde ? Le fil et les commentaires disparaissent. Les paris de chacun ne bougent pas.')) changer('groupe', { op: 'supprimer' }, function () { UI.closeModal(); UI.toast('Groupe supprimé.', 'info'); });
+        if (confirm('Supprimer «\u00a0' + (groupe(P.g) || {}).nom + '\u00a0» pour tout le monde\u00a0? Le fil et les commentaires disparaissent. Les paris de chacun ne bougent pas.')) changer('groupe', { op: 'supprimer' }, function () { UI.closeModal(); UI.toast('Groupe supprimé.', 'info'); });
         break;
       case 'suppr':
-        if (confirm('Quitter le mode potes ? Ton profil, tes commentaires et tes réactions sont effacés pour de bon.')) changer('supprimer', {}, function () { P.fils = {}; ecrireLS(CLE, null); UI.closeModal(); UI.toast('C\'est effacé.', 'info'); });
+        if (confirm('Quitter le mode potes\u00a0? Ton profil, tes commentaires et tes réactions sont effacés pour de bon.')) changer('supprimer', {}, function () { P.fils = {}; ecrireLS(CLE, null); UI.closeModal(); UI.toast('C\'est effacé.', 'info'); });
         break;
       case 'avec': changer('partage', { groupe: d.v, on: d.on === '1' }, function () { P.at = {}; partage(); completer(); }); break;
       case 'montre': { var m = {}; m[d.v] = d.on === '1'; changer('profil', { montre: m }, function () { P.at = {}; P.gens = {}; partage(); completer(); }); break; }
       case 'souci': souci(d.u); break;
       case 'bloquer':
-        changer('bloquer', { u: d.u, on: d.on === '1' }, function () { P.qui = null; P.at = {}; P.rangs = {}; P.gens = {}; UI.closeModal(); UI.toast(d.on === '1' ? 'Bloqué : vous ne vous voyez plus.' : 'Débloqué.', 'ok'); completer(); });
+        changer('bloquer', { u: d.u, on: d.on === '1' }, function () { P.qui = null; P.at = {}; P.rangs = {}; P.gens = {}; UI.closeModal(); UI.toast(d.on === '1' ? 'Bloqué\u00a0: vous ne vous voyez plus.' : 'Débloqué.', 'ok'); completer(); });
         break;
       case 'sig': signaler({ u: d.u }); break;
       case 'entrer': b.disabled = true; entrer().then(function () { b.disabled = false; }); break;
       case 'invit-non': oublierInvit(); dessiner(); break;
       case 'mod': moderation(); break;
-      case 'dec': if (d.v !== 'exclure' || confirm('Couper l\'accès de cette personne à tout le mode potes ?')) moderation({ id: +d.c, decision: d.v }); break;
+      case 'dec': if (d.v !== 'exclure' || confirm('Couper l\'accès de cette personne à tout le mode potes\u00a0?')) moderation({ id: +d.c, decision: d.v }); break;
     }
     return true;
   }
@@ -1096,8 +1108,8 @@
     }
     if (nom === 'pt-rejoindre') {
       var c = /(?:rejoindre-|^\s*)([0-9a-f]{12})\b/i.exec(val('lien'));
-      if (!c) { dit('Colle le lien reçu en entier : il finit par « #rejoindre-… ».'); return true; }
-      faire(appeler('rejoindre', { code: c[1].toLowerCase() })).then(function (r) { if (!r) return; UI.closeModal(); if (INVIT) oublierInvit(); poserEtat(r); ouvrirGroupe(r.groupe); UI.toast('Bienvenue dans « ' + (groupe(r.groupe) || {}).nom + ' » ✓', 'ok'); });
+      if (!c) { dit('Colle le lien reçu en entier\u00a0: il finit par «\u00a0#rejoindre-…\u00a0».'); return true; }
+      faire(appeler('rejoindre', { code: c[1].toLowerCase() })).then(function (r) { if (!r) return; UI.closeModal(); if (INVIT) oublierInvit(); poserEtat(r); ouvrirGroupe(r.groupe); UI.toast('Bienvenue dans «\u00a0' + (groupe(r.groupe) || {}).nom + '\u00a0» ✓', 'ok'); });
       return true;
     }
     if (nom === 'pt-nom') {
@@ -1125,7 +1137,7 @@
     if (A.ready && !A.user) ecrireLS(CLE, null);       // appareil partagé : le fil des potes part avec la session
     if (INVIT) { INVIT.nom = ''; INVIT.erreur = ''; }
     caler();
-    if (!P.ex && P.uid && !(S.pause && S.pause()) && (INVIT || (P.etat && P.etat.groupes && P.etat.groupes.length))) lireEtat();
+    if (!P.ex && P.uid && !(S.pause && S.pause()) && (INVIT || (P.etat && ((P.etat.groupes || []).length || P.etat.signalements != null)))) lireEtat();
     if (INVIT) lireInvit();
     pastille();
   }
@@ -1165,6 +1177,13 @@
   (function () { var c = lireLS(CLE_INVIT); if (typeof c === 'string' && /^[0-9a-f]{12}$/.test(c)) INVIT = { code: c }; })();
   setInterval(battement, 30e3);
   document.addEventListener('visibilitychange', battement);
+  /** Un refus dit dans un formulaire s'efface dès qu'on corrige. */
+  ['input', 'change'].forEach(function (quand) {
+    document.addEventListener(quand, function (e) {
+      var f = e.target && e.target.closest && e.target.closest('form[data-form^="pt-"]'), z = f && f.querySelector('[data-z=msg]'), b = f && f.querySelector('button[type=submit]');
+      if (z && z.textContent && !(b && b.disabled)) z.textContent = '';
+    });
+  });
 
   BK.Potes = { render: render, ouvrir: ouvrir, onClick: onClick, onSubmit: onSubmit, auth: auth, paris: paris, invitation: invitation, partageOuvert: partageOuvert, carteReglages: carteReglages,
     SIGNES: SIGNES, MIN: MIN, _memePari: memePari, _un: un, _ilya: ilya, _etat: function () { return P; } };

@@ -81,6 +81,7 @@ function creerMonde() {
     lecturesProgramme: 0,
     potes: true,           // false : sql/potes.sql pas encore lancé (la porte n'existe pas)
     avantGeste: null,      // (geste, p, compte) : appelé avant chaque geste du mode potes (attendre, couper)
+    apresGeste: null,      // pareil, la réponse prête mais pas encore partie (réponse en retard)
     surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
     nVerifier: 0,
     retour: null,          // dernière adresse de retour reçue
@@ -329,12 +330,13 @@ async function geste(c, nom, p) {
 /** rpc('potes', …) : la forme des réponses et des erreurs de l'API de Supabase. */
 async function porte(corps, cl, moi, m, rep) {
   const non = (status, code, message) => rep(status, { code, message, details: null, hint: null });
-  // Joris n'a pas encore lancé sql/potes.sql : la fonction n'existe pas.
+  // sql/potes.sql pas encore lancé : la fonction n'existe pas.
   if (m.potes === false) return non(404, 'PGRST202', 'Could not find the function public.potes(geste, p) in the schema cache');
   if (cl && cl.exp * 1000 < Date.now()) return non(401, 'PGRST303', 'JWT expired');
   await assurer(moi);
   if (m.avantGeste) await m.avantGeste(corps.geste, corps.p, moi);
   const x = await (await laBase()).appeler(moi && moi.id, corps.geste, corps.p);
+  if (m.apresGeste) await m.apresGeste(corps.geste, corps.p, moi);
   return x.ok ? rep(200, x.r) : non(x.code === 'P0001' ? 400 : x.code === '42501' ? 403 : 500, x.code, x.message);
 }
 

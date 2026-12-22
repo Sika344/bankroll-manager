@@ -129,7 +129,7 @@ create index if not exists commentaires_pari on potes.commentaires (pari_user, p
 create index if not exists commentaires_auteur on potes.commentaires (groupe, user_id);
 
 -- Signalements : le texte est recopié, il reste même si le commentaire est
--- effacé. Gardés un an (ménage à chaque nouveau signalement).
+-- effacé. Gardés un an (ménage à chaque geste qui écrit : potes.frein).
 create table if not exists potes.signalements (
   id          bigint      generated always as identity primary key,
   type        text        not null check (type in ('commentaire', 'personne')),
@@ -157,13 +157,15 @@ create table if not exists potes.blocages (
 );
 create index if not exists blocages_cible on potes.blocages (cible);
 
--- Freins (commentaires, groupes, signalements) : qui a fait quoi ces deux derniers jours.
+-- Freins (commentaires, groupes, signalements) : qui a fait quoi ces deux
+-- derniers jours, pas plus (ménage à chaque geste qui écrit : potes.frein).
 create table if not exists potes.gestes (
   user_id uuid        not null references auth.users(id) on delete cascade,
   geste   text        not null,
   le      timestamptz not null default now()
 );
 create index if not exists gestes_qui on potes.gestes (user_id, geste, le);
+create index if not exists gestes_vieux on potes.gestes (le);
 
 create table if not exists potes.moderateurs (
   user_id uuid primary key references auth.users(id) on delete cascade
@@ -246,7 +248,8 @@ $$;
 create or replace function potes.frein(moi uuid, quoi text, maxi int, duree interval) returns void language plpgsql as $$
 begin
   perform potes.verrou(moi);
-  delete from potes.gestes x where x.user_id = moi and x.le < now() - interval '2 days';
+  delete from potes.gestes x where x.le < now() - interval '2 days';
+  delete from potes.signalements s where s.cree_le < now() - interval '1 year';
   if (select count(*) from potes.gestes x where x.user_id = moi and x.geste = quoi and x.le > now() - duree) >= maxi then
     raise exception 'trop_vite';
   end if;
@@ -787,7 +790,6 @@ create or replace function potes.g_signaler(moi uuid, p jsonb) returns jsonb lan
 declare c potes.commentaires; qui uuid := potes.uuid_de(p ->> 'u'); g uuid; raison text := coalesce(potes.court(p ->> 'motif', 120), 'autre');
 begin
   perform potes.frein(moi, 'signaler', 20, interval '1 day');
-  delete from potes.signalements s where s.cree_le < now() - interval '1 year';
   if potes.num(p -> 'com') is not null then
     select * into c from potes.commentaires x where x.id = potes.num(p -> 'com')::bigint;
     if c.id is null or c.user_id = moi or not exists (select 1 from potes.membres m where m.groupe = c.groupe and m.user_id = moi) then

@@ -45,7 +45,7 @@ async function ouvrir() {
   };
 }
 
-/** Supabase réduit, puis sql/potes.sql comme Joris le lance dans le SQL Editor (rôle propriétaire, non superutilisateur). */
+/** Supabase réduit, puis sql/potes.sql lancé comme dans le SQL Editor (rôle propriétaire, non superutilisateur). */
 async function installer(db, sans) {
   let prelude = lire('supabase.sql');
   if (process.env.PG_ESSAIS) prelude = prelude.replace(/create role (\w+)([^;]*);/g, "do $r$ begin create role $1$2; exception when duplicate_object then null; end $r$;");

@@ -368,6 +368,11 @@ essai('freins : pas plus de 12 commentaires par minute, 5 groupes par jour', asy
   for (let i = 0; i < 5; i++) await a.fait('creer', { nom: 'Encore ' + i });
   await B.sql("update potes.gestes set le = le - interval '3 days' where user_id = $1", [a.id]);
   await a.refuse('trop_de_groupes', 'creer', { nom: 'Onzième' });
+  // Ce relevé ne garde que deux jours, même pour qui ne revient pas.
+  await B.sql("update potes.gestes set le = le - interval '3 days' where user_id = $1", [a.id]);
+  const b = await pote('Bob');
+  await b.fait('creer', { nom: 'Celui de Bob' });
+  assert.equal((await B.sql('select count(*)::int n from potes.gestes where user_id = $1', [a.id]))[0].n, 0);
 });
 
 essai('signaler : caché pour soi tout de suite, pour tous à 2 signalements ou un seul du créateur', async () => {
@@ -410,6 +415,10 @@ essai('signaler : caché pour soi tout de suite, pour tous à 2 signalements ou 
   await b.fait('signaler', { groupe: g.id, u: c.id, motif: 'pub', t: 'vend des pronos' });
   const sp = (await m.fait('moderation')).signalements.find(x => x.type === 'personne' && x.pseudo === 'Cam');
   assert.equal(sp.t, 'vend des pronos');
+  // Gardés un an, pas plus : le ménage se fait à chaque geste qui écrit, de n'importe qui.
+  await B.sql("update potes.signalements set cree_le = now() - interval '367 days' where id = $1", [sp.id]);
+  await a.fait('reagir', { groupe: g.id, u: b.id, id: p.id, s: 'feu', on: true });
+  assert.equal((await B.sql('select count(*)::int n from potes.signalements where id = $1', [sp.id]))[0].n, 0);
 });
 
 essai('bloquer : aucun des deux ne voit plus rien de l\'autre, et on peut revenir en arrière', async () => {

@@ -48,7 +48,11 @@ async function voir(page, texte, dans) {
   return loc;
 }
 async function texte(page, sel) { return (await page.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim(); }
-async function onglet(page, vue) { await page.click('.bk-tabs [data-view=' + vue + ']'); }
+/** Un onglet. Sur téléphone, la barre du bas en montre cinq : Réglages est le bouton du haut. */
+async function onglet(page, vue) {
+  const b = page.locator('.bk-tabs [data-view=' + vue + ']');
+  await (vue !== 'set' || await b.isVisible() ? b : page.locator('#bk-reglages')).click();
+}
 /** Un sous-onglet de l'Analyse : resume, cal, cuts, mu. */
 async function sousOnglet(page, v) {
   await page.click('#v-ana [data-act=anav][data-v=' + v + ']');
@@ -117,6 +121,7 @@ function debordements() {
     return el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '') + (t ? ' « ' + t + ' »' : '');
   };
   for (const el of document.querySelectorAll('button, a, input, select, textarea, img, canvas, label, p, h1, h2, h3, h4, li, b, strong, span')) {
+    if (el.classList.contains('spin')) continue;              // il tourne : son cadre dépasse, pas le rond
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) continue;
     const pos = getComputedStyle(el).position;
@@ -313,7 +318,7 @@ scenario('abonnement : inscription, paiement Stripe, retour, activation, paris d
   assert.equal(monde.profilsEcrits[0].is_premium, false);
   assert.equal(monde.profilsEcrits[0].subscription_status, 'free');
   assert.equal(monde.checkouts.length, 1);
-  assert.equal(monde.checkouts[0].cgv, '2026-12-21');
+  assert.equal(monde.checkouts[0].cgv, '2026-12-22');
   assert.equal(monde.checkouts[0].formule, 'annuel', 'formule annuelle cochée par défaut');
   assert.equal(monde.checkouts[0].formuleVendue, 'annuel');
   assert.equal(monde.checkouts[0].acces_immediat, true);
@@ -2606,6 +2611,9 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   }
 });
 
+/* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
+require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, debordements });
+
 /* ── Lancement ───────────────────────────────────────────────────────────── */
 (async () => {
   const filtre = process.argv[2] || '';
@@ -2617,20 +2625,25 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   let ok = 0;
   const ko = [];
   for (const s of liste) {
-    const ctx = await browser.newContext(Object.assign({}, reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: s.o.sw ? 'allow' : 'block' }));
-    const monde = sim.creerMonde();
-    await sim.brancher(ctx, monde);
-    const page = await ctx.newPage();
-    const erreurs = [];
-    page.on('pageerror', e => erreurs.push('erreur JS : ' + e.message));
-    page.on('console', m => {
-      // Les réponses 4xx/5xx simulées (401, 403, 422, 503) sont voulues.
-      if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) erreurs.push('console : ' + m.text());
-    });
-    page.on('dialog', d => d.accept());
+    const monde = sim.creerMonde(), erreurs = [], ouverts = [];
+    /** Un navigateur neuf dans le même monde : l'appareil d'une autre personne. */
+    const appareil = async () => {
+      const c = await browser.newContext(Object.assign({}, reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: s.o.sw ? 'allow' : 'block' }));
+      ouverts.push(c);
+      await sim.brancher(c, monde);
+      const p = await c.newPage();
+      p.on('pageerror', e => erreurs.push('erreur JS : ' + e.message));
+      p.on('console', m => {
+        // Les réponses 4xx/5xx simulées (401, 403, 422, 503) sont voulues.
+        if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) erreurs.push('console : ' + m.text());
+      });
+      p.on('dialog', d => d.accept());
+      return p;
+    };
+    const page = await appareil(), ctx = page.context();
     const t0 = Date.now();
     try {
-      await s.fn({ page, ctx, monde });
+      await s.fn({ page, ctx, monde, appareil });
       assert.deepEqual(erreurs, [], 'erreurs dans la page');
       assert.deepEqual(monde.bloquees, [], 'adresses non simulées');
       ok++;
@@ -2642,9 +2655,10 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
       console.log('✗ ' + s.nom + '\n    ' + String(e.message).split('\n').join('\n    ') +
         (erreurs.length ? '\n    ' + erreurs.join('\n    ') : '') + '\n    capture : ' + img);
     }
-    await ctx.close();
+    for (const c of ouverts) await c.close();
   }
   await browser.close();
+  await sim.fermer();
   console.log('\n' + ok + ' réussi(s), ' + ko.length + ' échec(s)' + (MOBILE ? ' — téléphone' : ''));
   process.exit(ko.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
