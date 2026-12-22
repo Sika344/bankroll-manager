@@ -1,0 +1,262 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Bankroll Manager — reconnaître un nom (BK.Noms)
+
+   « sinner », « Djoko », « l'OM », « roud » (dicté) : quel joueur, quelle
+   équipe, dans quel sport ? Sert à la saisie express (js/phrase.js).
+
+   Trois sources, la plus sûre d'abord :
+     0. le programme du compte (cartes MatchUp, matchs tous sports) : le nom
+        mène droit au match ;
+     1. les paris déjà notés : l'orthographe de l'abonné, pour que ses
+        statistiques restent groupées ;
+     2. une liste publique de clubs et de joueurs connus, ci-dessous.
+
+   Règle : dans le doute, rien. Un nom que deux équipes portent (« Real »)
+   n'en désigne aucune tant que l'adversaire ou le sport ne tranche pas.
+
+   Aucun accès au DOM ni au stockage : chargé tel quel par les bancs Node.
+   ══════════════════════════════════════════════════════════════════════════ */
+(function (BK) {
+  'use strict';
+  var U = BK.U;
+
+  /* Des noms publics, par sport. « Nom=autre,autre » : les façons de le dire. */
+  var CAMPS = {
+    'Football': 'Paris Saint-Germain=psg,paris sg,paris|Marseille=om,olympique de marseille,l om|Lyon=ol,olympique lyonnais|Monaco=asm,as monaco|Lille=losc|Lens=rcl,rc lens|Nice=ogcn,ogc nice|' +
+      'Rennes=srfc,stade rennais|Strasbourg=rcsa,racing club de strasbourg|Toulouse=tfc|Brest=stade brestois|Nantes=fcn,fc nantes|Auxerre=aja,aj auxerre|Angers=sco|Le Havre=hac|Lorient|Metz|Paris FC=pfc|' +
+      'Reims=stade de reims|Montpellier=mhsc|Saint-Étienne=asse,sainte,st etienne,les verts|Bordeaux=girondins|Caen|Guingamp|Troyes|Clermont|Grenoble|Dunkerque|Amiens|Annecy|Laval|Pau|Red Star|Rodez|Bastia|Nancy|Le Mans|Sochaux|Ajaccio|' +
+      'Arsenal|Manchester City=man city,city|Manchester United=man united,man utd,man u,united|Liverpool|Chelsea|Tottenham=tottenham hotspur|Newcastle=newcastle united|Aston Villa=villa|Brighton|West Ham=west ham united|Everton|Fulham|Crystal Palace|Brentford|Bournemouth|' +
+      'Wolverhampton=wolves|Nottingham Forest=nottingham,forest|Leicester=leicester city|Leeds=leeds united|Burnley|Sunderland|Southampton|Ipswich|' +
+      'Real Madrid=real|FC Barcelone=barcelone,barca,barcelona,fcb|Atlético Madrid=atletico,atletico de madrid,atleti|Athletic Bilbao=bilbao|Real Sociedad=sociedad|Villarreal|Betis Séville=betis,real betis|FC Séville=seville,sevilla|' +
+      'Valence=valencia|Gérone=girona|Osasuna|Celta Vigo=celta|Rayo Vallecano=rayo|Majorque=mallorca,real majorque|Getafe|Espanyol|Alavés|Levante|Elche|Oviedo=real oviedo|Valladolid=real valladolid|Saragosse=real saragosse|' +
+      'Inter Milan=inter|AC Milan=milan,milan ac|Juventus=juve|Naples=napoli|AS Rome=rome,roma|Lazio Rome=lazio|Atalanta=bergame,atalanta bergame|Fiorentina=florence|Bologne=bologna|Torino|Côme=como|Udinese|Genoa|Cagliari|Sassuolo|Parme=parma|Lecce|Vérone=verona,hellas verone|' +
+      'Bayern Munich=bayern|Borussia Dortmund=dortmund,bvb|Bayer Leverkusen=leverkusen|RB Leipzig=leipzig|Eintracht Francfort=francfort,frankfurt|Stuttgart|Wolfsburg|Fribourg=freiburg|Hoffenheim|Mönchengladbach=gladbach|Werder Brême=breme,bremen|Union Berlin|Mayence=mainz|Augsbourg|Cologne|Hambourg|Schalke|' +
+      'Ajax=ajax amsterdam|PSV Eindhoven=psv|Feyenoord|Benfica|FC Porto=porto|Sporting Portugal=sporting|Braga=sporting braga,sc braga|Club Bruges=bruges|Anderlecht|Genk|La Gantoise|Standard de Liège=standard|Celtic|Rangers|Galatasaray=galata|Fenerbahçe=fener|Besiktas|Olympiakos|AEK Athènes|PAOK|Shakhtar Donetsk=shakhtar|' +
+      'Slavia Prague|Sparta Prague|Copenhague|Bodo/Glimt=bodo|Salzbourg|Étoile Rouge Belgrade=etoile rouge|Dinamo Zagreb|Young Boys|Bâle|Inter Miami|Al-Nassr|Al-Hilal|Al-Ittihad|' +
+      'France=les bleus|Espagne|Angleterre|Allemagne|Italie|Portugal|Brésil|Argentine|Pays-Bas|Belgique|Croatie|Maroc|Algérie|Sénégal|Tunisie|Côte d\'Ivoire|Cameroun|Suisse|Danemark|Suède|Norvège|Pologne|Autriche|Ukraine|Serbie|Écosse|Irlande|Pays de Galles|États-Unis=usa|Mexique|Uruguay|Colombie|Japon|Corée du Sud|Turquie|Grèce|Égypte|Nigeria|Ghana|Mali',
+    'Tennis': 'Jannik Sinner|Carlos Alcaraz=carlitos|Alexander Zverev|Taylor Fritz|Novak Djokovic=djoko,nole|Jack Draper|Casper Ruud|Lorenzo Musetti|Alex de Minaur|Holger Rune|Daniil Medvedev|Ben Shelton|Tommy Paul|Andrey Rublev|Frances Tiafoe|' +
+      'Grigor Dimitrov|Arthur Fils|Stefanos Tsitsipas|Ugo Humbert|Felix Auger-Aliassime=faa,aliassime|Tomas Machac|Karen Khachanov|Francisco Cerundolo|Juan Manuel Cerundolo|Jakub Mensik|Sebastian Korda|Flavio Cobolli|Alexei Popyrin|Hubert Hurkacz|Matteo Berrettini|' +
+      'Jiri Lehecka|Denis Shapovalov=shapo|Brandon Nakashima|Giovanni Mpetshi Perricard=mpetshi,perricard|Alejandro Davidovich Fokina=davidovich|Alexandre Muller|Gael Monfils|Matteo Arnaldi|Nuno Borges|Tallon Griekspoor|Alex Michelsen|Learner Tien|Joao Fonseca|' +
+      'Corentin Moutet|Quentin Halys|Benjamin Bonzi|Arthur Rinderknech|Valentin Royer|Terence Atmane|Arthur Cazaux|Richard Gasquet|Luca Van Assche|Harold Mayot|Hugo Gaston|Adrian Mannarino|Lucas Pouille|Titouan Droguet|Pierre-Hugues Herbert|Kyrian Jacquet|Ugo Blanchet|' +
+      'Marcos Giron|Mackenzie McDonald|Reilly Opelka|Cameron Norrie|Jacob Fearnley|Daniel Evans|Kei Nishikori|Yoshihito Nishioka|Juncheng Shang|Zizou Bergs|Raphael Collignon|David Goffin|Alexander Blockx|Botic Van de Zandschulp|Jesper De Jong|Jan-Lennard Struff|' +
+      'Daniel Altmaier|Yannick Hanfmann|Miomir Kecmanovic|Laslo Djere|Hamad Medjedovic|Marin Cilic|Borna Coric|Pablo Carreno Busta|Roberto Bautista Agut|Jaume Munar|Pedro Martinez|Roberto Carballes Baena|Martin Landaluce|Sebastian Baez|Tomas Martin Etcheverry|' +
+      'Mariano Navone|Camilo Ugo Carabelli|Francisco Comesana|Alejandro Tabilo|Nicolas Jarry|Cristian Garin|Luciano Darderi|Luca Nardi|Lorenzo Sonego|Mattia Bellucci|Stan Wawrinka|Jerome Kym|Alexander Bublik|Alexander Shevchenko|Roman Safiullin|Nick Kyrgios|' +
+      'Jordan Thompson|Aleksandar Vukic|Thanasi Kokkinakis|Christopher O\'Connell|James Duckworth|Rinky Hijikata|Marton Fucsovics|Fabian Marozsan|Gabriel Diallo|Damir Dzumhur|Vit Kopriva|Kamil Majchrzak|Ethan Quinn|Jenson Brooksby|Aleksandar Kovacevic|Eliot Spizzirri|' +
+      'Nishesh Basavareddy|Emilio Nava|Filip Misolic|Sebastian Ofner|Elmer Moller|Jaime Faria|Thiago Seyboth Wild|Valentin Vacherot|Ignacio Buse|' +
+      'Aryna Sabalenka|Iga Swiatek|Coco Gauff|Jessica Pegula|Amanda Anisimova|Mirra Andreeva|Erika Andreeva|Madison Keys|Elena Rybakina|Jasmine Paolini|Qinwen Zheng|Emma Navarro|Daria Kasatkina|Paula Badosa|Karolina Muchova|Elina Svitolina|Diana Shnaider|Clara Tauson|' +
+      'Ekaterina Alexandrova|Belinda Bencic|Liudmila Samsonova|Linda Noskova|Barbora Krejcikova|Marta Kostyuk|Beatriz Haddad Maia=haddad|Naomi Osaka|Emma Raducanu|Katie Boulter|Sonay Kartal|Ons Jabeur|Victoria Mboko|Leylah Fernandez|Lois Boisson|Varvara Gracheva|' +
+      'Elsa Jacquemot|Diane Parry|Clara Burel|Leolia Jeanjean|Chloe Paquet|Jessika Ponchet|Kristina Mladenovic|Fiona Ferro|Tiantsoa Rakotomanga Rajaonah|Jelena Ostapenko|Maria Sakkari|Donna Vekic|Marketa Vondrousova|Katerina Siniakova|Marie Bouzkova|Tereza Valentova|' +
+      'Anna Kalinskaya|Veronika Kudermetova|Polina Kudermetova|Anastasia Potapova|Kamilla Rakhimova|Anastasia Pavlyuchenkova|Anna Blinkova|Victoria Azarenka|Magdalena Frech|Magda Linette|Yulia Putintseva|Moyuka Uchijima|Sofia Kenin|Danielle Collins|McCartney Kessler|' +
+      'Peyton Stearns|Ashlyn Krueger|Ann Li|Hailey Baptiste|Iva Jovic|Alycia Parks|Caroline Dolehide|Taylor Townsend|Sloane Stephens|Eva Lys|Tatjana Maria|Laura Siegemund|Ella Seidel|Viktorija Golubic|Elise Mertens|Dayana Yastremska|Anhelina Kalinina|Olga Danilovic|' +
+      'Jaqueline Cristian|Sorana Cirstea|Elena-Gabriela Ruse|Emiliana Arango|Camila Osorio|Maya Joint|Kimberly Birrell|Daria Saville|Ajla Tomljanovic|Talia Gibson|Xinyu Wang|Yue Yuan|Shuai Zhang|Janice Tjen|Alexandra Eala|Antonia Ruzic|Suzan Lamens|Jessica Bouzas Maneiro|' +
+      'Sara Sorribes Tormo|Cristina Bucsa|Lucia Bronzetti|Elisabetta Cocciaretto|Sara Errani|Anna Bondar|Rebecca Sramkova|Solana Sierra',
+    'Basketball': 'Los Angeles Lakers=lakers|Boston Celtics=celtics,boston|Golden State Warriors=warriors,golden state|Denver Nuggets=nuggets,denver|Milwaukee Bucks=bucks,milwaukee|New York Knicks=knicks|Brooklyn Nets=nets,brooklyn|Philadelphia 76ers=sixers,76ers,philadelphie|' +
+      'Miami Heat=heat|Chicago Bulls=bulls,chicago|Cleveland Cavaliers=cavaliers,cavs,cleveland|Detroit Pistons=pistons,detroit|Indiana Pacers=pacers,indiana|Toronto Raptors=raptors,toronto|Atlanta Hawks=hawks,atlanta|Charlotte Hornets=hornets,charlotte|' +
+      'Orlando Magic=orlando|Washington Wizards=wizards|Dallas Mavericks=mavericks,mavs,dallas|Houston Rockets=rockets,houston|Memphis Grizzlies=grizzlies,memphis|New Orleans Pelicans=pelicans,new orleans|San Antonio Spurs=spurs,san antonio|Oklahoma City Thunder=thunder,okc,oklahoma|' +
+      'Minnesota Timberwolves=timberwolves,minnesota|Portland Trail Blazers=blazers,portland|Utah Jazz=utah|Sacramento Kings=sacramento|Phoenix Suns=suns,phoenix|Los Angeles Clippers=clippers|' +
+      'ASVEL=villeurbanne,lyon villeurbanne|Paris Basketball|Monaco|Real Madrid|FC Barcelone=barcelone,barca|Olympiakos|Panathinaïkos=pana|Fenerbahçe|Maccabi Tel-Aviv=maccabi|Zalgiris Kaunas=zalgiris,kaunas|Virtus Bologne=virtus|Olimpia Milan|Partizan Belgrade=partizan|Étoile Rouge Belgrade=etoile rouge|' +
+      'Bayern Munich|Valence=valencia|Baskonia|Anadolu Efes=efes|Hapoel Tel-Aviv=hapoel|Cholet|Dijon=jda|Bourg-en-Bresse=bourg,jl bourg|Nanterre|Strasbourg=sig|Limoges=csp|Chalon|Gravelines|Le Portel|Saint-Quentin|Nancy|Le Mans|Boulazac',
+    'Rugby': 'Toulouse=stade toulousain|La Rochelle=stade rochelais|Bordeaux-Bègles=ubb,bordeaux begles,bordeaux|Toulon=rct|Clermont=asm clermont|Racing 92=racing|Stade Français|Lyon=lou|Montpellier=mhr|Castres|Bayonne=aviron bayonnais|Pau=section paloise|Perpignan=usap|Montauban|Vannes|Grenoble|Brive|' +
+      'Biarritz|Agen|Oyonnax|Provence Rugby|Leinster|Munster|Ulster|Connacht|Saracens|Northampton|Harlequins|Bath|Sale|Exeter|Bristol|Glasgow|France|Angleterre|Irlande|Écosse|Pays de Galles|Italie|Afrique du Sud=springboks|Nouvelle-Zélande=all blacks|Australie=wallabies|Argentine=pumas|Fidji|Japon|Géorgie',
+    'Hockey': 'New York Rangers|Boston Bruins=bruins|Montréal Canadiens=canadiens,habs|Toronto Maple Leafs=maple leafs,leafs|Edmonton Oilers=oilers,edmonton|Colorado Avalanche=avalanche,colorado|Florida Panthers=panthers|Tampa Bay Lightning=lightning,tampa|Vegas Golden Knights=golden knights,vegas|Dallas Stars|' +
+      'Carolina Hurricanes=hurricanes,carolina|New Jersey Devils=devils|New York Islanders=islanders|Pittsburgh Penguins=penguins,pittsburgh|Washington Capitals=capitals|Philadelphia Flyers=flyers|Detroit Red Wings=red wings|Chicago Blackhawks=blackhawks|Minnesota Wild|Winnipeg Jets=winnipeg|Nashville Predators=predators,nashville|' +
+      'St. Louis Blues|Calgary Flames=flames,calgary|Vancouver Canucks=canucks,vancouver|Seattle Kraken=kraken,seattle|Anaheim Ducks=ducks,anaheim|San Jose Sharks=sharks,san jose|Ottawa Senators=senators,ottawa|Buffalo Sabres=sabres|Columbus Blue Jackets=blue jackets,columbus',
+    'Handball': 'Paris Saint-Germain=psg,paris|Montpellier=mhb|Nantes=hbc nantes|Dunkerque|Cesson-Rennes=cesson|Tremblay|Créteil|Sélestat|Istres|Metz|Brest|Nîmes|Aix=pauc|Saint-Raphaël|Chambéry|Toulouse=fenix|Limoges|FC Barcelone=barcelone,barca|Kiel|Flensbourg|Magdebourg|Veszprém|Kielce|Aalborg|France|Danemark|Suède|Allemagne|Norvège|Espagne',
+    'Football US': 'Kansas City Chiefs=chiefs,kansas city|Philadelphia Eagles=eagles|Buffalo Bills=bills,buffalo|Baltimore Ravens=ravens,baltimore|Detroit Lions=lions|San Francisco 49ers=49ers,niners|Dallas Cowboys=cowboys|Green Bay Packers=packers,green bay|Cincinnati Bengals=bengals|Los Angeles Rams=rams|Los Angeles Chargers=chargers|' +
+      'Minnesota Vikings=vikings|Tampa Bay Buccaneers=buccaneers,bucs|Houston Texans=texans|Pittsburgh Steelers=steelers|Seattle Seahawks=seahawks|Miami Dolphins=dolphins|New York Jets|New York Giants|Chicago Bears=bears|Denver Broncos=broncos|Washington Commanders=commanders|Atlanta Falcons|New England Patriots=patriots|Las Vegas Raiders=raiders|Cleveland Browns=browns|Indianapolis Colts=colts|Jacksonville Jaguars=jaguars|Tennessee Titans=titans|Arizona Cardinals|New Orleans Saints=saints',
+    'Baseball': 'New York Yankees=yankees|Los Angeles Dodgers=dodgers|New York Mets=mets|Boston Red Sox=red sox|Chicago Cubs=cubs|Atlanta Braves=braves|Houston Astros=astros|Philadelphia Phillies=phillies|San Diego Padres=padres|Toronto Blue Jays=blue jays|Seattle Mariners=mariners|Cleveland Guardians=guardians|Baltimore Orioles=orioles|San Francisco Giants',
+    'MMA': 'Ciryl Gane|Tom Aspinall|Jon Jones|Islam Makhachev|Ilia Topuria|Alex Pereira|Magomed Ankalaev|Benoît Saint Denis|Nassourdine Imavov|Manon Fiorot|Khamzat Chimaev|Dricus du Plessis|Max Holloway|Paddy Pimblett|Justin Gaethje|Charles Oliveira|Dustin Poirier|Sean O\'Malley|Merab Dvalishvili|Alexander Volkanovski|Israel Adesanya|Robert Whittaker|Conor McGregor',
+    'Boxe': 'Oleksandr Usyk|Anthony Joshua|Tyson Fury|Daniel Dubois|Terence Crawford|Canelo Alvarez=canelo|Naoya Inoue|Artur Beterbiev|Dmitry Bivol|Gervonta Davis|Tony Yoka|Joseph Parker|Moses Itauma|Agit Kabayel',
+    'Volleyball': 'Tours|Chaumont|Montpellier|Paris Volley|Poitiers|Cannes|Narbonne|Toulouse|Sète|Nice|Nantes|Trentino|Pérouse|France|Pologne|Italie|Brésil|Japon|Slovénie',
+    'Tennis de table': 'Félix Lebrun|Alexis Lebrun|Fan Zhendong|Wang Chuqin|Ma Long|Tomokazu Harimoto|Truls Moregardh|Lin Shidong|Hugo Calderano|Simon Gauzy|Prithika Pavade|Sun Yingsha|Jia Nan Yuan',
+    'Snooker': 'Ronnie O\'Sullivan|Judd Trump|Mark Selby|Kyren Wilson|John Higgins|Mark Williams|Shaun Murphy|Neil Robertson|Zhao Xintong|Ding Junhui',
+    'Fléchettes': 'Luke Littler|Luke Humphries|Michael van Gerwen|Gerwyn Price|Michael Smith|Stephen Bunting|Jonny Clayton|Nathan Aspinall|Gary Anderson',
+    'Badminton': 'Christo Popov|Toma Junior Popov|Viktor Axelsen|Shi Yuqi|An Se-young',
+    'F1': 'Max Verstappen|Lando Norris|Oscar Piastri|Charles Leclerc|Lewis Hamilton|George Russell|Kimi Antonelli|Carlos Sainz|Alexander Albon|Fernando Alonso|Pierre Gasly|Esteban Ocon|Isack Hadjar|Franco Colapinto|Nico Hulkenberg|Gabriel Bortoleto|Oliver Bearman|Yuki Tsunoda|Liam Lawson|Sergio Perez|Valtteri Bottas',
+    'Cyclisme': 'Tadej Pogacar|Jonas Vingegaard|Remco Evenepoel|Primoz Roglic|Mathieu van der Poel|Wout van Aert|Julian Alaphilippe|Paul Seixas|Juan Ayuso|Isaac del Toro|Jasper Philipsen|Jonathan Milan|Tim Merlier|Romain Grégoire|Lenny Martinez|Kévin Vauquelin|Mads Pedersen|Tom Pidcock',
+    'Golf': 'Scottie Scheffler|Rory McIlroy|Xander Schauffele|Jon Rahm|Bryson DeChambeau|Collin Morikawa|Ludvig Aberg|Tommy Fleetwood|Viktor Hovland|Matthieu Pavon|Victor Perez|Brooks Koepka|Justin Thomas|Shane Lowry|Céline Boutier',
+    'eSport': 'Vitality=team vitality|G2|Karmine Corp=kcorp,karmine|Fnatic|T1|FaZe|NAVI=natus vincere|Team Spirit=spirit|MOUZ|Falcons|Gen.G|Team Liquid=liquid|Gentle Mates=m8|Heroic|Astralis|FURIA'
+  };
+  /* Joueurs de sports d'équipe : ils ne sont jamais un camp, mais « Mbappé buteur » dit le sport. */
+  var JOUEURS = {
+    'Football': 'Kylian Mbappé|Ousmane Dembélé|Erling Haaland|Harry Kane|Mohamed Salah=mo salah|Robert Lewandowski|Lamine Yamal|Raphinha|Vinícius Júnior=vinicius|Jude Bellingham|Lautaro Martínez=lautaro|Viktor Gyökeres|Michael Olise|Bradley Barcola|Désiré Doué|Khvicha Kvaratskhelia=kvara|Gonçalo Ramos|' +
+      'Mason Greenwood|Pierre-Emerick Aubameyang|Alexandre Lacazette|Jonathan David|Antoine Griezmann|Cristiano Ronaldo=cr7,ronaldo|Lionel Messi|Julián Álvarez|Cole Palmer|Bukayo Saka|Alexander Isak|Marcus Thuram|Randal Kolo Muani=kolo muani|Hugo Ekitike|Rayan Cherki|Folarin Balogun|Serhou Guirassy|Bruno Fernandes|Kevin De Bruyne|Florian Wirtz|Jamal Musiala|Phil Foden|Achraf Hakimi|Vitinha',
+    'Basketball': 'Victor Wembanyama=wemby,wemba|LeBron James=lebron|Stephen Curry|Nikola Jokic|Luka Doncic|Giannis Antetokounmpo=giannis|Shai Gilgeous-Alexander=sga,shai|Jayson Tatum|Jaylen Brown|Kevin Durant|Anthony Edwards|Jalen Brunson|Rudy Gobert|Bilal Coulibaly|Zaccharie Risacher|Alexandre Sarr|Joel Embiid|Donovan Mitchell|Devin Booker|Damian Lillard|Tyrese Haliburton|Cade Cunningham|Karl-Anthony Towns|Anthony Davis|Ja Morant|Trae Young|James Harden|Jimmy Butler|Domantas Sabonis|Cooper Flagg|Paolo Banchero|Chet Holmgren|Mike James|Nadir Hifi',
+    'Rugby': 'Antoine Dupont|Louis Bielle-Biarrey|Damian Penaud|Thomas Ramos|Romain Ntamack|Grégory Alldritt|Matthieu Jalibert|Gaël Fickou|Peato Mauvaka|Ange Capuozzo|Juan Cruz Mallia',
+    'Hockey': 'Connor McDavid|David Pastrnak|Auston Matthews|Nathan MacKinnon|Leon Draisaitl|Nikita Kucherov|Alexander Ovechkin|Sidney Crosby|Cale Makar|Artemi Panarin',
+    'Football US': 'Patrick Mahomes|Josh Allen|Lamar Jackson|Travis Kelce|Saquon Barkley|Jalen Hurts|Joe Burrow|Justin Jefferson|Derrick Henry|Christian McCaffrey',
+    'Baseball': 'Shohei Ohtani|Aaron Judge|Juan Soto|Mookie Betts',
+    'eSport': 'ZywOo|donk|NiKo|m0NESY|apEX'
+  };
+  // Des mots à la fois noms de club et mots courants, ou portés par trop d'équipes : jamais tout seuls.
+  var FAIBLES = Object.create(null);
+  ('real union racing sporting stade club olympique saint sainte san los new york city united state angeles jose louis red blue green golden great team town county athletic atletico inter milan ' +
+    'manchester madrid milano belgrade prague tel aviv bay west east south north nord sud est ouest grand petit de la le les du des van von den der el al bin ben and the of rugby basket basketball football tennis ' +
+    'sport sports star stars martin manuel gabriela hugues lennard junior wild magic heat jazz kings blues young boys real dame blanc rouge verts bleus bleu rose main tete pied but buts set sets jeu jeux point points match cote mise euro euros nul plus moins ' +
+    'simple double combine live pari paris victoire vainqueur gagne gagner perd bat contre sur chez pour avec dans').split(' ').forEach(function (m) { FAIBLES[m] = 1; });
+
+  /** Un sport où l'on s'affronte seul : le nom de famille suffit. */
+  function individuel(sport) { var k = BK.Sports.kind(sport); return k === 'tennis' || k === 'duel' || ['Fléchettes', 'Snooker', 'Tennis de table', 'Badminton', 'Golf', 'F1', 'Cyclisme'].indexOf(sport) !== -1; }
+
+  /**
+   * Comment un nom se prononce, à peu près : « Ruud » et « roud », « Zverev »
+   * et « zvereff », « Van Assche » et « vanache » donnent la même clé.
+   */
+  function son(s) {
+    return U.normName(s).replace(/ /g, '')
+      .replace(/ph/g, 'f').replace(/tsch|tch|sch|ch|sh|cz/g, 'S').replace(/gu(?=[ei])/g, 'g')
+      .replace(/qu|ck|k|q|c(?![eiy])/g, 'k').replace(/[cz]|ss/g, 's').replace(/x/g, 'ks')
+      .replace(/eau|au|ow$/g, 'o').replace(/ou|oo|w/g, 'u').replace(/ai|ei|ay|ey/g, 'e').replace(/ie|ee|y/g, 'i')
+      .replace(/dj|j/g, 'j').replace(/h/g, '').replace(/v(?![a-z])/g, 'f').replace(/(.)\1+/g, '$1').replace(/[estdxp]+$/, '');
+  }
+  /** Nombre de lettres à changer d'un mot à l'autre ; au-delà de max, max + 1. */
+  function ecart(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var av = null, p = [], i, j;
+    for (j = 0; j <= b.length; j++) p[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var c = [i], mini = i;
+      for (j = 1; j <= b.length; j++) {
+        c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        // Deux lettres échangées (« Sinenr ») : une seule faute.
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], av[j - 2] + 1);
+        if (c[j] < mini) mini = c[j];
+      }
+      if (mini > max) return max + 1;
+      av = p; p = c;
+    }
+    return p[b.length];
+  }
+
+  var PUBLICS = null;
+  function publics() {
+    if (PUBLICS) return PUBLICS;
+    PUBLICS = [];
+    [[CAMPS, 'camp'], [JOUEURS, 'joueur']].forEach(function (x) {
+      Object.keys(x[0]).forEach(function (sport) {
+        x[0][sport].split('|').forEach(function (l) {
+          var p = l.split('=');
+          PUBLICS.push({ nom: p[0], sport: sport, genre: x[1], rang: 2, alias: p[1] ? p[1].split(',') : [] });
+        });
+      });
+    });
+    return PUBLICS;
+  }
+
+  /**
+   * Range des noms pour les retrouver. sources : [{nom, sport, genre: 'camp' |
+   * 'joueur', rang, match?, camp?: 'A' | 'B'}]. Les noms publics s'ajoutent
+   * toujours. Renvoie {reperer(textePlat)}.
+   */
+  function index(sources) {
+    var cles = Object.create(null), flous = [], vus = Object.create(null);
+    /** poids : 3 = le nom, un surnom connu ou le nom de famille ; 1 = un mot du nom (« Madrid »). */
+    function pose(cle, x, poids) {
+      if (!cle || cle.length < 2) return;
+      var l = cles[cle] || (cles[cle] = []);
+      if (!l.some(function (y) { return y.x === x; })) l.push({ x: x, poids: poids });
+      if (cle.length >= 4 && poids === 3 && !vus[cle]) { vus[cle] = 1; flous.push({ cle: cle, son: son(cle) }); }
+    }
+    (sources || []).concat(publics()).forEach(function (x) {
+      var n = U.normName(x.nom), m = n.split(' ');
+      if (!n) return;
+      pose(n, x, 3);
+      (x.alias || []).forEach(function (a) { pose(U.normName(a), x, 3); });
+      if (x.genre === 'joueur' || individuel(x.sport)) {
+        var fam = m.length > 1 ? m.slice(1) : m;
+        if (m.length > 1 && m[0].length > 1) pose(m.slice(1).concat(m[0]).join(' '), x, 3);     // « Sinner Jannik »
+        if (fam.join('').length > 2 || m.length === 1) pose(fam.join(' '), x, 3);
+        if (fam.length > 1) {
+          pose(fam.join(''), x, 3);
+          fam.forEach(function (w) { if (w.length >= 4 && !FAIBLES[w]) pose(w, x, 2); });
+        }
+      } else {
+        var long = BK.Prog && BK.Prog.surnom ? BK.Prog.surnom(n) : n;
+        if (long !== n) pose(long, x, 3);
+        m.forEach(function (w) { if (w.length >= 3 && !FAIBLES[w]) pose(w, x, 1); });
+      }
+    });
+
+    function exact(mots) {
+      var s = mots.join(' '), c = cles[s];
+      if (!c && BK.Prog && BK.Prog.surnom && BK.Prog.surnom(s) !== s) c = cles[BK.Prog.surnom(s)];
+      if (!c && mots.length > 1 && s.length > 5) c = cles[mots.join('')];                    // « mon fils » → Monfils
+      return c || null;
+    }
+    /**
+     * Un mot tapé de travers, abrégé ou mal entendu : le seul nom qui lui
+     * ressemble, ou null. sport : celui de l'adversaire, quand il est connu ;
+     * on cherche alors seulement un camp de ce sport, et on peut être plus large
+     * (« Sinner bat Rud », « Marseille - Lion »).
+     */
+    function approchant(mots, sport) {
+      var s = mots.join(''), k = son(s), best = null, note = 99, egal = false;
+      function bon(l) { return !sport ? l : l.filter(function (y) { return y.x.sport === sport && y.x.genre === 'camp'; }); }
+      if (s.length < (sport ? 3 : 4) || mots.some(function (m) { return /\d/.test(m); })) return null;
+      flous.forEach(function (f) {
+        if (sport && !bon(cles[f.cle]).length) return;
+        var cle = f.cle.replace(/ /g, ''), v = 99;
+        if (mots.length === 1 && s.length >= 4 && cle.indexOf(s) === 0) v = 0.5;                     // « djok… » : pas fini de taper
+        else if (s[0] === cle[0] || k[0] === f.son[0]) {
+          var max = s.length >= (sport ? 6 : 8) ? 2 : 1, d = ecart(s, cle, max);
+          if (d <= max) v = d;
+          if (v >= 1 && k.length > (sport ? 1 : 2) && f.son.length > (sport ? 1 : 2)) {
+            var e = ecart(k, f.son, k.length >= 6 ? 1 : 0);
+            if (e === 0) v = Math.min(v, 0.8); else if (e === 1 && k.length >= 6) v = Math.min(v, 1.6);
+          }
+        }
+        if (v < note) { note = v; best = f.cle; egal = false; }
+        else if (v === note && v < 99) egal = egal || !memes(bon(cles[f.cle]), bon(cles[best]));
+      });
+      return best && note < 99 && !egal ? { l: bon(cles[best]), note: note } : null;
+    }
+    /** Deux clés qui mènent aux mêmes noms (« fritz » et « taylor fritz »). */
+    function memes(a, b) { return a.some(function (x) { return b.some(function (y) { return y.x === x.x || U.normName(y.x.nom) === U.normName(x.x.nom); }); }); }
+
+    /**
+     * Les noms d'un texte à plat (minuscules, sans accents), avec leur place :
+     * [{i, j, l: [{x, poids}], flou}]. arret(mot) : mots qui ne sont pas des noms.
+     */
+    function reperer(texte, arret) {
+      var W = [], re = /[a-z0-9]+/g, m, out = [], pris = [];
+      while ((m = re.exec(texte))) W.push({ m: m[0], i: m.index, j: m.index + m[0].length });
+      /** Les n mots à partir de a se suivent-ils (pas de virgule, de tiret entouré d'espaces, de trou) ? */
+      function suite(a, n) {
+        for (var k = a; k < a + n - 1; k++) if (!/^(?: ?['’.&\/-]? ?| )$/.test(texte.slice(W[k].j, W[k + 1].i)) || / [-\/] /.test(texte.slice(W[k].j, W[k + 1].i))) return false;
+        return true;
+      }
+      function mots(a, n) { return W.slice(a, a + n).map(function (w) { return w.m; }); }
+      function garde(a, n, l, flou) {
+        for (var k = a; k < a + n; k++) pris[k] = true;
+        out.push({ i: W[a].i, j: W[a + n - 1].j, l: l, flou: !!flou });
+      }
+      /** Un passage : chaque suite de n mots encore libres, la plus longue d'abord. */
+      function passe(max, min, trouve, flou) {
+        for (var a = 0; a < W.length; a++) {
+          for (var n = Math.min(max, W.length - a); n >= min; n--) {
+            var libre = suite(a, n);
+            for (var k = a; k < a + n; k++) if (pris[k] || (flou && arret(W[k].m))) libre = false;
+            var l = libre ? trouve(mots(a, n)) : null;
+            if (l) { garde(a, n, l, flou); a += n - 1; break; }
+          }
+        }
+      }
+      function seul(g) { return g.length === 1 && (arret(g[0]) || g[0].length < 2); }
+      function sur(l) { return l && l.some(function (y) { return y.poids > 1; }) ? l : null; }
+      function flou(g) { var p = approchant(g); return p && p.l; }
+      // Le nom entier ou un surnom ; puis deux ou trois mots de travers (« bayer munich ») ; un mot du nom ; un mot de travers.
+      passe(5, 1, function (g) { return seul(g) ? null : sur(exact(g)); });
+      passe(3, 2, flou, true);
+      passe(5, 1, function (g) { return seul(g) ? null : exact(g); });
+      passe(1, 1, flou, true);
+      return out.sort(function (x, y) { return x.i - y.i; });
+    }
+    return {
+      reperer: reperer,
+      /** Le seul camp de ce sport qui ressemble à ce nom : [{x, poids}], ou null. */
+      proche: function (nom, sport) { var n = U.normName(nom), p = n ? approchant(n.split(' '), sport) : null; return p && p.l; }
+    };
+  }
+
+  BK.Noms = { index: index, son: son, ecart: ecart, individuel: individuel, publics: publics };
+})(window.BK = window.BK || {});

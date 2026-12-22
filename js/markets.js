@@ -680,6 +680,6 @@
     valid: valid, describe: describe, label: label, typesFor: typesFor, parse: parse, parseTeam: parseTeam,
     parseAny: parseAny, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
     JOUEUR: JOUEUR, surJoueur: surJoueur, parsePlayer: parsePlayer, question: question, constat: constat,
-    cleJoueur: cleJoueur, nomsJoueurs: nomsJoueurs
+    cleJoueur: cleJoueur, nomsJoueurs: nomsJoueurs, plat: plat
   };
 })(window.BK = window.BK || {});

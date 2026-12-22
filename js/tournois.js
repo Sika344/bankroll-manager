@@ -183,5 +183,12 @@
     };
   }
 
-  BK.Tournois = { CAT: CAT, CIRCUIT: CIRCUIT, lire: lire, fiche: fiche };
+  var tousNoms = null;
+  /** Tous les noms de tournois connus, à plat, les plus longs d'abord (saisie express). */
+  function noms() {
+    if (!tousNoms) tousNoms = [].concat.apply([], T.map(function (t) { return t.noms; })).sort(function (a, b) { return b.length - a.length; });
+    return tousNoms;
+  }
+
+  BK.Tournois = { CAT: CAT, CIRCUIT: CIRCUIT, lire: lire, fiche: fiche, noms: noms };
 })(window.BK = window.BK || {});

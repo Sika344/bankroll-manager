@@ -454,14 +454,18 @@
     japon: 'japan', mexique: 'mexico', colombie: 'colombia', cameroun: 'cameroon', egypte: 'egypt' };
   var VIDES = { fc: 1, cf: 1, sc: 1, afc: 1, cfc: 1, fk: 1, sk: 1, sv: 1, ss: 1, ssc: 1, as: 1, rc: 1, us: 1, cd: 1, ud: 1, sd: 1,
     de: 1, du: 1, des: 1, le: 1, les: 1, the: 1, club: 1, calcio: 1 };
+  /** Le nom complet d'un surnom de club (« psg » → « paris saint germain »), ou le même. */
+  function surnom(n) { return Object.prototype.hasOwnProperty.call(SURNOMS, n) ? SURNOMS[n] : n; }
+  var lus = Object.create(null), nLus = 0;
   function mots(nom) {
-    var n = U.normName(nom);
-    n = SURNOMS[n] || n;
+    if (lus[nom]) return lus[nom];
+    var n = surnom(U.normName(nom));
     var tous = [];
     n.split(' ').forEach(function (w) {
       if (w) (MOT[w] || w).split(' ').forEach(function (x) { if (x.length > 1) tous.push(x); });
     });
-    return { u: tous.filter(function (x) { return !VIDES[x]; }), t: tous };
+    if (++nLus > 3000) { lus = Object.create(null); nLus = 0; }                        // la saisie express relit les mêmes noms à chaque lettre
+    return (lus[nom] = { u: tous.filter(function (x) { return !VIDES[x]; }), t: tous });
   }
   /** Deux mots du même nom : égaux, l'un début de l'autre (lyon / lyonnais),
    *  l'un dans l'autre (gladbach), ou même racine (seville / sevilla). */
@@ -651,6 +655,6 @@
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,
     autoLine: autoLine, chips: chips, legHTML: legHTML, rowHTML: rowHTML, groupsHTML: groupsHTML, cherche: cherche,
     picker: picker, douteux: douteux, refresh: refresh, attend: attend, attente: attente,
-    matchText: matchText, memeCamp: memeCamp
+    matchText: matchText, memeCamp: memeCamp, surnom: surnom
   };
 })(window.BK = window.BK || {});
