@@ -474,14 +474,13 @@ a{color:var(--em)}
 .fav-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:2px 2px 12px;font-size:13.5px;font-weight:700;color:var(--s400);font-variant-numeric:tabular-nums}
 .fav-h .fav-sp{font-size:15.5px;font-weight:800;color:var(--txt);letter-spacing:-.01em}
 .fav-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;margin-bottom:12px}
-/* Trois cases par rangée, et la dernière toujours pleine : 7 = 3 + 4 (3 + 2 + 2 sur tablette). */
+/* Trois cases par rangée, et la dernière toujours pleine : 4 = 2 + 2, 7 = 3 + 4 (3 + 2 + 2 sur tablette). */
 .fav-g>.fav{grid-column:span 4}
 .fav-g>.fav:first-child:nth-last-child(2),.fav-g>.fav:first-child:nth-last-child(2)~.fav,
 .fav-g>.fav:first-child:nth-last-child(4),.fav-g>.fav:first-child:nth-last-child(4)~.fav,
 .fav-g>.fav:first-child:nth-last-child(5)~.fav:nth-child(n+4),
 .fav-g>.fav:first-child:nth-last-child(7)~.fav:nth-child(n+4){grid-column:span 6}
 @media(min-width:900px){
-  .fav-g>.fav:first-child:nth-last-child(4),.fav-g>.fav:first-child:nth-last-child(4)~.fav,
   .fav-g>.fav:first-child:nth-last-child(7)~.fav:nth-child(n+4){grid-column:span 3}
 }
 .fav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:12px 14px;border-radius:15px;
@@ -490,7 +489,7 @@ button.fav{cursor:pointer;padding-right:32px;transition:background .15s,border-c
 button.fav:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.14)}
 button.fav:focus-visible{outline:2px solid var(--em);outline-offset:2px}
 .fav>.i{position:absolute;right:11px;top:50%;transform:translateY(-50%) rotate(-90deg);font-size:15px;color:var(--s500)}
-.fav-l{max-width:100%;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--s400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-l{max-width:100%;font-size:10.5px;font-weight:800;line-height:1.4;letter-spacing:.08em;text-transform:uppercase;color:var(--s400)}
 .fav-v{max-width:100%;font-size:16.5px;font-weight:800;line-height:1.3;letter-spacing:-.015em;color:var(--txt);overflow-wrap:anywhere}
 .fav-s{max-width:100%;font-size:12.5px;font-weight:600;color:var(--s500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fav-sep{white-space:pre}

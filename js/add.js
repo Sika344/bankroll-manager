@@ -178,6 +178,10 @@
     el.querySelector('[data-z=tlist]').hidden = !t;
   }
 
+  /** Commencé depuis plus d'un jour : joué, même si son résultat manque au programme. On n'y parie plus
+   *  (un jour entier : un match arrêté par la pluie peut finir le lendemain). */
+  function perime(start, now) { return !!start && start < now - 24 * 3600e3; }
+
   function prog() {
     var el = z(), st = BK.MU.state;
     var lock = el.querySelector('[data-z=proglock]'), grid = el.querySelector('[data-z=addgrid]');
@@ -198,7 +202,7 @@
     }
     var today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.q), now = Date.now();
     var cards = st.cards.filter(function (c) {
-      if (!A.circ[c.circuit]) return false;
+      if (!A.circ[c.circuit] || perime(c.start, now)) return false;
       if (A.day === 'today' && c.day !== today) return false;
       if (A.day === 'tomorrow' && c.day !== tom) return false;
       if (q && U.normName(c.pa + ' ' + c.pb + ' ' + c.tournament).indexOf(q) === -1) return false;
@@ -276,7 +280,7 @@
       return;
     }
     var now = Date.now(), today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.tq);
-    var evs = BK.Prog.visibles().filter(function (e) { return !e.done; });
+    var evs = BK.Prog.visibles().filter(function (e) { return !e.done && !perime(e.start, now); });
     var sports = [];
     evs.forEach(function (e) { if (sports.indexOf(e.sport) === -1) sports.push(e.sport); });
     sports.sort(function (a, b) { return BK.Sports.LIST.indexOf(a) - BK.Sports.LIST.indexOf(b); });

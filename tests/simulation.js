@@ -120,7 +120,12 @@ function programme(fichier) {
         rankA: 31, rankB: 44, prediction: { probA: 0.56, probB: 0.44, marketProbA: 0.51, marketProbB: 0.49, signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.05, eloProbA: 0.55 } },
       { id: 'A2', pa: 'Jonas Berg', pb: 'Tomas Novak', tournament: 'Challenger Lyon', country: 'France', surface: 'Clay', indoor: false,
         level: 'CH', tierCode: 'C', round: 'Semi-finals', commence: h(5), oa: 1.6, ob: 2.3, rankA: 120, rankB: 151,
-        prediction: { probA: 0.6, probB: 0.4, marketProbA: 0.6, marketProbB: 0.4 } }
+        prediction: { probA: 0.6, probB: 0.4, marketProbA: 0.6, marketProbB: 0.4 } },
+      // Commencé il y a 3 h ; et une finale d'il y a deux jours, restée au programme sans résultat.
+      { id: 'A3', pa: 'Hugo Blanc', pb: 'Ivan Petrov', tournament: 'Challenger Lyon', country: 'France', surface: 'Clay', indoor: false,
+        level: 'CH', tierCode: 'C', round: 'Semi-finals', commence: h(-3), oa: 1.5, ob: 2.5 },
+      { id: 'A4', pa: 'Pablo Ruiz', pb: 'Marco Bianchi', tournament: 'La Paz 2 (Bolivia)', country: 'Bolivia', surface: 'Clay', indoor: false,
+        level: 'CH', tierCode: 'C', round: 'Finale', commence: h(-50), oa: 2.06, ob: 1.82 }
     ];
   }
   if (fichier === 'matches_wta') {

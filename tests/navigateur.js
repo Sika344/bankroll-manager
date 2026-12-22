@@ -374,6 +374,10 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   await page.click('#v-add [data-act=day][data-day=all]');
   await voir(page, 'Lucas Martin', '#v-add');
   await voir(page, 'Anna Keller', '#v-add');
+  // Commencé tout à l'heure : replié en bas. Commencé il y a deux jours : on n'y parie plus.
+  await voir(page, 'Déjà commencés · 1 match', '#v-add');
+  assert.equal(await page.locator('#v-add [data-act=pick][data-key="atp:A3"]').count() > 0, true);
+  assert.equal(await page.locator('#v-add [data-act=pick][data-key="atp:A4"]').count(), 0, 'match d\'il y a deux jours, joué');
   await capture(page, '07-premium-programme', '#v-add .modes');
   const lus = monde.data.map(d => d.fichier);
   assert.ok(lus.includes('matches') && lus.includes('matches_wta'), 'programme ATP et WTA lus');
