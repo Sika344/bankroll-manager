@@ -43,6 +43,9 @@
     // Version des CGV (cgv.html) : envoyée au paiement quand la case est
     // cochée, gardée par le serveur. À changer avec le texte des CGV.
     CGV: '2026-12-21',
+    // Version des règles du mode potes (cgv.html#potes), gardée dans le profil de
+    // chacun quand la case est cochée. À changer avec ce texte.
+    POTES: '2026-12-22',
     LINKS: {
       cgv: 'cgv.html',
       home: MU + '/',

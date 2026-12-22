@@ -14,7 +14,7 @@
 (function (BK) {
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, esc = U.esc;
-  var VIEWS = ['dash', 'add', 'hist', 'ana', 'set'];
+  var VIEWS = ['dash', 'potes', 'add', 'hist', 'ana', 'set'];
   var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, rates: 0, connexion: Promise.resolve(), retour: null };
   // Lecture du compte ratée : secondes avant chaque nouvel essai (le dernier délai se répète).
   var ESSAIS = [2, 4, 8, 15, 30, 60];
@@ -40,15 +40,24 @@
     app.view = v;
     document.querySelectorAll('.bk-tabs [data-view]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.view === v)); });
     document.querySelectorAll('.bk-view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
+    // Téléphone : la barre du bas tient cinq onglets, Réglages est le bouton du haut.
+    $('bk-reglages').setAttribute('aria-pressed', String(v === 'set'));
     // L'accroche du visiteur ne sert qu'à l'accueil : ailleurs, l'écran va droit au but.
     document.body.classList.toggle('bk-hors-accueil', v !== 'dash');
+    document.body.classList.toggle('bk-chez-potes', v === 'potes');
     if (push !== false && location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
+    if (v === 'potes') BK.Potes.ouvrir();
     renderView();
   }
+  /** L'adresse : un onglet (#hist), ou une invitation du mode potes (#rejoindre-CODE). */
+  function allerA(h) {
+    if (BK.Potes.invitation(h)) { go('potes'); window.scrollTo(0, 0); } else go(h || 'dash', false);
+  }
   function renderView() {
-    // Bankroll affichée : la barre sert partout sauf dans Réglages.
-    UI.scopeBar(app.view === 'set');
+    // Bankroll affichée : la barre sert partout sauf dans Réglages et chez les potes.
+    UI.scopeBar(app.view === 'set' || app.view === 'potes');
     if (app.view === 'dash') UI.dash();
+    else if (app.view === 'potes') BK.Potes.render();
     else if (app.view === 'add') BK.Add.render();
     else if (app.view === 'hist') UI.hist();
     else if (app.view === 'ana') UI.ana();
@@ -74,6 +83,7 @@
     app.key = key;
     majCaps();
     BK.MU.invalidate();                     // Premium ↔ rien de MatchUp
+    BK.Potes.auth();                        // le groupe d'un compte, ou l'exemple
     app.rates = 0;
     brancher();
   }
@@ -279,7 +289,7 @@
   }
 
   function onClick(e) {
-    if (BK.Add.onClick(e)) return;
+    if (BK.Potes.onClick(e) || BK.Add.onClick(e)) return;
     var b = e.target.closest('[data-act], [data-view]');
     if (!b) return;
     if (b.matches('.bk-tabs [data-view]')) { go(b.dataset.view); return; }
@@ -406,6 +416,7 @@
     var f = e.target.closest('form[data-form]');
     if (!f) return;
     e.preventDefault();
+    if (BK.Potes.onSubmit(f)) return;
     var val = function (n) { var x = f.querySelector('[name="' + n + '"]'); return x ? x.value : null; };
     try {
       if (f.dataset.form === 'login') {
@@ -415,6 +426,7 @@
         var suite = f.dataset.suite;
         BK.Auth.signIn(val('email'), val('password')).then(function () {
           UI.closeModal();
+          if (suite === 'potes') go('potes');
           return app.connexion.then(function () {
             var C = majCaps();
             UI.toast(C.premium ? 'Connecté · MatchUp Premium ✓ (Bankroll inclus)' : C.acces ? 'Connecté · abonnement actif ✓' : 'Connecté', 'ok');
@@ -550,7 +562,7 @@
       }
     });
     $('bk-modal').addEventListener('click', function (e) { if (e.target.id === 'bk-modal') UI.closeModal(); });
-    window.addEventListener('hashchange', function () { go(location.hash.slice(1), false); });
+    window.addEventListener('hashchange', function () { allerA(location.hash.slice(1)); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') return;
       reprendre();
@@ -564,6 +576,7 @@
 
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }
+      BK.Potes.paris(reason);
       majCaps();
       renderAll();
     });
@@ -576,7 +589,7 @@
     }
 
     var repris = S.boot(indiceCompte());
-    go(location.hash.slice(1) || 'dash', false);
+    allerA(location.hash.slice(1));
     renderAll();
     if (repris) UI.toast(repris + ' pari' + (repris > 1 ? 's' : '') + ' de l\'ancienne version repris ✓', 'ok');
     // Programme MatchUp : chargé à la connexion d'un compte Premium (onAuth),

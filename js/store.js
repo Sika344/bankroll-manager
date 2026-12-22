@@ -56,6 +56,7 @@
   var STATUSES = ['pending', 'won', 'lost', 'halfwon', 'halflost', 'void', 'cashout'];
   var ID_RX = /^[A-Za-z0-9_-]{6,64}$/;
   var BKID_RX = /^b[a-z0-9]{5,15}$/;          // id d'une bankroll en plus
+  var COPIE_RX = /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{6,64}$/;   // « Je l'ai aussi » : le pari d'un pote
   var MAX_BK = 9;                             // bankrolls en plus de la principale
   var K = {
     device: 'bk_device_v2',
@@ -266,6 +267,9 @@
     };
     // Bankroll du pari (absent : la principale).
     if (BKID_RX.test(String(b.bk || ''))) bet.bk = String(b.bk);
+    // Mode potes (js/potes.js) : caché à mes potes ; et « Je l'ai aussi », le pari d'origine (uid/id).
+    if (b.prive === true) bet.prive = true;
+    if (COPIE_RX.test(String(b.copie || ''))) bet.copie = String(b.copie);
     if (bet.betType === 'simple' && sels.length > 1) bet.betType = 'combine';
     if (!bet.totalOdds) {
       var o = sels.map(function (s) { return s.odds; }).filter(function (x) { return x > 1; });

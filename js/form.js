@@ -346,6 +346,8 @@
         '<label><input type="checkbox" name="isLive"' + (d.isLive ? ' checked' : '') + '> Live</label>' +
         '<label><input type="checkbox" name="isFreebet"' + (d.isFreebet ? ' checked' : '') + '> Freebet</label>' +
         '<label><input type="checkbox" name="isBoost"' + (d.isBoost ? ' checked' : '') + '> Cote boostée</label>' +
+        // Seulement pour qui partage ses paris avec un groupe (js/potes.js), ou pour rendre visible un pari caché.
+        (d.prive || (BK.Potes && BK.Potes.partageOuvert()) ? '<label><input type="checkbox" name="prive"' + (d.prive ? ' checked' : '') + '> Caché à mes potes</label>' : '') +
         '</div>' +
         '<div data-z="fb"></div>' +
         (full ? '<div class="grid3">' +
@@ -659,7 +661,7 @@
         'tipster', 'confidence', 'estimatedProb', 'baseOdds', 'closingOdds', 'notes'].forEach(function (n) {
         var x = F(n); if (x) d[n] = x.value;
       });
-      ['isLive', 'isFreebet', 'isBoost'].forEach(function (n) { var x = F(n); if (x) d[n] = x.checked; });
+      ['isLive', 'isFreebet', 'isBoost', 'prive'].forEach(function (n) { var x = F(n); if (x) d[n] = x.checked; });
       if (F('fbId')) d.fbId = F('fbId').value;
     }
 
@@ -680,7 +682,7 @@
         bookmaker: d.bookmaker || 'Autre',
         stake: U.num(d.stake),
         totalOdds: U.num(d.totalOdds) || null,
-        isLive: !!d.isLive, isFreebet: !!d.isFreebet, isBoost: !!d.isBoost,
+        isLive: !!d.isLive, isFreebet: !!d.isFreebet, isBoost: !!d.isBoost, prive: !!d.prive,
         tipster: d.tipster, confidence: U.num(d.confidence), estimatedProb: U.num(d.estimatedProb),
         baseOdds: U.num(d.baseOdds), closingOdds: U.num(d.closingOdds), notes: d.notes || ''
       });

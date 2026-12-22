@@ -12,7 +12,8 @@
        ?programme=1, le programme tous sports (cotes et scores) ;
      - matchup-tennis.fr/api/data/* : programme fictif. Chaque lecture est
        notée : sans Premium, il ne doit y en avoir AUCUNE ;
-     - Supabase (connexion, inscription, table profiles) ;
+     - Supabase (connexion, inscription, table profiles) ; le mode potes, lui,
+       répond avec le vrai sql/potes.sql, sur une vraie base (tests/base.js) ;
      - pages Stripe (paiement, portail) : une page avec les liens de retour.
    Toute autre adresse est bloquée et notée (monde.bloquees).
    ══════════════════════════════════════════════════════════════════════════ */
@@ -78,6 +79,8 @@ function creerMonde() {
     programme: undefined,  // matchs de ?programme=1 : tableau, fonction (relue à chaque lecture),
                            // undefined = matchsTousSports(), null = serveur d'avant le programme
     lecturesProgramme: 0,
+    potes: true,           // false : sql/potes.sql pas encore lancé (la porte n'existe pas)
+    avantGeste: null,      // (geste, p, compte) : appelé avant chaque geste du mode potes (attendre, couper)
     surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
     nVerifier: 0,
     retour: null,          // dernière adresse de retour reçue
@@ -274,10 +277,20 @@ async function apiBankroll(route, m) {
     return rep(200, Object.assign({ url: 'https://checkout.stripe.com/c/pay/cs_test_' + m.checkouts.length }, m.annuel ? { formule } : {}));
   }
   if (!acces()) return rep(403, { error: 'acces_requis' });
-  if (op === 'upsert') { corps.bets.forEach(p => c.paris.set(p.id, p.data)); return rep(200, { ok: true, saved: corps.bets.length }); }
-  if (op === 'delete') { corps.ids.forEach(id => c.paris.delete(id)); return rep(200, { ok: true, deleted: corps.ids.length }); }
-  if (op === 'settings') { c.reglages = corps.settings; return rep(200, { ok: true }); }
-  if (op === 'reset') { c.paris.clear(); c.reglages = null; return rep(200, { ok: true }); }
+  // Mode potes : les mêmes écritures vont dans la vraie base des essais, comme en vrai (une seule base).
+  const B = c.enBase ? await laBase() : null;
+  if (op === 'upsert') {
+    corps.bets.forEach(p => c.paris.set(p.id, p.data));
+    if (B) for (const p of corps.bets) await B.ecrire(c.id, p.id, p.data);
+    return rep(200, { ok: true, saved: corps.bets.length });
+  }
+  if (op === 'delete') {
+    corps.ids.forEach(id => c.paris.delete(id));
+    if (B) await B.retirer(c.id, corps.ids);
+    return rep(200, { ok: true, deleted: corps.ids.length });
+  }
+  if (op === 'settings') { c.reglages = corps.settings; if (B) await B.reglages(c.id, corps.settings); return rep(200, { ok: true }); }
+  if (op === 'reset') { c.paris.clear(); c.reglages = null; if (B) { await B.retirer(c.id); await B.reglages(c.id, {}); } return rep(200, { ok: true }); }
   return rep(400, { error: 'op_inconnue' });
 }
 
@@ -288,6 +301,41 @@ async function apiData(route, m) {
   const cl = lireJeton(req.headers().authorization);
   m.data.push({ fichier, jeton: !!(cl && cl.sub) });
   return route.fulfill({ status: 200, headers: h, body: JSON.stringify(programme(fichier)) });
+}
+
+/* ── Mode potes : la vraie base ──────────────────────────────────────────
+   sql/potes.sql tourne sur une vraie base Postgres (tests/base.js), partagée
+   par tous les scénarios : les comptes y ont des numéros au hasard, ils ne se
+   croisent pas. Démarrée au premier appel. Un compte y entre avec ses paris la
+   première fois qu'il s'en sert ; ses écritures suivent (apiBankroll). */
+let BASE = null;
+function laBase() { return BASE || (BASE = require('./base').base()); }
+async function fermer() { if (BASE) await (await BASE).fermer(); BASE = null; }
+async function assurer(c) {
+  if (!c || c.enBase) return;
+  c.enBase = true;
+  const B = await laBase();
+  await B.compte(c.id, c.email);
+  if (c.reglages) await B.reglages(c.id, c.reglages);
+  for (const d of c.paris.values()) await B.ecrire(c.id, d.id, d, { cree: d.createdAt, maj: d.updatedAt || d.createdAt });
+}
+/** Un geste du mode potes fait par un compte sans passer par le navigateur (préparer un groupe). */
+async function geste(c, nom, p) {
+  await assurer(c);
+  const x = await (await laBase()).appeler(c.id, nom, p);
+  if (!x.ok) throw new Error('geste « ' + nom + ' » : ' + x.message);
+  return x.r;
+}
+/** rpc('potes', …) : la forme des réponses et des erreurs de l'API de Supabase. */
+async function porte(corps, cl, moi, m, rep) {
+  const non = (status, code, message) => rep(status, { code, message, details: null, hint: null });
+  // Joris n'a pas encore lancé sql/potes.sql : la fonction n'existe pas.
+  if (m.potes === false) return non(404, 'PGRST202', 'Could not find the function public.potes(geste, p) in the schema cache');
+  if (cl && cl.exp * 1000 < Date.now()) return non(401, 'PGRST303', 'JWT expired');
+  await assurer(moi);
+  if (m.avantGeste) await m.avantGeste(corps.geste, corps.p, moi);
+  const x = await (await laBase()).appeler(moi && moi.id, corps.geste, corps.p);
+  return x.ok ? rep(200, x.r) : non(x.code === 'P0001' ? 400 : x.code === '42501' ? 403 : 500, x.code, x.message);
 }
 
 async function supabase(route, m) {
@@ -334,6 +382,7 @@ async function supabase(route, m) {
       return rep(201, null);
     }
   }
+  if (p === '/rest/v1/rpc/potes' && req.method() === 'POST') return porte(corps, cl, moi, m, rep);
   return rep(404, { message: 'route simulée absente : ' + req.method() + ' ' + p });
 }
 
@@ -379,4 +428,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, actif, resume, lireJeton, programme, matchsTousSports };
+module.exports = { SITE, creerMonde, brancher, pari, dans, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer };

@@ -371,6 +371,7 @@
       '<span class="flag" aria-hidden="true">' + flagOf(b) + '</span>' +
       '<div class="brow-main"><div class="brow-t">' + esc(title(b)) + bkTag(b) +
       (b.autoSettled ? ' <span class="badge b-auto" title="Réglé automatiquement à partir du score final">Auto</span>' : '') +
+      (b.prive ? ' <span class="cache" role="img" aria-label="Caché à tes potes" title="Caché à tes potes">' + ico('lock') + '</span>' : '') +
       '</div><div class="brow-s">' + esc((opts && opts.date ? U.fdate(ST.jourDe(b)) + ' · ' : '') + sub(b)) + '</div>' + (!settled ? pendingLine(b) : '') + '</div>' +
       '<div class="brow-n"><span class="mono">@' + U.odds(ST.oddsOf(b)) + '</span><span class="mono dim">' + money(U.num(b.stake), 2) + (b.isFreebet ? ' FB' : '') + '</span></div>' +
       '<div class="brow-r">' + (settled ? '<span class="mono ' + U.cls(p) + '">' + smoney(p) + '</span>' + badge(b.status) : (q ? quick(b, opts.noEdit) : badge('pending'))) + '</div>' +
@@ -1199,7 +1200,8 @@
       '<div data-z="loginmsg" class="loginmsg">' + (msg ? esc(msg) : '') + '</div>' +
       '<div class="form-end"><button class="btn btn-primary" type="submit">Se connecter</button>' +
       '<button type="button" class="lnk" data-act="forgot">Mot de passe oublié ?</button></div>' +
-      '<p class="hint">Pas encore de compte ? <button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prixOffre()) + ')</button> : ton compte se crée en même temps.</p>' +
+      '<p class="hint">Pas encore de compte ? ' + (suite === 'potes' ? '<button type="button" class="lnk" data-act="pt-compte">Crée-le</button>, c\'est gratuit.</p>'
+        : '<button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prixOffre()) + ')</button> : ton compte se crée en même temps.</p>') +
       '</form>');
     // Curseur dans l'e-mail, sauf si un champ de la fenêtre l'a déjà (saisie ou
     // gestionnaire de mots de passe plus rapide) : sinon la suite de la saisie
@@ -1281,7 +1283,7 @@
     var S = BK.Store, s = S.state.settings, w = writable(), dis = w ? '' : ' disabled';
     var v = function (x) { return x == null || x === 0 && !s.initialized ? '' : esc(String(x).replace('.', ',')); };
     var donnees = S.mode === 'cloud'
-      ? 'Tes paris sont enregistrés sur ton compte : tu les retrouves sur tous tes appareils, visibles de toi seul.'
+      ? 'Tes paris sont enregistrés sur ton compte : tu les retrouves sur tous tes appareils. Toi seul les vois, sauf ce que tu choisis de montrer dans le mode potes.'
       : S.mode === 'demo' ? 'Exemple : rien n\'est enregistré.'
         : 'Tes paris sont enregistrés dans ce navigateur, sur cet appareil. Exporte-les de temps en temps : vider les données du navigateur les efface.';
     z.innerHTML =
@@ -1299,6 +1301,7 @@
       '<label class="f"><span>Alerte après X pertes d\'affilée</span><input name="lossStreakAlert" inputmode="numeric" value="' + v(s.lossStreakAlert) + '"' + dis + '></label>' +
       '</div>' + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + pauseHTML(w) + '</form>' +
       '<div class="card" id="bk-abo"><div class="card-h"><h3>' + ico('user') + 'Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
+      (BK.Potes ? BK.Potes.carteReglages() : '') +
       (BK.PWA ? BK.PWA.carte() : '') +
       '<div class="card"><div class="card-h"><h3>' + ico('data') + 'Tes données</h3></div>' +
       '<p class="hint">' + esc(donnees) + '</p>' +
