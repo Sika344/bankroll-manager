@@ -161,6 +161,44 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.equal(await champ(page, 'mise').inputValue(), '');
   });
 
+  scenario('express : un combiné avec un joueur fait deux lignes, son match se confirme d\'un geste ; une phrase illisible n\'affiche jamais l\'ancien ticket', async ({ page }) => {
+    const lignes = K + ' [data-xp-z=lignes]', joues = () => page.evaluate(() => BK.Store.state.bets.map(b => [b.betType, b.selections.map(s => [s.event || '', s.pick])]));
+    await pret(page);
+    await ecrire(page, 'PSG bat Lyon et Dembélé buteur, 10 € à 3,20 winamax');
+    await dit(page, lignes, /Paris Saint-Germain Paris Saint-Germain – Lyon · Résultat .*Ousmane Dembélé buteur Quel match \? Paris Saint-Germain – Lyon Un autre$/);
+    // Rien n'est choisi à la place de l'abonné ; un geste confirme, le même geste retire.
+    const meme = page.locator(K + ' [data-xp=meme]');
+    assert.equal(await meme.getAttribute('aria-pressed'), 'false');
+    await meme.click();
+    await dit(page, lignes, /Ousmane Dembélé buteur Paris Saint-Germain – Lyon Quel match/);
+    assert.equal(await meme.getAttribute('aria-pressed'), 'true');
+    await meme.click();
+    await dit(page, lignes, /Ousmane Dembélé buteur Quel match/);
+    // « Un autre » : le champ est prêt.
+    await page.click(K + ' [data-xp=autre]');
+    await page.keyboard.type('Real - Barça');
+    await page.keyboard.press('Enter');
+    await dit(page, lignes, /Ousmane Dembélé buteur Real Madrid – FC Barcelone/);
+    await ecrire(page, 'PSG bat Lyon et Barcola buteur, 10 € à 3,40 winamax');
+    await dit(page, lignes, /Bradley Barcola buteur/);
+    await meme.click();
+    await dit(page, lignes, /Bradley Barcola buteur Paris Saint-Germain – Lyon Quel match/);
+    await page.click(K + ' .xp-f [data-xp=ok]');
+    await voir(page, 'Pari enregistré ✓');
+    assert.deepEqual(await joues(), [['combine', [['Paris Saint-Germain - Lyon', 'Paris Saint-Germain'], ['Paris Saint-Germain - Lyon', 'Bradley Barcola buteur']]]]);
+    assert.deepEqual(await deborde(page), [], 'rien ne déborde');
+
+    // Une lecture qui plante : plus de ticket du tout, et la saisie reste utilisable.
+    await ecrire(page, 'Sinner bat Ruud, 20 € à 1,85 winamax');
+    await dit(page, lignes, /Jannik Sinner/);
+    await page.evaluate(() => { const lire = BK.Phrase.lire; BK.Phrase.lire = (t, o) => { if (/zut/.test(t)) throw new Error('essai'); return lire(t, o); }; });
+    await ecrire(page, 'Sinner bat Ruud, 20 € à 1,85 winamax zut');
+    await attendre(page, k => !document.querySelector(k), K, 'l\'ancien ticket a disparu');
+    await dit(page, X + ' [data-xp-z=etat]', /Continue : le match, ton choix, la mise et la cote/);
+    await ecrire(page, 'Alcaraz bat Ruud, 20 € à 1,85 winamax');
+    await dit(page, lignes, /Carlos Alcaraz/);
+  });
+
   scenario('express : une liste collée fait autant de tickets, tout s\'enregistre d\'un coup ; le doublon et l\'incomplet restent, l\'essai s\'arrête à 20 paris', async ({ page }) => {
     await pret(page);
     await page.evaluate(() => BK.Store.addBet({ selections: [{ sport: 'Tennis', event: 'Jannik Sinner - Casper Ruud', mk: { type: 'winner', side: 'A' }, odds: 1.85 }], stake: 20, bookmaker: 'Winamax' }));

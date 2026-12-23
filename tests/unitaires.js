@@ -2254,6 +2254,39 @@ essai('phrase : écrite comme on parle, tous sports (surnoms, fautes, unités, n
   ]);
 });
 
+essai('phrase : un joueur dans un combiné ouvre sa ligne, avant ou après ; une affiche vaut pour ce qui suit ; aucun morceau du pari ne se perd', () => {
+  const { lire, dire } = lecteur(), psg = 'Football | Paris Saint-Germain – Lyon | ', buteur = n => 'Football | ? – ? | ' + n + ' buteur | -';
+  lues(dire, [
+    ['PSG bat Lyon et Wembanyama plus de 25,5 points, 5 € à 3,40', psg + 'Paris Saint-Germain | - + Basketball | ? – ? | Victor Wembanyama : plus de 25,5 points | - || 5 cote 3.4'],
+    ['Sinner bat Ruud 1,40 et Mbappé buteur 2,10, 10 €', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 1.4 + Football | ? – ? | Kylian Mbappé buteur | 2.1 || 10'],
+    ['Mbappé buteur, Haaland buteur et Kane buteur, 10 € à 6', [buteur('Kylian Mbappé'), buteur('Erling Haaland'), buteur('Harry Kane')].join(' + ') + ' || 10 cote 6'],
+    ['PSG bat Lyon et Tartempion buteur, 10 € à 5', psg + 'Paris Saint-Germain | - + ' + buteur('Tartempion') + ' || 10 cote 5'],
+    // Le même pari pour plusieurs joueurs.
+    ['Mbappé et Haaland buteurs, 10 € à 3,2', buteur('Kylian Mbappé') + ' + ' + buteur('Erling Haaland') + ' || 10 cote 3.2'],
+    ['Mbappé buteur et Haaland aussi, 10 € à 3,2', buteur('Kylian Mbappé') + ' + ' + buteur('Erling Haaland') + ' || 10 cote 3.2'],
+    ['Mbappé ou Haaland buteur, 10 € à 1,5', 'Football | ? – ? | « Mbappé ou Haaland buteur » | 1.5 || 10'],
+    // « PSG - Lyon : … » : chaque pari qui suit est sur ce match. Un joueur sans autre pari précise l'affiche.
+    ['PSG Lyon : PSG gagne, Dembélé buteur et plus de 2,5 buts, 10 € à 4,50', psg + 'Paris Saint-Germain | - + ' + psg + 'Ousmane Dembélé buteur | - + ' + psg + 'Plus de 2,5 buts | - || 10 cote 4.5'],
+    ['PSG - Lyon : Dembélé et Barcola buteurs, 10 € à 6', psg + 'Ousmane Dembélé buteur | - + ' + psg + 'Bradley Barcola buteur | - || 10 cote 6'],
+    ['PSG Lyon et Dembélé buteur, 10 € à 2,1', psg + 'Ousmane Dembélé buteur | 2.1 || 10'],
+    ['Dembélé buteur, PSG Lyon, 10 € à 2,1', psg + 'Ousmane Dembélé buteur | 2.1 || 10'],
+    // Un joueur, deux exploits : un seul pari.
+    ['Mbappé buteur et passeur, 10 € à 6', 'Football | ? – ? | Kylian Mbappé : buteur et passeur | 6 || 10'],
+    // Ce que le site ne sait pas ranger reste écrit, avec le nom du camp.
+    ['PSG bat Lyon et marque 2 buts, 10 € à 3', psg + '« Paris Saint-Germain bat et marque 2 buts » | 3 || 10'],
+    ['PSG - Lyon 3 buts, 10 € à 4', psg + '« 3 buts » | 4 || 10'],
+    ['PSG n\'encaisse pas contre Lyon, 10 € à 1,9', psg + '« Paris Saint-Germain n\'encaisse pas » | 1.9 || 10'],
+    ['Lyon marque contre Lille, 10 € à 1,2', 'Football | Lyon – Lille | Lyon : plus de 0,5 but | 1.2 || 10'],
+    ['PSG et Lyon marquent, 10 € à 1,6', psg + 'Oui | 1.6 || 10'],
+    ['dupont bat durand et mbappé buteur 10€ 3', ' | Dupont – Durand | Dupont | - + ' + buteur('Kylian Mbappé') + ' || 10 cote 3']
+  ]);
+  // Un joueur sans son pari se demande ; les autres lignes restent.
+  const d = lire('PSG bat Lyon et Dembélé, 10 € à 3 winamax');
+  assert.deepEqual(brut([d.manque, d.lignes.map(s => s.seul), d.lignes[1].sport]), [['pari'], [null, 'Ousmane Dembélé'], 'Football']);
+  // « A - B vainqueur » avec un handicap : on demande lequel des deux (cette phrase bloquait la lecture).
+  ['Sinner - Ruud vainqueur -3,5 jeux, 10 € à 1,8 winamax', 'Lakers - Boston gagne +4,5, 10 € à 1,9 winamax'].forEach(t => assert.deepEqual(brut(lire(t).manque), ['choix'], t));
+});
+
 essai('phrase : ce qui n\'est pas dit se demande, rien ne s\'invente ; les réponses de l\'écran complètent la phrase', () => {
   const { lire, dire } = lecteur(), manque = t => brut(lire(t).manque);
   assert.deepEqual(manque('sinner bat ruud'), ['cote', 'mise', 'livre']);

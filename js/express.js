@@ -94,13 +94,15 @@
   function dejaJoue(d) {
     return !!d && BK.Passes.ouvert() && !!(d.statut || (d.jour && d.jour < U.today())) && d.lignes.some(function (s) { return !s.match && !s.titre && (!s.sur || s.sport === 'Tennis'); });
   }
+  /** Une phrase que la lecture ne supporte pas n'est « pas un pari » : jamais l'ancien ticket resté à l'écran. */
+  function sure(t, o) { try { return P.lire(t, o); } catch (e) { console.warn('[bk] phrase', e); return null; } }
   /** Lit la phrase, avec les réponses de l'écran s'il y en a : {d, passe (relue avec les matchs déjà joués), gen}. */
   function lirePhrase(t, impose) {
-    var o = Object.assign({}, contexte(), { impose: impose }), d = P.lire(t, o), g = BK.Passes.gen(), q, e;
+    var o = Object.assign({}, contexte(), { impose: impose }), d = sure(t, o), g = BK.Passes.gen(), q, e;
     if (!dejaJoue(d)) return { d: d };
     BK.Passes.load().then(function () { if (BK.Passes.gen() !== g) redessiner(); });
     q = contextePasse();
-    e = q && P.lire(t, Object.assign(q, { impose: impose }));
+    e = q && sure(t, Object.assign(q, { impose: impose }));
     return { d: e && e.lignes.some(function (s) { return s.match && s.match.passe; }) ? e : d, passe: true, gen: g };
   }
   /** La phrase seule, sans les réponses de l'écran. Gardée : une liste collée est relue à chaque touche. */
@@ -290,7 +292,10 @@
     if (sansNom(s)) return h + question('Qui joues-tu contre ' + esc(s.nomA) + ' ?', saisie('avant', s.bout, I.exA, r.dit), true);
     // L'adversaire, le match d'un pari sur un joueur : facultatifs. Un lien, puis un champ.
     var k = r.k === 'match' || r.k === 'contre' ? r.k : !m && !s.titre && (s.joueur ? !match : s.nomA && !s.nomB) ? (s.joueur ? 'match' : 'contre') : '';
-    if (k && (r.k || r.ouvre)) h += question(k === 'match' ? 'Quel match ?' : 'Contre qui ?', saisie(k, s.bout, k === 'match' ? I.exA + ' - ' + I.exB : U.normName(s.nomA).indexOf(U.normName(I.exB)) !== -1 ? I.exA : I.exB, r.dit));
+    // « PSG bat Lyon et Dembélé buteur » : sans doute le même match. D'un geste, jamais tout seul.
+    var y = k === 'match' && !r.ouvre && x.lu.lignes.filter(function (l) { return l !== s && l.nomA && l.nomB && l.sport === s.sport; })[0], meme = y && y.nomA + ' - ' + y.nomB;
+    if (meme && (!r.k || r.dit === meme)) h += question('Quel match ?', puce('meme', meme, s.bout, y.nomA + ' – ' + y.nomB, r.dit === meme) + puce('autre', k, s.bout, 'Un autre'));
+    else if (k && (r.k || r.ouvre)) h += question(k === 'match' ? 'Quel match ?' : 'Contre qui ?', saisie(k, s.bout, k === 'match' ? I.exA + ' - ' + I.exB : U.normName(s.nomA).indexOf(U.normName(I.exB)) !== -1 ? I.exA : I.exB, r.dit));
     else if (k) h += '<button type="button" class="lnk xp-plus" data-xp="preciser" data-i="' + s.bout + '" data-v="' + k + '">' + ico('plus') + (k === 'match' ? 'Quel match ?' : 'Contre qui ?') + '</button>';
     return h;
   }
@@ -593,8 +598,9 @@
     else if (act === 'sport') { var s = x.lu.lignes.filter(function (y) { return String(y.bout) === i; })[0], r = x.rep.lignes[i] || {}; repondre(x, i, { sport: b.dataset.v, parmi: s && s.sports.length > 1 ? s.sports : r.parmi }); }
     else if (act === 'mise') { x.rep.mise = b.dataset.v; rendre(); }
     else if (act === 'ajuster') { x.plus = true; rendre(); }
-    else if (act === 'preciser') {
-      repondre(x, i, { ouvre: true });
+    else if (act === 'meme') { if (b.getAttribute('aria-pressed') === 'true') repondre(x, i, { dit: '', k: null, ajout: null }); else changer(x, 'match', i, b.dataset.v); }
+    else if (act === 'preciser' || act === 'autre') {
+      repondre(x, i, act === 'autre' ? { ouvre: true, dit: '', k: null, ajout: null } : { ouvre: true });
       var c = x.el.querySelector('[data-xp-f="' + b.dataset.v + '"][data-i="' + i + '"]');
       if (c) c.focus();
     }
