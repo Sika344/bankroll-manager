@@ -262,7 +262,7 @@
   function cleMk(mk) {
     if (!mk || mk.type === 'other' || !M.valid(mk)) return '';
     var n = M.NEEDS[mk.type] || [];
-    return [mk.type, mk.side || '', mk.ou || '', mk.line == null ? '' : +mk.line, mk.score || '', n.indexOf('yes') !== -1 ? mk.yes !== false : '', mk.dc || '', mk.par || '',
+    return [mk.type, mk.side || '', mk.ou || '', mk.line == null ? '' : +mk.line, mk.score || '', n.indexOf('yes') !== -1 ? mk.yes !== false : '', mk.dc || '', mk.par || '', mk.mf || mk.fin || '',
       mk.player ? M.cleJoueur(mk.player) : '', U.normName(mk.texte)].join('|');
   }
   function refDe(s) { return s.ev && s.ev.id ? 'ev:' + s.ev.id : s.mu && s.mu.id ? 'mu:' + s.mu.src + ':' + s.mu.id : ''; }
@@ -299,8 +299,14 @@
     });
   }
 
+  /** Son résultat va arriver tout seul (tennis, autres sports suivis) : inutile de le demander à un pote. */
+  function arrive(s) {
+    if (!BK.Caps.autoSettle || s.review) return false;
+    if (BK.Settle.matchDe(s)) return !BK.Settle.tarde(s);
+    return !!s.ev && BK.Prog.regleSeul(s) && U.dayDiff(s.ev.day, U.today()) <= 2;
+  }
   /** Mes lignes en attente dont un pote a déjà donné le résultat. Deux potes qui ne disent
-   *  pas la même chose, ou un match de tennis qui se règle tout seul : on ne propose rien. */
+   *  pas la même chose, ou un match qui se règle tout seul : on ne propose rien. */
   function reponses() {
     var f = P.fils[P.g], out = [], ecarts = lireLS(CLE_ECARTS) || [];
     if (P.ex) return f && f.exemple ? [f.exemple] : [];
@@ -308,7 +314,7 @@
     S.state.bets.forEach(function (b) {
       if (b.status !== 'pending' || b.betType === 'systeme') return;
       b.selections.forEach(function (s, i) {
-        if (s.result !== 'pending' || (BK.Caps.autoSettle && BK.Settle.matchDe(s) && !BK.Settle.tarde(s))) return;
+        if (s.result !== 'pending' || arrive(s)) return;
         var l = f.reponses.filter(function (r) { return memePari(s, b, r, r.jour) && (b.selections.length === 1 || /^(won|lost|void)$/.test(r.result)); });
         if (!l.length || l.some(function (r) { return r.result !== l[0].result; })) return;
         var k = (refDe(s) || U.normName(s.event)) + '|' + (cleMk(s.mk) || U.normName(s.pick)) + '|' + l[0].result;

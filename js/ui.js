@@ -320,14 +320,21 @@
     if (review) {
       var sx = sels.find(function (s) { return s.review; });
       var camps = BK.Settle.campsOf(sx), who = camps ? camps[review.winner === 'A' ? 0 : 1] : '';
+      // « Score final : PSG 2-1 OM. », « Résultat : Jones gagne. », ou rien quand il n'est pas connu.
+      var fin = review.score ? (/\d/.test(review.score) ? 'Score final : ' : 'Résultat : ') + review.score + '. ' : '', geste = 'règle-le d\'un geste (Gagné / Perdu).';
       var R = {
         ret: BK.Abandon.attente(review),
         data: 'Résultat incertain dans nos données (' + review.score + '). Vérifie avant de régler.',
         market: 'Résultat : ' + who + ' gagne ' + (review.winner === 'A' ? review.score : BK.Settle.scoreText(BK.Settle.swap(BK.Settle.parseScore(review.score)))) + '. Marché libre : règle-le toi-même.',
         manual: 'Score saisi : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
-        joueur: 'Score final : ' + review.score + '. ' + (sx ? M.question(sx.mk) : ''),
-        libre: 'Score final : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
-        prol: 'Score final : ' + review.score + '. Il ne suffit pas à régler ton marché (prolongation, tirs au but possibles) : vérifie, puis règle-le d\'un geste.'
+        joueur: fin + (review.dit ? review.dit + ' ' : '') + (sx ? M.question(sx.mk) : ''),
+        libre: fin + 'Marché libre : ' + geste,
+        prol: fin + (fin ? 'Il ne suffit pas à régler ton marché (prolongation, tirs au but possibles)' : 'Le score publié n\'est pas sûr') + ' : vérifie, puis règle-le d\'un geste.',
+        // Ce que les résultats ne savent pas trancher (js/resultats.js).
+        stats: fin + (sx && BK.Sports.ofSel(sx, b) === 'MMA' ? 'La fin du combat n\'a pas été publiée' : 'Le détail du match (mi-temps, corners, cartons…) n\'a pas été publié') + ' : ' + geste,
+        report: 'Match reporté : selon ton bookmaker, le pari est remboursé ou reste ouvert. Règle-le d\'un geste quand tu le sais.',
+        arrete: 'Match arrêté avant la fin' + (review.score ? ' (' + review.score + ')' : '') + ' : chaque bookmaker a sa règle. Regarde la tienne, puis ' + geste,
+        nul: 'Combat sans vainqueur : c\'est souvent remboursé. Vérifie chez ton bookmaker, puis règle-le d\'un geste.'
       };
       msg = R[review.reason] || 'À vérifier.'; cls = 'warn'; ic = 'alert';
     } else if (BK.Prog && sels.some(function (s) { return s.ev; }) && !linked.length && BK.Prog.attente(b, now)) {
@@ -489,7 +496,7 @@
     ];
     if (showMu) {
       plus.push(kpi('Value MatchUp suivie', mv ? (mv.brut ? mv.won + '/' + mv.decided : U.pct(mv.yield)) : '—', mv ? mv.n + ' pari' + (mv.n > 1 ? 's' : '') + (mv.brut ? '' : ' · yield') : 'paris dans le sens d\'un signal', mv && !mv.brut ? U.pcls(mv.yield) : ''));
-      plus.push(kpi('Réglés tout seuls', String(g.nAuto), 'au score final', ''));
+      plus.push(kpi('Réglés tout seuls', String(g.nAuto), 'après le match', ''));
     } else {
       plus.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
       plus.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
@@ -1349,10 +1356,16 @@
   function prixDe(formule) { return formule === 'annuel' ? prixAn() : prix(); }
   /** « 5 €/mois ou 39 €/an » quand la formule annuelle est en vente. */
   function prixOffre() { return BK.Store.annuel() ? prix() + ' ou ' + prixAn() : prix(); }
-  var OFFRE = '<ul class="perks"><li>Paris illimités, synchronisés sur tous tes appareils (téléphone, ordinateur)</li>' +
+  /** Ce que comprend l'abonnement. deja : compte gratuit, où les paris se règlent déjà tout seuls : ce n'est pas ce qu'il ajoute. */
+  function offreHTML(deja) { return '<ul class="perks"><li>Paris illimités, synchronisés sur tous tes appareils (téléphone, ordinateur)</li>' +
     '<li>Le programme tous sports : football, basket, hockey, rugby, NFL… un pari en deux touches</li>' +
-    '<li>Réglés tout seuls au score final, cote de clôture relevée (CLV)</li>' +
-    '<li>Tu résilies en deux clics, depuis Réglages</li></ul>';
+    (deja ? '' : '<li>Réglés tout seuls après le match</li>') +
+    '<li>Tu résilies en deux clics, depuis Réglages</li></ul>'; }
+  /** « tennis, football, basketball et MMA » : les sports que ce compte voit se régler tout seuls en ce moment. */
+  function sportsAuto() {
+    var l = ['Tennis'].concat(BK.Resultats.suivis()).map(function (n) { return /[A-Z]{2}/.test(n) ? n.charAt(0) === 'F' ? 'football US' : n : n.toLowerCase(); });
+    return l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0];
+  }
   /** Choix de la formule (offre) : annuelle cochée, mensuelle à côté. */
   function formulesHTML() {
     if (!BK.Store.annuel()) return '';
@@ -1383,7 +1396,7 @@
       ? '<p class="hint">Essai gratuit terminé : <b>' + e.utilises + '</b> paris enregistrés sur cet appareil.</p>'
       : '<p class="hint">Essai gratuit : <b>' + e.utilises + '/' + e.limite + '</b> paris enregistrés sur cet appareil.</p>';
     if (!A.user) {
-      return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prixOffre()) + '</b></p>' + OFFRE +
+      return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prixOffre()) + '</b></p>' + offreHTML() +
         '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + esc(prixOffre()) + '</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="login">J\'ai déjà un compte</button></div>' +
         '<p class="hint">Sans abonnement, un compte gratuit règle déjà tes paris de tennis tout seul, au score final. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' +
@@ -1393,7 +1406,7 @@
     if (C.premium) {
       etat = '<p class="acct-p"><span class="pos">MatchUp Premium ✓</span> · Bankroll Manager inclus</p>' +
         '<p class="hint">Paris illimités ' + (S.mode === 'cloud' ? 'et synchronisés sur tous tes appareils' : '(synchro entre appareils pas encore activée : tes paris restent sur cet appareil, exporte-les pour en changer)') +
-        ', programme tennis MatchUp avec cotes et analyse, programme tous sports, règlement automatique.</p>';
+        ', programme tennis MatchUp avec cotes et analyse, programme tous sports, paris réglés tout seuls (' + sportsAuto() + ').</p>';
       if (ab.actif) {
         etat += '<div class="alert">Tu paies aussi l\'abonnement Bankroll à ' + esc(prix()) + ' : il ne te sert à rien avec Premium. ' +
           '<button class="lnk" data-act="portail">Le résilier</button></div>';
@@ -1405,7 +1418,7 @@
         '<p class="hint">' + (ab.resilie ? 'Résilié : ton accès continue jusqu\'au ' + esc(fin) + '.'
           : ab.statut === 'past_due' ? 'Le dernier prélèvement n\'est pas passé : mets ta carte à jour pour garder l\'accès.'
             : fin ? (an ? 'Renouvellement le ' + esc(fin) + ' (' + esc(prixAn()) + ') : un e-mail te le rappelle avant.' : 'Prochain prélèvement le ' + esc(fin) + '.') : '') +
-        ' Paris illimités, synchronisés sur tous tes appareils, programme tous sports et règlement au score final.</p>';
+        ' Paris illimités, synchronisés sur tous tes appareils, programme tous sports et paris réglés tout seuls (' + sportsAuto() + ').</p>';
       btns.push('<button class="btn btn-ghost btn-sm" data-act="portail">' + (ab.resilie ? 'Reprendre mon abonnement' : ab.statut === 'past_due' ? 'Mettre ma carte à jour' : 'Gérer ou résilier') + '</button>');
       etat += '<p class="hint">Le programme tennis MatchUp et son analyse (value, styles, vitesse du court, Elo, forme…) ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>';
     } else if (!ac.connu) {
@@ -1415,7 +1428,7 @@
       // tout autre statut sans accès : abonnement fini.
       var fini = !!ab.statut && ab.statut !== 'incomplete';
       etat = '<p class="acct-p">' + (ab.statut === 'incomplete' ? 'Ton paiement n\'a pas abouti : tu peux réessayer.' : fini ? 'Ton abonnement est terminé.' : 'Compte sans abonnement.') + '</p>' + essaiTxt +
-        '<p class="hint">Tes paris de tennis se règlent tout seuls, au score final. Avec l\'abonnement :</p>' + OFFRE;
+        '<p class="hint">' + (BK.Resultats.suivis().length ? 'Tes paris se règlent tout seuls après le match : ' + sportsAuto() + '.' : 'Tes paris de tennis se règlent tout seuls, au score final.') + ' Avec l\'abonnement :</p>' + offreHTML(true);
       btns.push('<button class="btn btn-primary btn-sm" data-act="subscribe">' + (fini ? 'Me réabonner' : 'S\'abonner') + ' · ' + esc(prixOffre()) + '</button>');
       if (ab.client) btns.push('<button class="btn btn-ghost btn-sm" data-act="abo-refresh">J\'ai payé : actualiser</button>');
     }
@@ -1488,7 +1501,7 @@
     var premium = '<div class="pw-prem"><p class="acct-p"><b>Abonné à MatchUp Premium ?</b> Le Bankroll Manager y est inclus, avec en plus :</p>' + PREMIUM_PLUS +
       '<div class="row-btns">' + (A.user ? '' : '<button class="btn btn-ghost btn-sm" data-act="paywall-login">Me connecter avec mon compte Premium</button>') +
       '<a class="btn btn-ghost btn-sm" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></div></div>';
-    modal(raison === 'essai' ? 'Ton essai gratuit est terminé' : 'Bankroll Manager · ' + prixOffre(), '<div class="paywall">' + intro + OFFRE + form + premium + '</div>');
+    modal(raison === 'essai' ? 'Ton essai gratuit est terminé' : 'Bankroll Manager · ' + prixOffre(), '<div class="paywall">' + intro + offreHTML() + form + premium + '</div>');
   }
 
   /* ── Réglages ─────────────────────────────────────────────────────────── */

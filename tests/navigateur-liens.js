@@ -51,7 +51,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       ecrit('ecrit008', 2, 1, 'Tennis', [gagne('Keller - Bruno'), gagne('Martin')]) ] });                                            // un combiné : un match trouvé, l'autre pas
     await ouvrir(page);
     await seConnecter(page, 'premium@exemple.fr', 'secret12');
-    await voir(page, '4 paris réglés automatiquement au score final', '#bk-toasts');
+    await voir(page, '4 paris réglés automatiquement ✓', '#bk-toasts');
     await synchro(page, 8);
     const p = id => c.paris.get(id), dit = id => [p(id).status, p(id).autoSettled, p(id).selections.map(s => (s.review ? s.review.reason : s.result)).join('+')];
     assert.deepEqual(['ecrit001', 'ecrit002', 'ecrit003', 'ecrit004', 'ecrit005', 'ecrit006'].map(dit), [['won', true, 'won'], ['lost', true, 'lost'], ['won', true, 'won+won'], ['void', true, 'void'], ['pending', false, 'pending'], ['pending', false, 'market']]);
@@ -101,7 +101,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await carte('ecrit007').getByText('Compléter').click();
     await page.fill('#bk-modal form [data-f=event]', 'Martin - Durand');
     await page.click('#bk-modal form button[type=submit]');
-    await voir(page, '1 pari réglé automatiquement au score final', '#bk-toasts');
+    await voir(page, '1 pari réglé automatiquement ✓', '#bk-toasts');
     await synchro(page, 8);
     assert.deepEqual([p('ecrit007').status, p('ecrit007').autoSettled, p('ecrit007').selections[0].pick, p('ecrit007').stake], ['won', true, 'Lucas Martin', 10]);
   });
@@ -120,7 +120,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await page.fill(F + ' [data-f=event]', 'Martin');
     await voir(page, 'le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours', F);
     await saisir(page, 'Tennis', 'L. Martin - Rossi', { camp: 'B', dit: /^✓ Se règle tout seul quand le site a trouvé le match\. Sinon, tu tapes le résultat \(« 6-4 3-6 7-5 »\)$/ });
-    await voir(page, 'Match trouvé au programme : ce pari se règlera tout seul ✓', '#bk-toasts');
+    await voir(page, 'Match trouvé : ce pari se règlera tout seul ✓', '#bk-toasts');
     await capture(page, 'liens-3-trouve', null);
     await synchro(page, 1);
     const p = [...c.paris.values()][0];
@@ -155,7 +155,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       ecrit('foot0001', 2, 1, 'Football', [{ event: 'Nantes - RC Lens', mk: { type: 'res', side: 'B' }, odds: 1.6 }]),                                  // écrit à l'envers
       ecrit('foot0002', 2, 1, 'Football', [{ event: 'Lens - Nantes', mk: { type: 'p_goal', player: 'Odsonne Édouard' }, odds: 2.5 }]),                      // le score ne suffit pas
       ecrit('tennis01', 2, 1, 'Tennis', [{ event: 'Martin - Durand', mk: { type: 'winner', side: 'A' } }]) ] });
-    await voir(page, '2 paris réglés automatiquement au score final', '#bk-toasts');
+    await voir(page, '2 paris réglés automatiquement ✓', '#bk-toasts');
     await synchro(page, 3);
     const p = id => c.paris.get(id);
     assert.deepEqual([p('foot0001').status, p('foot0001').selections[0].pick, p('foot0001').selections[0].settle.score, p('foot0001').competition], ['won', 'Lens', 'Lens 2-1 Nantes', 'Ligue 1']);
@@ -164,7 +164,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual([p('tennis01').status, p('tennis01').autoSettled, t.settle.score, t.mu, t.ev.id.slice(0, 7), t.ev.odds, t.event, p('tennis01').competition], ['won', true, '6-4 7-6', null, 'mt:atp:', null, 'Lucas Martin - Victor Durand', 'Paris Indoor']);
     // Un pari tapé maintenant, sur un match du soir.
     await saisir(page, 'Football', 'PSG - OM', { camp: 'A', cote: '1,55', dit: /Se règle tout seul quand le site a trouvé le match/ });
-    await voir(page, 'Match trouvé au programme : ce pari se règlera tout seul ✓', '#bk-toasts');
+    await voir(page, 'Match trouvé : ce pari se règlera tout seul ✓', '#bk-toasts');
     await synchro(page, 4);
     await onglet(page, 'hist');
     assert.match(nu(await page.locator('#v-hist .brow', { hasText: 'Paris SG' }).first().innerText()), /réglé automatiquement au score final/);
@@ -197,7 +197,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual((await paris()).map(x => x[1]), Array(5).fill('pending'), 'sans compte : rien ne se règle seul');
     assert.equal(monde.tennis.length, 0, 'sans compte : rien n\'est lu');
     await seConnecter(page, 'gratuit@exemple.fr', 'secret12');
-    await voir(page, '3 paris réglés automatiquement au score final', '#bk-toasts');
+    await voir(page, '3 paris réglés automatiquement ✓', '#bk-toasts');
     await voir(page, '1 pari à vérifier', '#bk-toasts');
     assert.deepEqual(await paris(), [['gratis01', 'won', true, '6-4 7-6'], ['gratis02', 'lost', true, '2-6 3-6'], ['gratis03', 'won', true, '6-3 4-1 ab.'], ['gratis04', 'pending', false, 'market'], ['gratis05', 'pending', false, '']]);
     await onglet(page, 'hist');
@@ -212,7 +212,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     // Un pari de plus, tapé après coup : la saisie le promet, il est réglé dans la foulée.
     await onglet(page, 'add');
     await saisir(page, 'Tennis', 'Shah - Vogt', { camp: 'A', jour: jour(4), dit: /^✓ Se règle tout seul quand le site a trouvé le match\. Sinon, tu tapes le résultat/ });
-    await voir(page, '1 pari réglé automatiquement au score final', '#bk-toasts');
+    await voir(page, '1 pari réglé automatiquement ✓', '#bk-toasts');
     await onglet(page, 'dash');
     await capture(page, 'gratuit-2-accueil', '#v-dash');
     // Lu : les scores, pour les seuls jours utiles. Ni programme, ni analyse, ni fiche de joueur.
@@ -259,7 +259,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await voir(page, 'Un compte existe déjà avec cet e-mail', '#bk-modal');
     await cree('nouveau@exemple.fr', 'secret12');
     await voir(page, 'Ton compte est prêt ✓ Tes paris de tennis se règlent tout seuls.', '#bk-toasts');
-    await voir(page, '1 pari réglé automatiquement au score final', '#bk-toasts');
+    await voir(page, '1 pari réglé automatiquement ✓', '#bk-toasts');
     assert.equal(await page.locator('#bk-modal').isVisible(), false);
     assert.deepEqual([await page.inputValue(F + ' [data-f=event]'), await page.inputValue(F + ' input[name=stake]')], ['Bruno - Keller', '25'], 'le ticket commencé est toujours là');
     await page.fill(F + ' [data-f=odds]', '1,90');

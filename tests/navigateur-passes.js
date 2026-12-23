@@ -28,6 +28,12 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     return c;
   }
   const envoye = (page, n) => attendre(page, k => BK.Store.state.bets.length === k && BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, n, n + ' pari(s) envoyé(s)');
+  /** L'onglet Ajouter, programme arrivé. Tous les jours : son match est « dans deux heures », donc demain passé 22 h. */
+  async function auProgramme(page) {
+    await onglet(page, 'add');
+    await page.click('#v-add [data-act=day][data-day=all]');
+    await voir(page, 'Lucas Martin', L);
+  }
   async function passes(page) {
     await onglet(page, 'add');
     await page.click('#v-add [data-act=day][data-day=past]');
@@ -47,8 +53,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
 
   scenario('déjà joués : un pari oublié — le jour, le match, le joueur ; réglé et daté du jour du match dès l\'enregistrement, relevés compris', async ({ page, monde }) => {
     const c = await premium(page, monde);
-    await onglet(page, 'add');
-    await voir(page, 'Lucas Martin', L);
+    await auProgramme(page);
     assert.equal(monde.tennis.length, 0, 'rien n\'est lu avant qu\'on le demande');
     assert.equal(await lu(page, '#v-add [data-z=sliphint]'), 'Touche une cote, ou un match déjà joué, pour l\'ajouter. Plusieurs lignes = combiné.');
     await passes(page);
@@ -148,8 +153,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
   scenario('déjà joués : chercher un nom sur les quatorze jours ; des résultats qui ne répondent pas se disent et se relisent ; rien au programme, on propose les matchs joués', async ({ page, monde }) => {
     monde.refusTennis = 2;                 // refusé, relu, refusé encore
     await premium(page, monde);
-    await onglet(page, 'add');
-    await voir(page, 'Lucas Martin', L);
+    await auProgramme(page);
     // Les résultats n'ont pas répondu : dit, jamais « aucun match ».
     await page.click('#v-add [data-act=day][data-day=past]');
     await page.locator(L + ' .hors').waitFor({ timeout: T });
@@ -229,8 +233,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
 
   scenario('déjà joués : la phrase « hier Martin bat Durand » retrouve son match et se règle ; le résultat dit qui contredit MatchUp est signalé', async ({ page, monde }) => {
     const c = await premium(page, monde), K = X + ' .xp-t';
-    await onglet(page, 'add');
-    await voir(page, 'Lucas Martin', L);
+    await auProgramme(page);
     const dit = (re, quoi) => attendre(page, ([k, r]) => { const e = document.querySelector(k); return !!e && new RegExp(r).test(e.innerText.replace(/\s+/g, ' ')); }, [K, re.source], quoi || re.source);
     await page.fill(X + ' textarea', 'hier Martin bat Durand 20€ à 1,85 winamax');
     await dit(/Match terminé, 6-4 7-6 : gagné, réglé dès l'enregistrement/);

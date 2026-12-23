@@ -3,8 +3,8 @@
 
    Le compte est celui de MatchUp Tennis (même projet Supabase, mêmes
    identifiants sur les deux sites). Sans compte : l'essai gratuit sur
-   l'appareil. Un compte, même gratuit, règle les paris de tennis tout seuls
-   au score final (js/finaux.js). Il sert aussi à s'abonner au Bankroll
+   l'appareil. Un compte, même gratuit, règle les paris tout seuls au score
+   final (js/finaux.js, js/resultats.js). Il sert aussi à s'abonner au Bankroll
    (5 €/mois : paris illimités et synchronisés, programme tous sports), ou à y
    retrouver MatchUp Premium (inclus, avec en plus le programme tennis, les
    cotes et l'analyse).

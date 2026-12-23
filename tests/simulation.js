@@ -10,6 +10,8 @@
      - matchup-tennis.fr/api/bankroll : accès, abonnement, paris, avec la
        même forme de réponse que le vrai serveur (api/bankroll.js) ; et
        ?programme=1, le programme tous sports (cotes et scores) ;
+       ?tennis=, les résultats du tennis ; ?scores= et ?details=, tous les
+       matchs de neuf sports, leur score et leur fiche (buteurs, corners…) ;
      - matchup-tennis.fr/api/data/* : programme fictif. Chaque lecture est
        notée : sans Premium, il ne doit y en avoir AUCUNE ;
      - Supabase (connexion, inscription, table profiles) ; le mode potes, lui,
@@ -85,6 +87,10 @@ function creerMonde() {
     lecturesProgramme: 0,
     tennis: [],            // lectures de ?tennis=… : {uid, jours} ; les résultats sont ceux que m.cartes pose (resultats())
     refusTennis: 0,        // ses n prochaines lectures arrêtées avant d'arriver
+    monde: null,           // matchs de ?scores=… : tableau de rencontre(), ou fonction (relue à chaque lecture) ;
+                           // null = le serveur n'en relève pas (sa clé n'est pas posée)
+    lecturesScores: [],    // lectures de ?scores=…&details=… : {uid, scores: […], details: […]}
+    refusScores: 0,        // ses n prochaines lectures arrêtées avant d'arriver
     potes: true,           // false : sql/potes.sql pas encore lancé (la porte n'existe pas)
     avantGeste: null,      // (geste, p, compte) : appelé avant chaque geste du mode potes (attendre, couper)
     apresGeste: null,      // pareil, la réponse prête mais pas encore partie (réponse en retard)
@@ -212,6 +218,36 @@ function vueTennis(R, demande) {
   });
   return o;
 }
+
+/* ── Les matchs du monde (forme de api/bankroll?scores=…&details=…) ──────── */
+const SPORTS = { football: 'Football', basketball: 'Basketball', rugby: 'Rugby', hockey: 'Hockey', handball: 'Handball', volleyball: 'Volleyball', 'football-us': 'Football US', baseball: 'Baseball', mma: 'MMA' };
+/** Un match, tel que le vrai serveur l'écrit. sport : « football »… ; debut : heures à partir de maintenant ; x : { st: 'v' à venir (par défaut),
+ *  'j' en jeu, 'f' fini, 'r' reporté, 'n' annulé, 'x' arrêté ; score, d: {m, p, t, g} ; fiche ; jour : sa journée, si elle n'est plus la bonne }. */
+function rencontre(sport, id, comp, a, b, debut, x) {
+  const t = Math.round((Date.now() + debut * 3600e3) / 60e3) * 60;          // en secondes, à la minute
+  return Object.assign({ sport, id, comp, key: sport + '-' + comp, a, b, t, st: 'v', score: null, d: null, fiche: null, jour: new Date(t * 1000).toISOString().slice(0, 10) }, x);
+}
+/** Réponse à ?scores=football:jour,…&details=football:jour:1234,… d'après ces matchs. Comme le vrai serveur : 12 journées et 40 fiches par
+ *  lecture au plus, journées UTC, rien au-delà de 60 jours ni d'après-demain. null : demande refusée (400). */
+function vueScores(l, scores, details) {
+  const suite = v => [...new Set(String(v || '').split(',').filter(Boolean))], J = suite(scores), D = suite(details), jourUTC = n => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
+  if ((!J.length && !D.length) || J.length > 12 || D.length > 40) return null;
+  const mj = J.map(x => /^([a-z-]+):(\d{4}-\d{2}-\d{2})$/.exec(x)), md = D.map(x => /^([a-z-]+):(\d{4}-\d{2}-\d{2}):(\d{1,12})$/.exec(x));
+  if (mj.concat(md).some(m => !m || !SPORTS[m[1]])) return null;
+  const o = { v: 1, sports: l ? Object.values(SPORTS) : [], jours: {}, details: {} };
+  mj.forEach(m => {
+    if (m[2] < jourUTC(-60) || m[2] > jourUTC(1)) return;
+    if (!l) { o.jours[m[0]] = null; return; }
+    const c = [], du = l.filter(e => e.sport === m[1] && e.jour === m[2]).sort((x, y) => x.t - y.t);
+    o.jours[m[0]] = { at: new Date().toISOString(), c, m: du.map(e => {
+      let k = c.findIndex(x => x[0] === e.comp && x[1] === e.key);
+      if (k < 0) k = c.push([e.comp, e.key]) - 1;
+      return [e.id, e.t, e.st, k, e.a, e.b, e.score, e.d];
+    }) };
+  });
+  md.forEach(m => { const e = l && l.find(x => x.sport === m[1] && x.id === +m[3]); o.details[m[1] + ':' + +m[3]] = (e && e.st === 'f' && e.fiche) || null; });
+  return o;
+}
 /** Fiches des joueurs (forme de /api/h2h-paire), avec leurs derniers résultats. */
 const FICHES = { 'Lucas Martin': ['Big Server', 1902, 82], 'Victor Durand': ['Pur Terrien', 1768, 44], 'Paolo Rossi': ['Counter Puncher Offensif', 1816, 47], 'Jonas Berg': ['Pur Terrien', 1655, 31], 'Pablo Ruiz': ['Pur Terrien', 1702, 38], 'Marco Bianchi': ['Big Server', 1688, 71],
   'Anna Keller': ['Serveuse-Puncheuse', 1955], 'Sofia Bruno': ['Contre-Attaquante', 1890] };
@@ -308,13 +344,16 @@ async function apiBankroll(route, m) {
   const corps = corpsDe(req);
   // ?programme=1 : un serveur d'avant le programme (m.programme === null)
   // ne lit pas le paramètre et rend les paris, comme le vrai.
-  const demande = req.method() === 'GET' ? new URL(req.url()).searchParams : new URLSearchParams(), tennis = demande.get('tennis');
+  const demande = req.method() === 'GET' ? new URL(req.url()).searchParams : new URLSearchParams(), tennis = demande.get('tennis'), scores = demande.has('scores') || demande.has('details');
   const prog = demande.get('programme') === '1' && m.programme !== null;
   if (tennis !== null) {
     m.tennis.push({ uid: c && c.id, jours: tennis.split(',') });
     if (m.refusTennis > 0) { m.refusTennis--; return route.abort('failed'); }
+  } else if (scores) {
+    m.lecturesScores.push({ uid: c && c.id, scores: (demande.get('scores') || '').split(',').filter(Boolean), details: (demande.get('details') || '').split(',').filter(Boolean) });
+    if (m.refusScores > 0) { m.refusScores--; return route.abort('failed'); }
   } else m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id, programme: prog });
-  if (m.pannes > 0 && req.method() === 'GET' && !prog && tennis === null) {
+  if (m.pannes > 0 && req.method() === 'GET' && !prog && tennis === null && !scores) {
     if (m.pannes-- % 2) return route.abort('failed');
     return route.fulfill({ status: 403, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '<!DOCTYPE html><title>Vérification</title>' });
   }
@@ -322,7 +361,7 @@ async function apiBankroll(route, m) {
   const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
   const acces = () => premium || actif(c.abonnement);
   const etat = () => Object.assign({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert },
-    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {});
+    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {}, { scores: m.monde ? Object.values(SPORTS) : [] });
 
   // Les résultats du tennis : tout compte connecté, abonné ou non.
   if (tennis !== null) {
@@ -330,6 +369,11 @@ async function apiBankroll(route, m) {
     if (m.cartes) ['recentHistory_v2', 'recentHistory_wta', 'tournaments_categories_atp', 'tournaments_categories_wta'].forEach(f => { R[f] = m.cartes(f, undefined); });
     const v = vueTennis(R, tennis);
     return v ? rep(200, v) : rep(400, { error: 'jours_invalides', max: 31 });
+  }
+  // Les scores des autres sports : pareil.
+  if (scores) {
+    const v = vueScores(typeof m.monde === 'function' ? m.monde() : m.monde, demande.get('scores'), demande.get('details'));
+    return v ? rep(200, v) : rep(400, { error: 'demande_invalide', max: 12, max_details: 40 });
   }
   if (prog) {
     m.lecturesProgramme++;
@@ -540,4 +584,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

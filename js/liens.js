@@ -9,7 +9,9 @@
    - tennis, tout compte connecté : les résultats (js/finaux.js), et avant le
      match le programme que ce compte peut lire. MatchUp Premium y gagne
      l'analyse du match ; les autres, l'affiche et le score, rien de plus ;
-   - sports d'équipe, tout compte qui a l'accès : le programme tous sports.
+   - neuf autres sports, tout compte connecté : les résultats (js/resultats.js),
+     jour par jour, matchs d'aujourd'hui et de demain compris. Comptes qui ont
+     l'accès : le programme avec cotes aussi (js/prog.js).
 
    Personne n'est là pour vérifier : au moindre doute, rien n'est relié.
    - Les deux camps écrits doivent être ceux du match. Un double, une équipe de
@@ -18,7 +20,8 @@
      (heure du tournoi). Un pari daté du jour où il a été noté peut aussi
      attendre un match des 4 jours suivants : la date a pu rester telle quelle.
    - Un seul nom (« Sinner gagne ») : son match de ce jour-là, pas encore fini
-     quand le pari a été noté, et personne d'autre qui porte ce nom. Heure du
+     quand le pari a été noté, et personne d'autre qui porte ce nom (« Lyon »
+     n'est ni Lyon La Duchère, ni Lyon Féminines). Heure du
      match inconnue : on attend 5 jours, et c'est celui-là s'il n'a joué qu'une
      fois, ce jour-là ou le lendemain.
    - Un seul match possible, sinon aucun.
@@ -37,13 +40,13 @@
     return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && !M.surJoueur(s.mk) ? [s.event] : null);
   }
   /** D'où viendrait le match de cette ligne : 'mu' (tennis, avec l'analyse MatchUp : Premium), 'fin' (tennis, l'affiche et le score :
-   *  tout autre compte connecté), 'prog' (programme tous sports), '' (rien à chercher). */
+   *  tout autre compte connecté), 'prog' (les autres sports), '' (rien à chercher). */
   function source(s, b) {
     var sp = SP.ofSel(s, b);
     if (s.mu || s.ev || s.review || (s.result && s.result !== 'pending') || !camps(s, sp)) return '';
     // « / », « & », « + » : un double, les résultats n'ont que les simples.
     if (sp === 'Tennis') return !F.ouvert() || /[\/&+]/.test(s.event) ? '' : BK.Caps && BK.Caps.mu ? 'mu' : 'fin';
-    return BK.Prog.ok() && BK.Prog.auto(sp) ? 'prog' : '';
+    return BK.Resultats.suit(sp) || (BK.Prog.ok() && BK.Prog.auto(sp)) ? 'prog' : '';
   }
   function enAttente(b) { return !!b && b.status === 'pending' && !b.manualLock; }
   /** Quand le pari a été noté (pris), ce jour-là (note), et le jour qu'il porte (dit). */
@@ -59,22 +62,25 @@
   function joursDe(s, f) { return F.jours(SP.sides(s.event) ? f[0] : U.addDays(f[0], -JOURS), f[1]); }
   /** Tous ces jours viennent-ils d'être lus ? Pas si le premier est trop vieux pour le serveur : son match a pu tomber ce jour-là. */
   function connus(s, f) { var l = joursDe(s, f); return f[0] >= U.addDays(U.today(), -F.AGE) && F.frais(l) && F.lus(l); }
-  /** Ce qu'il reste à retrouver : mu, fin, prog (y a-t-il des lignes de cette source ?) et jours (les résultats de tennis à lire). */
+  /** Ce qu'il reste à retrouver : mu, fin, prog (y a-t-il des lignes de cette source ?), jours (les résultats de tennis à lire) et
+   *  journees (ceux des autres sports : « football:2026-12-23 »). */
   function reste(bets, now) {
     now = now || Date.now();
-    var auj = U.today(now), o = { mu: false, fin: false, prog: false, jours: [] }, vus = {};
+    var auj = U.today(now), o = { mu: false, fin: false, prog: false, jours: [], journees: [] }, vus = {}, vues = {};
     (bets || []).forEach(function (b) {
       if (!enAttente(b)) return;
       var f = fenetre(quand(b, now));
       if (f[0] > U.addDays(auj, AVANCE)) return;
       (b.selections || []).forEach(function (s) {
-        var q = source(s, b);
-        if (!q || f[1] < U.addDays(auj, q === 'prog' ? -JOURS : -F.AGE)) return;
+        var q = source(s, b), sp = SP.ofSel(s, b), suivi = q === 'prog' && BK.Resultats.suit(sp);
+        if (!q || f[1] < U.addDays(auj, suivi ? -BK.Resultats.AGE : q === 'prog' ? -JOURS : -F.AGE)) return;
         o[q] = true;
         if (q !== 'prog') joursDe(s, f).forEach(function (j) { vus[j] = 1; });
+        else if (suivi) BK.Resultats.cles(sp, f[0], f[1]).forEach(function (k) { vues[k] = 1; });
       });
     });
     o.jours = Object.keys(vus).sort();
+    o.journees = Object.keys(vues).sort();
     return o;
   }
   /** Ce jour-là ; « ce soir » en Amérique, c'est déjà demain ici. */
@@ -127,10 +133,10 @@
     return l.length === 1 && (lu || l[0].jour === j.dit || (now - j.pris < TARD && j.dit >= j.note)) ? l[0] : null;
   }
 
-  /* ── Sports d'équipe : le programme tous sports ───────────────────────── */
+  /* ── Les autres sports ────────────────────────────────────────────────── */
   function equipe(n, j, sport, comp) {
     if (!n[1] && BK.Prog.plusieurs(n[0], sport)) return null;
-    var l = BK.Prog.candidats(n[0], n[1], sport), ce = l.filter(function (x) { return leJour(x.e, j.dit); });
+    var l = BK.Prog.candidats(n[0], n[1], sport, j.dit, U.addDays(j.dit, AVANCE)), ce = l.filter(function (x) { return leJour(x.e, j.dit); });
     // Date laissée à celle de la saisie : les jours suivants aussi, si la compétition écrite est la même (championnat, puis coupe).
     if (!ce.length && n[1] && j.dit === j.note) {
       ce = l.filter(function (x) { return x.e.day > j.dit && x.e.day <= U.addDays(j.dit, AVANCE) && (!comp || comp === U.normName(x.e.comp)); });
@@ -188,8 +194,10 @@
   }
   /** Cette ligne écrite à la main se règlera-t-elle toute seule, une fois son match trouvé ? */
   function promet(s, b) {
-    var q = source(s, b);
-    return M.valid(s.mk) && !M.surJoueur(s.mk) && (q === 'mu' || q === 'fin' || (q === 'prog' && BK.Prog.state.events.length > 0));
+    var q = source(s, b), sp = SP.ofSel(s, b);
+    if (!q || !M.valid(s.mk)) return false;
+    if (q === 'prog' && BK.Resultats.suit(sp)) return BK.Resultats.promet(sp, s.mk);
+    return !M.surJoueur(s.mk) && !M.horsScore(s.mk) && (q !== 'prog' || BK.Prog.state.events.length > 0);
   }
   /** Ce pari attend-il un match que le site pourra trouver tout seul ? */
   function possible(b) {
@@ -221,12 +229,14 @@
       if (p.length) S.applyPatches(p);
       p.forEach(function (x) { faits.push(x.id); });
     }
+    /** Une source muette n'empêche pas les autres de relier les leurs. */
+    function essayer(p) { return Promise.resolve(p).catch(function (e) { console.warn('[bk]', e.message); }); }
     if (!r.mu && !r.fin && !r.prog) return faits;
     await Promise.all([r.prog || r.fin ? BK.Prog.load() : null, r.mu ? BK.MU.load() : null]);
     lier();
     r = reste(S.state.bets);
-    if (!r.jours.length) return faits;
-    try { await Promise.all([F.lire(r.jours), r.mu ? BK.MU.vitesses() : null]); } catch (e) { console.warn('[bk]', e.message); return faits; }
+    if (!r.jours.length && !r.journees.length) return faits;
+    await Promise.all([r.jours.length ? essayer(F.lire(r.jours)) : null, r.jours.length && r.mu ? essayer(BK.MU.vitesses()) : null, r.journees.length ? essayer(BK.Resultats.lire(r.journees)) : null]);
     lier();
     return faits;
   }

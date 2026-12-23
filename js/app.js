@@ -7,11 +7,12 @@
      premium    — MatchUp Premium (profil, ou réponse du serveur)
      mu         — données MatchUp : programme, cotes, analyse. Premium
                   SEULEMENT.
-     autoSettle — paris de tennis réglés tout seuls au score final : tout
-                  compte connecté, abonné ou non (js/finaux.js)
+     autoSettle — paris réglés tout seuls : tout compte connecté, abonné ou
+                  non (tennis : js/finaux.js ; neuf autres sports :
+                  js/resultats.js)
      acces      — paris illimités et synchro : abonné Bankroll ou Premium
      abonne     — abonnement Bankroll (5 €/mois) actif
-   Le programme tous sports (js/prog.js) suit « acces » : abonné ou Premium.
+   La liste des matchs à venir (js/prog.js) suit « acces » : abonné ou Premium.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -187,13 +188,17 @@
   }
 
   /* ── Règlement automatique + horaires / clôtures depuis le programme ──── */
-  /** Programme tous sports : reports, clôtures, règlement au score final. n compte ce qui a été réglé, et ce qui reste à trancher. */
-  async function passeProgramme(n) {
-    if (!BK.Prog.ok() || !S.state.bets.some(BK.Prog.attend)) return;
+  /** Les autres sports, tout compte connecté : reports, clôtures, règlement. n compte ce qui a été réglé, et ce qui reste à trancher. */
+  async function passeSports(n) {
+    var R = BK.Resultats, muet = null;
+    if (!S.state.bets.some(BK.Prog.attend)) return;
     await BK.Prog.load();
+    // Les journées des matchs finis, puis la fiche de ceux qui en ont besoin (buteurs, corners…).
+    try { await R.lire(R.besoins(S.state.bets)); await R.lireFiches(R.fiches(S.state.bets)); } catch (e) { muet = e; }
     var r = BK.Prog.refresh(S.state.bets);
     S.applyPatches(r.map(function (x) { return { id: x.id, patch: x.patch }; }));
     r.forEach(function (x) { if (x.regle) n.regles++; else if (x.revue) n.revues++; });
+    if (muet) throw muet;
   }
   /** MatchUp Premium : horaires et clôtures, vitesse des courts, joueurs pas encore lus. */
   async function passeMatchUp() {
@@ -240,7 +245,7 @@
         return s.mu ? BK.Caps.autoSettle && BK.Markets.valid(s.mk) && s.mu.start > t : !!s.ev && s.ev.start > t && BK.Prog.regleSeul(s);
       });
     }).length;
-    if (n) UI.toast('Match trouvé au programme : ' + (n > 1 ? n + ' paris se règleront tout seuls ✓' : 'ce pari se règlera tout seul ✓'), 'ok');
+    if (n) UI.toast('Match trouvé : ' + (n > 1 ? n + ' paris se règleront tout seuls ✓' : 'ce pari se règlera tout seul ✓'), 'ok');
   }
 
   /** Tout ce qui peut se régler se règle : tout compte connecté, chaque source pour ceux qui y ont droit.
@@ -254,11 +259,11 @@
     async function etape(nom, fn) { try { await fn(n); } catch (e) { console.warn('[bk] ' + nom, e); } }
     // Paris notés sans leur match : retrouvé d'abord, la suite les règle (js/liens.js).
     await etape('match retrouvé', async function () { var l = await BK.Liens.passer(); if (dire) annoncerLiens(l); });
-    await etape('programme tous sports', passeProgramme);
+    await etape('autres sports', passeSports);
     await etape('programme MatchUp', passeMatchUp);
     await etape('scores du tennis', passeTennis);
-    if (n.regles) UI.toast(n.regles + ' pari' + (n.regles > 1 ? 's réglés' : ' réglé') + ' automatiquement au score final', 'ok');
-    if (n.revues) UI.toast(n.revues + ' pari' + (n.revues > 1 ? 's' : '') + ' à vérifier (abandon, prolongation possible, marché libre…)', 'warn');
+    if (n.regles) UI.toast(n.regles + ' pari' + (n.regles > 1 ? 's réglés' : ' réglé') + ' automatiquement ✓', 'ok');
+    if (n.revues) UI.toast(n.revues + ' pari' + (n.revues > 1 ? 's' : '') + ' à vérifier (abandon, report, marché libre…)', 'warn');
   }
 
   /* ── Export ───────────────────────────────────────────────────────────── */

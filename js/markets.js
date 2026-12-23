@@ -6,20 +6,25 @@
    (js/settle.js). Un marché non reconnu reste « other » : réglage à la main,
    jamais deviné.
 
-     sel.mk = { type, side, ou, line, score, yes, dc, par, player, texte }
+     sel.mk = { type, side, ou, line, score, yes, dc, par, mf, fin, player, texte }
        side  'A' | 'B' (camp de gauche / de droite de l'événement) ;
              'X' = nul, pour 1N2 et handicap à 3 issues seulement
        ou    'over' | 'under'        line  nombre (−1,5 ; 2,25 ; 220,5…)
        score « 2-1 » vu du camp A (tennis : sets du joueur choisi)
        yes   true | false            dc    '1X' | '12' | 'X2'
        par   'even' | 'odd'
+       mf    'AX' : A mène à la mi-temps, nul à la fin (A, B ou X, deux fois)
+       fin   'ko' | 'sub' | 'dec' | 'lim' (KO ou soumission) : fin d'un combat
        player  nom du joueur (types « p_… »)   texte  pari libre sur ce joueur
 
    Tennis (et padel) : types historiques (winner, set1, games_ou…), inchangés.
    Autres sports : res (1N2), dc, dnb, winner, total, team_total, hcp (2
    issues, quarts de ligne compris), hcp3 (3 issues, ligne entière portée par
-   A), btts, score, odd_even. La famille du sport (js/sports.js) dit comment
-   le score se lit.
+   A), btts, score, odd_even, res_total et res_btts (le résultat ET les buts).
+   La famille du sport (js/sports.js) dit comment le score se lit.
+   Ce que le score final ne dit pas, mais que les résultats donnent
+   (js/resultats.js) : ht_res, ht_total, ht_ft (mi-temps ; 1re période au
+   hockey), corners, cards, first_team ; en MMA fight_end, fight_dec, rounds.
    Sports d'équipe, en plus : les paris sur un joueur (types « p_… », table
    JOUEUR). Le score ne dit pas qui a marqué : ils se règlent d'un geste, en
    disant ce que le joueur a fait.
@@ -48,7 +53,10 @@
   LABEL.res = 'Résultat (1N2)'; LABEL.dc = 'Double chance'; LABEL.dnb = 'Remboursé si match nul';
   LABEL.total = 'Plus / moins'; LABEL.team_total = 'Total d\'une équipe'; LABEL.hcp = 'Handicap';
   LABEL.hcp3 = 'Handicap 3 issues'; LABEL.btts = 'Les deux équipes marquent'; LABEL.score = 'Score exact';
-  LABEL.odd_even = 'Pair / impair';
+  LABEL.odd_even = 'Pair / impair'; LABEL.res_total = 'Résultat et nombre de buts'; LABEL.res_btts = 'Résultat et les deux équipes marquent';
+  LABEL.ht_res = 'Résultat à la mi-temps'; LABEL.ht_total = 'Plus / moins à la mi-temps'; LABEL.ht_ft = 'Mi-temps / fin de match';
+  LABEL.first_team = 'Première équipe à marquer'; LABEL.corners = 'Nombre de corners'; LABEL.cards = 'Nombre de cartons';
+  LABEL.fight_end = 'Vainqueur et méthode'; LABEL.fight_dec = 'Le combat va à la décision'; LABEL.rounds = 'Nombre de rounds';
 
   /* Paris sur un joueur (sports d'équipe ; lesquels, sport par sport : js/sports.js).
        fait   « Ousmane Dembélé buteur » : c'est arrivé, ou pas ;
@@ -91,6 +99,9 @@
     p_kills: compte('Kills d\'un joueur', 'kill', 'kills', '17,5'),
     p_other: { label: 'Autre pari sur un joueur' }
   };
+  // Ce que le score final ne dit pas : seuls les résultats le savent (js/resultats.js), sinon l'abonné tranche d'un geste.
+  var HORS = { ht_res: 1, ht_total: 1, ht_ft: 1, first_team: 1, corners: 1, cards: 1, fight_end: 1, fight_dec: 1, rounds: 1 };
+  function horsScore(mk) { return !!mk && !!HORS[mk.type]; }
   /** Marché sur un joueur (un type, ou un marché) ? */
   function surJoueur(x) { return !!JOUEUR[x && typeof x === 'object' ? x.type : x]; }
 
@@ -101,12 +112,16 @@
     set_score: ['side', 'score'], tiebreak: ['yes'],
     res: ['side3'], dc: ['dc'], dnb: ['side'], total: ['ou', 'line'], team_total: ['side', 'ou', 'line'],
     hcp: ['side', 'line'], hcp3: ['side3', 'iline'], btts: ['yes'], score: ['gscore'], odd_even: ['par'],
+    res_total: ['side3', 'ou', 'line'], res_btts: ['side3', 'yes'], ht_res: ['side3'], ht_total: ['ou', 'line'], ht_ft: ['mf'],
+    first_team: ['side3'], corners: ['ou', 'line'], cards: ['ou', 'line'], fight_end: ['side', 'fin'], fight_dec: ['yes'], rounds: ['ou', 'line'],
     other: []
   };
   Object.keys(JOUEUR).forEach(function (t) {
     LABEL[t] = JOUEUR[t].label;
     NEEDS[t] = JOUEUR[t].unite ? ['player', 'ou', 'line'] : t === 'p_other' ? ['player', 'texte'] : ['player'];
   });
+  /* Fin d'un combat : [au menu, dans une phrase (« Jones gagne par KO »)]. */
+  var FINS = { ko: ['Par KO ou TKO', 'par KO'], sub: ['Par soumission', 'par soumission'], dec: ['Aux points (décision)', 'aux points'], lim: ['Avant la limite (KO ou soumission)', 'avant la limite'] };
   var SCORES = ['2-0', '2-1', '1-2', '0-2', '3-0', '3-1', '3-2', '2-3', '1-3', '0-3'];
   var TENNIS = ['set1', 'games_ou', 'games_hcp', 'sets_ou', 'sets_hcp', 'set_score', 'win_a_set', 'tiebreak'];
 
@@ -128,6 +143,8 @@
       if (k === 'yes') return mk.yes === true || mk.yes === false;
       if (k === 'dc') return mk.dc === '1X' || mk.dc === '12' || mk.dc === 'X2';
       if (k === 'par') return mk.par === 'even' || mk.par === 'odd';
+      if (k === 'mf') return /^[ABX][ABX]$/.test(String(mk.mf || ''));
+      if (k === 'fin') return Object.prototype.hasOwnProperty.call(FINS, mk.fin);
       if (k === 'player' || k === 'texte') return typeof mk[k] === 'string' && mk[k].trim().length >= 2;
       return false;
     });
@@ -167,6 +184,8 @@
       case 'btts': return 'Les deux équipes marquent';
       case 'score': return 'Score exact';
       case 'odd_even': return 'Total pair / impair';
+      case 'ht_res': return I.ot ? 'Résultat de la 1re période' : 'Résultat à la mi-temps';
+      case 'ht_total': return cap(u) + (I.ot ? ' en 1re période' : ' en 1re mi-temps');
       case 'other': return 'Autre marché (texte libre)';
       default: return LABEL[type] || 'Autre marché';
     }
@@ -180,6 +199,10 @@
     return surJoueur(mk) || (S().info(sport || 'Autre').markets[0] !== 'other' && describe(mk, 'A', '\u0001', sport).pick.indexOf('\u0001') === -1);
   }
 
+  /** Où ranger un marché dans un menu long : « Score final », « Mi-temps », « Pendant le match », ou '' (libre). */
+  function groupe(type, sport) {
+    return type === 'other' ? '' : /^ht_/.test(type) ? (S().info(sport).ot ? '1re période' : 'Mi-temps') : type === 'corners' || type === 'cards' || type === 'first_team' ? 'Pendant le match' : 'Score final';
+  }
   /** [[type, libellé], …] proposés pour un sport, dans l'ordre du menu. */
   function typesFor(sport) {
     return S().info(sport).markets.map(function (t) { return [t, label(t, sport)]; });
@@ -219,8 +242,37 @@
       case 'btts': return { market: lbl, pick: mk.yes === false ? 'Non' : 'Oui' };
       case 'score': return { market: lbl, pick: mk.score || '?' };
       case 'odd_even': return { market: lbl, pick: mk.par === 'odd' ? 'Impair' : 'Pair' };
+      case 'res_total': return { market: lbl, pick: (mk.side === 'X' ? 'Nul' : who) + ' et ' + ou.toLowerCase() + line + ' ' + u(mk.line) };
+      case 'res_btts': return { market: lbl, pick: (mk.side === 'X' ? 'Nul' : who) + (mk.yes === false ? ' et pas de but d\'un côté' : ' et les deux équipes marquent') };
+      case 'ht_res': return { market: lbl, pick: (mk.side === 'X' ? 'Nul' : who) + A_LA(sport) };
+      case 'ht_total': return { market: lbl, pick: ou + line + ' ' + u(mk.line) + (S().info(sport).ot ? ' en 1re période' : ' en 1re mi-temps') };
+      case 'ht_ft': return { market: lbl, pick: String(mk.mf || '??').split('').map(function (c) { return c === 'A' ? pa : c === 'B' ? pb : c === 'X' ? 'Nul' : '?'; }).join(' / ') };
+      case 'first_team': return { market: lbl, pick: mk.side === 'X' ? 'Aucun but' : who + ' marque en premier' };
+      case 'corners': return { market: lbl, pick: ou + line + ' corner' + (Math.abs(mk.line) >= 2 ? 's' : '') };
+      case 'cards': return { market: lbl, pick: ou + line + ' carton' + (Math.abs(mk.line) >= 2 ? 's' : '') };
+      case 'fight_end': return { market: lbl, pick: who + ' ' + (FINS[mk.fin] || ['', '?'])[1] };
+      case 'fight_dec': return { market: lbl, pick: mk.yes === false ? 'Non, fini avant' : 'Oui, à la décision' };
+      case 'rounds': return { market: lbl, pick: ou + line + ' round' + (Math.abs(mk.line) >= 2 ? 's' : '') };
       default: return { market: mk.text || LABEL.other, pick: mk.pick || '' };
     }
+  }
+
+  function A_LA(sport) { return S().info(sport).ot ? ' après la 1re période' : ' à la mi-temps'; }
+  /** « 1 carton rouge », « 5 cartons ». */
+  function nombre(n, quoi) { return n + ' ' + quoi + (n >= 2 ? 's' : ''); }
+  /** Ce que le match a donné pour ce marché, quand le score final ne le dit pas : « 11 corners », « 1-0 à la mi-temps ». r : js/settle.js, evaluateTeam. */
+  function releve(mk, r, a, b, sport) {
+    var s = r.a != null ? a + ' ' + r.a + '-' + r.b + ' ' + b : '', plus = '', gagne = r.winner === 'A' ? a : r.winner === 'B' ? b : '';
+    switch (mk.type) {
+      case 'ht_res': case 'ht_total': case 'ht_ft': plus = r.m ? r.m[0] + '-' + r.m[1] + A_LA(sport) : ''; break;
+      case 'corners': plus = r.corners ? nombre(r.corners[0] + r.corners[1], 'corner') : ''; break;
+      case 'cards': plus = r.jaunes ? nombre(r.jaunes[0] + r.jaunes[1], 'carton') + ' jaune' + (r.jaunes[0] + r.jaunes[1] >= 2 ? 's' : '') + (r.rouges && r.rouges[0] + r.rouges[1] ? ', ' + nombre(r.rouges[0] + r.rouges[1], 'rouge') : '') : ''; break;
+      case 'first_team': plus = r.premier === 'X' ? 'aucun but' : r.premier ? 'premier but pour ' + (r.premier === 'A' ? a : b) : ''; break;
+      case 'fight_end': case 'fight_dec': case 'rounds':
+        return (gagne ? gagne + ' gagne' : 'Combat sans vainqueur') + (gagne && r.fin ? ' ' + FINS[r.fin][1] : '') + (r.fin && r.fin !== 'dec' && r.round ? ', round ' + r.round + (r.minute ? ' (' + r.minute + ')' : '') : '');
+      default: return '';
+    }
+    return [s, plus].filter(Boolean).join(', ');
   }
 
   /** Ce qu'il faut savoir pour régler un pari sur un joueur, en une question. */
@@ -293,6 +345,7 @@
     var m = Object.assign({}, mk);
     if (m.side === 'A' || m.side === 'B') m.side = m.side === 'A' ? 'B' : 'A';
     if (m.dc === '1X' || m.dc === 'X2') m.dc = m.dc === '1X' ? 'X2' : '1X';
+    if (m.mf) m.mf = m.mf.replace(/[AB]/g, function (c) { return c === 'A' ? 'B' : 'A'; });
     if (m.type === 'hcp3' && finite(m.line)) m.line = -m.line || 0;          // ligne portée par A
     if (m.type === 'score' && /^\d+-\d+$/.test(String(m.score || ''))) m.score = m.score.split('-').reverse().join('-');
     return m;
@@ -598,12 +651,81 @@
     return AUTRE_STAT.test(t) || (I.kind === 'sets' && /\b(?:points?|jeux|legs?)\b/.test(t));
   }
 
+  /** Comment un combat finit, d'après ces mots : 'ko', 'sub', 'dec', 'lim' (KO ou soumission) ; null si rien ou plusieurs ne vont pas ensemble. */
+  function finDe(t) {
+    var ko = /\bt?ko\b|\bt\.? ?k\.? ?o\b|knock ?-?out/.test(t), sub = /\bsoumission|\bsubmission/.test(t), dec = /\bdecision\b|\baux points\b/.test(t);
+    if (/avant la (?:limite|distance|decision)|inside the distance/.test(t)) return 'lim';
+    return dec ? (ko || sub ? null : 'dec') : ko && sub ? 'lim' : ko ? 'ko' : sub ? 'sub' : null;
+  }
+  function sensDe(p) { return /\b(plus|over)\b|\+ de/.test(p) ? 'over' : /\b(moins|under)\b|- de/.test(p) ? 'under' : null; }
+  function oui(p) { return /\b(non|no|pas|jamais)\b/.test(p) ? false : /\b(oui|yes)\b/.test(p) ? true : null; }
+  /** MMA : la méthode, la décision, le nombre de rounds. */
+  function lireCombat(m, p, pa, pb) {
+    var all = m + ' | ' + p, side = teamSide(p.replace(/\b(?:par|aux|avant|la|par la) .*$/, ''), pa, pb), fin = finDe(p) || finDe(m), ou = sensDe(p), o;
+    if (/\brounds?\b/.test(all)) {
+      // « Gane au 1er round », « round 2 » : un marché plus précis, à la main.
+      var n = firstNumber(p.replace(/\b(plus|moins|de|over|under)\b/g, ' '), false);
+      return ou && n != null && !fin && !side && !/\b(?:1er|premier|2e|deuxieme|second|3e|4e|5e)\b|round \d/.test(all) ? { type: 'rounds', ou: ou, line: Math.abs(n) } : null;
+    }
+    if (/\b(?:va|aille|aller|ira|jusqu\w*) (?:a |au |jusqu\w* )?(?:la |une )?(?:distance|decision|bout|limite|terme)|goes? the distance|\bfight to go/.test(all)) {
+      o = oui(p);
+      return o == null || (side && side !== 'X') ? null : { type: 'fight_dec', yes: o };
+    }
+    if (!fin) return undefined;
+    return side === 'A' || side === 'B' ? { type: 'fight_end', side: side, fin: fin } : null;
+  }
+  /**
+   * Les marchés que le score final ne dit pas (mi-temps, corners, cartons, première équipe à marquer) ou qui en font deux
+   * d'un coup (« PSG et plus de 2,5 buts »). undefined : ce n'en est pas un ; null : c'en est un, qu'on ne sait pas lire.
+   */
+  function partie(m, p, pa, pb, I) {
+    if (I.name === 'MMA') return lireCombat(m, p, pa, pb);
+    var all = m + ' | ' + p, side = teamSide(p.replace(/\b(?:a la|en|de la|en premiere|en 1(?:re|ere)) .*$/, ''), pa, pb), mSide = teamSide(m, pa, pb), ou = sensDe(p);
+    var camp = side === 'A' || side === 'B' || mSide === 'A' || mSide === 'B', n = firstNumber(p.replace(/\b(plus|moins|de|over|under|1re|1ere)\b/g, ' '), false), o, parts;
+    var mi = /mi-?temps|\bhalf\b|half-?time|\b(?:1re|1ere|premiere|1st) periode|\bht\b/.test(all);
+    var quoi = /\bcorners?\b/.test(all) ? 'corners' : /\bcartons?\b|\bcards?\b/.test(all) ? 'cards' : null;
+    if (quoi) {
+      // Ceux d'une équipe, d'une mi-temps, d'un joueur, le premier, le handicap… : pas le total du match.
+      if (mi || camp || /rouge|\bred\b|joueur|handicap|\b(?:1er|premier|dernier|prochain)\b|\bpair|impair|equipe|domicile|exterieur|\bpoints?\b|chaque|resultat|1n2|minute|\d ?min\b/.test(all)) return null;
+      return ou && n != null ? { type: quoi, ou: ou, line: Math.abs(n) } : null;
+    }
+    if (mi) {
+      if (/mi-?temps ?(?:\/|-|et|&|puis) ?(?:fin|match|temps|resultat)|half ?-?time ?\/ ?full|\bht ?\/ ?ft\b|double resultat/.test(m)) {
+        parts = p.split(/\s*\/\s*/);
+        if (parts.length !== 2) parts = p.split(/\s+(?:-|&|et|puis)\s+/);
+        if (parts.length !== 2) parts = p.split('-');
+        parts = parts.map(function (x) { return teamSide(x, pa, pb); });
+        return parts.length === 2 && parts[0] && parts[1] ? { type: 'ht_ft', mf: parts[0] + parts[1] } : null;
+      }
+      if (/\b(?:2|2e|2nde?|2eme|deux|deuxieme|seconde?|2nd|chaque|quelle|meilleure|both)\b.{0,12}(?:mi-?temps|periode|half)|mi-?temps (?:la plus|avec)|double chance|handicap|score exact|equipes|\bpair|impair|rembourse|marque|gagne au moins|quart|\d ?min\b/.test(all)) return null;
+      if (ou) return n != null && !camp ? { type: 'ht_total', ou: ou, line: Math.abs(n) } : null;
+      return side && !/\bou\b|\d{2}/.test(p) ? { type: 'ht_res', side: side } : null;
+    }
+    if (I.name !== 'Football') return undefined;
+    if (/\b(?:1ere?|1re|premiere?|first)\b.*\b(?:equipe|team)\b.*(?:marqu|score|but)|\b(?:equipe|team)\b.*(?:marqu|score|inscri).*\b(?:1er|premier|first)\b|\bouvre\w* le score|\b(?:1er|premier) but\b(?!eur)|marque\w* en premier/.test(all)) {
+      if (/\d ?min\b|minute|comment|quand/.test(all)) return null;
+      o = side || (/\baucun|pas de but|no goal|personne/.test(p) ? 'X' : null);
+      return o ? { type: 'first_team', side: o } : null;
+    }
+    if (/\b(?:resultat|1n2|1x2|vainqueur|issue)\b/.test(m)) {
+      // « PSG ou nul et plus de 1,5 but » : une double chance, pas le 1N2.
+      var deux = /(?:2|deux) equipes|\bbtts\b/.test(all), avant = p.replace(/(?:\b(?:et|avec)\b|[+&\/-])? ?\b(?:plus|moins|over|under|les (?:2|deux)|(?:2|deux) equipes|pas de but|btts|oui|non)\b.*$/, ''), qui = teamSide(avant, pa, pb);
+      if (deux || (ou && /total|nombre|\bbuts?\b/.test(m))) {
+        if (!qui || /\bou\b|double/.test(avant + m)) return null;
+        if (deux) { o = /pas de but|ne marquent pas/.test(p) ? false : oui(p); return { type: 'res_btts', side: qui, yes: o == null ? true : o }; }
+        return n != null ? { type: 'res_total', side: qui, ou: ou, line: Math.abs(n) } : null;
+      }
+    }
+    return undefined;
+  }
+
   /**
    * Libellés de bookmaker → marché structuré pour un sport À SCORE (football,
    * basket, hockey, volley…), ou null. Même règle : dans le doute, null.
    */
   function parseTeam(market, pick, pa, pb, sport) {
-    var I = S().info(sport), m = low(market), p = low(pick), all = m + ' | ' + p;
+    var I = S().info(sport), m = low(market), p = low(pick), all = m + ' | ' + p, a_part = partie(m, p, pa, pb, I);
+    if (a_part !== undefined) return a_part && I.markets.indexOf(a_part.type) !== -1 && valid(a_part) ? a_part : null;
     // Marché d'une partie du match (mi-temps, période, quart-temps, 1er set,
     // map 2…) : le score final ne le règle pas → réglage à la main.
     if (/mi-?temps|half|periode|quart-?temps|\bquart\b|\bq[1-4]\b|\b(1er|2e|premier|second|1st|2nd)\b.*\b(set|map|manche|period)|\b(set|map|manche|frame) \d|prolongation seule|tirs au but seul/.test(m)) return null;
@@ -689,10 +811,10 @@
   }
 
   BK.Markets = {
-    TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES,
+    groupe: groupe, TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES, FINS: FINS, releve: releve,
     valid: valid, seul: seul, describe: describe, label: label, typesFor: typesFor, parse: parse, parseTeam: parseTeam,
     parseAny: parseAny, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
-    JOUEUR: JOUEUR, surJoueur: surJoueur, parsePlayer: parsePlayer, question: question, constat: constat,
-    cleJoueur: cleJoueur, nomsJoueurs: nomsJoueurs, plat: plat
+    JOUEUR: JOUEUR, surJoueur: surJoueur, horsScore: horsScore, parsePlayer: parsePlayer, question: question, constat: constat,
+    cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, plat: plat
   };
 })(window.BK = window.BK || {});

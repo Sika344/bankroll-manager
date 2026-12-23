@@ -28,14 +28,15 @@
   // Marchés proposés à la saisie, dans l'ordre du menu (le premier est le
   // choix par défaut). Les libellés vivent dans js/markets.js.
   var MK = {
-    foot: ['res', 'dc', 'total', 'btts', 'dnb', 'hcp3', 'hcp', 'team_total', 'score', 'odd_even', 'other'],
-    rugby: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'other'],
-    hand: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'other'],
-    hockey: ['res', 'winner', 'total', 'dc', 'dnb', 'hcp3', 'hcp', 'btts', 'team_total', 'score', 'odd_even', 'other'],
-    points: ['winner', 'hcp', 'total', 'team_total', 'odd_even', 'other'],
+    foot: ['res', 'dc', 'total', 'btts', 'dnb', 'hcp3', 'hcp', 'team_total', 'score', 'odd_even', 'res_total', 'res_btts', 'ht_res', 'ht_total', 'ht_ft', 'first_team', 'corners', 'cards', 'other'],
+    rugby: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'ht_res', 'ht_total', 'ht_ft', 'other'],
+    hand: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'ht_res', 'ht_total', 'ht_ft', 'other'],
+    hockey: ['res', 'winner', 'total', 'dc', 'dnb', 'hcp3', 'hcp', 'btts', 'team_total', 'score', 'odd_even', 'ht_res', 'ht_total', 'other'],
+    points: ['winner', 'hcp', 'total', 'team_total', 'odd_even', 'ht_res', 'ht_total', 'other'],
+    baseball: ['winner', 'hcp', 'total', 'team_total', 'odd_even', 'other'],
     sets: ['winner', 'hcp', 'total', 'score', 'other'],
     tennis: ['winner', 'set1', 'games_ou', 'games_hcp', 'sets_ou', 'sets_hcp', 'set_score', 'win_a_set', 'tiebreak', 'other'],
-    mma: ['winner', 'other'],
+    mma: ['winner', 'fight_end', 'fight_dec', 'rounds', 'other'],
     boxe: ['winner', 'res', 'other'],
     libre: ['other', 'winner'],
     autre: ['winner', 'res', 'total', 'hcp', 'score', 'other']
@@ -64,7 +65,7 @@
       ['Ligue A', 'Ligue des champions CEV', 'Ligue des nations', 'Championnat du monde', 'SuperLega']],
     'Football US': ['🏈', 'points', MK.points, ['point', 'points'], 'Équipe', 'Chiefs', 'Eagles', '45,5', '-3,5',
       ['NFL', 'NCAA']],
-    'Baseball': ['⚾', 'points', MK.points, ['point', 'points'], 'Équipe', 'Yankees', 'Dodgers', '8,5', '-1,5',
+    'Baseball': ['⚾', 'points', MK.baseball, ['point', 'points'], 'Équipe', 'Yankees', 'Dodgers', '8,5', '-1,5',
       ['MLB', 'NPB', 'KBO']],
     'MMA': ['🥊', 'duel', MK.mma, ['', ''], 'Combattant', 'Jones', 'Aspinall', '', '',
       ['UFC', 'PFL', 'ARES', 'Hexagone MMA']],

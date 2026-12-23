@@ -5,8 +5,9 @@
    GitHub Pages). Depuis le 20/12/2026 il est vendu 5 € par mois, et inclus
    dans MatchUp Premium (comptes communs : même projet Supabase) :
      - sans abonnement : ESSAI paris gratuits sur l'appareil, sans compte ;
-     - compte gratuit : l'essai, plus les paris de tennis réglés tout seuls au
-       score final (api/bankroll?tennis=jours) ;
+     - compte gratuit : l'essai, plus les paris réglés tout seuls : le tennis
+       (api/bankroll?tennis=jours), et les sports que le serveur suit
+       (?scores=sport:jour) ;
      - abonné Bankroll (5 €/mois) : paris illimités, synchronisés entre
        appareils, programme tous sports (api/bankroll) ;
      - MatchUp Premium : tout ça, plus le programme tennis du jour, les cotes

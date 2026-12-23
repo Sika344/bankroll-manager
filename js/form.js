@@ -175,8 +175,8 @@
   /* ── Ligne saisie (tous sports) ─────────────────────────────────────── */
   /** Exemples de marché libre, par famille de sport. */
   var LIBRE = {
-    buts: ['Résultat à la mi-temps', 'Match nul'], points: ['1er quart-temps', 'Plus de 55,5 points'], sets: ['Vainqueur 1er set', 'Vitality'],
-    tennis: ['Aces de Sinner', 'Plus de 9,5'], duel: ['Méthode de victoire', 'Jones par KO']
+    buts: ['Penalty dans le match', 'Oui'], points: ['1er quart-temps', 'Plus de 55,5 points'], sets: ['Vainqueur 1er set', 'Vitality'],
+    tennis: ['Aces de Sinner', 'Plus de 9,5'], duel: ['Round exact', 'Jones au 2e round']
   };
   /** Camps de la ligne : d'après l'événement saisi (un seul nom : le premier camp), sinon « Équipe 1 / 2 ». */
   function camps(sel, I) {
@@ -199,6 +199,8 @@
     if (need.indexOf('yes') !== -1) mk.yes = true;
     if (need.indexOf('dc') !== -1) mk.dc = '1X';
     if (need.indexOf('par') !== -1) mk.par = 'even';
+    if (need.indexOf('mf') !== -1) mk.mf = side + side;
+    if (need.indexOf('fin') !== -1) mk.fin = 'ko';
     if (type === 'set_score') mk.score = '2-0';
     // Le joueur reste d'un marché à l'autre (« Dembélé » buteur → passeur).
     if (need.indexOf('player') !== -1) mk.player = (prev && prev.player) || '';
@@ -213,7 +215,23 @@
     return (I.joueurs ? '<div class="f wide sur"><span>Pari sur</span><div class="anav" role="group" aria-label="Pari sur">' + [['match', 'Le match'], ['joueur', 'Un joueur']].map(function (x) {
       return '<button type="button" data-act="leg-sur" data-v="' + x[0] + '" aria-pressed="' + ((x[0] === 'joueur') === j) + '">' + x[1] + '</button>';
     }).join('') + '</div></div>' : '') +
-      '<label class="f wide"><span>Marché</span><select data-f="type">' + l.map(function (t) { return opt(t[0], t[1], t[0] === mk.type); }).join('') + '</select></label>';
+      '<label class="f wide"><span>Marché</span><select data-f="type">' + marchesOpts(l, mk.type, I.name) + '</select></label>';
+  }
+  /** Une longue liste de marchés se range par groupes (mi-temps, corners…) ; une courte reste d'un seul tenant. */
+  function marchesOpts(l, cur, sport) {
+    var g = [];
+    l.forEach(function (t) {
+      var n = M.surJoueur(t[0]) ? '' : M.groupe(t[0], sport), d = g[g.length - 1];
+      if (!d || d.n !== n) g.push(d = { n: n, l: [] });
+      d.l.push(opt(t[0], t[1], t[0] === cur));
+    });
+    var long = g.filter(function (x) { return x.n; }).length > 1;
+    return g.map(function (x) { return long && x.n ? '<optgroup label="' + esc(x.n) + '">' + x.l.join('') + '</optgroup>' : x.l.join(''); }).join('');
+  }
+  /** Mi-temps / fin de match : les deux menus de la ligne, en « AX ». */
+  function lireMf(get, avant) {
+    var p = String(avant && avant.mf || 'AA');
+    return (get('mf1') || p[0]) + (get('mf2') || p[1]);
   }
   /** Le nom du joueur, avec ceux que tu as déjà joués dans ce sport en suggestion. */
   function joueurHTML(mk, I, ctx, i) {
@@ -229,14 +247,15 @@
     if (mk.player) s.joueur = mk.player;
     if (need.indexOf('texte') !== -1) mk.texte = t != null ? t.trim() : pv.texte || '';
   }
-  /** Sous la ligne : ce qui manque, sinon comment le pari se règle. */
-  function autoJoueur(mk) {
+  /** Sous la ligne : ce qui manque, sinon comment le pari se règle. seul : sans rien faire (js/resultats.js). */
+  function autoJoueur(mk, seul) {
     var J = M.JOUEUR[mk.type], nom = String(mk.player || '').trim();
     var manque = nom.length < 2 ? 'Écris le nom du joueur' : M.valid(mk) ? '' : J.unite ? 'Ajoute la ligne de ton ticket, par exemple ' + J.ex : 'Écris ton pari sur ' + nom;
     if (manque) return '<div class="leg-auto warn">' + esc(manque) + '</div>';
     if (J.unite && mk.line % 1 === 0) {
       return '<div class="leg-auto warn">' + esc(mk.line + ' tout rond : remboursé.' + (mk.ou === 'over' ? ' Si ton ticket dit « ' + mk.line + ' ou plus », écris ' + String(mk.line - 0.5).replace('.', ',') + '.' : '')) + '</div>';
     }
+    if (seul) return '<div class="leg-auto ok">✓ Réglé automatiquement après le match, avec ' + (J.unite ? 'ses statistiques' : 'la feuille de match') + '</div>';
     return '<div class="leg-auto ok">✓ ' + esc('Se règle d\'un geste après le match : ' + (J.unite ? 'tu tapes son nombre de ' + J.unite[1] : J.oui ? 'tu dis si ' + nom + ' ' + J.oui : 'tu dis si c\'est passé')) + '</div>';
   }
   function sportOptions(sport) {
@@ -245,29 +264,38 @@
     return list.map(function (n) { return opt(n, SP.icon(n) + ' ' + n, n === sport); }).join('');
   }
   function sideOpts(mk, A, B, nul) {
-    return opt('A', A, mk.side === 'A') + (nul ? opt('X', 'Match nul', mk.side === 'X') : '') + opt('B', B, mk.side === 'B');
+    return opt('A', A, mk.side === 'A') + (nul ? opt('X', nul, mk.side === 'X') : '') + opt('B', B, mk.side === 'B');
   }
   function dcOpts(mk, A, B) {
     return opt('1X', A + ' ou nul', mk.dc === '1X') + opt('12', A + ' ou ' + B, mk.dc === '12') + opt('X2', 'Nul ou ' + B, mk.dc === 'X2');
   }
+  var EX_LIGNE = { corners: '9,5', cards: '4,5', rounds: '1,5' };
+  /** Une ligne plausible pour une mi-temps : la moitié de celle du match. */
+  function moitie(t) { var n = U.num(t) || 2.5; return String(Math.floor(n / 2) + 0.5).replace('.', ','); }
   /** Champs propres au marché (joueur, côté, sens, ligne, score…). */
   function mkFields(mk, I, A, B, ctx, i) {
     var need = M.NEEDS[mk.type] || [], h = need.indexOf('player') !== -1 ? joueurHTML(mk, I, ctx, i) : '', J = M.JOUEUR[mk.type];
     var lineVal = mk.line == null ? '' : String(mk.line).replace('.', ',');
     var tennis = I.kind === 'tennis';
-    if (need.indexOf('side') !== -1) h += '<label class="f"><span>' + esc(I.side) + '</span><select data-f="side">' + sideOpts(mk, A, B, false) + '</select></label>';
-    if (need.indexOf('side3') !== -1) h += '<label class="f"><span>Pari</span><select data-f="side">' + sideOpts(mk, A, B, true) + '</select></label>';
+    if (need.indexOf('side') !== -1) h += '<label class="f"><span>' + esc(I.side) + '</span><select data-f="side">' + sideOpts(mk, A, B, '') + '</select></label>';
+    if (need.indexOf('side3') !== -1) h += '<label class="f"><span>' + (mk.type === 'first_team' ? 'Marque en premier' : 'Pari') + '</span><select data-f="side">' + sideOpts(mk, A, B, mk.type === 'first_team' ? 'Aucun but' : 'Match nul') + '</select></label>';
+    if (need.indexOf('mf') !== -1) {
+      h += [['mf1', 'À la mi-temps', 0], ['mf2', 'À la fin', 1]].map(function (x) {
+        return '<label class="f"><span>' + x[1] + '</span><select data-f="' + x[0] + '">' + sideOpts({ side: String(mk.mf || 'AA')[x[2]] }, A, B, 'Match nul') + '</select></label>';
+      }).join('');
+    }
+    if (need.indexOf('fin') !== -1) h += '<label class="f"><span>Comment</span><select data-f="fin">' + Object.keys(M.FINS).map(function (k) { return opt(k, M.FINS[k][0], mk.fin === k); }).join('') + '</select></label>';
     if (need.indexOf('dc') !== -1) h += '<label class="f wide"><span>Pari</span><select data-f="dc">' + dcOpts(mk, A, B) + '</select></label>';
     if (need.indexOf('ou') !== -1) h += '<label class="f"><span>Sens</span><select data-f="ou">' + opt('over', 'Plus de', mk.ou !== 'under') + opt('under', 'Moins de', mk.ou === 'under') + '</select></label>';
     if (need.indexOf('line') !== -1 || need.indexOf('iline') !== -1) {
       var ph = J ? (I.joueurs && I.joueurs.lignes[mk.type]) || J.ex : mk.type === 'hcp3' ? '-1' : /hcp/.test(mk.type) ? (tennis ? (mk.type === 'games_hcp' ? '-3,5' : '+1,5') : I.exHcp || '-1,5')
-        : tennis ? (mk.type === 'sets_ou' ? '2,5' : '22,5') : mk.type === 'team_total' ? (I.kind === 'points' ? '110,5' : '1,5') : I.exTotal || '2,5';
+        : tennis ? (mk.type === 'sets_ou' ? '2,5' : '22,5') : mk.type === 'team_total' ? (I.kind === 'points' ? '110,5' : '1,5') : EX_LIGNE[mk.type] || (mk.type === 'ht_total' ? moitie(I.exTotal) : I.exTotal || '2,5');
       h += '<label class="f sm"><span>' + (/hcp/.test(mk.type) ? 'Handicap' + (mk.type === 'hcp3' ? ' de ' + esc(A) : '') : 'Ligne') + '</span><input data-f="line" inputmode="decimal" value="' + esc(lineVal) + '" placeholder="' + esc(ph) + '"></label>';
     }
     if (need.indexOf('texte') !== -1) h += '<label class="f wide"><span>Ton pari sur ce joueur</span><input data-f="texte" value="' + esc(mk.texte || '') + '" placeholder="' + esc((I.joueurs && I.joueurs.lignes.p_other) || 'plus de 2,5 fautes') + '" maxlength="120" autocomplete="off"></label>';
     if (need.indexOf('score') !== -1) h += '<label class="f sm"><span>Score</span><select data-f="score">' + M.SCORES.map(function (x) { return opt(x, x, mk.score === x); }).join('') + '</select></label>';
     if (need.indexOf('gscore') !== -1) h += '<label class="f sm"><span>Score (' + esc(A) + ' d\'abord)</span><input data-f="gscore" inputmode="numeric" value="' + esc(mk.score || '') + '" placeholder="' + (I.kind === 'sets' ? '3-1' : '2-1') + '"></label>';
-    if (need.indexOf('yes') !== -1) h += '<label class="f sm"><span>' + (mk.type === 'tiebreak' ? 'Tie-break' : 'Pari') + '</span><select data-f="yes">' + opt('1', 'Oui', mk.yes !== false) + opt('0', 'Non', mk.yes === false) + '</select></label>';
+    if (need.indexOf('yes') !== -1) h += '<label class="f sm"><span>' + (mk.type === 'tiebreak' ? 'Tie-break' : mk.type === 'res_btts' ? 'Les deux marquent' : 'Pari') + '</span><select data-f="yes">' + opt('1', 'Oui', mk.yes !== false) + opt('0', 'Non', mk.yes === false) + '</select></label>';
     if (need.indexOf('par') !== -1) h += '<label class="f sm"><span>Pari</span><select data-f="par">' + opt('even', 'Pair', mk.par !== 'odd') + opt('odd', 'Impair', mk.par === 'odd') + '</select></label>';
     return h;
   }
@@ -277,13 +305,14 @@
     var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
-      if (M.surJoueur(mk)) return '<div class="leg-auto">Ajoute le match' + exe + ' pour le retrouver facilement. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
-      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
+      if (M.surJoueur(mk)) return '<div class="leg-auto">Ajoute le match' + exe + (BK.Resultats.promet(I.name, mk) ? ' : le site le retrouve et règle le pari tout seul' : ' pour le retrouver facilement') + '. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
+      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul || BK.Resultats.promet(I.name, mk) ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : M.horsScore(mk) ? ', on sait de quel match il s\'agit. Tu le règles d\'un geste (Gagné / Perdu)</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
         : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
     }
-    if (M.surJoueur(mk)) return autoJoueur(mk);
-    if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
+    if (M.surJoueur(mk) && !(seul && M.valid(mk) && mk.line % 1 !== 0)) return autoJoueur(mk);
+    if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler' + (M.horsScore(mk) ? '' : ' par le score') + '</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
+    if (M.surJoueur(mk) || M.horsScore(mk)) return seul ? '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, d\'un geste (Gagné / Perdu)</div>' : '<div class="leg-auto">Tu le règles d\'un geste (Gagné / Perdu) après le match</div>';
     if (seul) return '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, tu tapes le résultat (« ' + esc(ex) + ' »)</div>';
     return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés' +
       (I.kind === 'tennis' && !BK.Caps.account ? ' <span class="dim">· tout seul avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span>' : '') + '</div>';
@@ -427,7 +456,26 @@
       if (d.bookmaker && list.indexOf(d.bookmaker) === -1 && d.bookmaker !== 'Autre') list.push(d.bookmaker);
       return '<option value="">Choisir…</option>' + list.map(function (b) { return opt(b, b, b === d.bookmaker); }).join('') + opt('Autre', 'Autre', d.bookmaker === 'Autre');
     }
+    /** Le match d'une ligne, pour reconnaître deux paris sur le même ; '' tant qu'il n'est pas dit. */
+    function match(s) {
+      return s.ev ? 'e' + s.ev.id : s.mu ? 'm' + (s.mu.src || '') + s.mu.id : SP.sides(s.event) ? 't' + U.normName(s.event) : '';
+    }
+    /** Deux paris sur un même match : leur cote se lit sur le ticket du bookmaker, ce n'est pas l'une fois l'autre. */
+    function memeMatch() {
+      return d.selections.some(function (s, i) { var m = match(s); return !!m && d.selections.some(function (y, j) { return j < i && match(y) === m; }); });
+    }
+    /** Un autre pari sur le match de la dernière ligne : le total d'abord, sinon le premier marché pas encore pris. */
+    function autrePari() {
+      var s = d.selections[d.selections.length - 1], m = match(s), pris = d.selections.filter(function (y) { return match(y) === m; }).map(function (y) { return (y.mk && y.mk.type) || 'winner'; });
+      var sport = s.mu ? 'Tennis' : s.ev ? s.ev.sport : s.sport || ctx().sport || 'Autre', l = SP.info(sport).markets, k = SP.info(sport).kind;
+      var t = [k === 'tennis' ? 'games_ou' : 'total', 'btts'].concat(l).filter(function (x) { return l.indexOf(x) !== -1 && pris.indexOf(x) === -1 && !M.surJoueur({ type: x }); })[0] || 'other';
+      var n = { mk: s.ev && BK.Prog ? BK.Prog.seed(s.ev, t, null) : seedMk(t, null), odds: null, result: 'pending' };
+      if (s.ev) n.ev = JSON.parse(JSON.stringify(s.ev)); else if (s.mu) n.mu = JSON.parse(JSON.stringify(s.mu));
+      else ['sport', 'event', 'comp', 'surface', 'cat'].forEach(function (c) { if (s[c] != null) n[c] = s[c]; });
+      return n;
+    }
     function autoOdds() {
+      if (memeMatch()) return null;
       var o = d.selections.map(function (s) { return U.num(s.odds); });
       return o.length && o.every(function (x) { return x > 1; }) ? o.reduce(function (a, x) { return a * x; }, 1) : null;
     }
@@ -452,7 +500,7 @@
       var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
       var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
       return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, joueurs: joueurs, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
-        prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent), pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1, bookmaker: d.bookmaker, isLive: d.isLive } };
+        prog: !!opts.progPicker && BK.Prog.etat() !== 'absent', pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1, bookmaker: d.bookmaker, isLive: d.isLive } };
     }
     /** Match déjà joué : ses deux joueurs sont lus à part, et la ligne se complète sans que rien d'autre ne bouge. */
     function lireJoueurs() {
@@ -486,7 +534,8 @@
         (opts.linkPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-linked">' + ico('tennis') + 'Match MatchUp</button>' : '') +
         (opts.progPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-prog">' + ico('calendar') + 'Match du programme</button>' : '') +
         '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">' + ico('plus') + (d.selections.length ? 'Ligne (combiné)' : 'Ligne') + '</button>' +
-        (d.selections.length > 1 ? '<span class="hint">Combiné de ' + d.selections.length + ' lignes</span>' : '') +
+        (d.selections.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-meme">' + ico('plus') + 'Même match</button>' : '') +
+        (d.selections.length > 1 ? '<span class="hint">Combiné de ' + d.selections.length + ' lignes' + (memeMatch() ? ' : pour des paris sur un même match, mets la cote totale de ton ticket' : '') + '</span>' : '') +
         '</div>' +
         '<div class="grid3">' +
         '<label class="f"><span>Bookmaker</span><select name="bookmaker">' + books() + '</select></label>' +
@@ -561,7 +610,7 @@
       var stake = U.num(F('stake') && F('stake').value) || 0;
       var tot = U.num(F('totalOdds') && F('totalOdds').value) || autoOdds();
       var t = F('totalOdds');
-      if (t) t.placeholder = autoOdds() ? U.odds(autoOdds()) + ' (auto)' : 'auto';
+      if (t) t.placeholder = autoOdds() ? U.odds(autoOdds()) + ' (auto)' : memeMatch() ? 'celle du ticket' : 'auto';
       // Bankroll du pari (plusieurs bankrolls) : son montant, sa limite par pari.
       var idBk = F('bk') ? F('bk').value : d.bk, vb = BK.Store.vue(idBk), bk = BK.Stats.currentBankroll(vb), un = BK.Stats.unite(vb), cur = settings.currency;
       var nomBk = BK.Store.multi() ? (BK.Store.bankrolls().find(function (b) { return b.id === BK.Store.bkDe({ bk: idBk }); }) || {}).nom : '';
@@ -637,6 +686,7 @@
       var I = SP.info(s.sport || 'Autre'), c = camps(s, I);
       var set = function (sel, v, txt) { var o = row.querySelector('select[data-f="' + sel + '"] option[value="' + v + '"]'); if (o) o.textContent = txt; };
       set('side', 'A', c[0]); set('side', 'B', c[1]);
+      ['mf1', 'mf2'].forEach(function (f) { set(f, 'A', c[0]); set(f, 'B', c[1]); });
       set('dc', '1X', c[0] + ' ou nul'); set('dc', '12', c[0] + ' ou ' + c[1]); set('dc', 'X2', 'Nul ou ' + c[1]);
       var g = row.querySelector('[data-f="gscore"]');
       if (g && g.previousElementSibling) g.previousElementSibling.textContent = 'Score (' + c[0] + ' d\'abord)';
@@ -680,6 +730,8 @@
           if (nd.indexOf('yes') !== -1) nk.yes = get('yes') !== '0';
           if (nd.indexOf('dc') !== -1) nk.dc = get('dc') || '1X';
           if (nd.indexOf('par') !== -1) nk.par = get('par') || 'even';
+          if (nd.indexOf('mf') !== -1) nk.mf = lireMf(get, pv);
+          if (nd.indexOf('fin') !== -1) nk.fin = get('fin') || pv.fin || 'ko';
           if (pv.assur && t === 'winner') nk.assur = true;
           lireJoueur(nk, s, get);
           s.mk = nk;
@@ -813,6 +865,11 @@
         }
       } else if (act === 'add-free') {
         snapshotInputs(); d.selections.push({}); render();
+      } else if (act === 'add-meme') {
+        snapshotInputs();
+        var dl = d.selections[d.selections.length - 1];
+        if (!match(dl)) { opts.toast && opts.toast('Écris d\'abord le match, puis ajoute un autre pari dessus', 'warn'); return; }
+        d.selections.push(autrePari()); render();
       } else if (act === 'add-prog' && opts.progPicker) {
         snapshotInputs();
         opts.progPicker(function (ev, mk) { api.addEvent(ev, mk); });
@@ -936,6 +993,7 @@
       if (!(raw.stake > 0)) return 'Indique ta mise';
       if (!raw.bookmaker || raw.bookmaker === '') return 'Choisis le bookmaker';
       var missing = raw.selections.some(function (s) { return !(s.odds > 1); });
+      if (raw.selections.length > 1 && memeMatch() && !(raw.totalOdds > 1) && raw.status !== 'void') return 'Deux paris sur un même match : mets la cote totale de ton ticket';
       if (missing && !(raw.totalOdds > 1) && raw.status !== 'void') return 'Indique la cote de chaque ligne (ou la cote totale)';
       var jo = raw.selections.find(function (s) { return M.surJoueur(s.mk) && !M.valid(s.mk); });
       if (jo) {
@@ -994,5 +1052,5 @@
 
   BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, lieuMu: lieuMu, brefHTML: brefHTML, ficheMu: ficheMu, finiDit: finiDit, when: when, short: short,
     rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt,
-    marcheHTML: marcheHTML, lireJoueur: lireJoueur, autoJoueur: autoJoueur };
+    marcheHTML: marcheHTML, lireJoueur: lireJoueur, lireMf: lireMf, autoJoueur: autoJoueur };
 })(window.BK = window.BK || {});

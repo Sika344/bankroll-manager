@@ -7,8 +7,9 @@
    combiné peut mêler un match de tennis MatchUp et un match de football).
    Tennis MatchUp : les matchs à venir, et ceux des 14 derniers jours (js/passes.js)
    pour noter un pari après coup ; il est alors réglé dès l'enregistrement.
-   Programme tous sports (js/prog.js) : tout compte qui a l'accès (abonné
-   Bankroll ou Premium, BK.Prog.ok()). Programme tennis, liaison des
+   Programme tous sports (js/prog.js : les matchs d'aujourd'hui et de demain,
+   avec leurs cotes quand elles sont ouvertes) : tout compte qui a l'accès
+   (abonné Bankroll ou Premium, BK.Prog.ok()). Programme tennis, liaison des
    captures et « ＋ Match MatchUp » : MatchUp Premium seulement (BK.Caps.mu).
    Sans accès, l'onglet présente l'offre et la vue s'ouvre sur la saisie à
    la main.
@@ -107,7 +108,7 @@
       el.querySelector('[data-act=mode][data-mode=' + x[1] + ']').classList.toggle('locked', !x[2]);
     });
     el.querySelector('[data-z=ocrmu]').hidden = !mu();
-    el.querySelector('[data-z=sliphint]').textContent = 'Touche une cote' + (mu() ? ', ou un match déjà joué,' : ' du programme') + ' pour l\'ajouter. Plusieurs lignes = combiné.';
+    el.querySelector('[data-z=sliphint]').textContent = 'Touche ' + (A.mode === 'prog' ? 'une cote, ou un match déjà joué,' : 'ton choix dans le programme') + ' pour l\'ajouter. Plusieurs lignes = combiné.';
     el.querySelector('[data-z=manhint]').textContent = mu() ? 'pour un pari hors programme (autre sport, match de plus de ' + BK.Passes.JOURS + ' jours…)' : progOk() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
     el.querySelectorAll('[data-act=mode]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === A.mode)); });
     // Plusieurs bankrolls : un pari pas encore rangé à la main suit la bankroll affichée.
@@ -313,8 +314,8 @@
     var user = BK.Auth && BK.Auth.user, P = esc(BK.CONF.PRIX || '5\u00a0€/mois');
     var an = BK.Store.annuel && BK.Store.annuel() ? ' ou ' + esc(BK.CONF.PRIX_AN || '39\u00a0€/an') : '';
     return '<div class="card lockcard"><h3>' + ico('calendar') + 'Le programme tous sports, avec l\'abonnement</h3>' +
-      '<p>Football, basket, hockey, rugby, NFL, MLB, MMA, boxe, tennis : touche une cote et ton pari est prêt (équipes, compétition, horaire, cote). ' +
-      'Il se règle tout seul au score final, et la cote de clôture est relevée pour mesurer si tu bats le marché (CLV).</p>' +
+      '<p>Football, basket, hockey, rugby, NFL, MMA… : touche ton choix et ton pari est prêt (équipes, compétition, horaire). Il reste ta cote et ta mise. ' +
+      'Il se règle tout seul après le match.</p>' +
       '<p class="hint">Inclus dans l\'abonnement Bankroll Manager (' + P + an + ') et dans MatchUp Premium.</p>' +
       '<div class="row-btns"><button class="btn btn-primary" data-act="subscribe" data-raison="programme">S\'abonner · ' + P + '</button>' +
       (user ? '' : '<button class="btn btn-ghost" data-act="paywall-login">J\'ai déjà un compte</button>') +
@@ -334,29 +335,27 @@
       if (bar) bar.hidden = true;
       return;
     }
-    var st = BK.Prog.state, list = el.querySelector('[data-z=tlist]'), vu = st.at;
+    var Pr = BK.Prog, st = Pr.state, list = el.querySelector('[data-z=tlist]'), vu = Pr.gen(), ou = Pr.etat();
     el.querySelectorAll('[data-act=tday]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.day === A.tday)); });
     // Programme périmé : relu en douce, la liste se redessine à l'arrivée.
-    BK.Prog.load().then(function (s2) { if (s2 && s2.at !== vu) U.apresAppui(progArrive); }, function () {});
-    if (!st.at) {
-      lock.hidden = true; grid.hidden = false;
-      list.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>';
-      return;
-    }
-    if (st.locked) {
+    Pr.agenda().then(function () { if (Pr.gen() !== vu) U.apresAppui(progArrive); });
+    if (st.at && st.locked) {
       lock.hidden = false; grid.hidden = true; lock.innerHTML = tousLock();
       if (bar) bar.hidden = true;
       return;
     }
     lock.hidden = true; lock.innerHTML = ''; grid.hidden = false;
     var sp = el.querySelector('[data-z=tsports]');
-    if (st.absent) {
+    if (ou !== 'pret') {
       sp.innerHTML = '';
-      list.innerHTML = '<div class="emptyline">Le programme tous sports arrive très bientôt sur ton compte. En attendant, <button class="lnk" data-act="mode" data-mode="manual">ajoute ton pari à la main</button> : il se règle d\'un geste avec le score.</div>';
+      list.innerHTML = '<div class="emptyline">' + (ou === 'lecture' ? '<span class="spin"></span> Chargement du programme…'
+        : ou === 'muet' ? 'Le programme n\'a pas répondu. <button class="lnk" data-act="treload">Réessayer</button> · <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>'
+          : 'Le programme tous sports arrive très bientôt sur ton compte. En attendant, <button class="lnk" data-act="mode" data-mode="manual">ajoute ton pari à la main</button> : il se règle d\'un geste avec le score.') + '</div>';
       return;
     }
     var now = Date.now(), today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.tq);
-    var evs = BK.Prog.visibles().filter(function (e) { return !e.done && !perime(e.start, now); });
+    var jour = function (e) { return A.tday === 'all' || e.day === (A.tday === 'today' ? today : tom); };
+    var evs = Pr.aMontrer(q, function (e) { return !perime(e.start, now); }).l;
     var sports = [];
     evs.forEach(function (e) { if (sports.indexOf(e.sport) === -1) sports.push(e.sport); });
     sports.sort(function (a, b) { return BK.Sports.LIST.indexOf(a) - BK.Sports.LIST.indexOf(b); });
@@ -364,29 +363,34 @@
     sp.innerHTML = sports.length > 1 ? [''].concat(sports).map(function (x) {
       return '<button class="chip-b" data-act="tsport" data-s="' + esc(x) + '" aria-pressed="' + (A.tsport === x) + '">' + (x ? BK.Sports.icon(x) + ' ' + esc(x) : 'Tous') + '</button>';
     }).join('') : '';
-    var jour = function (e) { return A.tday === 'all' || e.day === (A.tday === 'today' ? today : tom); };
-    var choisis = evs.filter(function (e) { return (!A.tsport || e.sport === A.tsport) && jour(e) && BK.Prog.cherche(e, q); });
-    var avenir = choisis.filter(function (e) { return e.start > now; });
+    var ici = function (e) { return !perime(e.start, now) && (!A.tsport || e.sport === A.tsport) && jour(e); }, vue = Pr.aMontrer(q, ici), choisis = vue.l;
+    var avenir = choisis.filter(function (e) { return e.start > now; }), trop = avenir.length - LISTE_MAX;
     var commences = choisis.filter(function (e) { return e.start <= now; });
+    // Les autres matchs du monde : là, mais seulement si on les cherche.
+    var autres = vue.reste ? '<p class="hint">' + ico('search') + ' Et ' + U.fr(vue.reste, 0) + ' autre' + (vue.reste > 1 ? 's' : '') + ' match' + (vue.reste > 1 ? 's' : '') + ' dans le monde' +
+      (A.tday === 'today' ? ' aujourd\'hui' : A.tday === 'tomorrow' ? ' demain' : '') + ' : écris le nom d\'une équipe ou d\'une compétition.</p>' : '';
     var demain = evs.some(function (e) { return e.day === tom && (!A.tsport || e.sport === A.tsport); });
-    var src = '<p class="hint prog-src" title="Relevées toutes les 3 h, toutes les 20 min avant le match">Cotes moyennes des bookmakers (français quand ils proposent le match) : mets celle de ton bookmaker dans le ticket.</p>';
+    var src = !choisis.some(function (e) { return e.odds; }) ? '<p class="hint prog-src">Touche ton choix, puis mets la cote de ton bookmaker dans le ticket.</p>'
+      : '<p class="hint prog-src" title="Relevées toutes les 3 h, toutes les 20 min avant le match">Cotes moyennes des bookmakers (français quand ils proposent le match) : mets celle de ton bookmaker dans le ticket.</p>';
     var tennis = mu() && st.events.some(function (e) { return e.sport === 'Tennis'; })
       ? '<p class="hint">🎾 Le tennis est dans l\'onglet <button class="lnk" data-act="mode" data-mode="prog">Tennis MatchUp</button>, avec l\'analyse.</p>' : '';
-    var err = st.error ? '<div class="warnline">Programme pas à jour (' + esc(st.error) + '). <button class="lnk" data-act="treload">Réessayer</button></div>' : '';
+    var err = (st.error && st.events.length) || (BK.Resultats.suivis().length && BK.Resultats.muet())
+      ? '<div class="warnline">Programme pas à jour' + (st.error && st.events.length ? ' (' + esc(st.error) + ')' : '') + '. <button class="lnk" data-act="treload">Réessayer</button></div>' : '';
     if (!choisis.length) {
-      list.innerHTML = err + '<div class="emptyline">' + (!evs.length ? 'Aucun match au programme pour le moment.'
+      list.innerHTML = err + '<div class="emptyline">' + (!evs.length && !vue.reste ? q ? 'Aucun match de ce nom ' + (BK.Resultats.suivis().length ? 'd\'ici à demain soir' : 'au programme') + '.' : 'Aucun match au programme pour le moment.'
         : A.tday === 'today' && demain ? 'Aucun match aujourd\'hui avec ces filtres. <button class="lnk" data-act="tday" data-day="tomorrow">Voir demain →</button>'
-          : 'Aucun match avec ces filtres.') + ' <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button></div>' + tennis;
+          : 'Aucun match avec ces filtres.') + ' <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button></div>' + autres + tennis;
       return;
     }
-    var html = err + src + (avenir.length ? BK.Prog.groupsHTML(avenir, now, A.tday === 'all')
+    var html = err + src + (avenir.length ? BK.Prog.groupsHTML(avenir.slice(0, LISTE_MAX), now, A.tday === 'all') +
+      (trop > 0 ? '<div class="emptyline">Et ' + trop + ' autre' + (trop > 1 ? 's' : '') + ' : précise le nom de l\'équipe ou de la compétition.</div>' : '')
       : '<div class="emptyline">Plus de match à venir ' + (A.tday === 'tomorrow' ? 'demain' : 'aujourd\'hui') + ' avec ces filtres.' +
         (A.tday === 'today' && demain ? ' <button class="lnk" data-act="tday" data-day="tomorrow">Voir demain →</button>' : '') + '</div>');
     if (commences.length) {
       html += '<details class="started-box"' + (A.tStartedOpen ? ' open' : '') + '><summary>Déjà commencés · ' + commences.length +
-        ' match' + (commences.length > 1 ? 's' : '') + ' <span class="hint">(paris en live : tape ta cote)</span></summary>' + BK.Prog.groupsHTML(commences, now, A.tday === 'all') + '</details>';
+        ' match' + (commences.length > 1 ? 's' : '') + ' <span class="hint">(paris en live : tape ta cote)</span></summary>' + BK.Prog.groupsHTML(commences.slice(0, LISTE_MAX), now, A.tday === 'all') + '</details>';
     }
-    list.innerHTML = html + tennis;
+    list.innerHTML = html + autres + tennis;
     var det = list.querySelector('details.started-box');
     if (det) det.addEventListener('toggle', function () { A.tStartedOpen = det.open; });
   }
@@ -527,7 +531,7 @@
         // Un ticket déjà réglé, ou d'un jour passé : son match est peut-être parmi ceux des derniers jours.
         if (r.bets.some(function (d) { return passe(d) && (d.selections || []).some(function (s) { return !BK.MU.matchText(s.event, s.pick); }); })) await BK.Passes.load();
       }
-      if (progOk()) { try { await BK.Prog.load(); } catch (_) { /* tickets lus sans le programme */ } }
+      if (progOk()) await BK.Prog.agenda();
       status.innerHTML = !r.coupes ? '' : '<div class="hint">' + (r.coupes > 1
         ? r.coupes + ' tickets coupés en haut des captures : leurs matchs ne sont pas visibles, ils n\'ont pas été lus. Fais des captures où ils sont en entier.'
         : 'Un ticket coupé en haut de la capture : son match n\'est pas visible, il n\'a pas été lu. Fais une capture où il est en entier.') + '</div>';
@@ -571,8 +575,8 @@
       var hit = mu() ? BK.MU.matchText(s.event, s.pick) || (passe(d) ? BK.Passes.chercher(s.event, s.pick, d.eventDate) : null) : null;
       if (!hit) {
         var camps = BK.Sports.sides(s.event), mk = null;
-        // Programme tous sports : le match reconnu, la ligne se règle au score final.
-        var p = progOk() && camps && !BK.Prog.state.absent ? BK.Prog.matchText(s.event, { sport: d.sport, day: d.eventDate, fini: fini }) : null;
+        // Programme tous sports : le match reconnu, la ligne se règle toute seule. Un match d'un autre jour est retrouvé après l'enregistrement (js/liens.js).
+        var p = progOk() && camps ? BK.Prog.matchText(s.event, { sport: d.sport, day: d.eventDate, fini: fini }) : null;
         if (p) {
           linkedP++;
           mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], p.e.sport);
@@ -620,7 +624,7 @@
         raw.source = 'ocr';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
         var bet = noter(raw, function (b) {
-          return b.status === 'pending' && b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul au score final' : '';
+          return b.status === 'pending' && b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul après le match' : '';
         });
         box.innerHTML = '<div class="saved">✓ Pari enregistré</div>';
         // Match déjà joué : réglé tout de suite si le score est connu.
@@ -712,7 +716,7 @@
     if (act === 'tsport') { A.tsport = b.dataset.s || ''; tous(); return true; }
     if (act === 'treload') {
       var apres = function () { if (A.mode === 'tous') tous(); };
-      BK.Prog.load(true).then(apres, apres);
+      BK.Prog.agenda(true).then(apres);
       return true;
     }
     if (act === 'tpick') { tpick(b.dataset); return true; }

@@ -193,6 +193,7 @@ module.exports = ({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, ong
     await voir(page, 'Modifier le pari', '#bk-modal [data-z=mtitle]');
     await page.evaluate(() => BK.UI.closeModal());
     await onglet(page, 'add');
+    await page.click('#v-add [data-act=day][data-day=all]');         // passé 22 h, « dans deux heures » est demain
     await voir(page, 'Lucas Martin', '#v-add [data-z=plist]');
     // Le programme périmé se relit ; sa réponse, retenue ici, n'arrive que bouton enfoncé.
     await page.evaluate(() => {
@@ -205,6 +206,12 @@ module.exports = ({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, ong
     await attendre(page, () => window.__recues.length >= 2, null, 'réponses retenues');
     assert.equal(await cliquer('#v-add [data-act=pick][data-key="atp:A1"][data-side=A]', 'window.__lacher()'), true, 'programme : rien ne bouge sous le doigt');
     await attendre(page, () => /Martin/.test((document.querySelector('#bk-slip .leg.linked') || {}).textContent || ''), null, 'le match est au ticket');
+    // Un message qui passe (« Pari enregistré ✓ ») flotte quelques secondes au-dessus de la page : l'appui va au bouton dessous, à côté comme dessus.
+    assert.deepEqual(await page.evaluate(() => {
+      BK.UI.toast('Un message qui passe', 'ok');
+      const z = document.getElementById('bk-toasts'), r = z.lastChild.getBoundingClientRect(), l = z.getBoundingClientRect(), y = r.top + r.height / 2;
+      return [r.left + r.width / 2, l.left + 3].map(x => { const e = document.elementFromPoint(x, y); return !!e && !e.closest('#bk-toasts'); });
+    }), [true, true], 'le message laisse passer l\'appui');
   });
 
   scenario('matchup : un court mesuré après le pari se complète tout seul, même pour un pari réglé à la main ; envoyé une seule fois', async ({ page, monde }) => {

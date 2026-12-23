@@ -103,7 +103,7 @@
     _listeners: []
   };
 
-  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null }; }
+  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [] }; }
   function on(fn) { S._listeners.push(fn); }
   function emit(reason) { S._listeners.forEach(function (fn) { try { fn(reason); } catch (e) { console.error('[bk/store]', e); } }); }
 
@@ -179,14 +179,16 @@
     if (!mk || typeof mk !== 'object' || !BK.Markets.NEEDS[mk.type]) return null;
     var o = { type: mk.type };
     if (mk.side === 'A' || mk.side === 'B') o.side = mk.side;
-    // Nul : seulement pour le 1N2 et le handicap à 3 issues.
-    else if (mk.side === 'X' && (mk.type === 'res' || mk.type === 'hcp3')) o.side = 'X';
+    // Nul : seulement là où il est une issue (1N2, handicap à 3 issues, résultat à la mi-temps…).
+    else if (mk.side === 'X' && BK.Markets.NEEDS[mk.type].indexOf('side3') !== -1) o.side = 'X';
     if (mk.ou === 'over' || mk.ou === 'under') o.ou = mk.ou;
     var l = U.num(mk.line); if (l != null) o.line = l;
     if (typeof mk.score === 'string') o.score = mk.score.replace(/\s/g, '').slice(0, 7);
     if (mk.yes === true || mk.yes === false) o.yes = mk.yes;
     if (mk.dc === '1X' || mk.dc === '12' || mk.dc === 'X2') o.dc = mk.dc;
     if (mk.par === 'even' || mk.par === 'odd') o.par = mk.par;
+    if (mk.type === 'ht_ft' && /^[ABX][ABX]$/.test(String(mk.mf || ''))) o.mf = mk.mf;
+    if (mk.type === 'fight_end' && Object.prototype.hasOwnProperty.call(BK.Markets.FINS, mk.fin)) o.fin = mk.fin;
     if (mk.assur === true && mk.type === 'winner') o.assur = true;
     if (BK.Markets.surJoueur(mk)) {
       o.player = str(mk.player, 60).replace(/\s+/g, ' ');
@@ -828,7 +830,9 @@
       abonnement: r.abonnement && typeof r.abonnement === 'object' ? r.abonnement : null,
       paiement: r.paiement !== false,
       // Formules en vente ; null = serveur d'avant la formule annuelle (mensuel seul).
-      formules: Array.isArray(r.formules) ? r.formules.filter(function (f) { return f === 'mensuel' || f === 'annuel'; }) : null
+      formules: Array.isArray(r.formules) ? r.formules.filter(function (f) { return f === 'mensuel' || f === 'annuel'; }) : null,
+      // Les sports dont le serveur relève les scores en ce moment, pour tout compte connecté (js/resultats.js).
+      scores: Array.isArray(r.scores) ? r.scores : []
     };
     if (!discret || !pareil(avant, S.access)) emit('access');
   }

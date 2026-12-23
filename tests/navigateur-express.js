@@ -266,7 +266,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.equal(await champ(pr, 'cote').inputValue(), '1,85');
     await champ(pr, 'cote').fill('1,88');
     await pr.click(K + ' .xp-f [data-xp=ok]');
-    await voir(pr, 'il se règlera tout seul au score final');
+    await voir(pr, 'il se règlera tout seul après le match');
     const m = await pr.evaluate(() => { const b = BK.Store.state.bets[0], s = b.selections[0]; return [b.source, s.mk, s.odds, !!s.mu, s.mu.surface]; });
     assert.deepEqual(m.slice(0, 4), ['matchup', { type: 'winner', side: 'A' }, 1.88, true]);
     // La phrase à l'envers du programme : le bon camp.

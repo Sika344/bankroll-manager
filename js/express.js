@@ -35,15 +35,19 @@
   var cache = null;
   S.on(function (raison) { if (raison !== 'sync') cache = null; });
 
-  /** Les matchs des programmes ouverts à ce compte ; aucun pendant une pause. */
+  /** Les matchs des programmes ouverts à ce compte ; aucun pendant une pause. Des mille matchs du jour, ceux qu'on joue ici :
+   *  une réserve ou une équipe de jeunes porte le nom d'un grand club. Les autres sont retrouvés après coup (js/liens.js). */
   function matchs() {
-    var out = [], hier = Date.now() - 24 * 3600e3;
+    var out = [], hier = Date.now() - 24 * 3600e3, Pr = BK.Prog, mi = null;
     if (enPause()) return out;
     if (BK.Caps && BK.Caps.mu) {
       BK.MU.state.cards.forEach(function (c) { out.push({ sport: 'Tennis', comp: c.tournament, a: c.pa, b: c.pb, start: c.start, day: c.day, done: !!c.start && c.start < hier, mu: c }); });
     }
-    if (BK.Prog && BK.Prog.ok() && !BK.Prog.state.absent) {
-      BK.Prog.visibles().forEach(function (e) { out.push({ sport: e.sport, comp: e.comp, a: e.a, b: e.b, start: e.start, day: e.day, done: !!e.done, ev: e }); });
+    if (Pr && Pr.ok()) {
+      Pr.visibles().forEach(function (e) {
+        if (Pr.deResultats(e.id) && (Pr.aPart(e.a) || Pr.aPart(e.b) || !BK.Resultats.connu(e, mi || (mi = Pr.miennes())))) return;
+        out.push({ sport: e.sport, comp: e.comp, a: e.a, b: e.b, start: e.start, day: e.day, done: !!e.done, ev: e });
+      });
     }
     return out;
   }
@@ -54,7 +58,7 @@
   }
   /** Noms, matchs, compétitions, sites… : relus seulement quand les paris ou les programmes ont changé. */
   function contexte() {
-    var C = BK.Caps || {}, cle = [S.mode, C.mu, C.acces, enPause(), BK.MU.state.at, BK.MU.state.cards.length, BK.Prog && BK.Prog.state.at, BK.Prog && BK.Prog.state.events.length].join('|');
+    var C = BK.Caps || {}, cle = [S.mode, C.mu, C.acces, enPause(), BK.MU.state.at, BK.MU.state.cards.length, BK.Prog && BK.Prog.gen()].join('|');
     if (!cache || cache.cle !== cle) {
       var ms = matchs(), noms = [], vus = Object.create(null), comps = [];
       function note(nom, sport, genre) {
@@ -272,6 +276,8 @@
       (s.corrige && s.corrige.length ? '<small class="xp-x">' + s.corrige.map(function (c) { return 'Compris « ' + esc(c.nom) + ' » pour « ' + esc(c.dit) + ' »'; }).join('<br>') + '</small>' : '') +
       (s.reste && s.reste.length ? '<small class="xp-x">Pas compris : « ' + esc(s.reste.join(' », « ')) + ' »</small>' : '') + '</div>' +
       (multi && x.d.selections[i] && x.d.selections[i].odds ? '<span class="mono xp-o">' + U.odds(x.d.selections[i].odds) + '</span>' : '') + '</div>';
+    // Deux paris du même match dits d'une traite (« les deux marquent et plus de 2,5 buts ») : ce qui manque se demande une fois.
+    if (i > 0 && x.lu.lignes[i - 1].bout === s.bout) return h;
     // Foot ou rugby ? (« Toulouse »)
     if (s.sports.length > 1 || r.parmi) {
       h += question('Quel sport ?', (s.sports.length > 1 ? s.sports : r.parmi).map(function (n) { return puce('sport', n, s.bout, n, n === s.sport); }).join(''));
@@ -418,7 +424,7 @@
     return '<p class="hint">Écris comme tu parles : le match, ton choix, la mise, la cote. Touche un exemple pour voir :</p>' +
       exemples().map(function (t) { return '<button type="button" class="xp-ex" data-xp="exemple">' + esc(t) + '</button>'; }).join('') +
       '<p class="hint">Plusieurs paris ? Un par ligne : colle ta liste. Tu peux aussi dire « freebet », « live », « demain », « hier, gagné », « confiance 4 » ou « #ma-stratégie ».' +
-      (BK.Finaux.ouvert() ? ' Un pari de tennis « d\'hier » ou « de samedi » retrouve son match et se règle tout seul.' : '') +
+      (BK.Finaux.ouvert() ? ' Un pari ' + (BK.Resultats.suivis().length ? '' : 'de tennis ') + '« d\'hier » ou « de samedi » retrouve son match et se règle tout seul.' : '') +
       (Rec() ? ' Ta voix est transcrite par ton navigateur ou ton téléphone : le site n\'en reçoit que le texte.' : ' Le micro de ton clavier marche aussi.') + '</p>';
   }
   function faitsHTML() {
@@ -457,7 +463,7 @@
     if (enPause()) return;
     var l = [];
     if (BK.Caps && BK.Caps.mu) l.push(BK.MU.load());
-    if (BK.Prog && BK.Prog.ok()) l.push(BK.Prog.load());
+    if (BK.Prog && BK.Prog.ok()) l.push(BK.Prog.agenda());
     l.forEach(function (p) { Promise.resolve(p).then(redessiner, function () { /* lu sans le programme */ }); });
   }
   var prevu = false;
@@ -534,7 +540,7 @@
     E.forme = null;
     ecrire(E.l.map(function (y) { return y.brut; }).join('\n'));
     var seul = bet.status === 'pending' && bet.selections.every(function (s) { return s.mu ? BK.Caps.autoSettle && s.mk && s.mk.type !== 'other' : s.ev && BK.Prog.regleSeul(s); });
-    if (!E.lot) BK.UI.toast('Pari enregistré ✓' + (note.dit || (seul ? ' — il se règlera tout seul au score final' : '')), note.ton);
+    if (!E.lot) BK.UI.toast('Pari enregistré ✓' + (note.dit || (seul ? ' — il se règlera tout seul après le match' : '')), note.ton);
     // Un autre sport, déjà joué : réglé tout de suite si le score est connu.
     if (bet.selections.some(function (s) { return s.ev; }) && BK.App) BK.App.autoSettle(true);
     if (!E.lot) {

@@ -291,7 +291,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await (await sim.laBase()).sql("update potes.membres set rejoint_le = now() - interval '3 days' where groupe = '" + g.id + "'");     // un groupe d'avant ces paris
     // Karim ouvre le site le lendemain : le match est trouvé, les deux paris se règlent.
     await entrer(page, karim);
-    await voir(page, '2 paris réglés automatiquement au score final', '#bk-toasts');
+    await voir(page, '2 paris réglés automatiquement ✓', '#bk-toasts');
     await synchro(page);
     assert.deepEqual([seul, change].map(b => { const x = karim.paris.get(b.id); return [x.status, x.autoSettled, x.selections[0].ev.id]; }), [['won', true, 'oa:l1-rcl-fcn'], ['won', true, 'oa:l1-rcl-fcn']]);
     // Puis il change la mise de l'un, le match joué.

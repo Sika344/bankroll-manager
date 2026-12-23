@@ -1,12 +1,18 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Bankroll Manager — le programme tous sports (BK.Prog)
 
-   Les matchs des prochains jours avec les cotes moyennes des bookmakers,
-   puis le score final, lus sur api/bankroll?programme=1 (serveur MatchUp ;
-   cotes et scores de The Odds API, AUCUNE donnée MatchUp : ni analyse, ni
-   modèle). Ouvert à tout compte qui a l'accès : abonné Bankroll (5 €/mois,
-   39 €/an) ou MatchUp Premium. Sans accès (essai gratuit, visiteur) : pas
-   une requête, l'onglet présente l'offre.
+   Les matchs à venir, puis leur score final. Deux sources, réunies par tous() :
+   1. LES RÉSULTATS (js/resultats.js), gratuits, pour tout compte connecté : tous
+      les matchs du monde de neuf sports, sans cotes. Ce sont eux qui règlent les
+      paris (« as:football:1234 »). Choisir un match dans la liste d'aujourd'hui
+      et de demain est réservé aux comptes qui ont l'accès (abonné Bankroll ou
+      MatchUp Premium) ; un match écrit à la main est retrouvé pour tous
+      (js/liens.js).
+   2. LES COTES, lues sur api/bankroll?programme=1 (serveur MatchUp ; The Odds
+      API, offre payante) : cotes moyennes des bookmakers, clôture, score final.
+      Accès requis. Tant que cette source n'est pas ouverte, elle est vide.
+   Le même match dans les deux n'est montré qu'une fois : celui des résultats,
+   avec les cotes de l'autre. AUCUNE donnée MatchUp ici : ni analyse, ni modèle.
 
    Un pari pris dans le programme garde une PHOTO du match (sel.ev) : sport,
    compétition, équipes, horaire et cotes vues au moment du pari. Ensuite ne
@@ -14,9 +20,11 @@
    clôture (ev.closing : dernières cotes avant le coup d'envoi, posées une
    fois par le serveur, recopiées une fois ici).
 
-   RÈGLEMENT AU SCORE FINAL (refresh) : seulement quand le score ne peut pas
-   mentir sur le marché joué. Sinon la ligne passe « à vérifier », score
-   rappelé, et l'abonné tranche d'un geste :
+   RÈGLEMENT (refresh). Un match des résultats est jugé par js/resultats.js, qui
+   connaît le temps réglementaire, la mi-temps, les buteurs, les corners… Un
+   match qui ne vient que de la source 2 l'est ici, avec son seul score final, et
+   seulement quand ce score ne peut pas mentir sur le marché joué. Sinon la ligne
+   passe « à vérifier », score rappelé, et l'abonné tranche d'un geste :
    - football : le score de The Odds API ne dit pas s'il y a eu prolongation.
      Rien de réglé seul quand elle est possible : coupes (Ligue des
      champions, Ligue Europa, Ligue Conférence, Ligue des nations, barrages de
@@ -49,6 +57,9 @@
   var U = BK.U, esc = U.esc;
   function SP() { return BK.Sports; }
   function M() { return BK.Markets; }
+  function R() { return BK.Resultats; }
+  /** Match lu dans les résultats (js/resultats.js), pas dans le programme avec cotes. */
+  function deResultats(id) { return /^as:/.test(String(id || '')); }
 
   /* ── Heure de Paris (celle du programme tennis aussi) ─────────────────── */
   var FMT = null;
@@ -104,19 +115,15 @@
   }
 
   /* ── Chargement ───────────────────────────────────────────────────────── */
-  var state = { events: [], byId: {}, at: 0, srvAt: null, error: null, loading: null, locked: true, absent: false, uid: null };
+  var state = { events: [], at: 0, srvAt: null, error: null, loading: null, locked: true, absent: false, uid: null };
   var TTL = 4 * 60e3;             // le serveur garde sa lecture 60 s, son cron passe toutes les 30 min
   var TTL_ABSENT = 60 * 60e3;     // serveur d'avant le programme : on ne le redemande pas sans cesse
 
-  /** Le compte peut-il lire le programme ? (accès : abonné ou Premium) */
+  /** Le compte peut-il choisir un match dans la liste, et lire les cotes ? (accès : abonné ou Premium) */
   function ok() { return !!(BK.Auth && BK.Auth.user && BK.Caps && BK.Caps.acces); }
 
-  function indexer() {
-    state.byId = {};
-    state.events.forEach(function (e) { state.byId[e.id] = e; });
-  }
   function vider(locked) {
-    state.events = []; state.byId = {}; state.at = 0; state.srvAt = null; state.error = null; state.locked = locked; state.absent = false;
+    state.events = []; state.at = 0; state.srvAt = null; state.error = null; state.locked = locked; state.absent = false;
   }
 
   async function lire(force) {
@@ -158,7 +165,6 @@
           state.events = data.events.map(norm).filter(Boolean).sort(function (x, y) { return x.start - y.start; });
           state.srvAt = typeof data.at === 'string' ? data.at : null;
         }
-        indexer();
         state.error = null;
       } catch (e) {
         if (e.status === 403) { vider(true); state.uid = uid; }
@@ -170,21 +176,84 @@
     try { return await state.loading; } finally { state.loading = null; }
   }
   function invalidate() { state.at = 0; }
-  function byId(id) { return state.byId[id] || null; }
+
+  /* ── Les deux sources réunies ─────────────────────────────────────────── */
+  var CRENEAU = 2 * 3600e3, reunis = null;
+  /** Ces cotes, vues de l'autre camp. */
+  function retourner(c) {
+    var env = function (t) { return t && t.slice().reverse(); };
+    return c && Object.assign({}, c, { h2h: env(c.h2h), pin: env(c.pin), hcp: c.hcp && { line: -c.hcp.line || 0, a: c.hcp.b, b: c.hcp.a } });
+  }
+  /** Tous les matchs connus de ce compte, chacun une fois : { l, ids }. Un match des deux sources garde l'identifiant des résultats et prend les cotes. */
+  function tous() {
+    var P = ok() ? state.events : [], ouvert = R().ouvert(), cle = R().gen() + '|' + ouvert;
+    if (reunis && reunis.cle === cle && reunis.P === P) return reunis;
+    var l = ouvert ? R().tous() : [], ids = Object.create(null), par = Object.create(null), seuls;
+    l.forEach(function (e) { ids[e.id] = e; });
+    if (P.length && l.length) {
+      l.forEach(function (e) { var k = e.sport + '|' + Math.floor(e.start / CRENEAU); (par[k] || (par[k] = [])).push(e.id); });
+      seuls = P.filter(function (p) {
+        var n = Math.floor(p.start / CRENEAU), sens = 0, id = [n - 1, n, n + 1].reduce(function (x, k) { return x.concat(par[p.sport + '|' + k] || []); }, []).filter(function (x) {
+          var e = ids[x], d = memeCamp(p.a, e.a) && memeCamp(p.b, e.b), i = !d && memeCamp(p.a, e.b) && memeCamp(p.b, e.a);
+          if (d || i) sens = d ? 1 : -1;
+          return Math.abs(e.start - p.start) <= CRENEAU && (d || i);
+        });
+        if (id.length !== 1) return true;
+        ids[id[0]] = Object.assign({}, ids[id[0]], { odds: sens > 0 ? p.odds : retourner(p.odds), close: sens > 0 ? p.close : retourner(p.close) });
+        return false;
+      });
+      l = l.map(function (e) { return ids[e.id]; });
+    } else seuls = P;
+    l = l.concat(seuls);
+    if (l.length > seuls.length && seuls.length) l.sort(function (x, y) { return x.start - y.start; });
+    // Un pari déjà pris sur un match du programme le retrouve sous son ancien identifiant.
+    P.forEach(function (p) { ids[p.id] = p; });
+    return (reunis = { cle: cle, P: P, l: l, ids: ids });
+  }
+  function byId(id) { return tous().ids[id] || null; }
+  /** Change dès qu'une des deux sources a répondu, même pour dire non. */
+  function gen() { return state.at + '|' + R().gen(); }
 
   /** Matchs montrés : sans le tennis pour un Premium (il a le programme
    *  MatchUp, avec l'analyse : deux fois le même match prêterait à confusion). */
   function visibles() {
     var sansTennis = !!(BK.Caps && BK.Caps.mu);
-    return state.events.filter(function (e) { return !(sansTennis && e.sport === 'Tennis'); });
+    return tous().l.filter(function (e) { return !(sansTennis && e.sport === 'Tennis'); });
+  }
+  /** Lit la liste d'aujourd'hui et de demain, dans les deux sources. Ne lève jamais : etat() dit ce qu'il en est. */
+  function agenda(force) {
+    return Promise.all([load(force), ok() ? R().agenda(force).catch(function (e) { console.warn('[bk]', e.message); }) : null]);
+  }
+  /** Où en est la liste : 'lecture', 'absent' (aucune source ouverte), 'muet' (rien n'a répondu) ou 'pret'. */
+  function etat() {
+    var suivis = R().suivis().length > 0, lu = suivis && R().agendaLu();
+    if (visibles().length) return 'pret';
+    if (!state.at || (suivis && !lu && !R().muet())) return 'lecture';
+    return lu ? 'pret' : suivis || state.error ? 'muet' : state.absent ? 'absent' : 'pret';
+  }
+  /** Un match qu'on peut encore jouer. */
+  function jouable(e) { return !e.done && (!e.st || e.st === 'v' || e.st === 'j'); }
+  /** Les compétitions déjà jouées : { « Football|Ligue 1 »: 1 }. */
+  function miennes() {
+    var m = {};
+    BK.Store.state.bets.forEach(function (b) { (b.selections || []).forEach(function (s) { if (s.comp || (s.ev && s.ev.comp)) m[SP().ofSel(s, b) + '|' + (s.ev && s.ev.comp || s.comp)] = 1; }); });
+    return m;
+  }
+  /** Matchs à montrer pour cette recherche (normalisée) ; garde(e) : ceux de l'écran (jour, sport). Sans recherche : les
+   *  compétitions qu'on joue ici, pas les mille autres. { l, reste } */
+  function aMontrer(q, garde) {
+    var l = visibles().filter(function (e) { return jouable(e) && (!garde || garde(e)); }), m = miennes();
+    if (q) return { l: l.filter(function (e) { return cherche(e, q); }), reste: 0 };
+    var x = l.filter(function (e) { return !deResultats(e.id) || R().connu(e, m); });
+    return { l: x, reste: l.length - x.length };
   }
 
   /* ── Marchés ──────────────────────────────────────────────────────────── */
-  /** 1N2 si le marché a un nul (cotes, sinon sport), vainqueur sinon. */
+  /** Ce match se joue-t-il à trois issues ? D'après ses cotes, sinon le marché courant de son sport. */
+  function aTrois(e) { var h = e.odds && e.odds.h2h; return h ? h[1] != null : SP().info(e.sport).markets[0] === 'res'; }
+  /** 1N2 si le marché a un nul, vainqueur sinon. */
   function mkH2h(e, side) {
-    var h = e.odds && e.odds.h2h;
-    var trois = h ? h[1] != null : (e.sport === 'Football' || e.sport === 'Rugby');
-    if (trois) return { type: 'res', side: side === 'X' || side === 'B' ? side : 'A' };
+    if (aTrois(e)) return { type: 'res', side: side === 'X' || side === 'B' ? side : 'A' };
     return { type: 'winner', side: side === 'B' ? 'B' : 'A' };
   }
   /** Marché d'une cote touchée dans la liste : m = h2h | tot | hcp. */
@@ -262,11 +331,13 @@
     return mk;
   }
 
-  /** Le score du programme suffit-il à régler ce sport ? */
+  /** Le score du programme avec cotes suffit-il à régler ce sport ? */
   function auto(sport) { var k = SP().kind(sport); return k === 'buts' || k === 'points'; }
-  /** Cette ligne se règlera-t-elle toute seule au score final ? (tennis : js/settle.js, tout compte connecté) */
+  /** Cette ligne se règlera-t-elle toute seule ? (tennis : js/settle.js, tout compte connecté) */
   function regleSeul(sel) {
-    if (!sel || !sel.ev || !M().valid(sel.mk) || M().surJoueur(sel.mk)) return false;
+    if (!sel || !sel.ev || !M().valid(sel.mk)) return false;
+    if (deResultats(sel.ev.id)) return R().promet(sel.ev.sport, sel.mk);
+    if (M().surJoueur(sel.mk) || M().horsScore(sel.mk)) return false;
     return auto(sel.ev.sport) || (BK.Caps.autoSettle && !!BK.Settle.matchDe(sel));
   }
 
@@ -319,6 +390,8 @@
     if (nd.indexOf('yes') !== -1) mk.yes = get('yes') !== '0';
     if (nd.indexOf('dc') !== -1) mk.dc = get('dc') || pv.dc || '1X';
     if (nd.indexOf('par') !== -1) mk.par = get('par') || pv.par || 'even';
+    if (nd.indexOf('mf') !== -1) mk.mf = BK.Form.lireMf(get, pv);
+    if (nd.indexOf('fin') !== -1) mk.fin = get('fin') || pv.fin || 'ko';
     BK.Form.lireJoueur(mk, s, get);
     s.mk = mk;
     return s;
@@ -328,9 +401,10 @@
   function autoLine(sel) {
     var ev = sel.ev, mk = sel.mk, k = SP().kind(ev.sport);
     if (!mk || mk.type === 'other') return '<div class="leg-auto">✍️ Marché libre : tu le régleras d\'un geste après le match (le score te sera rappelé)</div>';
-    if (M().surJoueur(mk)) return BK.Form.autoJoueur(mk);
+    if (M().surJoueur(mk)) return BK.Form.autoJoueur(mk, regleSeul(sel));
     if (!M().valid(mk)) return '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
-    if (!regleSeul(sel)) return '<div class="leg-auto">Tu le règles d\'un geste après le match : ' + (k === 'tennis' ? 'tu tapes le score' : 'tu dis qui a gagné') + '</div>';
+    if (!regleSeul(sel)) return '<div class="leg-auto">Tu le règles d\'un geste après le match' + (M().horsScore(mk) ? ' (Gagné / Perdu)' : ' : ' + (k === 'tennis' ? 'tu tapes le score' : k === 'duel' ? 'tu dis qui a gagné' : 'tu tapes le score final')) + '</div>';
+    if (deResultats(ev.id)) return '<div class="leg-auto ok">✓ Réglé automatiquement ' + (R().source(ev.sport, mk) === 'score' && k !== 'duel' ? 'au score final' : 'après le match') + '</div>';
     if (ev.sport === 'Hockey' && mk.type !== 'winner') return '<div class="leg-auto ok">✓ Réglé automatiquement au score final (prolongation : tu confirmes d\'un geste)</div>';
     if (SP().kind(ev.sport) === 'points' && mk.type === 'res') return '<div class="leg-auto">1N2 au temps réglementaire : tu confirmes d\'un geste après le match</div>';
     return '<div class="leg-auto ok">✓ Réglé automatiquement au score final</div>';
@@ -374,7 +448,7 @@
       '<div class="leg-grid">' +
       F.marcheHTML(typesOf(sport, mk.type), mk, I) +
       (mk.type === 'other'
-        ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="Corners : plus de 9,5" autocomplete="off"></label>'
+        ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="Penalty dans le match : oui" autocomplete="off"></label>'
         : F.mkFields(mk, I, ev.a, ev.b, ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="ta cote"></label>' +
       '</div><div class="leg-ctx">' + chips(sel) + '</div>' + autoLine(sel) + '</div>';
@@ -390,7 +464,7 @@
   /** Une ligne de match : le 1N2 (ou les deux camps), puis plus/moins et handicap. */
   function rowHTML(e, now) {
     var started = e.start <= now, c = (!started && e.odds) || {}, h = c.h2h, I = SP().info(e.sport);
-    var trois = e.odds && e.odds.h2h ? e.odds.h2h[1] != null : (e.sport === 'Football' || e.sport === 'Rugby');
+    var trois = aTrois(e);
     var noms = I.kind === 'tennis' || I.kind === 'duel';
     var A = noms ? e.a : '1', B = noms ? e.b : '2';
     var g = bouton(e, 'h2h', 'A', '', A, h && h[0], e.a + (trois ? ' gagne (temps réglementaire)' : ' gagne')) +
@@ -436,7 +510,7 @@
   }
 
   /* ── Un ticket lu (capture) → son match dans le programme ──────────────── */
-  // Noms des bookmakers français → noms du programme (The Odds API).
+  // Noms des bookmakers français, et façons d'écrire des deux sources → un seul nom.
   var SURNOMS = {
     psg: 'paris saint germain', om: 'marseille', ol: 'lyon', losc: 'lille', asse: 'saint etienne', ogcn: 'nice', 'ogc nice': 'nice',
     'stade rennais': 'rennes', 'stade toulousain': 'toulouse', 'stade rochelais': 'la rochelle', 'section paloise': 'pau',
@@ -445,39 +519,60 @@
     bvb: 'borussia dortmund', dortmund: 'borussia dortmund', wolves: 'wolverhampton wanderers', munich: 'bayern munich',
     'bayern munchen': 'bayern munich', 'betis seville': 'real betis', 'sporting portugal': 'sporting lisbon', 'sporting cp': 'sporting lisbon',
     'sporting lisbonne': 'sporting lisbon', 'benfica lisbonne': 'benfica', 'celtic glasgow': 'celtic', 'rangers glasgow': 'rangers',
-    'etoile rouge belgrade': 'crvena zvezda', 'pays bas': 'netherlands', 'pays de galles': 'wales', 'irlande du nord': 'northern ireland',
-    'republique tcheque': 'czech republic', tchequie: 'czech republic', 'etats unis': 'usa', 'coree du sud': 'south korea'
+    'etoile rouge belgrade': 'crvena zvezda', 'pays bas': 'netherlands', hollande: 'netherlands', 'pays de galles': 'wales', galles: 'wales',
+    irlande: 'republic of ireland', ireland: 'republic of ireland', 'republique d irlande': 'republic of ireland', 'rep of ireland': 'republic of ireland', 'irlande du nord': 'northern ireland',
+    'republique tcheque': 'czech republic', tchequie: 'czech republic', czechia: 'czech republic', 'etats unis': 'usa', 'united states': 'usa', 'coree du sud': 'south korea', 'korea republic': 'south korea',
+    'cote d ivoire': 'ivory coast', 'rd congo': 'congo dr', rdc: 'congo dr', 'republique democratique du congo': 'congo dr', 'dr congo': 'congo dr', 'cap vert': 'cape verde', 'cape verde islands': 'cape verde',
+    'macedoine du nord': 'macedonia', 'north macedonia': 'macedonia', 'fyr macedonia': 'macedonia', 'afrique du sud': 'south africa', 'emirats arabes unis': 'united arab emirates',
+    'all blacks': 'new zealand', springboks: 'south africa', wallabies: 'australia', pumas: 'argentina', 'xv de france': 'france', 'equipe de france': 'france', 'les bleus': 'france', 'les bleues': 'france', bleues: 'france'
   };
+  // Un surnom qui change de club avec le sport.
+  var DU_SPORT = {
+    'Football': { spurs: 'tottenham' }, 'Basketball': { wolves: 'minnesota timberwolves', milan: 'olimpia milano', bayern: 'bayern munich' },
+    'Rugby': { asm: 'clermont', st: 'toulouse', paris: 'stade francais' }, 'Football US': { pats: 'new england patriots', jags: 'jacksonville jaguars' }
+  };
+  function duSport(nom, sport) { var l = DU_SPORT[sport], n = l && U.normName(nom); return n && Object.prototype.hasOwnProperty.call(l, n) ? l[n] : nom; }
   // Mot à mot : abréviations, villes et pays en français.
   var MOT = { st: 'saint', ste: 'sainte', utd: 'united', man: 'manchester', atl: 'atletico', ny: 'new york', nouvelle: 'new',
-    francfort: 'frankfurt', cologne: 'koln', mayence: 'mainz', fribourg: 'freiburg', hambourg: 'hamburger', breme: 'bremen',
-    turin: 'torino', florence: 'fiorentina', genes: 'genoa', bruges: 'brugge',
+    francfort: 'frankfurt', cologne: 'koln', mayence: 'mainz', fribourg: 'freiburg', hambourg: 'hamburger', hamburg: 'hamburger', breme: 'bremen', augsbourg: 'augsburg', wolfsbourg: 'wolfsburg',
+    flensbourg: 'flensburg', magdebourg: 'magdeburg', nuremberg: 'nurnberg', hanovre: 'hannover', munich: 'munchen', turin: 'torino', florence: 'fiorentina', genes: 'genoa', pise: 'pisa', venise: 'venezia',
+    perouse: 'perugia', trente: 'trentino', padoue: 'padova', bruges: 'brugge', anvers: 'antwerp', gand: 'gent', copenhague: 'copenhagen', kobenhavn: 'copenhagen', prague: 'praha', varsovie: 'warszawa', cracovie: 'krakow',
+    kiev: 'kyiv', bale: 'basel', salzbourg: 'salzburg', vienne: 'wien', athenes: 'athens', piree: 'piraeus', olympiacos: 'olympiakos', bucarest: 'bucuresti', grenade: 'granada', corogne: 'coruna', dynamo: 'dinamo',
+    chakhtar: 'shakhtar', shaktar: 'shakhtar', karabagh: 'qarabag', turkiye: 'turkey',
     allemagne: 'germany', angleterre: 'england', espagne: 'spain', italie: 'italy', belgique: 'belgium', croatie: 'croatia',
     suisse: 'switzerland', autriche: 'austria', pologne: 'poland', danemark: 'denmark', suede: 'sweden', norvege: 'norway',
     ecosse: 'scotland', irlande: 'ireland', grece: 'greece', turquie: 'turkey', serbie: 'serbia', hongrie: 'hungary',
     roumanie: 'romania', slovaquie: 'slovakia', slovenie: 'slovenia', islande: 'iceland', finlande: 'finland', georgie: 'georgia',
     albanie: 'albania', bresil: 'brazil', argentine: 'argentina', maroc: 'morocco', algerie: 'algeria', tunisie: 'tunisia',
-    japon: 'japan', mexique: 'mexico', colombie: 'colombia', cameroun: 'cameroon', egypte: 'egypt' };
+    japon: 'japan', mexique: 'mexico', colombie: 'colombia', cameroun: 'cameroon', egypte: 'egypt', chili: 'chile', perou: 'peru', bolivie: 'bolivia', equateur: 'ecuador', jamaique: 'jamaica',
+    chypre: 'cyprus', malte: 'malta', lituanie: 'lithuania', lettonie: 'latvia', estonie: 'estonia', bielorussie: 'belarus', moldavie: 'moldova', armenie: 'armenia', azerbaidjan: 'azerbaijan', bosnie: 'bosnia',
+    macedoine: 'macedonia', russie: 'russia', arabie: 'arabia', saoudite: 'saudi', irak: 'iraq', jordanie: 'jordan', liban: 'lebanon', syrie: 'syria', inde: 'india', chine: 'china', thailande: 'thailand',
+    ouzbekistan: 'uzbekistan', guinee: 'guinea', equatoriale: 'equatorial', zambie: 'zambia', namibie: 'namibia', soudan: 'sudan', libye: 'libya', zelande: 'zealand', fidji: 'fiji' };
+  // Ce qui n'identifie pas un club : sa forme (« FC », « VfL », « KV »), son année ou son département (« Mainz 05 », « Brest 29 »), le sport.
   var VIDES = { fc: 1, cf: 1, sc: 1, afc: 1, cfc: 1, fk: 1, sk: 1, sv: 1, ss: 1, ssc: 1, as: 1, rc: 1, us: 1, cd: 1, ud: 1, sd: 1,
-    de: 1, du: 1, des: 1, le: 1, les: 1, the: 1, club: 1, calcio: 1 };
+    ac: 1, acf: 1, bc: 1, aj: 1, ea: 1, sm: 1, usl: 1, sco: 1, ogc: 1, bsc: 1, tsg: 1, vfl: 1, vfb: 1, fsv: 1, tsv: 1, kv: 1, krc: 1, rsc: 1, kaa: 1, ff: 1, bk: 1, tc: 1, cp: 1, sl: 1, rcd: 1, thw: 1, hbc: 1, vb: 1, hb: 1, csp: 1, jda: 1, sig: 1,
+    de: 1, du: 1, des: 1, le: 1, les: 1, the: 1, of: 1, club: 1, calcio: 1, foot: 1, handball: 1, volley: 1, basket: 1, basketball: 1, rugby: 1 };
+  function vide(x) { return !!VIDES[x] || /^\d+$/.test(x); }
   /** Le nom complet d'un surnom de club (« psg » → « paris saint germain »), ou le même. */
   function surnom(n) { return Object.prototype.hasOwnProperty.call(SURNOMS, n) ? SURNOMS[n] : n; }
   /** Les clubs de la liste publique (js/noms.js) qui portent ce nom, « FC », « AS »… en trop compris (« Toulouse FC »). */
   function clubs(nom) {
     var l = BK.Noms.connus(nom);
-    if (!l.length) l = BK.Noms.connus(U.normName(nom).split(' ').filter(function (x) { return !VIDES[x]; }).join(' '));
+    if (!l.length) l = BK.Noms.connus(U.normName(nom).split(' ').filter(function (x) { return !vide(x); }).join(' '));
     return l.filter(function (q) { return q.genre === 'camp'; });
   }
   var lus = Object.create(null), nLus = 0;
   function mots(nom) {
     if (lus[nom]) return lus[nom];
-    var n = surnom(U.normName(nom));
-    var tous = [];
+    var p = aPart(nom), dit = U.normName(nom), n, tous = [];
+    // « PSG Féminines » : le PSG, et son équipe féminine à part.
+    if (p) dit = dit.replace(PART, ' ').replace(/(?: [wfb2-9])+ *$/, '').replace(/ +/g, ' ').trim() || dit;
+    n = surnom(dit);
     n.split(' ').forEach(function (w) {
       if (w) (MOT[w] || w).split(' ').forEach(function (x) { if (x.length > 1) tous.push(x); });
     });
-    if (++nLus > 3000) { lus = Object.create(null); nLus = 0; }                        // la saisie express relit les mêmes noms à chaque lettre
-    return (lus[nom] = { u: tous.filter(function (x) { return !VIDES[x]; }), t: tous, k: clubs(nom) });
+    if (++nLus > 12000) { lus = Object.create(null); nLus = 0; }                       // relus sans cesse : à chaque lettre de la saisie express, et mille matchs par jour
+    return (lus[nom] = { u: tous.filter(function (x) { return !vide(x); }), t: tous, k: clubs(dit), p: p, n: dit.split(' ').filter(function (x) { return /^\d+$/.test(x); }) });
   }
   /** Deux mots du même nom : égaux, l'un début de l'autre (lyon / lyonnais),
    *  l'un dans l'autre (gladbach), ou même racine (seville / sevilla). seul : a
@@ -502,22 +597,37 @@
     }
     return false;
   }
-  /** Même camp : chaque mot du nom le plus court se retrouve dans l'autre. */
+  /** Même équipe : chaque mot du nom le plus court se retrouve dans l'autre ; et la même équipe du club (« Lyon Féminines » n'est pas Lyon). */
   function memeCamp(t, n) {
     var A = mots(t), B = mots(n);
+    if (A.p !== B.p) return false;
+    // « Brest » est le « Stade Brestois 29 », mais « Équipe 11 » n'est pas « Équipe 12 » : chacun son nombre, deux équipes.
+    if (A.n.some(function (x) { return B.n.indexOf(x) === -1; }) && B.n.some(function (x) { return A.n.indexOf(x) === -1; })) return false;
     // Deux clubs connus (js/noms.js) d'un même sport : le même (« UBB »), ou non (« Real » n'est pas la Real Sociedad, Kiel n'est pas Kielce).
     if (A.k.some(function (x) { return B.k.indexOf(x) !== -1; })) return true;
     if (A.k.some(function (x) { return B.k.some(function (y) { return x.sport === y.sport; }); })) return false;
+    // Un seul des deux est connu : son nom courant aussi (« HSV », c'est Hambourg, donc le Hamburger SV).
+    return memesMots(A, B) || (!B.k.length ? A.k.some(function (x) { return memesMots(mots(x.nom), B); }) : !A.k.length && B.k.some(function (y) { return memesMots(A, mots(y.nom)); }));
+  }
+  function memesMots(A, B) {
     if (!A.u.length || !B.u.length) return false;
     var court = A.u.length <= B.u.length ? A : B, long = court === A ? B : A;
     // « Paris FC » n'est pas « Paris Saint-Germain » : un nom ramené à un mot
     // en perdant son « FC », « AS »… ne suffit pas face à un nom de plusieurs
     // mots qui ne l'a pas.
-    if (court.u.length === 1 && long.u.length >= 2 && court.t.some(function (x) { return VIDES[x] && long.t.indexOf(x) === -1; })) return false;
+    if (court.u.length === 1 && long.u.length >= 2 && court.t.some(function (x) { return vide(x) && long.t.indexOf(x) === -1; })) return false;
     return court.u.every(function (x) { return long.u.some(function (y) { return memeMot(x, y, court.u.length === 1 && long.u.length > 1); }) || initiales(x, long.u); });
   }
-  // « France Espoirs » n'est pas la France, « Barcelone B » n'est pas Barcelone.
-  var A_PART = /\b(?:u ?\d\d|espoirs?|femmes?|feminines?|feminins?|women|ladies|dames|jeunes|reserve|b|ii)\b/;
+  // « France Espoirs » n'est pas la France, « Barcelone B » et « Barcelone 2 » ne sont pas Barcelone ; « B. Dortmund », si, et « Bonzi B. » est un joueur.
+  var PART = /\b(?:u ?\d\d|espoirs?|femmes?|feminines?|feminins?|fem|femeni|femenino|women|ladies|dames|filles|jeunes|reserves?|ii|jong|castilla|3x3|7s|sevens)\b/g;
+  /** Quelle équipe du club ? '' : la première. « Lyon Féminines », « Lyon (F) », « Lyon F » et « Lyon W » : la même ; « France Espoirs » et « France U21 » aussi. */
+  function aPart(nom) {
+    var n = U.normName(nom), l = {}, fin = /\.\s*$/.test(nom) ? null : n.match(/(?: [wfb2-9])+$/);
+    (n.match(PART) || []).concat(fin ? fin[0].trim().split(' ') : [], /\((?:f|w)\)/i.test(nom) || /\bbleues\b/.test(n) ? 'w' : []).forEach(function (x) {
+      l[/^u ?\d/.test(x) ? x.replace(' ', '') : /^esp/.test(x) ? 'u21' : /^(?:res|ii$|jong|cast|[b2]$)/.test(x) ? 'b' : /^(?:jeu|\d|sev)/.test(x) ? x : 'f'] = 1;
+    });
+    return Object.keys(l).sort().join(' ');
+  }
   /**
    * Les écritures d'une même équipe réunies : {nom normalisé: {k, nom}}. « PSG »,
    * « Paris SG » et « Paris Saint-Germain » ne font qu'une ; « Manchester », qui
@@ -527,11 +637,11 @@
     var m = {}, chefs = [], out = {};
     noms.forEach(function (nom) {
       var n = U.normName(nom); if (!n) return;
-      var x = m[n] || (m[n] = { n: n, vus: {}, p: mots(nom).u.join('').length });
+      var x = m[n] || (m[n] = { n: n, dit: nom, vus: {}, p: mots(nom).u.join('').length });
       x.vus[nom] = (x.vus[nom] || 0) + 1;
     });
     Object.keys(m).map(function (n) { return m[n]; }).sort(function (a, b) { return b.p - a.p || (a.n < b.n ? -1 : 1); }).forEach(function (x) {
-      var l = chefs.filter(function (c) { return (A_PART.exec(x.n) || [''])[0] === (A_PART.exec(c.n) || [''])[0] && memeCamp(x.n, c.n); });
+      var l = chefs.filter(function (c) { return memeCamp(x.dit, c.dit); });
       if (l.length !== 1) { chefs.push(x); x.c = x; return; }
       x.c = l[0];
       Object.keys(x.vus).forEach(function (v) { l[0].vus[v] = (l[0].vus[v] || 0) + x.vus[v]; });
@@ -549,12 +659,13 @@
     o = o || {};
     var camps = SP().sides(event);
     if (!camps) return null;
-    var t = o.now || Date.now(), sp = SP().canon(o.sport), out = [];
+    var t = o.now || Date.now(), sp = SP().canon(o.sport), out = [], dits = {};
     visibles().forEach(function (e) {
       // Sport lu sur le ticket : le même (« Tennis » deviné d'après deux noms de personnes peut être un combat).
       if (sp && sp !== e.sport && !(sp === 'Tennis' && SP().info(e.sport).kind === 'duel')) return;
-      var direct = memeCamp(camps[0], e.a) && memeCamp(camps[1], e.b);
-      var inverse = !direct && memeCamp(camps[0], e.b) && memeCamp(camps[1], e.a);
+      var c = dits[e.sport] || (dits[e.sport] = camps.map(function (x) { return duSport(x, e.sport); }));
+      var direct = memeCamp(c[0], e.a) && memeCamp(c[1], e.b);
+      var inverse = !direct && memeCamp(c[0], e.b) && memeCamp(c[1], e.a);
       if (!direct && !inverse) return;
       var note = (o.day && e.day === o.day ? 4 : 0) + (direct ? 2 : 0) + ((o.fini ? e.done : e.start > t) ? 1 : 0);
       out.push({ e: e, swapped: inverse, note: note, d: Math.abs(e.start - t) });
@@ -564,25 +675,30 @@
     if (out.length > 1 && out[1].note === out[0].note) return null;     // deux matchs possibles : on ne choisit pas
     return { e: out[0].e, swapped: out[0].swapped };
   }
-  /** Même camp, et la même équipe du club : « Lyon Féminines » n'est pas Lyon. */
-  function memeEquipe(t, n) {
-    return memeCamp(t, n) && (A_PART.exec(U.normName(t)) || [''])[0] === (A_PART.exec(U.normName(n)) || [''])[0];
+  /** Un seul nom écrit : est-ce bien cette équipe, et pas une autre qui lui ressemble (« Lyon » n'est pas Lyon La Duchère) ? */
+  function sansDoute(t, n, e) {
+    var A = mots(t), B = mots(n);
+    if (A.k.some(function (x) { return B.k.indexOf(x) !== -1; }) || A.u.slice().sort().join(' ') === B.u.slice().sort().join(' ')) return true;
+    return !A.k.some(function (x) { return x.sport === e.sport; }) && (!deResultats(e.id) || R().connu(e));
   }
-  /** Tous les matchs du programme entre ces deux camps (b absent : ceux de a) : [{e, swapped}]. Pour js/liens.js, qui choisit, ou non. */
-  function candidats(a, b, sport) {
+  /** Les matchs connus entre ces deux camps, de ce jour à celui-là (b absent : ceux de a) : [{e, swapped}]. Pour js/liens.js, qui choisit, ou non. */
+  function candidats(a, b, sport, de, au) {
     var l = [];
-    state.events.forEach(function (e) {
-      if (e.sport !== sport) return;
-      var d = memeEquipe(a, e.a) && (!b || memeEquipe(b, e.b)), i = memeEquipe(a, e.b) && (!b || memeEquipe(b, e.a));
+    a = duSport(a, sport); b = b && duSport(b, sport);
+    function camp(e, x, y) { return memeCamp(a, x) && (b ? memeCamp(b, y) : sansDoute(a, x, e)); }
+    tous().l.forEach(function (e) {
+      if (e.sport !== sport || (de && (e.day < de || e.day > au))) return;
+      var d = camp(e, e.a, e.b), i = camp(e, e.b, e.a);
       if (d !== i) l.push({ e: e, swapped: i });
     });
     return l;
   }
-  /** Ce nom peut-il désigner plusieurs équipes (« Manchester », « Los Angeles ») ? D'après le programme et les clubs connus. */
+  /** Ce nom peut-il désigner plusieurs équipes (« Manchester », « Los Angeles ») ? D'après les matchs lus et les clubs connus. */
   function plusieurs(nom, sport) {
     var l = [];
-    function voir(n) { if (memeEquipe(nom, n) && !l.some(function (x) { return memeEquipe(x, n); })) l.push(n); }
-    state.events.forEach(function (e) { if (e.sport === sport) { voir(e.a); voir(e.b); } });
+    nom = duSport(nom, sport);
+    function voir(n) { if (memeCamp(nom, n) && !l.some(function (x) { return memeCamp(x, n); })) l.push(n); }
+    tous().l.forEach(function (e) { if (e.sport === sport) [e.a, e.b].forEach(function (n) { if (memeCamp(nom, n) && sansDoute(nom, n, e)) voir(n); }); });
     BK.Noms.publics().forEach(function (p) { if (p.sport === sport && p.genre === 'camp') voir(p.nom); });
     return l.length > 1;
   }
@@ -596,14 +712,14 @@
     var camps = sel && SP().sides(sel.event);
     inp.value = camps ? camps[0] : sel && sel.event ? String(sel.event) : '';
     function draw() {
-      if (!state.at) { ll.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>'; return; }
-      if (state.absent || state.locked) { ll.innerHTML = '<div class="emptyline">Le programme tous sports n\'est pas disponible pour le moment.</div>'; return; }
-      var q = U.normName(inp.value), now = Date.now();
-      var evs = visibles().filter(function (e) { return !e.done && cherche(e, q); }).slice(0, 40);
+      var x = ok() ? etat() : 'absent';
+      if (x === 'lecture') { ll.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>'; return; }
+      if (x !== 'pret') { ll.innerHTML = '<div class="emptyline">Le programme tous sports n\'est pas disponible pour le moment.</div>'; return; }
+      var q = U.normName(inp.value), now = Date.now(), evs = aMontrer(q).l.slice(0, 40);
       ll.innerHTML = evs.length ? evs.map(function (e) {
         var meta = [e.comp, U.fdate(e.day)].join(' · ');
         return '<div class="tgroup"><div class="thead"><span>' + SP().icon(e.sport) + ' ' + esc(meta) + '</span></div>' + rowHTML(e, now) + '</div>';
-      }).join('') : '<div class="emptyline">Aucun match du programme ne correspond. Le programme couvre les 4 prochains jours.</div>';
+      }).join('') : '<div class="emptyline">Aucun match à venir ne correspond. ' + (R().suivis().length ? 'La liste va jusqu\'à demain soir. Un match plus tard, ou déjà joué ? Écris-le « ' + esc('PSG - Lyon') + ' » dans la ligne : le site le retrouve tout seul.' : 'Le programme couvre les 4 prochains jours.') + '</div>';
     }
     inp.addEventListener('input', draw);
     ll.addEventListener('click', function (ev) {
@@ -613,7 +729,7 @@
       var e = byId(b.dataset.id), mk = e && fromBtn(e, b.dataset.m, b.dataset.side, b.dataset.ou);
       if (e && mk) { BK.UI.fermerFeuille(); cb(e, mk); }
     });
-    load().then(draw, draw);
+    agenda().then(draw, draw);
     draw();
     setTimeout(function () { if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) inp.focus(); }, 30);
   }
@@ -633,9 +749,30 @@
     return false;
   }
 
+  /** Ce que le score du programme avec cotes dit d'une ligne : { res, dit } | { revue } | null (pas fini). */
+  function auScore(s, e) {
+    var ev = s.ev;
+    if (!e.done || !e.score || !auto(ev.sport || e.sport)) return null;
+    var r = { a: e.score[0], b: e.score[1] }, sport = SP().canon(ev.sport) || e.sport, res = null;
+    // Même match, camps dans l'autre sens (nom d'équipe changé) : score retourné.
+    if (envers(ev, e)) r = { a: r.b, b: r.a };
+    var txt = ev.a + ' ' + r.a + '-' + r.b + ' ' + ev.b;
+    function revue(reason) { return { revue: { reason: reason, score: txt } }; }
+    if (!s.mk || !M().valid(s.mk)) return revue('libre');
+    if (M().surJoueur(s.mk)) return revue('joueur');
+    if (douteux({ sport: sport, key: ev.key || e.key, day: e.day }, s.mk, r) || !(res = BK.Settle.evaluateTeam(s.mk, r, sport))) return revue(M().horsScore(s.mk) ? 'stats' : 'prol');
+    return { res: res, dit: txt };
+  }
+  function envers(ev, e) { return U.normName(ev.a) === U.normName(e.b) && U.normName(ev.b) === U.normName(e.a); }
+  /** Ce que les résultats disent d'une ligne, dans l'ordre où le pari écrit les camps. */
+  function auxResultats(s, e, t) {
+    var ev = s.ev;
+    return envers(ev, e) ? R().juger(M().flip(s.mk), e, { a: ev.b, b: ev.a, start: ev.start }, t) : R().juger(s.mk, e, ev, t);
+  }
+
   /**
-   * Horaires (report), clôtures et règlement au score final des paris en
-   * attente. Renvoie [{id, patch, regle, revue}] ; rien n'est écrit ici.
+   * Horaires (report), clôtures et règlement des paris en attente.
+   * Renvoie [{id, patch, regle, revue}] ; rien n'est écrit ici.
    */
   function refresh(bets, now) {
     var t = now || Date.now(), out = [];
@@ -644,35 +781,26 @@
       var touche = false, revue = false, dernier = null, avant = null, apres = null;
       var sels = (b.selections || []).map(function (s, k) {
         if (!s || !s.ev || !s.ev.id || (s.result && s.result !== 'pending')) return s;
-        var e = state.byId[s.ev.id];
+        var e = byId(s.ev.id), as = deResultats(s.ev.id);
         if (!e) return s;
         var ev = Object.assign({}, s.ev), x = null;
         var copie = function () { if (!x) x = Object.assign({}, s); x.ev = ev; return x; };
-        if (!e.done && e.start > t && e.start !== ev.start) {
+        // Décalé, le pari suit. Déplacé de plus d'un jour et demi : reporté, chaque bookmaker a sa règle (js/resultats.js).
+        if (!e.done && e.start > t && e.start !== ev.start && !(as && Math.abs(e.start - ev.start) > R().REPORT)) {
           if (k === 0) { avant = ev.day; apres = e.day; }
           ev.start = e.start; ev.day = e.day; ev.time = e.time; copie();
         }
-        if (e.close && !ev.closing) { ev.closing = e.close; copie(); }
-        if (e.done && e.score && auto(ev.sport || e.sport)) {
-          var r = { a: e.score[0], b: e.score[1] };
-          // Même match, camps dans l'autre sens (nom d'équipe changé) : score retourné.
-          if (U.normName(ev.a) === U.normName(e.b) && U.normName(ev.b) === U.normName(e.a)) r = { a: r.b, b: r.a };
-          var txt = ev.a + ' ' + r.a + '-' + r.b + ' ' + ev.b, sport = SP().canon(ev.sport) || e.sport;
-          var res = null, rv = null;
-          if (!s.mk || !M().valid(s.mk)) rv = { reason: 'libre', score: txt };
-          else if (M().surJoueur(s.mk)) rv = { reason: 'joueur', score: txt };
-          else if (douteux({ sport: sport, key: ev.key || e.key, day: e.day }, s.mk, r)) rv = { reason: 'prol', score: txt };
-          else if (!(res = BK.Settle.evaluateTeam(s.mk, r, sport))) rv = { reason: 'prol', score: txt };
-          if (res) {
-            var y = copie();
-            y.result = res;
-            y.settle = { by: 'prog', at: new Date(t).toISOString(), score: txt, date: e.day };
-            delete y.review;
-            if (!dernier || e.day > dernier) dernier = e.day;
-          } else if (JSON.stringify(s.review || null) !== JSON.stringify(rv)) {
-            copie().review = rv;
-            revue = true;
-          }
+        if (e.close && !ev.closing) { ev.closing = envers(ev, e) ? retourner(e.close) : e.close; copie(); }
+        var v = as ? auxResultats(s, e, t) : auScore(s, e);
+        if (v && v.res) {
+          var y = copie();
+          y.result = v.res;
+          y.settle = { by: 'prog', at: new Date(t).toISOString(), score: v.dit, date: e.day };
+          delete y.review;
+          if (!dernier || e.day > dernier) dernier = e.day;
+        } else if (v && JSON.stringify(s.review || null) !== JSON.stringify(v.revue)) {
+          copie().review = v.revue;
+          revue = true;
         }
         if (x) touche = true;
         return x || s;
@@ -700,15 +828,20 @@
     var t = now || Date.now();
     var legs = (b.selections || []).filter(function (s) { return s.ev && (!s.result || s.result === 'pending'); });
     if (!legs.length) return null;
-    var seul = legs.every(regleSeul);
+    // Une autre ligne, sans son match, que le site ne retrouvera pas : ce pari-là se finit à la main.
+    var seul = legs.every(regleSeul) && (b.selections || []).every(function (s) { return s.ev || s.mu || (s.result && s.result !== 'pending') || BK.Liens.promet(s, b); }), detail = legs.some(function (s) { return M().surJoueur(s.mk) || M().horsScore(s.mk); });
     var next = legs.filter(function (s) { return s.ev.start > t; }).sort(function (x, y) { return x.ev.start - y.ev.start; })[0];
-    if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement au score final'
-      : legs.some(function (s) { return M().surJoueur(s.mk); }) ? ' — tu le règles d\'un geste après le match' : ' — tu le règles avec le score');
-    return seul ? 'En attente du score final (' + (legs.some(function (s) { return !auto(s.ev.sport); }) ? 'mis à jour toutes les 3 h environ)' : 'relevé toutes les heures)') : null;
+    if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement ' + (detail ? 'après le match' : 'au score final')
+      : detail ? ' — tu le règles d\'un geste après le match' : ' — tu le règles avec le score');
+    if (!seul) return null;
+    if (legs.every(function (s) { return deResultats(s.ev.id); })) return detail ? 'En attente des statistiques du match (dans l\'heure qui suit la fin)' : 'En attente du score final (dans la demi-heure qui suit la fin)';
+    return 'En attente du score final (' + (legs.some(function (s) { return !deResultats(s.ev.id) && !auto(s.ev.sport); }) ? 'mis à jour toutes les 3 h environ)' : 'relevé toutes les heures)');
   }
 
   BK.Prog = {
     state: state, ok: ok, load: load, invalidate: invalidate, byId: byId, visibles: visibles, norm: norm, paris: paris,
+    tous: function () { return tous().l; }, gen: gen, agenda: agenda, etat: etat, aMontrer: aMontrer, jouable: jouable, miennes: miennes,
+    aPart: aPart, deResultats: deResultats,
     mkH2h: mkH2h, fromBtn: fromBtn, oddsFor: oddsFor, fairFor: fairFor, seed: seed, auto: auto, regleSeul: regleSeul,
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,
     autoLine: autoLine, chips: chips, legHTML: legHTML, rowHTML: rowHTML, groupsHTML: groupsHTML, cherche: cherche,

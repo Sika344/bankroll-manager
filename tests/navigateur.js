@@ -752,7 +752,7 @@ scenario('programme tous sports : une cote touchée, le ticket prêt, la cote su
   monde.programme = programmeAvec('oa:l1-psg-om', { start: debut, done: true, score: [3, 1],
     close: { h2h: [1.45, 4.6, 7], tot: { line: 2.5, over: 1.7, under: 2.15 }, pin: [1.5, 4.8, 7.4], n: 6, src: 'fr', at: debut } });
   await page.evaluate(() => { BK.Prog.invalidate(); return BK.App.autoSettle(true); });
-  await voir(page, '1 pari réglé automatiquement au score final');
+  await voir(page, '1 pari réglé automatiquement ✓');
   const b = await page.evaluate(() => { const b = BK.Store.state.bets[0]; return { st: b.status, auto: b.autoSettled, score: b.selections[0].settle.score, clv: BK.Stats.clvOf(b) }; });
   assert.deepEqual([b.st, b.auto, b.score], ['won', true, 'Paris SG 3-1 Marseille']);
   const juste = 1 / ((1 / 1.7) / (1 / 1.7 + 1 / 2.15));
@@ -945,7 +945,7 @@ scenario('abonné : photo de ticket reliée toute seule au programme tous sports
   assert.equal(await page.inputValue(f + ' select[name=bookmaker]'), 'Winamax');
   await capture(page, '35-capture-reliee-au-programme', '#v-add .card.detected');
   await page.click(f + ' button[type=submit]');
-  await voir(page, 'il se règlera tout seul au score final');
+  await voir(page, 'il se règlera tout seul après le match');
   await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoi du pari');
   const p = Array.from(c.paris.values())[0];
   assert.deepEqual([p.source, p.selections[0].ev.id, p.selections[0].mk, p.selections[0].odds, p.stake], ['ocr', 'oa:l1-psg-om', { type: 'res', side: 'A' }, 1.52, 30]);
@@ -2725,6 +2725,9 @@ require('./navigateur-liens')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
 
 /* Abandons et forfaits au tennis, selon le bookmaker (js/abandon.js) : tests/navigateur-abandon.js. */
 require('./navigateur-abandon')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, capture, deborde });
+
+/* ── Tous les sports : le score, les buteurs, les corners, sans rien faire ── */
+require('./navigateur-resultats')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde });
 
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });

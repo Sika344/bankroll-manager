@@ -84,9 +84,11 @@
 
   /** Nom normalisé pour comparer des joueurs : sans accents, minuscules,
    *  ponctuation retirée. « Stan Wawrinka » == « stan  wawrinka ». */
+  // Ces lettres-là ne se séparent pas de leur accent : « København », « Łódź », « Đoković ».
+  var ENTIERES = { 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'ı': 'i', 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'þ': 'th' };
   function normName(s) {
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      .toLowerCase().replace(/[øłđðıßæœþ]/g, function (c) { return ENTIERES[c]; }).replace(/[^a-z0-9]+/g, ' ').trim();
   }
   /** Empreinte courte d'un texte : le même texte donne toujours la même, et rien n'y est lisible. */
   function hash(s) {

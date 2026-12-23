@@ -443,12 +443,13 @@
   /* ── Tes préférés, sport par sport ────────────────────────────────────── */
   // Marchés où l'on joue un camp (l'équipe, le joueur…). Le nul (« X ») n'en
   // est pas un, ni un total ou « les deux équipes marquent ».
-  var CAMP_TYPES = ['winner', 'set1', 'win_a_set', 'games_hcp', 'sets_hcp', 'set_score', 'res', 'dnb', 'hcp', 'hcp3', 'team_total'];
+  var CAMP_TYPES = ['winner', 'set1', 'win_a_set', 'games_hcp', 'sets_hcp', 'set_score', 'res', 'dnb', 'hcp', 'hcp3', 'team_total', 'res_total', 'res_btts', 'ht_res', 'first_team', 'fight_end'];
   /** Le camp joué sur une ligne (« PSG », « Sinner »), ou null. */
   function campJoue(sel) {
     var mk = sel && sel.mk, s = null;
     if (mk && CAMP_TYPES.indexOf(mk.type) !== -1) s = mk.side;
     else if (mk && mk.type === 'dc') s = mk.dc === '1X' ? 'A' : mk.dc === 'X2' ? 'B' : null;
+    else if (mk && mk.type === 'ht_ft') s = String(mk.mf || '')[1];            // celui qui gagne à la fin
     if (s !== 'A' && s !== 'B') return null;
     // Sans adversaire (« Sinner ») : le seul nom écrit.
     var c = BK.Settle.campsOf(sel) || (sel.event && sel.sport && BK.Markets.seul(mk, sel.sport) ? [sel.event] : null);
@@ -586,7 +587,7 @@
     function surface(b) { var mu = single(b).mu; return mu && SURF[mu.surface] ? muKey(b, 'muSurface') : ''; }
     // Totaux : la ligne quand il y en a peu (2,5 buts…), sinon seulement le sens (basket : 220,5, 223,5…).
     var lignes = {};
-    function ligne(b) { var mk = single(b).mk; return mk && mk.ou && mk.type !== 'team_total' && !BK.Markets.surJoueur(mk) ? mk : null; }
+    function ligne(b) { var mk = single(b).mk; return mk && mk.ou && mk.type !== 'team_total' && mk.type !== 'res_total' && !BK.Markets.surJoueur(mk) ? mk : null; }
     paris.forEach(function (b) { var mk = ligne(b); if (mk) lignes[mk.line] = true; });
     var sens = Object.keys(lignes).length > 4;
     /** Dans un type de pari sur un joueur (« Buteur »), ce que tu joues, c'est le joueur. */

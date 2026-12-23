@@ -347,6 +347,7 @@ create or replace function potes.envers(mk jsonb) returns jsonb language sql imm
   select mk || jsonb_strip_nulls(jsonb_build_object(
     'side',  case mk ->> 'side' when 'A' then 'B' when 'B' then 'A' end,
     'dc',    case mk ->> 'dc' when '1X' then 'X2' when 'X2' then '1X' end,
+    'mf',    translate(mk ->> 'mf', 'AB', 'BA'),
     'line',  case when mk ->> 'type' = 'hcp3' then -potes.num(mk -> 'line') end,
     'score', case when mk ->> 'type' = 'score' and mk ->> 'score' ~ '^[0-9]+-[0-9]+$' then split_part(mk ->> 'score', '-', 2) || '-' || split_part(mk ->> 'score', '-', 1) end))
 $$;

@@ -129,6 +129,9 @@
    *   sports à score : { a, b, ot }  (ot = 'A'|'B' : vainqueur de la
    *                    prolongation / des tirs au but quand a = b, hockey)
    *   duels          : { winner: 'A'|'B'|'X' }
+   * Les résultats (js/resultats.js) y ajoutent, quand ils le savent : m (mi-temps
+   * [a, b]), corners, jaunes, rouges ([a, b]), premier ('A'|'B'|'X' : aucun but) ;
+   * en MMA fin ('ko'|'sub'|'dec'), round et minute (« 3:12 »).
    * Renvoie 'won' | 'lost' | 'void' | 'halfwon' | 'halflost' | null.
    */
   function evaluateTeam(mk, r, sport) {
@@ -137,13 +140,14 @@
     if (I.kind === 'duel') {
       var w = r.winner;
       if (w !== 'A' && w !== 'B' && w !== 'X') return null;
+      if (mk.type === 'fight_end' || mk.type === 'fight_dec' || mk.type === 'rounds') return combat(mk, r);
       if (mk.type === 'winner') return w === 'X' ? 'void' : w === mk.side ? 'won' : 'lost';
       if (mk.type === 'res') return w === mk.side ? 'won' : 'lost';
       return null;
     }
-    var a = r.a, b = r.b;
-    if (!entier(a) || !entier(b)) return null;
-    var out = a > b ? 'A' : a < b ? 'B' : 'X';
+    var a = r.a, b = r.b, su = entier(a) && entier(b);
+    if (!su && !M.horsScore(mk)) return null;
+    var out = su ? camp([a, b]) : null, m = r.m || (su && !a && !b ? [0, 0] : null);             // 0-0 à la fin : 0-0 à la mi-temps
     switch (mk.type) {
       case 'res': return out === mk.side ? 'won' : 'lost';
       case 'dc': return mk.dc.indexOf(out === 'A' ? '1' : out === 'B' ? '2' : 'X') !== -1 ? 'won' : 'lost';
@@ -166,8 +170,46 @@
       case 'btts': return ((a > 0 && b > 0) === mk.yes) ? 'won' : 'lost';
       case 'score': return (a + '-' + b) === mk.score ? 'won' : 'lost';
       case 'odd_even': return ((a + b) % 2 === 0 ? 'even' : 'odd') === mk.par ? 'won' : 'lost';
+      // Deux paris en un : perdu dès que l'un l'est ; ligne ronde atteinte pile, chaque bookmaker a sa règle.
+      case 'res_total': return out !== mk.side ? 'lost' : net(plusMoins(mk, a + b));
+      case 'res_btts': return out === mk.side && (a > 0 && b > 0) === mk.yes ? 'won' : 'lost';
+      case 'first_team': {
+        var p = r.premier || (!su ? null : !a && !b ? 'X' : !b ? 'A' : !a ? 'B' : null);         // une seule équipe a marqué : c'est elle
+        return p && (p === mk.side ? 'won' : 'lost');
+      }
+      // Basket, à égalité à la pause : perdu si le pari était à trois issues, remboursé sinon. Rien ne le dit.
+      case 'ht_res': return m && (camp(m) === mk.side ? 'won' : camp(m) === 'X' && I.kind === 'points' ? null : 'lost');
+      case 'ht_total': return m && plusMoins(mk, m[0] + m[1]);
+      case 'ht_ft': return m && out && (camp(m) + out === mk.mf ? 'won' : 'lost');
+      case 'corners': return r.corners ? plusMoins(mk, r.corners[0] + r.corners[1]) : null;
+      case 'cards': {
+        if (!r.jaunes || !r.rouges) return null;
+        // Un rouge vaut un ou deux cartons, ou ne compte pas, selon le bookmaker : réglé si ça ne change rien.
+        var j = r.jaunes[0] + r.jaunes[1], ro = r.rouges[0] + r.rouges[1], l = [j, j + ro, j + 2 * ro].map(function (n) { return plusMoins(mk, n); });
+        return l[0] === l[1] && l[1] === l[2] ? l[0] : null;
+      }
       default: return null;
     }
+  }
+  function camp(s) { return s[0] > s[1] ? 'A' : s[0] < s[1] ? 'B' : 'X'; }
+  function plusMoins(mk, n) { return quart(mk.line, function (l) { return signe(mk.ou === 'over' ? n - l : l - n); }); }
+  function net(res) { return res === 'won' || res === 'lost' ? res : null; }
+  /** MMA : comment le combat s'est fini, et quand. */
+  function combat(mk, r) {
+    if (mk.type === 'fight_end') {
+      if (r.winner === 'X') return null;
+      if (r.winner !== mk.side) return 'lost';
+      return !r.fin ? null : mk.fin === r.fin || (mk.fin === 'lim' && r.fin !== 'dec') ? 'won' : 'lost';
+    }
+    if (!r.fin) return null;
+    if (mk.type === 'fight_dec') return (r.fin === 'dec') === mk.yes ? 'won' : 'lost';
+    // « Plus de 1,5 round » : le combat passe la moitié du 2e, soit 2 min 30.
+    var t = /^(\d):(\d\d)$/.exec(r.minute || ''), plein = Math.floor(mk.line), passe = null;
+    if (Math.abs(mk.line % 1) !== 0.5) return null;
+    if (r.fin === 'dec') passe = true;
+    else if (r.round && r.round !== plein + 1) passe = r.round > plein;
+    else if (r.round && t && +t[1] * 60 + +t[2] !== 150) passe = +t[1] * 60 + +t[2] > 150;
+    return passe == null ? null : passe === (mk.ou === 'over') ? 'won' : 'lost';
   }
 
   /** Pari sur un joueur, d'après ce qu'il a fait : v = {absent} (pas joué : remboursé),
@@ -294,6 +336,8 @@
       if (ab && ab.res) return { result: ab.res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null, winner: rr.passe, ab: ab.code, book: bet.bookmaker } };
       if (ab) return { review: { reason: 'ret', score: lu, winner: rr.passe, date: cible.day || null, manque: ab.manque, saisi: true } };
       if (res) return { result: res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null } };
+      // Corners, mi-temps… : ce score n'en dit rien, la ligne reste en attente (js/resultats.js, ou un geste).
+      if (M.horsScore(s.mk)) return null;
       // Un joueur (le score ne dit pas qui a marqué), un marché libre ou
       // incomplet : rappel du score, l'abonné règle d'un geste.
       return { review: { reason: M.valid(s.mk) && M.surJoueur(s.mk) ? 'joueur' : 'manual', score: lu } };
@@ -511,6 +555,9 @@
   function rejouer(s, bet) {
     var t = s.settle || s.review || {}, txt = String(t.score || ''), sport = SP().ofSel(s, bet), k = SP().kind(sport), c = campsOf(s) || ['', ''], ab = null, res = null, r, m;
     if (!txt || t.reason === 'data' || (t.reason === 'ret' && !t.manque) || !M.valid(s.mk)) return null;
+    // Relié aux résultats (js/resultats.js) : le score gardé suffit aux marchés du score. Les autres repartent en attente, jugés au passage suivant.
+    var as = !!s.ev && /^as:/.test(s.ev.id);
+    if (as && BK.Resultats.source(sport, s.mk) !== 'score') return null;
     if (k === 'tennis') {
       r = parseScore(txt);
       ab = BK.Abandon.juger(s.mk, { sc: r, winner: t.winner, sens: t.flou ? false : undefined }, BK.Abandon.contexte(s, bet));
@@ -523,7 +570,7 @@
       m = /^(\d{1,3})-(\d{1,3})(?: \((.+) après prol\.\/TAB\))?$/.exec(txt);
       r = m && { a: +m[1], b: +m[2], ot: !m[3] ? undefined : m[3] === c[0] ? 'A' : m[3] === c[1] ? 'B' : undefined };
       // Programme : le score compte la prolongation, certains marchés non (js/prog.js).
-      if (r && s.ev && BK.Prog.douteux({ sport: sport, key: s.ev.key, day: s.ev.day }, s.mk, r)) r = null;
+      if (r && s.ev && !as && BK.Prog.douteux({ sport: sport, key: s.ev.key, day: s.ev.day }, s.mk, r)) r = null;
       res = r && evaluateTeam(s.mk, r, sport);
     }
     if (!res) return null;

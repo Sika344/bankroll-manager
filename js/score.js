@@ -18,13 +18,13 @@
   function M() { return BK.Markets; }
   function cur() { return (BK.Store.state.settings || {}).currency; }
 
-  /** La ligne peut-elle se régler d'ici ? Marché structuré et deux camps connus. */
+  /** La ligne peut-elle se régler d'ici ? Marché que le score ou un joueur décide, et deux camps connus. */
   function reglable(sel, bet) {
     if (!sel || (sel.result && sel.result !== 'pending')) return false;
     // Match MatchUp : il se règle tout seul. Rien au bout de deux jours : on peut taper son score.
     if (sel.mu && BK.Caps && BK.Caps.autoSettle && !SE().tarde(sel)) return false;
     if (!SE().campsOf(sel)) return false;
-    return !!(sel.mk && sel.mk.type !== 'other' && M().valid(sel.mk));
+    return !!(sel.mk && sel.mk.type !== 'other' && M().valid(sel.mk) && !M().horsScore(sel.mk));
   }
   function aRegler(bet) {
     return !!bet && bet.status === 'pending' && (bet.selections || []).some(function (s) { return reglable(s, bet); });
