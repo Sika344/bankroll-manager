@@ -2785,6 +2785,16 @@ essai('pari corrigé : son résultat suit — autre marché, autre bookmaker, co
   corrige(w, [{ mk: { type: 'winner', side: 'A' } }]);
   S.updateBet(w, { selections: pari(w).selections.map(x => Object.assign({}, x, { result: 'lost', settle: Object.assign({}, x.settle, { ab: 'toi' }) })), status: 'lost', manualLock: true });
   eq(corrige(w, null, { bookmaker: 'Unibet' }), ['lost', 'lost', true]);
+  // Tournoi dont la Garantie Abandon ne dit rien : la ligne attend, avec son score. Pris ailleurs en fait : la règle suffit.
+  const g = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov', comp: 'Coupe Davis' })], { bookmaker: 'Winamax' }), gl = ajoute([T({ type: 'other' }, { event: 'Vidal - Antonov', market: 'Aces', pick: 'Plus de 9,5' })]);
+  score('Tennis', 'Vidal', 'Antonov', r);
+  eq([g, gl].map(id => { const v = pari(id).selections[0].review; return [dit(id)[0], v.reason, v.manque, v.score, v.winner]; }), [['pending', 'ret', 'garantie', '6-3 4-1 ab.', 'A'], ['pending', 'ret', 'libre', '6-3 4-1 ab.', 'A']]);
+  eq([corrige(g, null, { stake: 20 })[0], !!pari(g).selections[0].review, corrige(g, null, { bookmaker: 'Betclic' })[0], corrige(gl, [{ mk: { type: 'set1', side: 'A' } }])[0]], ['pending', true, 'void', 'won']);
+  // Combiné encore en attente, une ligne corrigée d'un geste : changer de bookmaker n'y revient pas.
+  const k = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov' }), F({ type: 'res', side: 'B' }, { event: 'Rennes - Nantes' })]);
+  score('Tennis', 'Vidal', 'Antonov', r);
+  S.updateBet(k, { selections: pari(k).selections.map((x, i) => i ? x : Object.assign({}, x, { result: 'won', settle: Object.assign({}, x.settle, { ab: 'toi' }) })) });
+  eq(corrige(k, null, { bookmaker: 'Unibet' }), ['pending', 'won+pending', false]);
   // Combiné en attente : une ligne déjà réglée le reste quand on corrige la mise. (Avant, son résultat était perdu.)
   const c = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov', odds: null }), F({ type: 'res', side: 'A' }, { odds: null }), F({ type: 'res', side: 'B' }, { event: 'Lille - Nice', odds: null })], { totalOdds: 6 });
   score('Tennis', 'Vidal', 'Antonov', r); score('Football', 'PSG', 'OM', { a: 2, b: 1 });

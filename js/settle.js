@@ -344,10 +344,7 @@
   }
 
   /** Deux scores d'abandon écrits chacun du côté de son joueur : « 6-3 4-1 » et « 3-6 1-4 ». */
-  function miroir(x, y) {
-    var a = parseScore(x), b = scoreText(parseScore(y));
-    return scoreText(swap(a)) === b && scoreText(a) !== b;
-  }
+  function miroir(x, y) { return scoreText(swap(parseScore(x))) === scoreText(parseScore(y)); }
   /** {winner:'A'|'B', sc (vu de A), score (texte vu de A), date, coherent} ou null.
    *  sens : false = match arrêté dont on ne sait pas de quel joueur le score est écrit (sc est alors le texte tel quel). */
   function lookup(idx, pa, pb, day) {
