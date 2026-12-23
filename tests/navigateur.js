@@ -244,7 +244,11 @@ const APERCU = '#bk-modal form[data-form=import-tableur]';
 scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu de MatchUp', async ({ page, monde }) => {
   await ouvrir(page);
   await voir(page, 'Essai gratuit : 0/20 paris', '#bk-sync');
-  await voir(page, 'Tes 20 premiers paris sont offerts, sans inscription.', '#v-dash');
+  // La promesse est écrite en haut de la page : ses nombres sont ceux des réglages (js/config.js).
+  const promesse = await page.evaluate(() => [BK.CONF.ESSAI, BK.CONF.PRIX, BK.CONF.PRIX_AN].map(String).map(x => x.replace(/\s/g, ' ')));
+  const tete = (await texte(page, '.bk-head')).replace(/\s+/g, ' ');
+  assert.ok(tete.includes(promesse[0] + ' paris offerts · sans inscription'), tete);
+  assert.ok(tete.includes('Puis ' + promesse[1] + ' sans engagement, ou ' + promesse[2]), tete);
   await capture(page, '01-accueil-visiteur');
   await bankrollDeDepart(page, 500);
   await onglet(page, 'add');
@@ -2700,6 +2704,9 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
       '  · ' + k + '\n      (' + ou.length + ' écran(s), dont : ' + ou.slice(0, 3).join(' ; ') + ')').join('\n'));
   }
 });
+
+/* ── Accueil du visiteur : le ticket rapide en exemple ──────────────────── */
+require('./navigateur-accueil')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, seConnecter, deborde });
 
 /* ── Calculateur, black list, stratégies, journal, profil ───────────────── */
 require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, deborde });

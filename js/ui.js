@@ -209,16 +209,26 @@
     onboard();
   }
 
+  /** Avec combien il a commencé, personne ne l'a dit : ni bankroll de départ, ni dépôt noté. */
+  function sansDepart() {
+    var S = BK.Store;
+    return !(S.state.settings.initialBankroll > 0) && !S.multi() && !S.state.mvts.some(function (m) { return m.type === 'depot'; });
+  }
+  var PLUS_TARD = 'bk_depart_plus_tard';
+  function plusTard() { try { return !!localStorage.getItem(PLUS_TARD); } catch (_) { return false; } }
+  function departPlusTard() { try { localStorage.setItem(PLUS_TARD, '1'); } catch (_) { /* redemandée la prochaine fois */ } $('bk-onboard').innerHTML = ''; dash(); }
+  /** La bankroll de départ, demandée sur l'accueil : avant le premier pari, et encore après s'il a été noté sans elle. */
   function onboard() {
     var z = $('bk-onboard'); if (!z) return;
-    var S = BK.Store, s = S.state.settings;
-    if (!writable() || s.initialized || S.state.bets.length || attendCompte()) { z.innerHTML = ''; return; }
-    if (z.querySelector('form[data-form=onboard]')) return;   // ne pas effacer une saisie en cours
-    z.innerHTML = '<form class="onboard" data-form="onboard">' +
-      '<div class="onb-h"><span class="onb-n" aria-hidden="true">1</span><div><b>Pour commencer : combien as-tu sur tes comptes de paris ?</b>' +
-      '<span class="hint">C\'est ta bankroll de départ : elle sert à suivre ta progression et le % misé à chaque pari. Tu pourras la changer dans Réglages.</span></div></div>' +
+    var n = BK.Store.state.bets.length, un = BK.Store.state.settings.unitValue, cas = n ? 'apres' : 'avant', f = z.querySelector('form[data-form=onboard]');
+    if (!writable() || !sansDepart() || attendCompte() || (n && plusTard())) { z.innerHTML = ''; return; }
+    // Ne pas effacer une saisie en cours.
+    if (f && (f.dataset.cas === cas || f.elements.initialBankroll.value || f.elements.unitValue.value)) return;
+    z.innerHTML = '<form class="onboard" data-form="onboard" data-cas="' + cas + '">' +
+      '<div class="onb-h"><span class="onb-n" aria-hidden="true">' + (n ? ico('wallet') : '1') + '</span><div><b>' + (n ? 'Combien avais-tu sur tes comptes avant ton premier pari ?' : 'Pour commencer : combien as-tu sur tes comptes de paris ?') + '</b>' +
+      '<span class="hint">' + (n ? 'Ta bankroll de départ : sans elle, ni progression, ni % misé. <button type="button" class="lnk muted" data-act="depart-non">Plus tard</button>' : 'Ta bankroll de départ mesure ta progression et le % misé. Modifiable dans Réglages.') + '</span></div></div>' +
       '<div class="onb-row"><label class="f"><span>Bankroll de départ</span><input name="initialBankroll" inputmode="decimal" placeholder="500"></label>' +
-      '<label class="f"><span>1 unité =</span><input name="unitValue" inputmode="decimal" placeholder="10"></label>' +
+      '<label class="f"><span>1 unité =</span><input name="unitValue" inputmode="decimal" placeholder="' + esc(un > 0 ? String(un).replace('.', ',') : '10') + '"></label>' +
       '<button class="btn btn-primary" type="submit">Valider</button></div></form>';
   }
 
@@ -440,15 +450,17 @@
 
     if (attendCompte()) { z.innerHTML = attente(); return; }
     if (!St.state.bets.length && writable()) {
-      var e0 = BK.Store.essai();
-      z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
+      var importer = '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p>';
+      // Un visiteur : ce que l'outil lui apprendra. L'accroche, au-dessus, montre déjà comment ajouter un pari.
+      if (!caps().acces) z.innerHTML = alerts(gTous) + BK.Vitrine.apprend() + BK.Vitrine.matchup() + importer + raccourcis();
+      else z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
         '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en une phrase, en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
-          : 'Ajoute ton premier pari en une phrase (« Sinner bat Ruud, 20\u00a0€ à 1,85 »), en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
+          : 'Ajoute ton premier pari en une phrase (« Sinner bat Ruud, 20\u00a0€ à 1,85 »), en photo de ton ticket ou à la main, tous sports.') + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
-        '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p></div>' + raccourcis() +
-        // Soldes notés avant le premier pari : la carte reste là (pas l'invitation).
-        (BK.Soldes && St.vraisMvts(St.state.mvts).length ? BK.Soldes.carte(St.vue('*')) : '');
+        importer + '</div>' + raccourcis();
+      // Soldes notés avant le premier pari : la carte reste là (pas l'invitation).
+      if (BK.Soldes && St.vraisMvts(St.state.mvts).length) z.insertAdjacentHTML('beforeend', BK.Soldes.carte(St.vue('*')));
       return;
     }
 
@@ -482,7 +494,7 @@
       '<section class="hero' + (partage ? ' sh' : '') + '" aria-label="Ta bankroll">' +
       '<div class="hero-main"><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div>' +
       '<div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
-      '<div class="hero-s"><span>Départ ' + money(g.initial, 0) + (Math.abs(g.flux) >= 0.005 ? ' · ' + (g.flux > 0 ? 'apports' : 'retraits') + ' ' + smoney(g.flux, 0) : '') + '</span>' +
+      '<div class="hero-s"><span>' + (sansDepart() && plusTard() && writable() ? '<button type="button" class="lnk" data-act="go" data-view="set">Indique ta bankroll de départ</button>' : 'Départ ' + money(g.initial, 0)) + (Math.abs(g.flux) >= 0.005 ? ' · ' + (g.flux > 0 ? 'apports' : 'retraits') + ' ' + smoney(g.flux, 0) : '') + '</span>' +
       '<span class="hero-d ' + U.cls(g.profit) + '">' + ico(g.profit < -0.004 ? 'trend-down' : 'trend') + smoney(g.profit) + (g.growth != null ? ' · ' + U.pct(g.growth) : '') + '</span></div></div>' +
       (courbe ? '<div class="hero-p"><div class="hero-pc" role="group" aria-label="Période de la courbe">' + COURBE.map(function (c) {
         return '<button type="button" data-act="courbe" data-v="' + c[0] + '" aria-pressed="' + (c === cp) + '" aria-label="' + c[2] + '">' + c[1] + '</button>';
@@ -1606,7 +1618,7 @@
     feuille: feuille, fermerFeuille: fermerFeuille, splitTable: splitTable, courbeGain: courbeGain, kpi: kpi, discCard: discCard, setCourbe: setCourbe,
     choixAna: choixAna, setAnaFiltre: setAnaFiltre, anaReset: anaReset, vueAna: vueAna, histTag: histTag, listeFiltree: function () { return dernier; }, histExport: histExport,
     toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
-    syncBar: syncBar, attendCompte: attendCompte, gate: gate, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
+    syncBar: syncBar, attendCompte: attendCompte, gate: gate, departPlusTard: departPlusTard, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
     favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab, setMuFam: setMuFam,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,

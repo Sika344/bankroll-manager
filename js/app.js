@@ -70,6 +70,7 @@
     // aux chiffres (sur téléphone elle occupait le premier écran).
     // Un compte qui a l'accès (abonné, Premium) n'a pas besoin de l'accroche non plus.
     document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces || !!UI.attendCompte());
+    document.documentElement.classList.remove('bk-connu');   // js/avant.js : masquée d'avance, le temps de savoir
     UI.acct(); UI.syncBar(); UI.gate(); renderView();
   }
   /** Redessine à la prochaine image, jamais sous un appui en cours. */
@@ -373,6 +374,14 @@
         case 'relire': reprendre(); break;
         case 'demo': S.startDemo(BK.Demo.build()); go('dash'); window.scrollTo({ top: 0 }); break;
         case 'demo-stop': S.stopDemo(); go('dash'); break;
+        // Le ticket rapide montré sur l'accueil (js/vitrine.js) : son exemple dans le vrai champ, ou le champ vide.
+        case 'vitrine': {
+          var ex = b.dataset.phrase ? BK.Vitrine.phrase() : '';
+          go('add'); window.scrollTo(0, 0); BK.Express.essayer(ex);
+          break;
+        }
+        case 'vit-voir': BK.Vitrine.voir(+b.dataset.i); break;
+        case 'depart-non': UI.departPlusTard(); break;
         case 'settle': {
           var st = b.dataset.st;
           S.updateBet(b.dataset.id, { status: st }, { manual: true });
@@ -515,7 +524,8 @@
       if (f.dataset.form === 'onboard') {
         var ini = U.num(val('initialBankroll'));
         if (!(ini > 0)) { UI.toast('Indique ta bankroll de départ', 'err'); return; }
-        S.saveSettings({ initialBankroll: ini, unitValue: U.num(val('unitValue')) || 0 });
+        var un = U.num(val('unitValue'));   // laissée vide, l'unité déjà réglée reste
+        S.saveSettings(un > 0 ? { initialBankroll: ini, unitValue: un } : { initialBankroll: ini });
         UI.toast('Bankroll enregistrée ✓', 'ok');
       } else if (f.dataset.form === 'bankroll') {
         // Unité en % : sa valeur du jour est gardée aussi (mode potes, et retour à une somme fixe).

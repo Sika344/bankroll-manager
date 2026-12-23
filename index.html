@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#07070a">
 <meta name="color-scheme" content="dark">
 <title>Bankroll Manager</title>
-<meta name="description" content="Suivi de bankroll paris sportifs : ajoute tes paris en photo de ton ticket ou à la main, suis ton yield. 20 paris offerts, puis 5 €/mois sans engagement ou 39 €/an. Inclus dans MatchUp Premium.">
+<meta name="description" content="Suivi de bankroll paris sportifs : écris ton pari en une phrase ou prends ton ticket en photo, suis ton yield. 20 paris offerts, puis 5 €/mois sans engagement ou 39 €/an. Inclus dans MatchUp Premium.">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -28,7 +28,8 @@
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=20261223d">
+<script src="js/avant.js?v=20261223e"></script>
+<link rel="stylesheet" href="css/style.css?v=20261223e">
 </head>
 <body>
 <svg class="bk-sprite" aria-hidden="true" focusable="false">
@@ -100,11 +101,38 @@
   <header class="bk-head">
     <div class="badge-top"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg>20 paris offerts <em>· sans inscription</em></div>
     <h1>Tes paris, ta bankroll, <span class="grad">tes vrais chiffres.</span></h1>
-    <p class="sub">Ajoute un pari en quelques secondes : écris-le ou dicte-le en une phrase, prends ton ticket en photo, ou remplis-le à la main. Tous les sports, les paris sur les joueurs aussi. Ta bankroll, ton yield et ce qui marche vraiment pour toi, d'un coup d'œil.</p>
+    <p class="sub">Écris ton pari, dicte-le ou prends ton ticket en photo. Ta bankroll, ton yield et ce qui marche vraiment pour toi, d'un coup d'œil.</p>
+    <!-- Bloc fabriqué par « node tests/vitrine.js » avec le vrai moteur de lecture ; animé par js/vitrine.js. -->
+    <section class="card xp vit" id="bk-vitrine" aria-label="Le ticket rapide, en exemple"><!-- vitrine -->
+    <div class="card-h"><h3><svg class="i" aria-hidden="true"><use href="#i-zap"/></svg>Tu écris, le ticket se remplit</h3><span class="chip">Exemple</span></div>
+    <button type="button" class="xp-in vit-p" data-act="vitrine" data-phrase="1"><span class="vh">Ouvrir cet exemple dans le ticket rapide : </span>
+      <span class="vit-t"><span class="vit-z">Sinner bat Ruud, 20 € à 1,85 winamax</span><span class="vit-z">PSG Lyon : Dembélé et Barcola buteurs, 10 € à 6 betclic</span><span class="vit-z">Alcaraz bat Zverev et Lakers bat Boston, 5 € à 2,60 unibet</span><span data-v="t">Sinner bat Ruud, 20 € à 1,85 winamax</span></span><span class="xp-b xp-mic"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></span>
+    </button>
+    <p class="vh">Tu écris « Sinner bat Ruud, 20 € à 1,85 winamax » : le site trouve le match, ton choix, la cote, la mise, le site de paris et le gain potentiel. Pareil pour un buteur ou un combiné.</p>
+    <div class="vit-l" aria-hidden="true">
+      <div class="vit-e on" data-t="Sinner bat Ruud, 20 € à 1,85 winamax">
+        <div class="xp-l" data-p="14"><span class="flag">🎾</span><span class="xp-m"><b>Jannik Sinner</b><small>Jannik Sinner – Casper Ruud</small></span></div>
+        <div class="vit-m" data-p="17"><b><svg class="i" aria-hidden="true"><use href="#i-tennis"/></svg>Avec MatchUp Premium</b><small>Court rapide · Elo +180 · forme 78 % / 64 %</small></div>
+        <dl class="vit-g"><div><dt>Cote</dt><dd data-p="28">1,85</dd></div><div><dt>Mise</dt><dd data-p="19">20 €</dd></div><div><dt>Site</dt><dd data-p="33">Winamax</dd></div><div><dt>Gain potentiel</dt><dd data-p="28">37,00 €</dd></div></dl>
+      </div>
+      <div class="vit-e" data-t="PSG Lyon : Dembélé et Barcola buteurs, 10 € à 6 betclic">
+        <div class="xp-l" data-p="36"><span class="flag">⚽</span><span class="xp-m"><b>Ousmane Dembélé buteur</b><small>Paris Saint-Germain – Lyon</small></span></div>
+        <div class="xp-l" data-p="36"><span class="flag">⚽</span><span class="xp-m"><b>Bradley Barcola buteur</b><small>Paris Saint-Germain – Lyon</small></span></div>
+        <dl class="vit-g"><div><dt>Cote</dt><dd data-p="47">6,00</dd></div><div><dt>Mise</dt><dd data-p="43">10 €</dd></div><div><dt>Site</dt><dd data-p="55">Betclic</dd></div><div><dt>Gain potentiel</dt><dd data-p="47">60,00 €</dd></div></dl>
+      </div>
+      <div class="vit-e" data-t="Alcaraz bat Zverev et Lakers bat Boston, 5 € à 2,60 unibet">
+        <div class="xp-l" data-p="16"><span class="flag">🎾</span><span class="xp-m"><b>Carlos Alcaraz</b><small>Carlos Alcaraz – Alexander Zverev</small></span></div>
+        <div class="xp-l" data-p="37"><span class="flag">🏀</span><span class="xp-m"><b>Los Angeles Lakers</b><small>Los Angeles Lakers – Boston Celtics</small></span></div>
+        <dl class="vit-g"><div><dt>Cote</dt><dd data-p="50">2,60</dd></div><div><dt>Mise</dt><dd data-p="42">5 €</dd></div><div><dt>Site</dt><dd data-p="58">Unibet</dd></div><div><dt>Gain potentiel</dt><dd data-p="50">13,00 €</dd></div></dl>
+      </div>
+    </div>
+    <div class="vit-f"><button type="button" class="btn btn-primary" data-act="vitrine">Essaie avec ton pari</button><span class="vit-d" role="group" aria-label="Exemples"><button type="button" data-act="vit-voir" data-i="0" aria-pressed="true" aria-label="Exemple 1 : tennis"></button><button type="button" data-act="vit-voir" data-i="1" aria-pressed="false" aria-label="Exemple 2 : buteurs"></button><button type="button" data-act="vit-voir" data-i="2" aria-pressed="false" aria-label="Exemple 3 : combiné"></button></span></div>
+  <!-- /vitrine --></section>
     <ul class="head-pts">
-      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Football, tennis, basket, rugby…</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tous les sports, les paris sur les joueurs aussi</li>
       <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Réglé en un geste, au score</li>
       <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Puis 5&nbsp;€/mois sans engagement, ou 39&nbsp;€/an</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Inclus avec MatchUp Premium</li>
     </ul>
     <div id="bk-sync" aria-live="polite"></div>
   </header>
@@ -149,39 +177,40 @@
 <script src="https://matchup-tennis.fr/horaire.js"></script>
 <script src="https://matchup-tennis.fr/drapeaux.js"></script>
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/config.js?v=20261223d"></script>
-<script src="js/core.js?v=20261223d"></script>
-<script src="js/sports.js?v=20261223d"></script>
-<script src="js/markets.js?v=20261223d"></script>
-<script src="js/tournois.js?v=20261223d"></script>
-<script src="js/settle.js?v=20261223d"></script>
-<script src="js/stats.js?v=20261223d"></script>
-<script src="js/mu.js?v=20261223d"></script>
-<script src="js/passes.js?v=20261223d"></script>
-<script src="js/prog.js?v=20261223d"></script>
-<script src="js/auth.js?v=20261223d"></script>
-<script src="js/store.js?v=20261223d"></script>
-<script src="js/form.js?v=20261223d"></script>
-<script src="js/ui.js?v=20261223d"></script>
-<script src="js/score.js?v=20261223d"></script>
-<script src="js/bilan.js?v=20261223d"></script>
-<script src="js/soldes.js?v=20261223d"></script>
-<script src="js/regles.js?v=20261223d"></script>
-<script src="js/outils.js?v=20261223d"></script>
-<script src="js/fiche.js?v=20261223d"></script>
-<script src="js/profil.js?v=20261223d"></script>
-<script src="js/pdf.js?v=20261223d"></script>
-<script src="js/rapport.js?v=20261223d"></script>
-<script src="js/noms.js?v=20261223d"></script>
-<script src="js/phrase.js?v=20261223d"></script>
-<script src="js/express.js?v=20261223d"></script>
-<script src="js/add.js?v=20261223d"></script>
-<script src="js/demo.js?v=20261223d"></script>
-<script src="js/ocr.js?v=20261223d"></script>
-<script src="js/import.js?v=20261223d"></script>
-<script src="js/pwa.js?v=20261223d"></script>
-<script src="js/potes-exemple.js?v=20261223d"></script>
-<script src="js/potes.js?v=20261223d"></script>
-<script src="js/app.js?v=20261223d"></script>
+<script src="js/config.js?v=20261223e"></script>
+<script src="js/core.js?v=20261223e"></script>
+<script src="js/sports.js?v=20261223e"></script>
+<script src="js/markets.js?v=20261223e"></script>
+<script src="js/tournois.js?v=20261223e"></script>
+<script src="js/settle.js?v=20261223e"></script>
+<script src="js/stats.js?v=20261223e"></script>
+<script src="js/mu.js?v=20261223e"></script>
+<script src="js/passes.js?v=20261223e"></script>
+<script src="js/prog.js?v=20261223e"></script>
+<script src="js/auth.js?v=20261223e"></script>
+<script src="js/store.js?v=20261223e"></script>
+<script src="js/form.js?v=20261223e"></script>
+<script src="js/ui.js?v=20261223e"></script>
+<script src="js/score.js?v=20261223e"></script>
+<script src="js/bilan.js?v=20261223e"></script>
+<script src="js/soldes.js?v=20261223e"></script>
+<script src="js/regles.js?v=20261223e"></script>
+<script src="js/outils.js?v=20261223e"></script>
+<script src="js/fiche.js?v=20261223e"></script>
+<script src="js/profil.js?v=20261223e"></script>
+<script src="js/pdf.js?v=20261223e"></script>
+<script src="js/rapport.js?v=20261223e"></script>
+<script src="js/noms.js?v=20261223e"></script>
+<script src="js/phrase.js?v=20261223e"></script>
+<script src="js/express.js?v=20261223e"></script>
+<script src="js/add.js?v=20261223e"></script>
+<script src="js/demo.js?v=20261223e"></script>
+<script src="js/ocr.js?v=20261223e"></script>
+<script src="js/import.js?v=20261223e"></script>
+<script src="js/vitrine.js?v=20261223e"></script>
+<script src="js/pwa.js?v=20261223e"></script>
+<script src="js/potes-exemple.js?v=20261223e"></script>
+<script src="js/potes.js?v=20261223e"></script>
+<script src="js/app.js?v=20261223e"></script>
 </body>
 </html>

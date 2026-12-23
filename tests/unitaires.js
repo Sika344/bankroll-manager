@@ -2836,6 +2836,46 @@ essai('phrase : un match déjà joué se retrouve à un jour près, « samedi »
   eq([vu('Martin, 20 € à 1,85, gagné').slice(0, 2), vu('Martin gagne, 20 € à 1,85').slice(0, 2)], [['Victor Durand', j(-1)], ['Paolo Rossi', auj]]);
 });
 
+/* ── Accueil du visiteur ─────────────────────────────────────────────────── */
+essai('accueil : le ticket en exemple, écrit dans la page, est bien ce que le site lit', () => {
+  const V = require('./vitrine.js'), { BK } = site();
+  V.EXEMPLES.forEach(x => {
+    const e = V.etapes(BK, x.t);
+    eq(e.manque, [], x.t + ' : rien ne manque');
+    const morceaux = [...Array(e.lignes).keys()].map(i => 'l' + i).concat('cote', 'mise', 'livre', 'gain');
+    morceaux.forEach(k => assert.ok(e.fin[k] && e.des[k] > 0 && e.des[k] <= x.t.length, x.t + ' : ' + k));
+  });
+  assert.equal(V.dansLaPage().bloc, V.html(BK), 'index.html n\'est plus à jour : node tests/vitrine.js');
+});
+
+essai('accueil : l\'accroche est masquée d\'avance pour qui a des paris, un compte, ou arrive sur un autre onglet ; pas pour un visiteur', () => {
+  const code = fs.readFileSync(path.join(JS, 'avant.js'), 'utf8');
+  /** Ce que js/avant.js met sur <html> avec ce stockage et cette adresse. */
+  const masque = (ls, hash) => {
+    const de = { className: '' }, f = { location: { hash: hash || '' }, document: { documentElement: de } };
+    f.window = f;
+    f.localStorage = ls || { getItem() { throw new Error('stockage fermé'); } };
+    vm.runInNewContext(code, f);
+    return de.className.trim() === 'bk-connu';
+  };
+  const de = m => ({ getItem: k => (m.has(k) ? m.get(k) : null) }), { BK, ls } = site();
+  BK.Store.boot(null);
+  eq([masque(de(ls)), masque(de(ls), '#dash'), masque(de(ls), '#ana'), masque(de(ls), '#potes')], [false, false, true, true]);
+  BK.Store.saveSettings({ initialBankroll: 500 });
+  assert.equal(masque(de(ls)), false, 'une bankroll de départ, aucun pari : toujours un visiteur');
+  remplir(BK, 1);
+  assert.equal(masque(de(ls)), true, 'un pari enregistré par le magasin');
+  BK.Store.deleteBet(BK.Store.state.bets[0].id);
+  assert.equal(masque(de(ls)), false, 'plus aucun pari');
+  // Un compte : la dernière copie du compte et la session du site, sous les noms qu'ils ont vraiment.
+  const cles = new Map([['bk_last_cloud_v2', '{"uid":"u1"}']]);
+  assert.equal(masque(de(cles)), false, 'déconnecté');
+  cles.set(BK.CONF.SESSION_KEY, '{}');
+  assert.equal(masque(de(cles)), true, 'connecté');
+  assert.ok(fs.readFileSync(path.join(JS, 'store.js'), 'utf8').includes("writeLS('bk_last_cloud_v2'"));
+  assert.equal(masque(null), false, 'stockage fermé : la page s\'affiche');
+});
+
 (async () => {
   let ok = 0;
   const ko = [];

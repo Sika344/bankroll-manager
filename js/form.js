@@ -601,7 +601,6 @@
         warn += R.alertes({ id: d.id, fini: fini, betDate: F('betDate') && F('betDate').value, selections: d.selections, stake: stake, totalOdds: tot, isLive: !!(F('isLive') && F('isLive').checked), isFreebet: !!fbOn, tags: d.tags,
           bankroll: bk, attente: vb.bets.reduce(function (a, b) { return b.status === 'pending' ? a + BK.Stats.realStake(b) : a; }, 0) });
       }
-      if (!(bk > 0) && !settings.initialized) warn += '<div class="hintline">Renseigne ta bankroll de départ dans Réglages pour voir le % engagé.</div>';
       z.innerHTML = (parts.length ? (stake > 0 && fbOn ? '' : '= ') + parts.join(' · ') : '') + warn;
       d.selections.forEach(function (s, i) {
         var row = el.querySelector('.leg[data-i="' + i + '"]');

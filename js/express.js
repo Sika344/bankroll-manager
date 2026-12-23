@@ -732,5 +732,12 @@
     rendre();
   }
 
-  BK.Express = { afficher: afficher, ecrire: function (t) { ecrire(t); rendre(); }, E: E };
+  /** Depuis l'accueil : un exemple écrit dans le champ, ou le champ vide prêt à écrire. Une phrase déjà commencée reste. */
+  function essayer(t) {
+    if (!E.root || E.root.parentNode.hidden) return;
+    if (t && !E.t.trim()) { ecrire(t); rendre(); }
+    if (!t) champ().focus({ preventScroll: true });
+  }
+
+  BK.Express = { afficher: afficher, ecrire: function (t) { ecrire(t); rendre(); }, essayer: essayer, E: E };
 })(window.BK = window.BK || {});
