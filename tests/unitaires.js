@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'passes', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'passes', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -2607,7 +2607,7 @@ essai('MatchUp : le tour se lit dans le tour, pas dans le nom du tournoi (« …
   eq(BK.Stats.key({ selections: [{ mu: { full: true, round: 'Demi-finale', roundGroup: 'Qualifications' }, mk: { type: 'winner', side: 'A' } }] }, 'muRound'), 'Demies');
 });
 
-essai('score : sets courts des Next Gen Finals ; forfait et « pas joué » ; un abandon se lit pareil des deux côtés', () => {
+essai('score : sets courts des Next Gen Finals ; forfait et « pas joué » ; de quel joueur un abandon est écrit', () => {
   const { BK } = site(), SE = BK.Settle, p = SE.parseScore, e = (mk, t) => SE.evaluate(mk, p(t)), A = { type: 'winner', side: 'A' };
   eq(['4-3(5) 4-2 3-4(3) 4-1', '4-1 4-2 4-3(8)', '3-4(3) 4-1 2-4 4-3(4) 4-2'].map(t => p(t).complete), [true, true, true]);
   // Quatre jeux ailleurs que dans ce tournoi : un match arrêté, jamais un score fini.
@@ -2616,9 +2616,198 @@ essai('score : sets courts des Next Gen Finals ; forfait et « pas joué » ; un
   // Personne n'a joué : « 0-0 W/O », « n/p », « def. » seul.
   eq(['0-0 W/O', 'n/p', 'def.', 'W/O'].map(t => [p(t).wo, p(t).def, p(t).sets.length, SE.scoreText(p(t))]), Array(4).fill([true, false, 0, 'forfait']));
   eq(['6-1 6-7(3) def.', '6-3 4-1 ret.'].map(t => SE.scoreText(p(t))), ['6-1 6-7 disq.', '6-3 4-1 ab.']);
-  // Le même texte chez les deux joueurs, sans dire qui menait : jamais retourné, qu'il soit lu chez l'un ou chez l'autre.
-  const l = (a, b, H) => { const x = SE.lookup(SE.index(H), a, b, '2026-12-20'); return [x.winner, x.score]; }, r = (n, g) => ['20261220', n, 'Lyon', 'C', '6-3 1-4 ret.', 'QF', g];
-  eq([l('Un', 'Deux', { Un: [r('Deux', 1)] }), l('Un', 'Deux', { Deux: [r('Un', 0)] }), l('Deux', 'Un', { Un: [r('Deux', 1)] })], [['A', '6-3 1-4 ab.'], ['A', '6-3 1-4 ab.'], ['B', '6-3 1-4 ab.']]);
+  // Le même texte chez les deux joueurs. « ret. » : écrit du côté de celui qui passe, qu'il soit lu chez l'un ou chez l'autre.
+  const l = (a, b, H) => { const x = SE.lookup(SE.index(H), a, b, '2026-12-20'); return [x.winner, x.score, x.sens]; }, r = (n, g, t) => ['20261220', n, 'Lyon', 'C', t || '6-3 1-4 ret.', 'QF', g];
+  eq([l('Un', 'Deux', { Un: [r('Deux', 1)] }), l('Un', 'Deux', { Deux: [r('Un', 0)] }), l('Deux', 'Un', { Un: [r('Deux', 1)] })], [['A', '6-3 1-4 ab.', true], ['A', '6-3 1-4 ab.', true], ['B', '3-6 4-1 ab.', true]]);
+  // « RET » : du côté du premier joueur de l'affiche, que rien ne dit. Tel quel, et on le sait.
+  const R = '6-3 1-4 RET';
+  eq([l('Un', 'Deux', { Un: [r('Deux', 1, R)], Deux: [r('Un', 0, R)] }), l('Deux', 'Un', { Un: [r('Deux', 1, R)] })], [['A', '6-3 1-4 ab.', false], ['B', '6-3 1-4 ab.', false]]);
+  // Chacun son côté : les deux lignes se répondent, il n'y a plus de doute.
+  eq([l('Un', 'Deux', { Un: [r('Deux', 1, R)], Deux: [r('Un', 0, '3-6 4-1 RET')] }), l('Deux', 'Un', { Un: [r('Deux', 1, R)], Deux: [r('Un', 0, '3-6 4-1 RET')] })], [['A', '6-3 1-4 ab.', true], ['B', '3-6 4-1 ab.', true]]);
+  // Un score fini, lui, est toujours écrit du côté du joueur de la ligne.
+  eq(l('Deux', 'Un', { Un: [r('Deux', 1, '6-3 6-4')] }), ['B', '3-6 4-6', true]);
+});
+
+essai('abandon : la règle de chaque bookmaker, marché par marché ; ce qui est joué ou certain compte, le reste est remboursé', () => {
+  const { BK } = site(), SE = BK.Settle, AB = BK.Abandon;
+  /** Le pari après « score » (vu de A), A passe sauf dit autrement. */
+  const j = (book, mk, score, o) => {
+    o = o || {};
+    const x = AB.juger(mk, { sc: SE.parseScore(score), winner: o.passe || 'A', sens: o.sens }, Object.assign({ book, niveau: 'haut' }, o));
+    return x && (x.res || x.manque);
+  };
+  const A = { type: 'winner', side: 'A' }, B = { type: 'winner', side: 'B' }, un = '6-3 4-1 ret.', zero = '3-1 ret.';
+  // Le vainqueur : remboursé presque partout, quel que soit le moment, et quel que soit celui qui s'arrête.
+  for (const b of ['Betclic', 'Unibet', 'ParionsSport', 'PMU', 'Netbet', 'Vbet', 'Olybet', 'France Pari', 'Stake', 'Bwin', 'ZEbet', 'Autre', '', undefined]) {
+    eq([j(b, A, un), j(b, B, un), j(b, A, zero)], ['void', 'void', 'void'], String(b));
+  }
+  // Winamax : gagnant si ton joueur passe après le 1er set. Avant le match, circuits ATP et WTA.
+  eq([j('Winamax', A, un), j('Winamax', B, un), j('Winamax', A, zero), j('Winamax', A, '3-6 0-2 ret.'), j('Winamax', A, '6-3 4-1 disq.')], ['won', 'void', 'void', 'won', 'won']);
+  eq([j('Winamax', A, un, { live: true }), j('Winamax', A, un, { niveau: 'bas' }), j('Winamax', A, un, { niveau: null }), j('Winamax', B, un, { niveau: null }), j('Winamax', A, 'ret.')], ['void', 'void', 'garantie', 'void', 'score']);
+  // bet365 : dès que ton joueur passe, avant le match. Pinnacle : un set terminé, et le pari compte dans les deux sens.
+  eq([j('Bet365', A, zero), j('Bet365', B, zero), j('Bet365', A, zero, { live: true }), j('Bet365', A, un, { niveau: 'bas' })], ['won', 'void', 'void', 'void']);
+  eq([j('Pinnacle', A, un), j('Pinnacle', B, un), j('Pinnacle', A, zero), j('Pinnacle', { type: 'games_ou', ou: 'over', line: 8.5 }, un), j('Pinnacle', { type: 'set1', side: 'A' }, un)], ['won', 'lost', 'void', 'void', 'won']);
+  // « Vainqueur (assurance abandon) » : celui qui passe gagne, tout de suite.
+  eq([j('Vbet', { type: 'winner', side: 'A', assur: true }, zero), j('Vbet', { type: 'winner', side: 'B', assur: true }, zero)], ['won', 'lost']);
+  // 1er set terminé : le pari dessus compte partout. « 6-4 ret. » : arrêté entre deux sets.
+  for (const b of ['Winamax', 'Betclic', 'Unibet', 'Pinnacle', 'Bwin']) eq([j(b, { type: 'set1', side: 'A' }, un), j(b, { type: 'set1', side: 'B' }, un), j(b, { type: 'set1', side: 'A' }, zero), j(b, { type: 'set1', side: 'B' }, '6-4 ret.')], ['won', 'lost', 'void', 'lost'], b);
+  // Total de jeux : 14 joués à 6-3 4-1.
+  const jeux = (ou, line) => ({ type: 'games_ou', ou, line });
+  eq([13.5, 14, 14.5, 13.25, 13.75].map(l => j('Unibet', jeux('over', l), un)), ['won', 'void', 'void', 'won', 'void']);
+  eq([j('Unibet', jeux('under', 13.5), un), j('Unibet', jeux('under', 22.5), un)], ['lost', 'void']);
+  // Betclic, bet365 : aussi ce qui allait forcément arriver. À 6-4 4-4, le match finit au plus tôt à 6-4 6-4 : 20 jeux.
+  eq([j('Betclic', jeux('over', 19.5), '6-4 4-4 ret.'), j('Bet365', jeux('under', 19.5), '6-4 4-4 ret.'), j('Unibet', jeux('over', 19.5), '6-4 4-4 ret.'), j('Betclic', jeux('over', 20.5), '6-4 4-4 ret.')], ['won', 'lost', 'void', 'void']);
+  const min = (t, n) => AB._jeuxMin(AB._lire(SE.parseScore(t)), n);
+  // 6-3 4-1 : 2 jeux de plus et c'est fini. 3-6 4-1 : au plus court, l'autre gagne ce set 6-4. 5-6 : 5-7, puis 6-0.
+  eq([min('6-3 4-1 ret.', 2), min('3-6 4-1 ret.', 2), min('6-3 5-6 ret.', 2), min('5-6 ret.', 2), min('6-6 ret.', 2), min('0-0 ret.', 2), min('0-0 ret.', 3), min('6-4 4-4 ret.', 3), min('6-4 3-6 ret.', 2)], [16, 19, 22, 18, 19, 12, 18, 26, 25]);
+  // Nombre de sets : certain à un set partout (« plus de 2,5 »), sauf NetBet (sets terminés) et Vbet (remboursé).
+  const sets = (ou, line) => ({ type: 'sets_ou', ou, line }), egal = '6-3 4-6 1-0 ret.';
+  eq(['Winamax', 'Betclic', 'Unibet', 'Bwin', 'Netbet', 'Vbet'].map(b => j(b, sets('over', 2.5), egal)), ['won', 'won', 'won', 'won', 'void', 'void']);
+  eq([j('Unibet', sets('under', 2.5), egal), j('Unibet', sets('over', 2.5), un), j('Unibet', sets('under', 2.5), un)], ['lost', 'void', 'void']);
+  // En trois sets gagnants : trois sets sont toujours certains, quatre à un set partout, cinq à deux sets partout.
+  eq([j('Unibet', sets('over', 2.5), un, { cinq: true }), j('Unibet', sets('over', 3.5), un), j('Unibet', sets('over', 3.5), egal), j('Unibet', sets('over', 4.5), egal), j('Unibet', sets('over', 4.5), '6-3 4-6 6-4 2-6 1-0 ret.')], ['won', 'void', 'won', 'void', 'won']);
+  // Handicap de sets, « gagne au moins un set », tie-break.
+  const hs = (side, line) => ({ type: 'sets_hcp', side, line }), s1 = side => ({ type: 'win_a_set', side });
+  eq([j('Unibet', hs('A', 1.5), un), j('Unibet', hs('B', -1.5), un), j('Unibet', hs('A', -1.5), un), j('Unibet', hs('B', 1.5), un), j('Unibet', hs('B', 1.5), egal), j('Unibet', hs('A', -1.5), egal)], ['won', 'lost', 'void', 'void', 'won', 'lost']);
+  eq([j('Unibet', s1('A'), un), j('Unibet', s1('B'), un), j('Unibet', s1('B'), egal), j('Unibet', s1('A'), zero)], ['won', 'void', 'won', 'void']);
+  eq([j('Unibet', { type: 'tiebreak', yes: true }, '7-6 2-1 ret.'), j('Unibet', { type: 'tiebreak', yes: false }, '7-6 2-1 ret.'), j('Unibet', { type: 'tiebreak', yes: true }, un), j('Unibet', { type: 'tiebreak', yes: false }, '6-3 6-6 ret.')], ['won', 'lost', 'void', 'void']);
+  // Score exact et handicap de jeux : jamais acquis avant la fin.
+  eq([j('Unibet', { type: 'set_score', side: 'A', score: '2-0' }, un), j('Unibet', { type: 'games_hcp', side: 'A', line: 4.5 }, un), j('Unibet', { type: 'games_hcp', side: 'B', line: -9.5 }, un)], ['void', 'void', 'void']);
+  // Forfait : personne n'a joué, tout est remboursé, marché libre compris. Match fini : rien à juger ici.
+  eq([j('Winamax', A, 'W/O'), j('Pinnacle', B, 'W/O'), j('Unibet', { type: 'other' }, 'W/O'), j('Unibet', jeux('over', 20.5), 'W/O'), j('Vbet', { type: 'winner', side: 'A', assur: true }, 'W/O'), j('Unibet', A, '6-3 6-4')], ['void', 'void', 'void', 'void', 'void', null]);
+  // Marché libre ou incomplet, score absent : on ne devine pas.
+  eq([j('Unibet', { type: 'other' }, un), j('Unibet', { type: 'games_ou', ou: 'over' }, un), j('Unibet', jeux('over', 5.5), 'ret.'), j('Unibet', { type: 'set1', side: 'A' }, 'ret.'), j('Unibet', A, 'ret.')], ['libre', 'libre', 'score', 'score', 'void']);
+  // De quel joueur le score est-il écrit ? Inconnu : on ne règle que ce qui n'en dépend pas.
+  const flou = { sens: false };
+  eq([j('Unibet', A, un, flou), j('Winamax', A, un, flou), j('Unibet', jeux('over', 13.5), un, flou), j('Unibet', sets('over', 2.5), egal, flou), j('Unibet', s1('A'), egal, flou), j('Unibet', { type: 'set1', side: 'A' }, zero, flou)], ['void', 'won', 'won', 'won', 'won', 'void']);
+  eq([j('Unibet', { type: 'set1', side: 'A' }, un, flou), j('Unibet', s1('A'), un, flou), j('Unibet', hs('A', 1.5), un, flou), j('Unibet', hs('A', 1.5), zero, flou)], ['camp', 'camp', 'camp', 'void']);
+  // Next Gen : sets de quatre jeux, trois à gagner. Au moins trois sets y sont certains ; le nombre de jeux, jamais.
+  eq([j('Betclic', jeux('over', 13.5), '4-2 2-1 ret.'), j('Unibet', sets('over', 3.5), '4-2 2-4 1-0 ret.'), j('Unibet', sets('over', 2.5), '4-2 2-1 ret.')], ['void', 'won', 'won']);
+  // Le bookmaker, comme chacun l'écrit.
+  eq(['Winamax 2', 'winamax', 'Parions Sport en ligne', 'PSEL', 'PARIONSSPORT', 'NetBet', 'Pmu', 'bet365', 'Mon buraliste', null].map(b => AB.regleDe(b).nom || ''), ['Winamax', 'Winamax', 'Parions Sport', 'Parions Sport', 'Parions Sport', 'NetBet', 'PMU', 'bet365', '', '']);
+});
+
+essai('abandon : le niveau du tournoi et le format du match, d\'après la photo du match', () => {
+  const { BK } = site(), c = (mu, b, comp) => { const x = BK.Abandon.contexte({ mu: mu, comp: comp || (mu || {}).tournament || '' }, b || {}); return [x.niveau, x.cinq]; };
+  eq([c({ circuit: 'ATP', tier: '250', tournament: 'Brisbane' }), c({ circuit: 'ATP', tier: 'G', tournament: 'Australian Open' }), c({ circuit: 'WTA', tier: 'G', tournament: 'Australian Open' }), c({ circuit: 'ATP', tier: 'G', qualif: true, tournament: 'Australian Open' })], [['haut', false], ['haut', true], ['haut', false], ['haut', false]]);
+  // Challenger, ITF : pas couverts. WTA 125, coupes par équipes : les règles n'en parlent pas.
+  eq([c({ circuit: 'CH', tier: 'C', tournament: 'Lyon' }), c({ circuit: 'ITF', tier: 'ITF', tournament: 'W35 Pune' }), c({ circuit: 'WTA', tier: '125', tournament: 'Limoges' }), c({ circuit: 'WTA', tier: 'BJK', tournament: 'BJK Cup' })], [['bas', false], ['bas', false], [null, false], [null, false]]);
+  const x = BK.Abandon.contexte({ mu: { circuit: 'ATP', tier: '250' } }, { bookmaker: 'Betclic', isLive: true });
+  eq([x.book, x.live], ['Betclic', true]);
+});
+
+essai('abandon : ce que le site en dit — la règle appliquée, ou ce qui manque ; jamais de règle inventée', () => {
+  const { BK } = site(), AB = BK.Abandon;
+  eq(AB.phrase('6-3 4-1 ab.', 'rendu', 'Betclic', 'Faure'), 'Abandon de Faure à 6-3 4-1 : chez Betclic, ce qui n\'était pas encore joué est remboursé.');
+  eq(AB.phrase('6-3 4-1 ab.', 'garantie', 'Winamax'), 'Abandon à 6-3 4-1 : ton joueur passe après le 1er set, la Garantie Abandon de Winamax le paie gagnant.');
+  eq(AB.phrase('6-3 4-1 disq.', 'rendu', 'Bwin', 'Ivanov'), 'Disqualification d\'Ivanov à 6-3 4-1 : ce qui n\'était pas encore joué est remboursé. C\'est la règle la plus courante : celle de Bwin n\'est pas dans nos fiches.');
+  eq([AB.phrase('ab.', 'rendu', 'Autre'), AB.phrase('forfait', 'forfait', 'Bwin')], ['Abandon : ce qui n\'était pas encore joué est remboursé. C\'est la règle la plus courante.', 'Forfait avant le match : le pari est remboursé.']);
+  eq(AB.attente({ score: '6-3 4-1 ab.', manque: 'camp' }), 'Abandon à 6-3 4-1. Le score ne dit pas qui avait gagné le 1er set : règle-le d\'un geste.');
+  eq([AB.attente({ score: '6-3 4-1 ab.', manque: 'garantie' }, true), AB.attente({ score: 'forfait' })], ['Abandon à 6-3 4-1. La garantie de ton bookmaker ne dit pas si elle couvre ce tournoi : regarde ton ticket, tu le régleras d\'un geste.', 'Forfait avant le match. Regarde ton ticket, puis règle-le d\'un geste.']);
+});
+
+essai('abandon : le pari se règle tout seul, seul ou en combiné ; la cote du combiné est recalculée, une cote manquante se déduit ou se demande', async () => {
+  const { BK } = site(), S = BK.Store; await S.boot(null);
+  const SE = BK.Settle, jour = '2026-12-20', now = Date.parse('2026-12-21T10:00:00Z');
+  const H = { atp: SE.index({ Un: [['20261220', 'Deux', 'Brisbane', 'H', '6-3 4-1 ret.', 'QF', 1]], Trois: [['20261220', 'Quatre', 'Brisbane', 'H', '6-4 6-4', 'QF', 1]], Cinq: [['20261220', 'Six', 'Brisbane', 'H', 'W/O', 'QF', 1]] }), wta: null };
+  const mu = (pa, pb) => ({ id: pa, src: 'atp', full: true, circuit: 'ATP', tier: '250', tournament: 'Brisbane', pa, pb, day: jour });
+  const L = (pa, pb, mk, odds) => ({ mu: mu(pa, pb), mk: mk || { type: 'winner', side: 'A' }, odds });
+  const pari = (sels, o) => S.addBet(Object.assign({ stake: 10, bookmaker: 'Betclic', selections: sels }, o));
+  const p = SE.settleBet(pari([L('Un', 'Deux', null, 1.8)]), H, now), s = p.selections[0];
+  eq([p.status, p.autoSettled, p.settledAt, s.result, s.settle.ab, s.settle.book, s.settle.score, s.settle.winner, s.review], ['void', true, '2026-12-20T21:00:00.000Z', 'void', 'rendu', 'Betclic', '6-3 4-1 ab.', 'A', undefined]);
+  eq([SE.settleBet(pari([L('Un', 'Deux', null, 1.8)], { bookmaker: 'Winamax' }), H, now).status, SE.settleBet(pari([L('Un', 'Deux', null, 1.8)], { bookmaker: 'Winamax', isLive: true }), H, now).status], ['won', 'void']);
+  // Une ligne remboursée : le reste du combiné continue, à sa cote.
+  const c = SE.settleBet(pari([L('Un', 'Deux', null, 1.8), L('Trois', 'Quatre', null, 1.5)]), H, now);
+  eq([c.status, c.settledOdds], ['won', 1.5]);
+  // Une seule cote manque : la cote totale la donne (2,7 / 1,8).
+  const d = SE.settleBet(pari([L('Un', 'Deux', null, 1.8), L('Trois', 'Quatre', null, null)], { totalOdds: 2.7 }), H, now);
+  eq([d.status, d.settledOdds], ['won', 1.5]);
+  // Aucune cote de ligne : on ne devine pas. Le pari attend, ses matchs sont faits ; les cotes mises, il se règle.
+  const e = pari([L('Un', 'Deux'), L('Trois', 'Quatre')], { totalOdds: 2.7 }), pe = SE.settleBet(e, H, now);
+  eq([pe.status, pe.selections.map(x => x.result)], [undefined, ['void', 'won']]);
+  S.applyPatches([{ id: e.id, patch: pe }]);
+  eq(SE.finir(S.state.bets, now), []);
+  S.updateBet(e.id, { selections: S.state.bets.find(b => b.id === e.id).selections.map((x, i) => Object.assign({}, x, { odds: [1.8, 1.5][i] })) });
+  eq(SE.finir(S.state.bets, now), [{ id: e.id, patch: { status: 'won', settledOdds: 1.5, settledAt: '2026-12-20T21:00:00.000Z', autoSettled: true } }]);
+  // Cote boostée : elle ne dit rien des lignes. Toutes remboursées : le pari aussi.
+  eq([SE.settleBet(pari([L('Un', 'Deux', null, 1.8), L('Trois', 'Quatre')], { totalOdds: 4, isBoost: true }), H, now).status, SE.settleBet(pari([L('Un', 'Deux'), L('Cinq', 'Six')], { totalOdds: 3 }), H, now).status], [undefined, 'void']);
+  // Ligne asiatique dans un combiné : la moitié de la mise de cette ligne.
+  const ag = (res, tot) => SE.aggregate({ betType: 'combine', totalOdds: tot }, res.map(([result, odds]) => ({ result, odds })));
+  eq([ag([['halfwon', 2], ['won', 1.5]]), ag([['halflost', 2], ['won', 3]]), ag([['halflost', 2], ['won', 1.5]]), ag([['halfwon', null], ['won', 1.5]], 3), ag([['halflost', 2], ['lost', 3]])], [{ status: 'won', odds: 2.25 }, { status: 'won', odds: 1.5 }, null, { status: 'won', odds: 2.25 }, { status: 'lost' }]);
+});
+
+essai('pari corrigé : son résultat suit — autre marché, autre bookmaker, cote ajoutée ; ce qui n\'a pas changé reste, un autre match repart en attente', async () => {
+  const { BK } = site(), S = BK.Store, SE = BK.Settle; await S.boot(null);
+  const t = BK.U.today(), pari = id => S.state.bets.find(b => b.id === id);
+  const ajoute = (sels, o) => S.addBet(Object.assign({ stake: 10, bookmaker: 'Betclic', eventDate: t, betDate: t, selections: sels }, o)).id;
+  const score = (sport, a, b, r) => S.applyUserPatches(SE.byScore(S.state.bets, { sport, a, b, day: t }, r).map(x => ({ id: x.id, patch: x.patch })));
+  /** Ce que fait « Modifier » : tout le pari renvoyé, avec sa correction ; le statut n'est pas touché. */
+  const corrige = (id, lignes, o) => {
+    const b = pari(id);
+    S.updateBet(id, Object.assign({}, b, { selections: b.selections.map((x, i) => Object.assign({}, x, (lignes || [])[i])) }, o), { manual: true });
+    return dit(id);
+  };
+  const dit = id => { const b = pari(id); return [b.status, b.selections.map(x => x.result).join('+'), b.manualLock]; };
+  const T = (mk, o) => Object.assign({ sport: 'Tennis', event: 'Sinner - Ruud', mk, odds: 1.8 }, o), F = (mk, o) => Object.assign({ sport: 'Football', event: 'PSG - OM', mk, odds: 2 }, o);
+  // Le mauvais joueur, puis un tout autre marché, lus dans le même score.
+  const a = ajoute([T({ type: 'winner', side: 'B' })]);
+  score('Tennis', 'Sinner', 'Ruud', SE.lireScore('6-4 7-6', 'Tennis'));
+  eq(dit(a), ['lost', 'lost', false]);
+  eq([corrige(a, [{ mk: { type: 'winner', side: 'A' } }]), corrige(a, [{ mk: { type: 'games_ou', ou: 'over', line: 23.5 } }]), corrige(a, [{ mk: { type: 'games_ou', ou: 'under', line: 23.5 } }])], [['won', 'won', false], ['lost', 'lost', false], ['won', 'won', false]]);
+  // Rien qui compte pour le résultat : note, mise, nom du match mieux écrit au même endroit.
+  const avant = JSON.stringify(pari(a).selections);
+  corrige(a, null, { notes: 'vu en direct', stake: 12 });
+  eq([JSON.stringify(pari(a).selections) === avant, pari(a).status, pari(a).stake, !!pari(a).settledAt], [true, 'won', 12, true]);
+  // Un autre match : ce score n'en dit rien. Un marché libre non plus.
+  eq(corrige(a, [{ event: 'Alcaraz - Ruud' }]), ['pending', 'pending', false]);
+  eq([pari(a).settledAt, pari(a).selections[0].settle, pari(a).autoSettled], [null, null, false]);
+  const b = ajoute([F({ type: 'res', side: 'A' })]);
+  score('Football', 'PSG', 'OM', { a: 2, b: 1 });
+  eq([dit(b)[0], corrige(b, [{ mk: { type: 'btts', yes: false } }])[0], corrige(b, [{ mk: { type: 'hcp', side: 'A', line: -1 } }])[0], corrige(b, [{ mk: { type: 'total', ou: 'over', line: 2.5 } }])[0]], ['won', 'lost', 'void', 'won']);
+  eq(corrige(b, [{ mk: { type: 'other' }, market: 'Corners', pick: 'Plus de 9,5' }]), ['pending', 'pending', false]);
+  // Hockey, nul au bout du temps réglementaire : le vainqueur après prolongation est gardé aussi. Boxe, MMA : le vainqueur.
+  const h = ajoute([{ sport: 'Hockey', event: 'Rangers - Bruins', mk: { type: 'res', side: 'X' }, odds: 4 }]);
+  score('Hockey', 'Rangers', 'Bruins', { a: 2, b: 2, ot: 'B' });
+  const m = ajoute([{ sport: 'MMA', event: 'Jones - Aspinall', mk: { type: 'winner', side: 'A' }, odds: 1.5 }]);
+  score('MMA', 'Jones', 'Aspinall', { winner: 'A' });
+  eq([dit(h)[0], corrige(h, [{ mk: { type: 'winner', side: 'A' } }])[0], corrige(h, [{ mk: { type: 'winner', side: 'B' } }])[0], dit(m)[0], corrige(m, [{ mk: { type: 'winner', side: 'B' } }])[0]], ['won', 'lost', 'won', 'won', 'lost']);
+  // Réglé par le programme : même score, sauf si la prolongation a pu compter dedans.
+  const ev = (key, day) => ({ id: 'oa:1', key, sport: 'Football', comp: 'Ligue 1', a: 'Lyon', b: 'Lens', start: Date.parse(day + 'T20:00:00Z'), day }), regle = (e, score) => ({ result: 'won', settle: { by: 'prog', at: '2026-11-08T22:00:00.000Z', score, date: e.day } });
+  const pr = (e) => S.addBet({ stake: 10, bookmaker: 'Betclic', status: 'won', autoSettled: true, selections: [Object.assign({ ev: e, mk: { type: 'total', ou: 'over', line: 1.5 }, odds: 2 }, regle(e, 'Lyon 2-1 Lens'))] }).id;
+  const l1 = pr(ev('soccer_france_ligue_one', '2026-11-08')), coupe = pr(ev('soccer_fifa_world_cup', '2026-07-04'));
+  eq([corrige(l1, [{ mk: { type: 'res', side: 'B' } }]), corrige(coupe, [{ mk: { type: 'res', side: 'A' } }])[0], pari(l1).autoSettled], [['lost', 'lost', false], 'pending', true]);
+  // Match arrêté : la règle du bon bookmaker, et du bon moment.
+  const r = SE.parseScore('6-3 4-1 ret.'); r.passe = 'A';
+  const w = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov', comp: 'ATP Brisbane' })]);
+  score('Tennis', 'Vidal', 'Antonov', r);
+  eq([dit(w)[0], corrige(w, null, { bookmaker: 'Winamax' })[0], pari(w).selections[0].settle.book, corrige(w, null, { isLive: true })[0], corrige(w, null, { isLive: false })[0], corrige(w, [{ mk: { type: 'set1', side: 'B' } }])[0]], ['void', 'won', 'Winamax', 'void', 'won', 'lost']);
+  // Le bookmaker a fait autrement, et l'abonné l'a dit : on n'y revient pas.
+  corrige(w, [{ mk: { type: 'winner', side: 'A' } }]);
+  S.updateBet(w, { selections: pari(w).selections.map(x => Object.assign({}, x, { result: 'lost', settle: Object.assign({}, x.settle, { ab: 'toi' }) })), status: 'lost', manualLock: true });
+  eq(corrige(w, null, { bookmaker: 'Unibet' }), ['lost', 'lost', true]);
+  // Combiné en attente : une ligne déjà réglée le reste quand on corrige la mise. (Avant, son résultat était perdu.)
+  const c = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov', odds: null }), F({ type: 'res', side: 'A' }, { odds: null }), F({ type: 'res', side: 'B' }, { event: 'Lille - Nice', odds: null })], { totalOdds: 6 });
+  score('Tennis', 'Vidal', 'Antonov', r); score('Football', 'PSG', 'OM', { a: 2, b: 1 });
+  eq(corrige(c, null, { stake: 15 }), ['pending', 'void+won+pending', false]);
+  score('Football', 'Lille', 'Nice', { a: 0, b: 1 });
+  // Tout est joué, une ligne est remboursée : il manque les cotes. Ajoutées, le pari se règle.
+  eq(dit(c), ['pending', 'void+won+won', false]);
+  eq(corrige(c, [{ odds: 1.5 }, { odds: 2 }, { odds: 2 }]), ['won', 'void+won+won', false]);
+  eq([pari(c).settledOdds, pari(c).settledAt, pari(c).autoSettled], [4, t + 'T21:00:00.000Z', false]);
+  // Une cote corrigée après coup : celle du combiné aussi.
+  corrige(c, [{}, { odds: 2.5 }, {}]);
+  eq([pari(c).settledOdds, pari(c).status], [5, 'won']);
+  // « À vérifier » (marché libre) : le vrai marché choisi, le score déjà tapé suffit.
+  const l = ajoute([F({ type: 'other' }, { event: 'Lille - Nice', market: 'Buts', pick: 'Moins de 2,5' })]);
+  score('Football', 'Lille', 'Nice', { a: 0, b: 1 });
+  eq([dit(l), corrige(l, [{ mk: { type: 'total', ou: 'under', line: 2.5 } }]), pari(l).selections[0].review], [['pending', 'pending', false], ['won', 'won', false], null]);
+  // Réglé à la main, statut changé dans la même correction : l'abonné tranche.
+  S.updateBet(l, { status: 'lost' }, { manual: true });
+  eq(corrige(l, [{ mk: { type: 'total', ou: 'under', line: 3.5 } }]), ['lost', 'won', true]);
+  eq(corrige(b, [{ mk: { type: 'res', side: 'A' } }], { status: 'lost' })[0], 'lost');
+  // Remis en attente : tout repart.
+  S.updateBet(c, { status: 'pending' }, { manual: true });
+  eq(dit(c), ['pending', 'pending+pending+pending', false]);
 });
 
 essai('déjà joués : quatorze jours de matchs, chacun une fois, le vainqueur d\'abord ; niveau, tour, surface, vitesse et altitude ; un résultat qui se contredit n\'est pas sûr', async () => {
@@ -2717,7 +2906,7 @@ essai('déjà joués : styles, service, face-à-face et Elo remis à la veille d
   eq(calc(F, { src: 'wta' }), { lu: true, arch: ['Serveuse-Puncheuse', null], elo: [1900, 1950], h2h: [0, 1], indoor: true });
 });
 
-essai('déjà joués : à l\'enregistrement, le pari est daté du jour du match et réglé par son score ; abandon, forfait, marché libre et résultat pas sûr restent à la main', async () => {
+essai('déjà joués : à l\'enregistrement, le pari est daté du jour du match et réglé par son score, abandon et forfait compris ; marché libre et résultat pas sûr restent à la main', async () => {
   const { BK, P, S, U } = await joues(), auj = U.today(), A = { type: 'winner', side: 'A' };
   await P.load();
   const note = (l, o) => P.ajouter(Object.assign({ stake: 10, bookmaker: 'Winamax', selections: l.map(x => ({ odds: x[3] || 1.85, mk: x[2] || A, market: x[4], mu: BK.MU.snapshot(match(P, x[0], x[1])) })) }, o));
@@ -2732,8 +2921,9 @@ essai('déjà joués : à l\'enregistrement, le pari est daté du jour du match 
   // Une date déjà dite, plus ancienne : elle reste.
   eq(U.dayDiff(note([M], { betDate: U.addDays(auj, -6) }).bet.betDate, auj), 6);
   const reste = r => [r.bet.status, r.bet.selections[0].review && r.bet.selections[0].review.reason, r.dit, r.ton];
-  eq(reste(note([['Jonas Berg', 'Nicolas Faure']])), ['pending', 'ret', '. À régler à la main : match arrêté avant la fin (6-3 4-1 ab.)', 'warn']);
-  eq(reste(note([['Hugo Blanc', 'Ivan Petrov']])), ['pending', 'wo', '. À régler à la main : forfait avant le match', 'warn']);
+  eq(vu(note([['Jonas Berg', 'Nicolas Faure']], { bookmaker: 'Unibet' })).slice(0, 1).concat(note([['Jonas Berg', 'Nicolas Faure']], { bookmaker: 'Unibet' }).dit), ['void', ' : remboursé (6-3 4-1 ab.), ' + sg(0)]);
+  eq(note([['Hugo Blanc', 'Ivan Petrov']]).dit, ' : remboursé (forfait), ' + sg(0));
+  eq(reste(note([['Jonas Berg', 'Nicolas Faure', { type: 'other' }, 2, 'Aces de Berg']])), ['pending', 'ret', '. À régler à la main : match arrêté avant la fin (6-3 4-1 ab.)', 'warn']);
   eq(reste(note([[...M, { type: 'other' }, 2, 'Aces de Martin']])), ['pending', 'market', '. À régler à la main : marché libre (6-4 7-6)', 'warn']);
   const V = P.liste().find(x => /Volkov/.test(x.pa + x.pb));
   eq(reste(note([[V.pa, V.pb]])).slice(0, 2), ['pending', 'data']);
@@ -2752,11 +2942,13 @@ essai('déjà joués : à l\'enregistrement, le pari est daté du jour du match 
 essai('déjà joués : ce que le ticket en dit avant d\'enregistrer', async () => {
   const { BK, P } = await joues(), A = { type: 'winner', side: 'A' };
   await P.load();
-  const v = (a, b, mk) => { const x = P.verdict(BK.MU.snapshot(match(P, a, b)), mk || A); return x && [x.etat, x.pourquoi || x.dit, x.score]; };
+  const v = (a, b, mk, o) => { const x = P.verdict(BK.MU.snapshot(match(P, a, b)), mk || A, o); return x && [x.etat, x.pourquoi || x.dit, x.score]; };
   eq(v('Lucas Martin', 'Victor Durand'), ['won', 'gagné', '6-4 7-6']);
   eq(v('Lucas Martin', 'Victor Durand', { type: 'games_ou', ou: 'over' }), [null, 'marche', '6-4 7-6']);
   eq(v('Lucas Martin', 'Victor Durand', { type: 'other' }), [null, 'libre', '6-4 7-6']);
-  eq([v('Jonas Berg', 'Nicolas Faure'), v('Hugo Blanc', 'Ivan Petrov')], [[null, 'ret', '6-3 4-1 ab.'], [null, 'wo', 'forfait']]);
+  eq([v('Jonas Berg', 'Nicolas Faure'), v('Hugo Blanc', 'Ivan Petrov'), v('Jonas Berg', 'Nicolas Faure', { type: 'set1', side: 'B' }), v('Jonas Berg', 'Nicolas Faure', A, { bookmaker: 'Pinnacle' })],
+    [['void', 'remboursé', '6-3 4-1 ab.'], ['void', 'remboursé', 'forfait'], ['lost', 'perdu', '6-3 4-1 ab.'], ['won', 'gagné', '6-3 4-1 ab.']]);
+  eq([v('Jonas Berg', 'Nicolas Faure', { type: 'other' }), v('Jonas Berg', 'Nicolas Faure', { type: 'games_ou', ou: 'over' })], [[null, 'libre', '6-3 4-1 ab.'], [null, 'marche', '6-3 4-1 ab.']]);
   const s = (a, b) => ({ mu: BK.MU.snapshot(match(P, a, b)) }), venir = { mu: { src: 'atp', id: 'k', pa: 'Lucas Martin', pb: 'Paolo Rossi', day: BK.U.today(), start: Date.now() + 36e5 } };
   eq([P.finis([s('Lucas Martin', 'Victor Durand')]), P.finis([s('Lucas Martin', 'Victor Durand'), venir]), P.finis([]), P.jourMax([venir]), P.jourMax([venir, s('Lucas Martin', 'Emil Larsson')])],
     [true, false, false, null, BK.U.addDays(BK.U.today(), -3)]);

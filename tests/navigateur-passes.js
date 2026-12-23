@@ -97,18 +97,22 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual([lues(monde, 'recentHistory_v2'), lues(monde, 'recentHistory_wta'), monde.paires.length], [1, 1, 1]);
   });
 
-  scenario('déjà joués : abandon, forfait, résultat pas sûr, marché libre — dit au ticket, enregistré en attente ; un combiné se règle si toutes ses lignes le sont', async ({ page, monde }) => {
+  scenario('déjà joués : abandon et forfait selon le bookmaker, résultat pas sûr, marché libre — dit au ticket ; un combiné se règle si toutes ses lignes le sont', async ({ page, monde }) => {
     await premium(page, monde);
     await passes(page);
     await joueur(page, 'Jonas Berg').click();
-    await auTicket(page, /Abandon \(6-3 4-1\) : la règle change d'un site à l'autre, tu diras si c'est gagné, perdu ou remboursé/);
+    // La règle suit le bookmaker choisi : un set terminé suffit chez Pinnacle, Betclic rembourse.
+    await page.selectOption('#bk-slip select[name=bookmaker]', 'Pinnacle');
+    await auTicket(page, /✓ Gagné, réglé dès l'enregistrement\. Abandon à 6-3 4-1 : un set était terminé, chez Pinnacle le pari compte\./);
+    await page.selectOption('#bk-slip select[name=bookmaker]', 'Betclic');
+    await auTicket(page, /✓ Remboursé, réglé dès l'enregistrement\. Abandon à 6-3 4-1 : chez Betclic, ce qui n'était pas encore joué est remboursé\./);
     await enregistrer(page, '1,60', '10');
-    await voir(page, 'Pari enregistré ✓. À régler à la main : match arrêté avant la fin (6-3 4-1 ab.)', '#bk-toasts');
+    await voir(page, 'Pari enregistré ✓ : remboursé (6-3 4-1 ab.), 0,00 €', '#bk-toasts');
     await page.click('#v-add [data-z=jours] button:last-child');
     await joueur(page, 'Hugo Blanc').click();
-    await auTicket(page, /Forfait avant le match : la plupart des sites remboursent, tu le régleras d'un geste/);
+    await auTicket(page, /✓ Remboursé, réglé dès l'enregistrement\. Forfait avant le match : le pari est remboursé\./);
     await enregistrer(page, '1,40', '10');
-    await voir(page, 'Pari enregistré ✓. À régler à la main : forfait avant le match', '#bk-toasts');
+    await voir(page, 'Pari enregistré ✓ : remboursé (forfait), 0,00 €', '#bk-toasts');
     await joueur(page, 'Dmitri Volkov').click();
     await auTicket(page, /Résultat pas sûr chez MatchUp : tu le régleras à la main/);
     await page.click('#v-add [data-act=slip-clear]');
@@ -134,9 +138,9 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await voir(page, 'Pari enregistré ✓ : gagné, +18,50 €', '#bk-toasts');
     await envoye(page, 3);
     assert.deepEqual(await page.evaluate(() => BK.Store.state.bets.map(b => [b.status, b.betDate, b.selections.map(s => s.review ? s.review.reason : s.result).join('+')]).sort()),
-      [['pending', jour(5), 'wo'], ['pending', jour(1), 'ret'], ['won', jour(3), 'won+won']]);
-    // Les deux en attente se règlent d'un geste dans « En cours ».
+      [['void', jour(5), 'void'], ['void', jour(1), 'void'], ['won', jour(3), 'won+won']]);
     await onglet(page, 'hist');
+    await sousHist(page, 'fini');
     await voir(page, 'Jonas Berg', '#v-hist');
     await voir(page, 'Hugo Blanc', '#v-hist');
   });

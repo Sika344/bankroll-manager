@@ -66,7 +66,7 @@
   function carte(q, p, r, jour, cle) {
     var g = gagne(r), sc = SE.parseScore(r[4]), n = niveau(q, r[2], jour.slice(0, 4)), nom = BK.MU.tournoi(r[2]), id = 'p' + jour.replace(/-/g, '') + '-' + court(cle);
     var tour = (q === 'wta' && TOUR_F[r[5]]) || BK.MU.roundLabel(r[5]), groupe = BK.MU.roundGroup(tour);
-    // Un abandon porte le même score chez les deux joueurs, et rien ne dit qui menait : rappelé tel quel, sans le partager entre eux.
+    // Un abandon porte le même score chez les deux joueurs : déjà celui du vainqueur (« ret. »), ou on ne sait pas duquel (« RET »).
     if (!g && sc.complete) sc = SE.swap(sc);
     return {
       key: q + ':' + id, id: id, src: q, full: true, passe: true, circuit: n.circuit, tier: n.tier, tierLabel: n.nom,
@@ -111,7 +111,7 @@
       a.tournament.localeCompare(b.tournament) || TOURS.indexOf(a.roundGroup) - TOURS.indexOf(b.roundGroup);
   }
   function inverse(r) {
-    var sc = r.sc.complete ? SE.swap(r.sc) : r.sc;
+    var sc = r.sc.complete || /\bret\./.test(r.sc.raw) ? SE.swap(r.sc) : r.sc;
     return { winner: r.winner === 'A' ? 'B' : 'A', sc: sc, score: SE.scoreText(sc), sur: r.sur };
   }
   var memo = { cle: '', l: [] };
@@ -294,14 +294,16 @@
     if (!mu || !ouvert() || !SE.attend({ mu: mu }, Date.now())) return null;
     return SE.lookup(SE._cache[SE.quel(mu)], mu.pa, mu.pb, mu.day);
   }
-  /** Ce que donne ce pari : {etat, dit, score} ; etat null = à trancher (pourquoi) ; null si le match n'a pas de résultat connu. */
-  function verdict(mu, mk) {
-    var r = resultat(mu), e;
+  /** Ce que donne ce pari : {etat, dit, score} ; etat null = à trancher (pourquoi) ; null si le match n'a pas de résultat connu.
+   *  Match arrêté avant la fin : la règle du bookmaker décide (pari : {bookmaker, isLive} ; js/abandon.js), ab dit laquelle. */
+  function verdict(mu, mk, pari) {
+    var r = resultat(mu), libre = mk && mk.type === 'other' ? 'libre' : 'marche', e, ab;
     if (!r) return null;
-    if (!r.coherent) return { etat: null, pourquoi: 'data', score: '' };
-    if (!r.sc.complete) return { etat: null, pourquoi: r.sc.wo ? 'wo' : r.sc.ret || r.sc.def ? 'ret' : 'data', score: r.score };
+    ab = r.coherent ? BK.Abandon.juger(mk, r, BK.Abandon.contexte({ mu: mu }, pari)) : null;
+    if (!r.coherent || (!r.sc.complete && !ab)) return { etat: null, pourquoi: 'data', score: '' };
+    if (ab) return ab.res ? { etat: ab.res, dit: DIT[ab.res], score: r.score, ab: ab.code } : { etat: null, pourquoi: ab.manque === 'libre' ? libre : 'ret', manque: ab.manque, score: r.score };
     e = M.valid(mk) ? SE.evaluate(mk, r.sc) : null;
-    return e ? { etat: e, dit: DIT[e], score: r.score } : { etat: null, pourquoi: mk && mk.type === 'other' ? 'libre' : 'marche', score: r.score };
+    return e ? { etat: e, dit: DIT[e], score: r.score } : { etat: null, pourquoi: libre, score: r.score };
   }
   /** Ces lignes sont-elles toutes sur des matchs finis ? (le pari est noté après coup) */
   function finis(sels) { return !!(sels && sels.length) && sels.every(function (s) { return !!(s.mu && resultat(s.mu)); }); }
@@ -310,7 +312,9 @@
     var l = (sels || []).filter(function (s) { return s.mu && resultat(s.mu); }).map(function (s) { return s.mu.day; }).sort();
     return l[0] || null;
   }
-  var AVOIR = { wo: 'forfait avant le match', ret: 'match arrêté avant la fin', data: 'résultat pas sûr chez MatchUp', market: 'marché libre' };
+  var AVOIR = { ret: 'match arrêté avant la fin', data: 'résultat pas sûr chez MatchUp', market: 'marché libre' };
+  /** « gagné, +18,50 € » */
+  function bilan(bet) { return DIT[bet.status] + ', ' + U.signMoney(BK.Stats.betProfit(bet), BK.Store.state.settings.currency); }
   /** Enregistre un nouveau pari. Sur un match déjà joué : daté du jour du match au plus tard, et réglé tout de suite par son
    *  score, sauf résultat choisi à la main. Rend {bet, dit, ton} ; dit : ce qu'il faut en dire ('' : rien de plus que d'habitude). */
   function ajouter(raw) {
@@ -326,7 +330,7 @@
     if (aLire([bet]).length) lireManquants([bet]).then(function () { BK.Store.applyPatches(completer(BK.Store.state.bets), true); });
     if (!j || choisi) return { bet: bet, dit: '', ton: 'ok' };
     if (bet.status !== 'pending') {
-      return { bet: bet, ton: 'ok', dit: ' : ' + DIT[bet.status] + (bet.selections.length === 1 && s.settle ? ' (' + s.settle.score + ')' : '') + ', ' + U.signMoney(BK.Stats.betProfit(bet), BK.Store.state.settings.currency) };
+      return { bet: bet, ton: 'ok', dit: ' : ' + (bet.selections.length === 1 && s.settle ? bilan(bet).replace(',', ' (' + s.settle.score + '),') : bilan(bet)) };
     }
     var v = bet.selections.filter(function (x) { return x.review; })[0];
     v = v && v.review;
@@ -339,6 +343,6 @@
     gen: function () { return gen; },
     lu: function (q) { return C[q].at > 0; }, enCours: function (q) { return !!C[q].en; },
     attendus: attendus, relever: relever, complete: complete, aLire: aLire, lireManquants: lireManquants, completer: completer,
-    resultat: resultat, verdict: verdict, finis: finis, jourMax: jourMax, ajouter: ajouter, _calculer: calculer, _niveau: niveau
+    resultat: resultat, verdict: verdict, finis: finis, jourMax: jourMax, ajouter: ajouter, bilan: bilan, _calculer: calculer, _niveau: niveau
   };
 })(window.BK = window.BK || {});

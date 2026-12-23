@@ -955,6 +955,8 @@ details.more summary em{font-style:normal;font-weight:600;color:var(--s500);min-
 .sc-duel .chip-b{font-size:13.5px;height:38px;padding:0 14px}
 /* Un pari sur un joueur : une question (« Dembélé a marqué ? »), un geste. */
 .sc-q{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px}
+.sc-ab{display:flex;flex-direction:column;gap:8px}
+.sc-ab[hidden]{display:none}
 .sc-h+.sc-q,.tmeta+.sc-q{border-top:0;padding-top:0}
 .sc-qt{font-size:14.5px;font-weight:700;overflow-wrap:anywhere}
 .sc-q .sc-duel{align-items:center}

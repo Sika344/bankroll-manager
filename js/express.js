@@ -252,10 +252,10 @@
 
   /** « Relié au programme » ; d'un match fini, ce que donne le pari. */
   function relie(x, s, ouvert) {
-    var m = s.match, v = m.mu && BK.Passes.verdict(m.mu, s.mk), f;
+    var m = s.match, v = m.mu && BK.Passes.verdict(m.mu, s.mk, x.d), f;
     if (!v) return '<small class="xp-r">' + ico('check') + (m.mu ? 'Relié au programme MatchUp' : 'Relié au programme') + '</small>';
     if (ouvert) return '<small class="xp-r">' + ico('check') + 'Relié à un match déjà joué</small>';
-    f = BK.Form.finiDit(v, s.mk, { statut: x.lu.statut, combi: x.lu.lignes.length > 1 });
+    f = BK.Form.finiDit(v, s.mk, { statut: x.lu.statut, combi: x.lu.lignes.length > 1, bookmaker: x.d.bookmaker });
     return '<small class="' + (f.ton === 'ok' ? 'xp-r' : f.ton === 'warn' ? 'xp-w' : '') + '">' + f.html.replace(/^✓ /, ico('check')) + '</small>';
   }
   /** Une ligne du ticket : le pari d'abord, comme dans l'historique ; puis le match, et ce qu'il faut encore dire. */

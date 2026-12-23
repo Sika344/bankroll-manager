@@ -82,7 +82,7 @@ module.exports = { EXEMPLES, RELEVE, etapes, html, dansLaPage };
 
 if (require.main === module) {
   global.window = global;
-  ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'prog', 'noms', 'phrase'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
+  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'prog', 'noms', 'phrase'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
   const p = dansLaPage(), h = html(global.BK);
   if (p.bloc == null) throw new Error('index.html : repères ' + DEBUT + ' … ' + FIN + ' introuvables');
   if (p.bloc === h) console.log('index.html est à jour.');

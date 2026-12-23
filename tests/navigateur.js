@@ -2723,6 +2723,9 @@ require('./navigateur-passes')({ scenario, sim, assert, T, MOBILE, ouvrir, atten
 /* ── Match retrouvé plus tard : un pari écrit à la main, relié puis réglé ── */
 require('./navigateur-liens')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde });
 
+/* Abandons et forfaits au tennis, selon le bookmaker (js/abandon.js) : tests/navigateur-abandon.js. */
+require('./navigateur-abandon')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, capture, deborde });
+
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });
 

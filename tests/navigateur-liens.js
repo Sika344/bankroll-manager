@@ -44,22 +44,21 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       ecrit('ecrit001', 2, 1, 'Tennis', [gagne('Martin - Durand')]),
       ecrit('ecrit002', 2, 1, 'Tennis', [gagne('Rossi - Larsson', 'B')]),
       ecrit('ecrit003', 2, 1, 'Tennis', [gagne('Keller - Bruno'), { event: 'Novak - Featherstonehaugh', mk: { type: 'games_ou', ou: 'over', line: 30.5 }, odds: 1.7 }]),
-      ecrit('ecrit004', 2, 1, 'Tennis', [gagne('Berg - Faure')]),                                                                    // abandon : la règle change d'un site à l'autre
+      ecrit('ecrit004', 2, 1, 'Tennis', [gagne('Berg - Faure')]),                                                                    // abandon en Challenger : remboursé
       ecrit('ecrit005', 2, 1, 'Tennis', [gagne('Inconnu - Personne')]),
       ecrit('ecrit006', 2, 1, 'Tennis', [{ event: 'Martin - Durand', mk: null, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' }]),
       ecrit('ecrit007', 2, 1, 'Tennis', [gagne('Martin')]),                                                                          // lequel ? deux joueurs portent ce nom
       ecrit('ecrit008', 2, 1, 'Tennis', [gagne('Keller - Bruno'), gagne('Martin')]) ] });                                            // un combiné : un match trouvé, l'autre pas
     await ouvrir(page);
     await seConnecter(page, 'premium@exemple.fr', 'secret12');
-    await voir(page, '3 paris réglés automatiquement à partir des scores MatchUp', '#bk-toasts');
+    await voir(page, '4 paris réglés automatiquement à partir des scores MatchUp', '#bk-toasts');
     await synchro(page, 8);
     const p = id => c.paris.get(id), dit = id => [p(id).status, p(id).autoSettled, p(id).selections.map(s => (s.review ? s.review.reason : s.result)).join('+')];
-    assert.deepEqual(['ecrit001', 'ecrit002', 'ecrit003', 'ecrit004', 'ecrit005', 'ecrit006'].map(dit), [['won', true, 'won'], ['lost', true, 'lost'], ['won', true, 'won+won'], ['pending', false, 'ret'], ['pending', false, 'pending'], ['pending', false, 'market']]);
+    assert.deepEqual(['ecrit001', 'ecrit002', 'ecrit003', 'ecrit004', 'ecrit005', 'ecrit006'].map(dit), [['won', true, 'won'], ['lost', true, 'lost'], ['won', true, 'won+won'], ['void', true, 'void'], ['pending', false, 'pending'], ['pending', false, 'market']]);
     const s = p('ecrit001').selections[0];
     assert.deepEqual([s.event, s.pick, s.odds, s.mu.tournament, p('ecrit001').competition, p('ecrit001').eventDate], ['Lucas Martin - Victor Durand', 'Lucas Martin', 1.8, 'Paris Indoor', 'Paris Indoor', jour(1)]);
     // En cours : ce qui reste, et pourquoi.
     await onglet(page, 'hist');
-    await voir(page, 'Abandon en cours de match (6-3 4-1 ab.)', '#v-hist');
     await voir(page, 'Lucas Martin gagne 6-4 7-6. Marché libre : règle-le toi-même.', '#v-hist');
     await voir(page, 'Inconnu', '#v-hist');
     await large(page, 'en cours');
@@ -82,7 +81,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await capture(page, 'liens-2-fiche-combine', '#bk-modal .bk-mbox', true);
     await large(page, 'fiche d\'un combiné');
     await fermer();
-    // La page rechargée : rien à refaire. Le match introuvable n'est pas recherché dans les résultats une seconde fois (ceux des hommes sont relus pour l'abandon, au cas où MatchUp le corrige).
+    // La page rechargée : rien à refaire. Le match introuvable n'est pas recherché dans les résultats une seconde fois (ceux des hommes sont relus pour le marché libre, au cas où MatchUp corrige son score).
     const envois = monde.ops('save').length;
     assert.equal(lues(monde, 'recentHistory_wta'), 1);
     await page.reload();

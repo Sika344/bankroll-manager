@@ -309,14 +309,19 @@
     var parScore = !BK.Score || BK.Score.attendScore(b);
     var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le ' + (parScore ? 'score' : 'résultat') + '</button>' : '';
     var seul = !btn && BK.Liens.sansAdversaire(b);
+    // Combiné dont tous les matchs sont réglés, mais avec une ligne remboursée : sans la cote des autres, le gain ne se calcule pas.
+    var sansCote = b.betType !== 'systeme' && sels.length > 1 && sels.every(function (s) { return s.result && s.result !== 'pending'; });
+    if (sansCote) {
+      return '<div class="pline warn">' + ico('alert') + 'Tous les matchs sont joués, avec une ligne remboursée : mets la cote de chaque ligne et ton gain se calcule tout seul.' +
+        (writable() ? ' <button class="lnk" data-act="edit" data-id="' + esc(b.id) + '">Mettre les cotes</button>' : '') + '</div>';
+    }
     // Un combiné dont les matchs trouvés sont déjà réglés : on parle de la ligne qui reste.
     var reste = (btn || seul) && sels.some(function (s) { return !s.mu && (!s.result || s.result === 'pending'); });
     if (review) {
       var sx = sels.find(function (s) { return s.review; });
       var who = sx && sx.mu ? (review.winner === 'A' ? sx.mu.pa : sx.mu.pb) : '';
       var R = {
-        ret: 'Abandon en cours de match (' + review.score + '). La règle dépend de ton bookmaker : à toi de trancher.',
-        wo: 'Forfait avant le match. La plupart des bookmakers remboursent : à vérifier.',
+        ret: BK.Abandon.attente(review),
         data: 'Résultat incertain dans nos données (' + review.score + '). Vérifie avant de régler.',
         market: 'Résultat : ' + who + ' gagne ' + (review.winner === 'A' ? review.score : BK.Settle.scoreText(BK.Settle.swap(BK.Settle.parseScore(review.score)))) + '. Marché libre : règle-le toi-même.',
         manual: 'Score saisi : ' + review.score + '. Marché libre : règle-le d\'un geste (Gagné / Perdu).',
@@ -1621,7 +1626,7 @@
   BK.UI = {
     feuille: feuille, fermerFeuille: fermerFeuille, splitTable: splitTable, courbeGain: courbeGain, kpi: kpi, discCard: discCard, setCourbe: setCourbe,
     choixAna: choixAna, setAnaFiltre: setAnaFiltre, anaReset: anaReset, vueAna: vueAna, histTag: histTag, listeFiltree: function () { return dernier; }, histExport: histExport,
-    toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
+    toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow, pendingLine: pendingLine,
     syncBar: syncBar, attendCompte: attendCompte, gate: gate, departPlusTard: departPlusTard, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
     favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab, setMuFam: setMuFam,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,

@@ -187,6 +187,7 @@
     if (mk.yes === true || mk.yes === false) o.yes = mk.yes;
     if (mk.dc === '1X' || mk.dc === '12' || mk.dc === 'X2') o.dc = mk.dc;
     if (mk.par === 'even' || mk.par === 'odd') o.par = mk.par;
+    if (mk.assur === true && mk.type === 'winner') o.assur = true;
     if (BK.Markets.surJoueur(mk)) {
       o.player = str(mk.player, 60).replace(/\s+/g, ' ');
       if (mk.type === 'p_other') o.texte = str(mk.texte, 120).replace(/\s+/g, ' ');
@@ -1122,8 +1123,11 @@
     if (!prev) return null;
     var next = normalizeBet(Object.assign({}, prev, patch, { id: prev.id, createdAt: prev.createdAt }));
     if (opts && opts.manual) {
-      if (patch.status != null && patch.status !== prev.status) { next.manualLock = next.status !== 'pending'; next.autoSettled = false; }
-      if (patch.status === 'pending') { next.manualLock = false; next.selections = next.selections.map(function (s) { return Object.assign({}, s, { result: 'pending', settle: null }); }); }
+      if (patch.status != null && patch.status !== prev.status) {
+        next.manualLock = next.status !== 'pending'; next.autoSettled = false;
+        // Remis en attente : tout repart.
+        if (next.status === 'pending') next.selections = next.selections.map(function (s) { return Object.assign({}, s, { result: 'pending', settle: null }); });
+      } else if (patch.selections) next = BK.Settle.corriger(prev, next);       // corrigé : son résultat suit
     }
     put(next);
     if (patch && patch._fbId != null) lierFreebet(next.id, next.isFreebet ? String(patch._fbId) : '');

@@ -675,12 +675,7 @@
       var patch = { selections: sels };
       if (apres && b.eventDate === avant) patch.eventDate = apres;
       var agg = BK.Settle.aggregate(b, sels);
-      if (agg) {
-        patch.status = agg.status;
-        patch.settledOdds = agg.odds || null;
-        patch.settledAt = (dernier || U.today(t)) + 'T21:00:00.000Z';
-        patch.autoSettled = true;
-      }
+      if (agg) Object.assign(patch, BK.Settle.clore(agg, dernier, t));
       out.push({ id: b.id, patch: patch, regle: !!agg, revue: revue });
     });
     return out;

@@ -97,7 +97,9 @@
       var bt = function (w, t) { return '<button type="button" class="chip-b" data-w="' + w + '" aria-pressed="false">' + t + '</button>'; };
       champs = '<div class="sc-duel" role="group" aria-label="Résultat">' + bt('A', A + ' gagne') + bt('X', 'Nul') + bt('B', B + ' gagne') + '</div>';
     } else if (k === 'tennis') {
-      champs = '<label class="f"><span>Score, set par set (' + A + ' d\'abord)</span><input data-f="sets" placeholder="6-4 3-6 7-5" autocomplete="off" spellcheck="false"></label>';
+      var ar = function (w, t) { return '<button type="button" class="chip-b" data-ab="' + w + '" aria-pressed="false">' + t + '</button>'; };
+      champs = '<label class="f"><span>Score, set par set (' + A + ' d\'abord)</span><input data-f="sets" placeholder="6-4 3-6 7-5" autocomplete="off" spellcheck="false"></label>' +
+        '<div class="sc-ab" hidden role="group" aria-label="Qui a abandonné ?"><div class="sc-qt">Match pas fini : qui a abandonné ?</div><div class="sc-duel">' + ar('A', A) + ar('B', B) + '</div></div>';
     } else {
       champs = '<div class="sc-row">' +
         '<label class="sc-t"><span>' + A + '</span><input data-f="a" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Score de ' + A + '"></label>' +
@@ -125,7 +127,10 @@
       var t = v('sets');
       if (!t) return undefined;
       var sc = SE().parseScore(t);
-      return sc.sets.length ? sc : null;
+      if (!sc.sets.length) return null;
+      // Match arrêté : celui qui continue passe, et la règle du bookmaker de chaque pari décide (js/abandon.js).
+      if (!sc.complete && /^[AB]$/.test(row.dataset.ab || '')) { sc.ret = !sc.def; sc.passe = row.dataset.ab === 'A' ? 'B' : 'A'; }
+      return sc;
     }
     var a = v('a'), b = v('b');
     if (!a && !b) return undefined;
@@ -209,17 +214,17 @@
       rows.forEach(function (row, i) {
         var m = liste[i], cible = { sport: m.sport, a: m.a, b: m.b, day: m.day }, prev = row.querySelector('[data-z=prev]');
         var r = m.score ? lire(m, row) : undefined, ot = row.querySelector('.sc-ot'), dit = '';
+        var ab = row.querySelector('.sc-ab');
+        if (ab) ab.hidden = true;
         if (ot) ot.hidden = !(r && r.a === r.b);
         if (r === null) {
           dit = '<span class="sc-warn">' + (SP().kind(m.sport) === 'tennis' ? 'Score non reconnu : écris les jeux de chaque set, « 6-4 3-6 7-5 »' : 'Score non reconnu : deux nombres, « 2 » et « 1 »') + '</span>';
         } else if (r) {
           var txt = SE().resultText(r, m.sport, m.a, m.b);
-          var incomplet = SP().kind(m.sport) === 'tennis' && !r.complete;
-          dit = incomplet
-            ? '<span class="sc-warn">' + esc(txt) + ' : match incomplet (abandon, forfait ?). La règle dépend de ton bookmaker, tes paris passeront « à vérifier ».</span>'
-            : '<span class="sc-ok">✓ ' + esc(txt) + '</span>';
-          out.push({ cible: cible, r: r });
-          scores++;
+          var arrete = SP().kind(m.sport) === 'tennis' && !r.complete, attend = arrete && !r.passe;
+          if (ab) ab.hidden = !arrete;
+          dit = attend ? '' : '<span class="sc-ok">✓ ' + esc(arrete ? BK.Abandon.quoi(txt, r.passe === 'A' ? m.b : m.a) + ', réglé selon ton bookmaker' : txt) + '</span>';
+          if (!attend) { out.push({ cible: cible, r: r }); scores++; }
         }
         m.qs.forEach(function (mk, j) {
           var v = lireReponse(mk, row.querySelector('[data-q="' + j + '"]'));
@@ -252,7 +257,13 @@
       z.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(!!v && x.dataset.v === v)); });
     }
     f.addEventListener('click', function (e) {
-      var w = e.target.closest('button[data-w]'), v = e.target.closest('button[data-v]');
+      var w = e.target.closest('button[data-w]'), v = e.target.closest('button[data-v]'), q = e.target.closest('button[data-ab]');
+      if (q) {
+        var l = q.closest('.sc-m'), oui = l.dataset.ab !== q.dataset.ab;
+        l.dataset.ab = oui ? q.dataset.ab : '';
+        l.querySelectorAll('button[data-ab]').forEach(function (x) { x.setAttribute('aria-pressed', String(oui && x === q)); });
+        maj();
+      }
       if (v) {
         var z = v.closest('.sc-q'), n = z.querySelector('input');
         choix(z, z.dataset.v === v.dataset.v ? '' : v.dataset.v);

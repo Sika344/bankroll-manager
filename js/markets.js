@@ -197,7 +197,7 @@
     var J = JOUEUR[mk.type], nom = J ? String(mk.player || '?').trim() : '';
     if (J) return { market: lbl, pick: J.apres ? nom + J.apres : nom + ' : ' + (J.unite ? ou.toLowerCase() + line + ' ' + uniteDe(mk.type, mk.line) : mk.texte || '?') };
     switch (mk.type) {
-      case 'winner': return { market: lbl, pick: who };
+      case 'winner': return { market: lbl + (mk.assur ? ' (assurance abandon)' : ''), pick: who };
       case 'set1': return { market: lbl, pick: who };
       case 'win_a_set': return { market: lbl, pick: who };
       case 'games_ou': return { market: lbl, pick: ou + line + ' jeux' };
@@ -417,7 +417,8 @@
     }
     if (/vainqueur|gagnant|face a face|resultat( du match| final)?|match winner|winner|victoire|qui (va )?gagne|1n2/.test(m)) {
       if (/\bset|jeu/.test(m)) return null;
-      return side ? { type: 'winner', side: side } : null;
+      // « Vainqueur du match (assurance abandon) » : un pari à part, l'abandon adverse y est gagnant (js/abandon.js).
+      return side ? (/assur\w* abandon|abandon assur/.test(m) ? { type: 'winner', side: side, assur: true } : { type: 'winner', side: side }) : null;
     }
     // Aucun libellé de marché, mais le pick désigne un des deux joueurs : c'est
     // la présentation par défaut du vainqueur chez la plupart des bookmakers.

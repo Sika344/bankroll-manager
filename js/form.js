@@ -141,28 +141,29 @@
   }
 
   /** Match déjà joué : ce que donne ce pari, {ton: 'ok' | 'warn' | '', html}. v : BK.Passes.verdict ;
-   *  o : {statut (celui choisi pour le ticket), id (pari déjà enregistré), combi}. */
+   *  o : {statut (celui choisi pour le ticket), id (pari déjà enregistré), combi, bookmaker, isLive}. */
   function finiDit(v, mk, o) {
     var st = o.statut && o.statut !== 'pending' ? U.STATUS[o.statut] : null, sc = esc(v.score.replace(/ ?(?:ab\.|disq\.|forfait)$/, ''));
+    var arrete = / ?(?:ab\.|disq\.|forfait)$/.test(v.score), fin = arrete ? esc(BK.Abandon.quoi(v.score)) : 'Match terminé, ' + sc;
     if (v.etat) {
+      var regle = v.ab ? ' ' + esc(BK.Abandon.phrase(v.score, v.ab, o.bookmaker)) : '';
       // Un combiné perdu peut avoir des lignes gagnées ; gagné, il n'en a aucune perdue.
       if (st && o.statut !== 'cashout' && o.statut !== v.etat && (!o.combi || (o.statut === 'won' && v.etat === 'lost'))) {
-        return { ton: 'warn', html: 'Tu as mis « ' + st[0] + ' », mais MatchUp a noté ' + sc + ' : ' + v.dit + '. Vérifie ton ticket.' };
+        return { ton: 'warn', html: v.ab ? 'Tu as mis « ' + st[0] + ' ».' + regle + ' Vérifie ton ticket.' : 'Tu as mis « ' + st[0] + ' », mais MatchUp a noté ' + sc + ' : ' + v.dit + '. Vérifie ton ticket.' };
       }
-      return { ton: v.etat === 'lost' ? '' : 'ok', html: (v.etat === 'lost' ? '' : '✓ ') + 'Match terminé, ' + sc + ' : ' + v.dit + (st || o.id ? '' : ', réglé dès l\'enregistrement') };
+      return { ton: v.etat === 'lost' ? '' : 'ok', html: (v.etat === 'lost' ? '' : '✓ ') + (v.ab ? v.dit.charAt(0).toUpperCase() + v.dit.slice(1) : fin + ' : ' + v.dit) + (st || o.id ? '' : ', réglé dès l\'enregistrement') + (v.ab ? '.' + regle : '') };
     }
     return { ton: st ? '' : 'warn', html: {
-      ret: (/disq\.$/.test(v.score) ? 'Disqualification' : 'Abandon') + (sc ? ' (' + sc + ')' : '') + (st ? '' : ' : la règle change d\'un site à l\'autre, tu diras si c\'est gagné, perdu ou remboursé'),
-      wo: 'Forfait avant le match' + (st ? '' : ' : la plupart des sites remboursent, tu le régleras d\'un geste'),
+      ret: st ? fin : esc(BK.Abandon.attente(v, true)),
       data: 'Résultat pas sûr chez MatchUp' + (st ? '' : ' : tu le régleras à la main'),
-      libre: 'Match terminé, ' + sc + (st ? '' : '. Marché libre : tu le régleras à la main'),
-      marche: 'Match terminé, ' + sc + (st ? '' : '. Complète le marché pour le régler tout de suite')
+      libre: fin + (st ? '' : '. Marché libre : tu le régleras à la main'),
+      marche: fin + (st ? '' : '. Complète le marché pour le régler tout de suite')
     }[v.pourquoi] };
   }
   /** Ligne d'état du règlement (recalculée à chaque saisie). Le règlement
    *  automatique demande un abonnement MatchUp connecté (résultats Premium). */
   function autoLine(mk, mu, o) {
-    var auto = !!(BK.Caps && BK.Caps.autoSettle), v = BK.Passes.verdict(mu, mk), f = v && finiDit(v, mk, o || {});
+    var auto = !!(BK.Caps && BK.Caps.autoSettle), v = BK.Passes.verdict(mu, mk, o), f = v && finiDit(v, mk, o || {});
     if (f) return '<div class="leg-auto ' + f.ton + '">' + f.html + '</div>';
     return M.valid(mk)
       ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement après le match, à partir du score MatchUp</div>'
@@ -451,7 +452,7 @@
       var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
       var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
       return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, joueurs: joueurs, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
-        prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent), pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1 } };
+        prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent), pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1, bookmaker: d.bookmaker, isLive: d.isLive } };
     }
     /** Match déjà joué : ses deux joueurs sont lus à part, et la ligne se complète sans que rien d'autre ne bouge. */
     function lireJoueurs() {
@@ -613,7 +614,7 @@
           // Vu de l'autre côté quand le joueur change ; sinon rien ne bouge (un appui sur la ligne ne se perd pas).
           var mx = row.querySelector('.mx-d'), cote = String(BK.Stats.side(s));
           if (mx && mx.dataset.c !== cote) { mx.dataset.c = cote; mx.querySelector('summary em').innerHTML = brefHTML(s.mu, BK.Stats.side(s)); mx.querySelector('.mx').outerHTML = ficheMu(s); }
-          if (st) st.outerHTML = autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1 });
+          if (st) st.outerHTML = autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1, bookmaker: bookSel, isLive: !!(F('isLive') && F('isLive').checked) });
         } else if (s.ev && BK.Prog) {
           if (cx) cx.innerHTML = BK.Prog.chips(s);
           if (st) st.outerHTML = BK.Prog.autoLine(s);
@@ -650,6 +651,7 @@
         if (need.indexOf('line') !== -1) { var l = U.num(get('line')); if (l != null) mk.line = l; }
         if (need.indexOf('score') !== -1) mk.score = get('score') || '2-0';
         if (need.indexOf('yes') !== -1) mk.yes = get('yes') !== '0';
+        if (prev.assur && mk.type === 'winner') mk.assur = true;       // « assurance abandon », lue sur le ticket
         s.mk = mk;
         if (mk.type === 'other') s.market = get('market') || '';
       } else if (s.ev) {
@@ -671,6 +673,7 @@
           if (nd.indexOf('yes') !== -1) nk.yes = get('yes') !== '0';
           if (nd.indexOf('dc') !== -1) nk.dc = get('dc') || '1X';
           if (nd.indexOf('par') !== -1) nk.par = get('par') || 'even';
+          if (pv.assur && t === 'winner') nk.assur = true;
           lireJoueur(nk, s, get);
           s.mk = nk;
         }

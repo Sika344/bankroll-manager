@@ -8,10 +8,12 @@
    tour, gagné(0/1)], le score étant écrit du point de vue du joueur de la
    ligne (fix_score_pov). Rien n'est ajouté au pipeline.
 
+   Un match arrêté avant la fin (abandon, disqualification) ou pas joué
+   (forfait) suit la règle du bookmaker du pari : js/abandon.js.
+
    Ce qui n'est JAMAIS réglé tout seul :
-   - un abandon ou un forfait (« ret. », « W/O ») : la règle change d'un
-     bookmaker à l'autre (un set joué ou non, joueur qualifié ou pari annulé).
-     Le pari passe « à vérifier », avec le score, et l'abonné tranche ;
+   - un abandon où le score ne suffit pas (on ne sait pas qui avait gagné le
+     1er set, marché libre) : la ligne passe « à vérifier », avec le score ;
    - un score incohérent avec le drapeau de victoire (11 lignes ATP sur 44 406
      le 24/10) : on préfère ne rien dire que dire faux ;
    - un marché non structuré (« Autre ») : le résultat est montré, l'abonné
@@ -41,7 +43,7 @@
 
   function parseScore(raw) {
     var s = String(raw == null ? '' : raw).trim();
-    var ret = /\bret\b|ret\.|\babd\b|abandon|retired/i.test(s);
+    var ret = /\bret\b|ret\.|\babd?\.|\babd\b|abandon|retired/i.test(s);
     // « 0-0 W/O », « n/p » (pas joué), « def. » sans un jeu : personne n'a joué.
     var wo = /\bw\s*\/\s*o\b|\bn\s*\/\s*p\b|walk\s*over|forfait/i.test(s) || /^def\.?$/i.test(s);
     var def = !wo && /\bdef\b|def\.|disq/i.test(s);
@@ -69,7 +71,8 @@
     return {
       raw: sc.raw, sets: sc.sets.map(function (x) { return [x[1], x[0]]; }), tb: sc.tb.slice(),
       setsA: sc.setsB, setsB: sc.setsA, bestOf: sc.bestOf, ret: sc.ret, wo: sc.wo, def: sc.def,
-      complete: sc.complete, swapped: !sc.swapped
+      complete: sc.complete, swapped: !sc.swapped,
+      passe: sc.passe === 'A' ? 'B' : sc.passe === 'B' ? 'A' : undefined     // match arrêté : celui qui continue
     };
   }
 
@@ -246,7 +249,7 @@
 
   /**
    * Passe sur les lignes en attente d'un match (cible = { sport, a, b, day }) :
-   * dire(ligne, sens) renvoie { result, settle } (réglée), { review } (à
+   * dire(ligne, sens, pari) renvoie { result, settle } (réglée), { review } (à
    * trancher) ou null (pas concernée). Renvoie [{id, patch, lignes, regle}]
    * (lignes = nombre de lignes touchées dans ce pari).
    */
@@ -258,7 +261,7 @@
       var touche = 0, dernier = null;
       var sels = (bet.selections || []).map(function (s) {
         if (s.result && s.result !== 'pending') return s;
-        var sens = memeMatch(cible, s, bet), d = sens ? dire(s, sens) : null;
+        var sens = memeMatch(cible, s, bet), d = sens ? dire(s, sens, bet) : null;
         if (!d) return s;
         var x = Object.assign({}, s, d);
         if (d.result) delete x.review;
@@ -281,11 +284,14 @@
   }
 
   /** Règle les lignes d'un match à partir du résultat saisi : r est vu de cible.a
-   *  (lireScore, ou {winner} pour un duel). */
+   *  (lireScore, ou {winner} pour un duel). Match de tennis arrêté : r.passe dit qui continue. */
   function byScore(bets, cible, r, now) {
-    return parLigne(bets, cible, now, function (s, sens) {
+    return parLigne(bets, cible, now, function (s, sens, bet) {
       var rr = sens === 1 ? r : retourne(r, cible.sport), camps = campsOf(s);
       var lu = resultText(rr, cible.sport, camps[0], camps[1]), res = evaluateAny(s.mk, rr, cible.sport);
+      var ab = rr.passe || rr.wo ? BK.Abandon.juger(s.mk, { sc: rr, winner: rr.passe }, BK.Abandon.contexte(s, bet)) : null;
+      if (ab && ab.res) return { result: ab.res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null, winner: rr.passe, ab: ab.code, book: bet.bookmaker } };
+      if (ab) return { review: { reason: 'ret', score: lu, winner: rr.passe, date: cible.day || null, manque: ab.manque } };
       if (res) return { result: res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null } };
       // Un joueur (le score ne dit pas qui a marqué), un marché libre ou
       // incomplet : rappel du score, l'abonné règle d'un geste.
@@ -337,7 +343,13 @@
     return { row: ref, conflict: conflict };
   }
 
-  /** {winner:'A'|'B', sc (vu de A), score (texte vu de A), date, coherent} ou null. */
+  /** Deux scores d'abandon écrits chacun du côté de son joueur : « 6-3 4-1 » et « 3-6 1-4 ». */
+  function miroir(x, y) {
+    var a = parseScore(x), b = scoreText(parseScore(y));
+    return scoreText(swap(a)) === b && scoreText(a) !== b;
+  }
+  /** {winner:'A'|'B', sc (vu de A), score (texte vu de A), date, coherent} ou null.
+   *  sens : false = match arrêté dont on ne sait pas de quel joueur le score est écrit (sc est alors le texte tel quel). */
   function lookup(idx, pa, pb, day) {
     if (!idx || !pa || !pb || !day) return null;
     var ra = idx.get(U.normName(pa)), rb = idx.get(U.normName(pb));
@@ -347,6 +359,7 @@
       // Les deux joueurs ont une ligne : elles doivent se répondre (l'un a
       // gagné, l'autre a perdu). Sinon la base se contredit → à vérifier.
       if (fb && String(fb.row[6]) === String(fa.row[6])) { res.coherent = false; res.conflict = true; }
+      if (!res.sens && fb && miroir(fa.row[4], fb.row[4])) res.sens = true;
       return res;
     }
     if (fb) return build(fb, true);
@@ -355,13 +368,16 @@
       var row = found.row;
       var sc = parseScore(row[4]);
       var gagne = row[6] === 1 || row[6] === '1' || row[6] === true;
-      // Abandon : MatchUp écrit le même score chez les deux joueurs, sans dire qui menait. Rappelé tel quel, jamais retourné.
-      var scA = inverse && sc.complete ? swap(sc) : sc;
       var winner = (gagne !== inverse) ? 'A' : 'B';
+      // Match arrêté : le score n'est pas remis du côté du joueur de la ligne. « ret. » (femmes, et hommes avant mai 2026)
+      // est écrit du côté de celui qui passe : il mène le dernier set 19 fois sur 20. « RET » (hommes) l'est du côté du
+      // premier joueur de l'affiche, que rien ne dit ici : rappelé tel quel.
+      var arrete = !sc.complete && !sc.wo, passant = arrete && /\bret\./.test(sc.raw);
+      var scA = arrete ? (passant && winner === 'B' ? swap(sc) : sc) : inverse ? swap(sc) : sc;
       // Le drapeau de victoire doit dire la même chose que le score, et
       // aucune autre ligne du même match ne doit dire autre chose.
       var coherent = !found.conflict && (!sc.complete || ((sc.setsA > sc.setsB) === gagne));
-      return { winner: winner, sc: scA, score: scoreText(scA), date: ymd(row[0]), coherent: coherent,
+      return { winner: winner, sc: scA, score: scoreText(scA), date: ymd(row[0]), coherent: coherent, sens: !arrete || passant,
         conflict: found.conflict, tournament: row[2], round: row[5] };
     }
   }
@@ -387,21 +403,32 @@
     return need;
   }
 
+  /** Cote de chaque ligne d'un combiné. Une seule manque : la cote totale la donne. null : on ne sait pas. */
+  function cotesDe(bet, sels) {
+    var c = sels.map(function (s) { var o = U.num(s.odds); return o > 1 ? o : null; }), tot = U.num(bet.totalOdds), trous = c.filter(function (o) { return !o; }).length;
+    if (trous !== 1 || !(tot > 1) || bet.isBoost) return c;
+    var x = tot / c.reduce(function (a, o) { return a * (o || 1); }, 1);
+    return c.map(function (o) { return o || (x > 1.005 ? x : null); });
+  }
   function aggregate(bet, sels) {
     if (bet.betType === 'systeme') return null;
     var res = sels.map(function (s) { return s.result || 'pending'; });
     if (sels.length === 1) return res[0] !== 'pending' ? { status: res[0] } : null;
     if (res.indexOf('lost') !== -1) return { status: 'lost' };
     if (res.indexOf('pending') !== -1) return null;
-    if (res.indexOf('halfwon') !== -1 || res.indexOf('halflost') !== -1) return null;
-    var gagnees = sels.filter(function (s) { return s.result === 'won'; });
-    if (!gagnees.length) return { status: 'void' };
-    if (res.indexOf('void') === -1) return { status: 'won' };
-    // Ligne remboursée : la cote du combiné est recalculée sur les lignes
-    // gagnées. Sans toutes leurs cotes, on ne devine pas → réglage manuel.
-    if (!gagnees.every(function (s) { return U.num(s.odds) > 1; })) return null;
-    var o = gagnees.reduce(function (a, s) { return a * U.num(s.odds); }, 1);
-    return { status: 'won', odds: +o.toFixed(3) };
+    if (res.every(function (r) { return r === 'void'; })) return { status: 'void' };
+    if (res.every(function (r) { return r === 'won'; })) return { status: 'won' };
+    // Ligne remboursée (cote 1) ou coupée en deux (ligne asiatique) : la cote du combiné est recalculée.
+    // Sans la cote des lignes gagnées, on ne devine pas → la fiche demande les cotes.
+    var cotes = cotesDe(bet, sels), o = 1;
+    for (var i = 0; i < res.length; i++) {
+      if (res[i] === 'void') continue;
+      if (res[i] === 'halflost') { o *= 0.5; continue; }
+      if (!cotes[i]) return null;
+      o *= res[i] === 'halfwon' ? (1 + cotes[i]) / 2 : cotes[i];
+    }
+    // Moins que la mise au final : aucun résultat ne le dit, le pari se règle à la main.
+    return o > 1.0005 ? { status: 'won', odds: +o.toFixed(3) } : null;
   }
 
   function memeRevue(a, b) { return JSON.stringify(a || null) === JSON.stringify(b || null); }
@@ -418,37 +445,104 @@
       if (!attend(s, now)) return;
       var r = lookup(idx[circuitHist(s.mu)], s.mu.pa, s.mu.pb, s.mu.day);
       if (!r) return;
-      var revue = null;
-      if (!r.coherent) revue = { reason: 'data', score: r.score, winner: r.winner, date: r.date };
-      else if (!r.sc.complete) {
-        // Abandon / forfait explicites, sinon score tronqué (« 6-4 1-6 » noté
-        // gagné : la ligne existe dans la base) → jamais deviné.
-        var why = r.sc.wo ? 'wo' : (r.sc.ret || r.sc.def) ? 'ret' : 'data';
-        revue = { reason: why, score: r.score, winner: r.winner, date: r.date };
-      }
-      else if (!M.valid(s.mk)) revue = { reason: 'market', score: r.score, winner: r.winner, date: r.date };
+      // Abandon, disqualification, forfait : la règle du bookmaker. Score tronqué sans explication
+      // (« 6-4 1-6 » noté gagné : la ligne existe dans la base) → jamais deviné.
+      var ab = r.coherent ? BK.Abandon.juger(s.mk, r, BK.Abandon.contexte(s, bet)) : null, revue = null;
+      if (!r.coherent || (!r.sc.complete && !ab)) revue = { reason: 'data', score: r.score, winner: r.winner, date: r.date };
+      else if (ab && !ab.res) revue = { reason: 'ret', score: r.score, winner: r.winner, date: r.date, manque: ab.manque, flou: r.sens === false || undefined };
+      else if (!ab && !M.valid(s.mk)) revue = { reason: 'market', score: r.score, winner: r.winner, date: r.date };
       if (revue) {
         if (!memeRevue(s.review, revue)) { s.review = revue; changed = true; }
         return;
       }
-      var res = evaluate(s.mk, r.sc);
+      var res = ab ? ab.res : evaluate(s.mk, r.sc);
       if (!res) return;
       s.result = res;
       s.settle = { by: 'matchup', at: new Date(now).toISOString(), score: r.score, date: r.date, winner: r.winner };
+      // ab : la règle appliquée (js/abandon.js) ; flou : on ne sait pas de quel joueur ce score est écrit.
+      if (ab) { s.settle.ab = ab.code; s.settle.book = bet.bookmaker; if (r.sens === false) s.settle.flou = true; }
       delete s.review;
       changed = true;
       if (!dernier || r.date > dernier) dernier = r.date;
     });
     if (!changed) return null;
-    var patch = { selections: sels };
     var agg = aggregate(bet, sels);
-    if (agg) {
-      patch.status = agg.status;
-      patch.settledOdds = agg.odds || null;
-      patch.settledAt = (dernier || U.today(now)) + 'T21:00:00.000Z';
-      patch.autoSettled = true;
+    return Object.assign({ selections: sels }, agg ? clore(agg, dernier, now) : null);
+  }
+  /** Le pari réglé tout seul, au jour de son dernier match. */
+  function clore(agg, jour, now) {
+    return { status: agg.status, settledOdds: agg.odds || null, settledAt: (jour || U.today(now)) + 'T21:00:00.000Z', autoSettled: true };
+  }
+  /** Le même, quand toutes ses lignes portent déjà leur résultat. */
+  function cloreLignes(agg, sels, now) {
+    var jours = sels.map(function (s) { return (s.settle && s.settle.date) || ''; }).sort();
+    return Object.assign(clore(agg, jours.pop(), now || Date.now()), { autoSettled: sels.every(function (s) { return !!s.settle && (s.settle.by === 'matchup' || s.settle.by === 'prog'); }) });
+  }
+  /** Combinés dont toutes les lignes ont leur résultat, mais pas le pari (il manquait une cote, déduite depuis). [{id, patch}] */
+  function finir(bets, now) {
+    return (bets || []).filter(function (b) { return b.status === 'pending' && !b.manualLock && (b.selections || []).length > 1; }).map(function (b) {
+      var agg = aggregate(b, b.selections);
+      return agg && { id: b.id, patch: cloreLignes(agg, b.selections, now) };
+    }).filter(Boolean);
+  }
+
+  /* ── Un pari corrigé après coup ───────────────────────────────────────── */
+  /** Le score gardé dans une ligne (réglée ou « à vérifier »), relu pour son marché et son bookmaker d'aujourd'hui.
+   *  Rend la ligne réglée, ou null s'il n'en dit pas assez. */
+  function rejouer(s, bet) {
+    var t = s.settle || s.review || {}, txt = String(t.score || ''), sport = SP().ofSel(s, bet), k = SP().kind(sport), c = campsOf(s) || ['', ''], ab = null, res = null, r, m;
+    if (!txt || t.reason === 'data' || (t.reason === 'ret' && !t.manque) || !M.valid(s.mk)) return null;
+    if (k === 'tennis') {
+      r = parseScore(txt);
+      ab = BK.Abandon.juger(s.mk, { sc: r, winner: t.winner, sens: t.flou ? false : undefined }, BK.Abandon.contexte(s, bet));
+      res = ab ? ab.res : evaluate(s.mk, r);
+    } else if (k === 'duel') {
+      res = evaluateTeam(s.mk, { winner: txt === 'Nul' ? 'X' : txt === c[0] + ' gagne' ? 'A' : txt === c[1] + ' gagne' ? 'B' : '' }, sport);
+    } else {
+      // « 2-1 », « 2-2 (Lyon après prol./TAB) » ; programme : « Lyon 2-1 Lens ».
+      if (txt.indexOf(c[0] + ' ') === 0 && txt.slice(-c[1].length - 1) === ' ' + c[1]) txt = txt.slice(c[0].length + 1, -c[1].length - 1);
+      m = /^(\d{1,3})-(\d{1,3})(?: \((.+) après prol\.\/TAB\))?$/.exec(txt);
+      r = m && { a: +m[1], b: +m[2], ot: !m[3] ? undefined : m[3] === c[0] ? 'A' : m[3] === c[1] ? 'B' : undefined };
+      // Programme : le score compte la prolongation, certains marchés non (js/prog.js).
+      if (r && s.ev && BK.Prog.douteux({ sport: sport, key: s.ev.key, day: s.ev.day }, s.mk, r)) r = null;
+      res = r && evaluateTeam(s.mk, r, sport);
     }
-    return patch;
+    if (!res) return null;
+    var e = { by: s.settle ? t.by : t.reason === 'market' || t.reason === 'ret' && s.mu ? 'matchup' : s.ev ? 'prog' : 'score', at: new Date().toISOString(), score: t.score, date: t.date || jourOf(s, bet) };
+    if (t.winner) e.winner = t.winner;
+    if (ab) { e.ab = ab.code; e.book = bet.bookmaker; if (t.flou) e.flou = true; }
+    return Object.assign({}, s, { result: res, settle: e, review: null });
+  }
+  function memeAffiche(x, y) {
+    if (x.mu || y.mu) return !!x.mu && !!y.mu && x.mu.id === y.mu.id;
+    if (x.ev || y.ev) return !!x.ev && !!y.ev && x.ev.id === y.ev.id;
+    return U.normName(x.event) === U.normName(y.event);
+  }
+  function memePari(x, y) {
+    var libre = !x.mk || x.mk.type === 'other';
+    return JSON.stringify(x.mk) === JSON.stringify(y.mk) && (!libre || (x.market === y.market && x.pick === y.pick));
+  }
+  /**
+   * L'abonné a corrigé son pari (marché, camp, cote, bookmaker, « en live ») sans toucher à son statut : les lignes qui avaient
+   * déjà un résultat suivent la correction, d'après le score qu'elles ont gardé, et le pari aussi. Autre match, ou score qui ne
+   * suffit pas : la ligne repart en attente. avant, apres : le pari normalisé (js/store.js) ; rend apres, à jour.
+   */
+  function corriger(avant, apres, now) {
+    if (apres.manualLock || apres.status === 'cashout' || apres.status !== avant.status) return apres;
+    var regle = avant.bookmaker !== apres.bookmaker || avant.isLive !== apres.isLive, bouge = false;
+    var sels = apres.selections.map(function (s) {
+      var t = s.settle || s.review, memes = avant.selections.filter(function (x) { return memeAffiche(x, s); });
+      if (!t || (memes.some(function (x) { return memePari(x, s); }) && !(regle && (t.ab ? t.ab !== 'toi' : t.reason === 'ret')))) return s;
+      bouge = true;
+      return (memes.length && rejouer(s, apres)) || Object.assign({}, s, { result: 'pending', settle: null, review: null });
+    });
+    var cotes = function (b) { return JSON.stringify([b.totalOdds].concat(b.selections.map(function (s) { return s.odds; }))); };
+    if (!bouge && cotes(avant) === cotes(apres)) return apres;
+    apres = Object.assign({}, apres, { selections: sels });
+    var agg = sels.every(function (s) { return s.result !== 'pending'; }) || bouge ? aggregate(apres, sels) : null;
+    if (agg && apres.status === 'pending') return Object.assign(apres, cloreLignes(agg, sels, now));
+    if (agg) return Object.assign(apres, { status: agg.status, settledOdds: agg.odds || null });
+    return bouge && apres.status !== 'pending' ? Object.assign(apres, { status: 'pending', settledOdds: null, settledAt: null, autoSettled: false }) : apres;
   }
 
   /* ── Chargement des historiques (navigateur) ──────────────────────────── */
@@ -494,11 +588,11 @@
   }
 
   BK.Settle = {
-    parseScore: parseScore, swap: swap, scoreText: scoreText, evaluate: evaluate, index: index,
+    parseScore: parseScore, swap: swap, scoreText: scoreText, validSet: validSet, evaluate: evaluate, index: index,
     evaluateTeam: evaluateTeam, evaluateAny: evaluateAny, lireScore: lireScore, retourne: retourne,
     resultText: resultText, campsOf: campsOf, jourOf: jourOf, memeMatch: memeMatch, byScore: byScore,
     evaluatePlayer: evaluatePlayer, memeQuestion: memeQuestion, byPlayer: byPlayer,
-    lookup: lookup, settleBet: settleBet, aggregate: aggregate, besoins: besoins, attend: attend,
+    lookup: lookup, settleBet: settleBet, aggregate: aggregate, clore: clore, finir: finir, corriger: corriger, besoins: besoins, attend: attend,
     charger: charger, quel: circuitHist, run: run, _cache: cache
   };
 })(window.BK = window.BK || {});

@@ -198,6 +198,12 @@
     if (revues) UI.toast(revues + ' pari' + (revues > 1 ? 's' : '') + ' à vérifier (prolongation possible, marché libre…)', 'warn');
   }
 
+  /** Combiné dont toutes les lignes ont leur résultat : il se règle dès qu'on peut calculer sa cote. */
+  function finirCombines() {
+    var n = S.applyPatches(BK.Settle.finir(S.state.bets));
+    if (n) UI.toast(n > 1 ? n + ' combinés réglés ✓' : 'Combiné réglé ✓', 'ok');
+  }
+
   /** Un pari vient d'être noté sans son match : cherché tout de suite, pas au prochain passage. */
   function retrouver(raison) {
     var r = BK.Liens.reste(S.state.bets);
@@ -317,7 +323,9 @@
         onSave: function (raw) {
           raw.selections.forEach(function (s) { if (s.mu) s.mu = BK.Passes.complete(s.mu); });
           var apres = S.updateBet(id, raw, { manual: true });
-          UI.closeModal(); UI.toast('Pari modifié ✓', 'ok');
+          UI.closeModal();
+          // La correction a changé son résultat (js/settle.js, corriger).
+          UI.toast('Pari modifié ✓' + (!apres || apres.status === raw.status ? '' : apres.status === 'pending' ? ', remis en attente de son résultat' : ' : ' + BK.Passes.bilan(apres)), 'ok');
           // Relié à un match déjà joué : réglé sans attendre le prochain passage.
           if (apres && apres.status === 'pending' && BK.Passes.jourMax(apres.selections)) autoSettle(true);
         }
@@ -666,7 +674,7 @@
       U.apresAppui(BK.Fiche.maj);
       majCaps();
       renderAll();
-      if (/^(?:add|update|import|merge|copy)$/.test(reason)) retrouver(reason);
+      if (/^(?:add|update|import|merge|copy)$/.test(reason)) { finirCombines(); retrouver(reason); }
     });
     // Retour de la page de paiement Stripe : lu tout de suite, traité une
     // fois le compte branché (apresRetour).

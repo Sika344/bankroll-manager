@@ -45,8 +45,14 @@
   }
   /** Le résultat qui a réglé une ligne, en clair : « Lucas Martin gagne 6-4 7-6 », « Lyon 2-1 Lens », « 2-1 ». */
   function constat(s) {
-    var e = s.settle, SE = BK.Settle;
+    var e = s.settle, SE = BK.Settle, c, sc;
     if (!e || !e.score) return '';
+    if (e.ab) {
+      // Match arrêté : qui s'est arrêté, à quel score (vu de celui qui passe), et la règle appliquée.
+      c = e.winner ? SE.campsOf(s) : null;
+      sc = e.winner === 'B' && !e.flou ? SE.scoreText(SE.swap(SE.parseScore(e.score))) : e.score;
+      return BK.Abandon.phrase(sc, e.ab, e.book, c && BK.Form.short(c[e.winner === 'A' ? 1 : 0]));
+    }
     if (e.by !== 'matchup' || !s.mu || !e.winner) return e.score;
     return e.winner === 'A' ? s.mu.pa + ' gagne ' + e.score : s.mu.pb + ' gagne ' + SE.scoreText(SE.swap(SE.parseScore(e.score)));
   }
@@ -54,7 +60,28 @@
   function pourquoi(b) {
     var l = b.selections || [], c = l.length === 1 ? constat(l[0]) : '';
     if (!ST.isSettled(b) || !(c || b.autoSettled)) return '';
-    return '<div class="fp-j">' + ico('check') + '<span>' + (b.autoSettled ? 'Réglé tout seul' + (c ? ' : ' : ', avec le score de chaque match') : l[0].settle.by === 'joueur' ? '' : 'Score : ') + esc(c) + '</span></div>';
+    var ab = l.length === 1 && l[0].settle && l[0].settle.ab;
+    return '<div class="fp-j">' + ico('check') + '<span>' + (b.autoSettled ? 'Réglé tout seul' + (ab ? '. ' : c ? ' : ' : ', avec le score de chaque match') : ab || l[0].settle.by === 'joueur' ? '' : 'Score : ') + esc(c) + '</span></div>';
+  }
+  /** Match arrêté avant la fin : le bookmaker a pu régler autrement, un geste suffit à le dire (ligne par ligne). */
+  function abandons(b, w) {
+    var l = b.selections || [];
+    if (!w || b.status === 'cashout' || b.betType === 'systeme') return '';
+    return l.map(function (s, i) {
+      if (!s.settle || !s.settle.ab || !RES[s.result]) return '';
+      return '<div class="fp-q"><h4>' + (l.length > 1 ? esc(s.pick || s.event) + ' : ton' : 'Ton') + ' bookmaker a fait autrement ?</h4><div class="jrow-c">' + ['won', 'lost', 'void'].map(function (v) {
+        return '<button type="button" class="chip-b" data-act="ab-regle" data-id="' + esc(b.id) + '" data-i="' + i + '" data-v="' + v + '" aria-pressed="' + (s.result === v) + '">' + RES[v][2] + '</button>';
+      }).join('') + '</div></div>';
+    }).join('');
+  }
+  /** Cette ligne prend le résultat donné par le bookmaker, et le pari suit. */
+  function corriger(b, i, v) {
+    var s = b.selections[i];
+    if (!s || !s.settle || s.result === v) return;
+    var sels = b.selections.map(function (x, k) { return k === i ? Object.assign({}, x, { result: v, settle: Object.assign({}, x.settle, { ab: 'toi' }) }) : x; });
+    var a = BK.Settle.aggregate(b, sels);
+    S.updateBet(b.id, { selections: sels, status: a ? a.status : 'pending', settledOdds: a && a.odds || null,
+      settledAt: a ? b.settledAt || (s.settle.date ? s.settle.date + 'T21:00:00.000Z' : null) : null, autoSettled: false, manualLock: !!a });
   }
   var RES = { won: ['check', 'pos', 'Gagné'], lost: ['x', 'neg', 'Perdu'], void: ['undo', 'dim', 'Remboursé'], pending: ['clock', 'dim', 'En attente'] };
   function lignes(b) {
@@ -108,7 +135,7 @@
     return '<div class="fp">' +
       '<div class="fp-h"><span class="flag" aria-hidden="true">' + UI.flagOf(b) + '</span><div><p>' + esc(UI.sub(b)) + '</p><p class="hint">' + esc([jourLong(ST.jourDe(b)), b.isLive ? 'pari en live' : ''].filter(Boolean).join(' · ')) + '</p></div>' +
       '<div class="fp-r">' + (regle ? '<b class="mono ' + U.cls(p) + '">' + smoney(p) + '</b>' : '') + UI.badge(b.status) + '</div></div>' +
-      pourquoi(b) + cases(b) + lignes(b) + etiquettes(b) + journal(b) + sansCash(b, w) +
+      pourquoi(b) + (regle ? '' : UI.pendingLine(b)) + cases(b) + lignes(b) + abandons(b, w) + etiquettes(b) + journal(b) + sansCash(b, w) +
       (regle && w ? '<div class="fp-q"><h4>Avec le recul ?</h4><div class="jrow-c">' + Object.keys(U.JOURNAL.recul).map(function (k) {
         return '<button type="button" class="chip-b" data-act="recul" data-id="' + id + '" data-v="' + k + '" aria-pressed="' + (j.recul === k) + '">' + esc(U.JOURNAL.recul[k]) + '</button>';
       }).join('') + '</div></div>' : '') +
@@ -186,6 +213,7 @@
       case 'fiche': ouvrir(b.dataset.id || (b.closest('[data-id]') || {}).dataset.id); return true;
       case 'dupliquer': dupliquer(b.dataset.id); return true;
       case 'cash-liste': listeCash(); return true;
+      case 'ab-regle': { var q = pari(b.dataset.id); if (q) corriger(q, +b.dataset.i, b.dataset.v); return true; }
       case 'sanscash': {
         var p = pari(b.dataset.id), liste = b.closest('.fp-c');
         if (p) S.updateBet(p.id, { sansCashout: p.sansCashout === b.dataset.v ? null : b.dataset.v });
