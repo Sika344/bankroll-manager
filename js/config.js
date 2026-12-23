@@ -5,12 +5,14 @@
    GitHub Pages). Depuis le 20/12/2026 il est vendu 5 € par mois, et inclus
    dans MatchUp Premium (comptes communs : même projet Supabase) :
      - sans abonnement : ESSAI paris gratuits sur l'appareil, sans compte ;
+     - compte gratuit : l'essai, plus les paris de tennis réglés tout seuls au
+       score final (api/bankroll?tennis=jours) ;
      - abonné Bankroll (5 €/mois) : paris illimités, synchronisés entre
-       appareils (api/bankroll). AUCUNE donnée MatchUp ;
-     - MatchUp Premium : tout ça, plus le programme du jour, les cotes et
-       l'analyse (api/data : matches, matches_wta) et le règlement
-       automatique (recentHistory_*). Le site ne lit RIEN de MatchUp pour un
-       compte qui n'est pas Premium.
+       appareils, programme tous sports (api/bankroll) ;
+     - MatchUp Premium : tout ça, plus le programme tennis du jour, les cotes
+       et l'analyse (api/data : matches, matches_wta, recentHistory_*).
+   Pour un compte qui n'est pas Premium, le site ne lit de MatchUp que le score
+   final des matchs de tennis : ni programme, ni cote, ni analyse.
    Côté MatchUp, ce site est autorisé (CORS) dans api/data/[file].js et
    api/bankroll.js, et ses pages de retour de paiement dans api/bankroll.js.
    ⚠️ Un domaine personnalisé = l'ajouter LÀ-BAS aussi (les deux fichiers),

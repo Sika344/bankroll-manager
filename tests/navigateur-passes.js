@@ -13,7 +13,7 @@
 module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde }) => {
   const nu = s => s.replace(/\s+/g, ' ').trim(), L = '#v-add [data-z=plist]', S = '#v-add .leg.linked', X = '#v-add [data-z=express]';
   const lu = (page, sel) => page.locator(sel).first().innerText({ timeout: T }).then(nu), tous = (page, sel) => page.$$eval(sel, l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
-  const jour = n => sim.jourParis(n), lues = (monde, f) => monde.data.filter(d => d.fichier === f).length;
+  const jour = n => sim.jourParis(n);
   const TAILLES = [[320, 640], [390, 800], [768, 1024], [1280, 900]];
   const large = async (page, quoi) => { for (const [w, h] of TAILLES) assert.deepEqual(await deborde(page, w, h), [], quoi + ' à ' + w); await page.setViewportSize(MOBILE ? { width: 390, height: 844 } : { width: 1280, height: 900 }); };
   /** Un compte Premium, avec les résultats des derniers jours. */
@@ -49,7 +49,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     const c = await premium(page, monde);
     await onglet(page, 'add');
     await voir(page, 'Lucas Martin', L);
-    assert.equal(lues(monde, 'recentHistory_v2') + lues(monde, 'recentHistory_wta'), 0, 'rien n\'est lu avant qu\'on le demande');
+    assert.equal(monde.tennis.length, 0, 'rien n\'est lu avant qu\'on le demande');
     assert.equal(await lu(page, '#v-add [data-z=sliphint]'), 'Touche une cote, ou un match déjà joué, pour l\'ajouter. Plusieurs lignes = combiné.');
     await passes(page);
     await attendre(page, () => /Linz/.test(document.querySelector('#v-add [data-z=plist]').innerText), null, 'femmes lues');
@@ -94,7 +94,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.match(await lu(page, '#bk-modal .mx summary, #bk-modal .mx'), /Elo/);
     for (const [w, h] of TAILLES) assert.deepEqual(await deborde(page, w, h), [], 'fiche à ' + w);
     // Rien n'est relu ensuite.
-    assert.deepEqual([lues(monde, 'recentHistory_v2'), lues(monde, 'recentHistory_wta'), monde.paires.length], [1, 1, 1]);
+    assert.deepEqual([monde.tennis.map(t => t.jours.length), monde.paires.length], [[16], 1]);
   });
 
   scenario('déjà joués : abandon et forfait selon le bookmaker, résultat pas sûr, marché libre — dit au ticket ; un combiné se règle si toutes ses lignes le sont', async ({ page, monde }) => {
@@ -145,11 +145,20 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await voir(page, 'Hugo Blanc', '#v-hist');
   });
 
-  scenario('déjà joués : chercher un nom sur les quatorze jours ; un circuit qui ne répond pas se dit et se relit ; rien au programme, on propose les matchs joués', async ({ page, monde }) => {
-    monde.refusData = { recentHistory_wta: 2 };                 // refusé, relu, refusé encore
+  scenario('déjà joués : chercher un nom sur les quatorze jours ; des résultats qui ne répondent pas se disent et se relisent ; rien au programme, on propose les matchs joués', async ({ page, monde }) => {
+    monde.refusTennis = 2;                 // refusé, relu, refusé encore
     await premium(page, monde);
     await onglet(page, 'add');
     await voir(page, 'Lucas Martin', L);
+    // Les résultats n'ont pas répondu : dit, jamais « aucun match ».
+    await page.click('#v-add [data-act=day][data-day=past]');
+    await page.locator(L + ' .hors').waitFor({ timeout: T });
+    assert.match(await lu(page, L + ' .hors'), /^Les résultats du tennis n'ont pas répondu\. Réessayer$/);
+    assert.equal(await page.locator(L, { hasText: 'Aucun match' }).count(), 0);
+    await large(page, 'résultats muets');
+    await page.click(L + ' .hors [data-act=reload]');
+    await voir(page, 'Sofia Bruno', L);
+    assert.equal(await page.locator(L + ' .hors').count(), 0);
     // Un joueur qui n'est pas au programme : ses derniers matchs sont proposés d'un geste.
     await page.click('#v-add [data-act=day][data-day=all]');
     await page.fill('#v-add [data-z=q]', 'larsson');
@@ -162,14 +171,6 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.equal((await tous(page, L + ' .thead')).filter(x => / · \d+ \S+$/.test(x)).length, 2, 'la date à côté du tournoi');
     await page.click('#v-add [data-z=jours] button:last-child');
     assert.deepEqual(await matchs(page), [['✓ Lucas Martin 6 6', 'Emil Larsson 1 2']]);
-    // Les femmes n'ont pas répondu : dit, jamais « aucun match ».
-    await page.fill('#v-add [data-z=q]', 'keller');
-    assert.match(await lu(page, L + ' .hors'), /^Les résultats des femmes n'ont pas répondu\. Réessayer$/);
-    assert.equal(await page.locator(L, { hasText: 'Aucun match' }).count(), 0);
-    await large(page, 'circuit muet');
-    await page.click(L + ' .hors [data-act=reload]');
-    await voir(page, 'Sofia Bruno', L);
-    assert.equal(await page.locator(L + ' .hors').count(), 0);
     // Un tournoi se cherche aussi ; un inconnu se dit.
     await page.fill('#v-add [data-z=q]', 'bogota');
     await attendre(page, () => document.querySelectorAll('#v-add [data-z=plist] .joue').length === 3, null, 'trois matchs à Bogota');
@@ -326,7 +327,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await p.click('#v-add [data-act=pause-note]');
     await p.fill(X + ' textarea', 'hier Martin bat Durand 20€ à 1,85 winamax');
     await attendre(p, () => /Vainqueur du match/.test((document.querySelector('#v-add .xp-t') || {}).innerText || ''), null, 'phrase lue');
-    assert.equal(lues(monde, 'recentHistory_v2') + lues(monde, 'recentHistory_wta'), 0, 'aucun résultat lu pendant la pause');
+    assert.equal(monde.tennis.length, 0, 'aucun résultat lu pendant la pause');
   });
 
   scenario('déjà joués : réglé autrement à la main sur un autre appareil, le score ne revient pas dessus', async ({ page, monde, appareil }) => {

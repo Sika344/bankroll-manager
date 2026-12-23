@@ -36,7 +36,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       pari('aband007', 'Betclic', [{ mu: V, odds: null }, { mu: G, odds: null }], { totalOdds: 2.55 }) ] });            // aucune cote de ligne : on la demande
     await ouvrir(page);
     await seConnecter(page, 'premium@exemple.fr', 'secret12');
-    await voir(page, '5 paris réglés automatiquement à partir des scores MatchUp', '#bk-toasts');
+    await voir(page, '5 paris réglés automatiquement au score final', '#bk-toasts');
     await synchro(page, 7);
     const p = id => c.paris.get(id), dit = id => [p(id).status, p(id).autoSettled, p(id).settledOdds];
     assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(n => dit('aband00' + n)), [['won', true, null], ['void', true, null], ['void', true, null], ['won', true, null], ['pending', false, null], ['won', true, 1.7], ['pending', false, null]]);

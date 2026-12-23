@@ -1127,7 +1127,10 @@
         next.manualLock = next.status !== 'pending'; next.autoSettled = false;
         // Remis en attente : tout repart.
         if (next.status === 'pending') next.selections = next.selections.map(function (s) { return Object.assign({}, s, { result: 'pending', settle: null }); });
-      } else if (patch.selections) next = BK.Settle.corriger(prev, next);       // corrigé : son résultat suit
+      } else {
+        if (next.status === 'pending') next.manualLock = false;                  // repris en attente : il peut de nouveau se régler tout seul
+        if (patch.selections) next = BK.Settle.corriger(prev, next);             // corrigé : son résultat suit
+      }
     }
     put(next);
     if (patch && patch._fbId != null) lierFreebet(next.id, next.isFreebet ? String(patch._fbId) : '');

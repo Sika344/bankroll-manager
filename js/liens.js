@@ -204,6 +204,14 @@
     return possible(b) && b.selections.some(function (s) { return source(s, b) && !SP.sides(s.event); });
   }
 
+  /** Sans compte, rien n'est lu : ce pari de tennis se règlerait-il tout seul avec un compte gratuit ? */
+  function avecCompte(b) {
+    return enAttente(b) && !F.ouvert() && b.selections.every(function (s) {
+      var sp = SP.ofSel(s, b);
+      return (s.result && s.result !== 'pending') || (sp === 'Tennis' && !!camps(s, sp) && !/[\/&+]/.test(s.event) && M.valid(s.mk));
+    });
+  }
+
   /* ── Un passage ───────────────────────────────────────────────────────── */
   /** Lit ce qu'il faut, relie ce qui peut l'être. Rend les identifiants des paris reliés. */
   async function passer() {
@@ -223,5 +231,5 @@
     return faits;
   }
 
-  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, bientot: bientot, sansAdversaire: sansAdversaire };
+  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, bientot: bientot, sansAdversaire: sansAdversaire, avecCompte: avecCompte };
 })(window.BK = window.BK || {});

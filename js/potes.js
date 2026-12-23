@@ -961,10 +961,7 @@
   function compte() {
     if (PORTE.bientot) { UI.toast(DIT.bientot, 'info'); return; }
     if (BK.Auth && BK.Auth.user) { UI.toast('C\'est l\'exemple\u00a0: ferme-le pour créer ton groupe.', 'info'); return; }
-    UI.modal('Ton compte gratuit', '<form class="bk-form" data-form="pt-compte" autocomplete="on"><p class="hint">Sans carte bancaire. Tu as déjà un compte MatchUp Tennis ou Bankroll Manager\u00a0? <button type="button" class="lnk" data-act="pt-login">Connecte-toi</button>, c\'est le même.</p>' +
-      '<label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" inputmode="email" required></label>' +
-      '<label class="f"><span>Mot de passe (6 caractères minimum)</span><input name="password" type="password" autocomplete="new-password" required minlength="6"></label>' +
-      '<div data-z="msg" class="loginmsg" role="alert"></div><div class="form-end"><button type="submit" class="btn btn-primary">Créer mon compte</button></div></form>');
+    UI.compteModal('potes');
   }
   /** Lien reçu (#rejoindre-CODE) : gardé le temps de créer un compte. Vrai si c'en était un. */
   function invitation(h) {
@@ -1089,11 +1086,6 @@
     /** Bouton bloqué le temps du geste ; un refus est dit dans le formulaire. */
     var faire = function (p) { dit(''); btn.disabled = true; return p.then(function (r) { btn.disabled = false; return r; }, function (e) { btn.disabled = false; if (msg) dit(e.message); else dire(e); return null; }); };
     if (nom === 'pt-com') { commenter(f); return true; }
-    if (nom === 'pt-compte') {
-      dit('Création de ton compte…'); btn.disabled = true;
-      BK.Auth.signUp(val('email'), val('password')).then(function () { UI.closeModal(); UI.toast('Compte créé ✓', 'ok'); }, function (e) { btn.disabled = false; dit(e.message); });
-      return true;
-    }
     if (nom === 'pt-profil') {
       var neufProfil = !P.etat.profil, la = P, coul = f.querySelector('[name=couleur]:checked');
       var p = { pseudo: val('pseudo'), couleur: coul ? +coul.value : null };

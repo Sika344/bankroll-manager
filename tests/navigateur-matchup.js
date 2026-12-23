@@ -38,12 +38,13 @@ module.exports = ({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, ong
     const c = await premium(page, monde);
     await onglet(page, 'add');
     await attendre(page, () => BK.MU.state.cards.some(x => x.speed != null), null, 'vitesses lues');
+    await page.click('#v-add [data-act=day][data-day=all]');      // le Challenger est dans cinq heures : demain, passé 19 h
     // Le court se lit dans l'en-tête du tournoi ; pas encore mesuré, on n'en dit rien.
     const tetes = async () => (await page.$$eval('#v-add .thead', l => l.map(x => x.innerText))).map(nu);
     await attendre(page, () => /court rapide/.test(document.querySelector('#v-add').innerText), null, 'vitesse dans l\'en-tête');
     const t = await tetes();
-    assert.match(t.find(x => /Paris Indoor/.test(x)), /ATP 250 · Dur \(salle\) · court rapide$/);
-    assert.match(t.find(x => /Challenger Lyon/.test(x)), /Terre · 1 230 m d'altitude$/);
+    assert.match(t.find(x => /Paris Indoor/.test(x)), /ATP 250 · Dur \(salle\) · court rapide · \d/);
+    assert.match(t.find(x => /Challenger Lyon/.test(x)), /Terre · 1 230 m d'altitude · \d/);
     // Au ticket : une ligne, puis le détail si on l'ouvre.
     await page.click('#v-add [data-act=pick][data-key="atp:A1"][data-side=A]');
     const S = '#v-add .leg.linked', D = S + ' .mx-d';

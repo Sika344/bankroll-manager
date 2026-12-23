@@ -166,7 +166,7 @@
     if (f) return '<div class="leg-auto ' + f.ton + '">' + f.html + '</div>';
     return M.valid(mk)
       ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement au score final</div>'
-        : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec un compte gratuit</span></div>')
+        : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span></div>')
       : mk && mk.type === 'other'
         ? '<div class="leg-auto">Marché libre : tu le régleras à la main (le score te sera rappelé)</div>'
         : '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
@@ -286,7 +286,7 @@
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
     if (seul) return '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, tu tapes le résultat (« ' + esc(ex) + ' »)</div>';
     return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés' +
-      (I.kind === 'tennis' && !BK.Caps.account ? ' <span class="dim">· tout seul avec un compte gratuit</span>' : '') + '</div>';
+      (I.kind === 'tennis' && !BK.Caps.account ? ' <span class="dim">· tout seul avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span>' : '') + '</div>';
   }
   /** Tennis saisi à la main : la surface et le niveau se lisent dans le nom du tournoi, et se corrigent d'un menu. */
   function terrainHTML(sel) {
@@ -608,21 +608,28 @@
       d.selections.forEach(function (s, i) {
         var row = el.querySelector('.leg[data-i="' + i + '"]');
         if (!row) return;
-        var cx = row.querySelector('.leg-ctx'), st = row.querySelector('.leg-auto');
+        var cx = row.querySelector('.leg-ctx');
         if (s.mu) {
           if (cx) cx.innerHTML = contextChips(s);
           // Vu de l'autre côté quand le joueur change ; sinon rien ne bouge (un appui sur la ligne ne se perd pas).
           var mx = row.querySelector('.mx-d'), cote = String(BK.Stats.side(s));
           if (mx && mx.dataset.c !== cote) { mx.dataset.c = cote; mx.querySelector('summary em').innerHTML = brefHTML(s.mu, BK.Stats.side(s)); mx.querySelector('.mx').outerHTML = ficheMu(s); }
-          if (st) st.outerHTML = autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1, bookmaker: bookSel, isLive: !!(F('isLive') && F('isLive').checked) });
+          etat(row, autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1, bookmaker: bookSel, isLive: !!(F('isLive') && F('isLive').checked) }));
         } else if (s.ev && BK.Prog) {
           if (cx) cx.innerHTML = BK.Prog.chips(s);
-          if (st) st.outerHTML = BK.Prog.autoLine(s);
-        } else if (st) {
-          var I = SP.info(s.sport || 'Autre');
-          st.outerHTML = freeAuto(s, s.mk || { type: 'other' }, I);
+          etat(row, BK.Prog.autoLine(s));
+        } else {
+          etat(row, freeAuto(s, s.mk || { type: 'other' }, SP.info(s.sport || 'Autre')));
         }
       });
+    }
+    /** La ligne d'état d'une ligne de ticket, réécrite seulement si elle change : un appui sur son lien ne se perd pas. */
+    function etat(row, html) {
+      var st = row.querySelector('.leg-auto');
+      if (!st || st._h === html) return;
+      st.outerHTML = html;
+      st = row.querySelector('.leg-auto');
+      if (st) st._h = html;
     }
 
     /** Événement retapé : les noms des camps suivent dans les menus. */

@@ -2820,6 +2820,11 @@ essai('pari corrigé : son résultat suit — autre marché, autre bookmaker, co
   // Remis en attente : tout repart.
   S.updateBet(c, { status: 'pending' }, { manual: true });
   eq(dit(c), ['pending', 'pending+pending+pending', false]);
+  // En attente mais verrouillé (vieille copie, import) : repris à la main, il peut de nouveau se régler tout seul.
+  const v = S.addBet({ stake: 10, manualLock: true, selections: [{ sport: 'Football', event: 'Metz - Brest', mk: { type: 'res', side: 'A' }, odds: 2 }] }).id;
+  const verrou = pari(v).manualLock;
+  S.updateBet(v, { stake: 12 }, { manual: true });
+  eq([verrou, pari(v).manualLock, pari(v).status], [true, false, 'pending']);
 });
 
 essai('déjà joués : quatorze jours de matchs, chacun une fois, le vainqueur d\'abord ; niveau, tour, surface, vitesse et altitude ; un résultat qui se contredit n\'est pas sûr', async () => {
@@ -3158,6 +3163,17 @@ essai('match retrouvé : un nom seul, noté sans dire le jour ni l\'heure — ci
     await BK.Finaux.lire(BK.Liens.reste([b]).jours);
     eq([BK.Liens.relier([b]).length, BK.Liens.relier([c]).length], [n, n], sans + ' jour non servi');
   }
+  // Noté la veille du dernier jour que garde le serveur : ce premier jour-là ne se lit plus. Même jour, on relie ; le lendemain, non.
+  joue(180, 'Odon Vieux', 'Yann Ancien');
+  const { BK, S, U, ctx } = await joues({ fichiers: { recentHistory_v2: H }, caps: { premium: false, mu: false, acces: false } });
+  const lie = (event, d) => BK.Liens.relier([S.normalizeBet(Object.assign({ id: 'x' }, note(U, event, d, d)))]).length;
+  await BK.Finaux.lire(BK.Finaux.jours(U.addDays(U.today(), -181), U.today()));
+  eq([lie('Vieux - Ancien', -180), lie('Vieux - Ancien', -181), lie('Seul - Tiers', -6)], [1, 0, 1]);
+  // Résultats lus il y a plus de dix minutes : un match d'un autre jour que celui du pari attend qu'on les relise.
+  if (U.today(Date.now() + 12 * 60e3) === U.today()) {
+    vm.runInContext('(function () { var v = Date.now; Date.now = function () { return v() + 11 * 60e3; }; })()', ctx);
+    eq([lie('Seul - Tiers', -6), lie('Seul - Tiers', -5)], [0, 1]);
+  }
 });
 
 essai('tennis pour tous : un compte sans abonnement — son pari trouve son match et se règle, abandon compris ; rien de l\'analyse MatchUp n\'est lu ni gardé', async () => {
@@ -3254,6 +3270,9 @@ essai('tennis pour tous : un match du programme se règle aux résultats, même 
     [['A', '6-4 6-3'], ['B', '4-6 3-6'], ['A', '6-4 3-6 6-2'], ['A', '6-4 3-6 6-2'], ['A', '6-4 7-6']]);
   eq([lit('Cerundolo', 'Dupont'), lit('Dan Evans', 'Alex de Minaur', wta), lit('Dan Evans', 'Alex de Minaur', { day: U.addDays(hier, -9) }), lit('A. Martin / B. Rossi', 'C. Durand / D. Larsson'), lit('Dan Evans', 'Alex de Minaur', { start: Date.now() - 60e3 }),
     lit('Dan Evans', 'Alex de Minaur', { sport: 'MMA' })], [null, null, null, null, null, null], 'deux frères ; l\'autre circuit ; un autre jour ; un double ; à peine commencé ; un combat');
+  // Un nom écrit désigne-t-il ce joueur ? Une particule ou une lettre seule ne suffit pas ; deux prénoms différents, ce sont deux joueurs.
+  eq([['De', 'Alex De Minaur'], ['O', 'Christopher O Connell'], ['OConnell', 'Christopher O Connell'], ['A. de Minaur', 'Alex De Minaur'], ['Minaur', 'Alex De Minaur']].map(x => F.joueur(...x)), [false, false, true, true, true]);
+  eq([['Dan Evans', 'Daniel Evans'], ['Emerson Jones', 'Francesca Jones'], ['Francisco Cerundolo', 'Juan Manuel Cerundolo']].map(x => F.memeJoueur(...x)), [true, false, false]);
   // Ce que le site en dit : réglé tout seul avec un compte ; un double, un marché libre ou incomplet, sans compte : non.
   const ligne = (o, mk) => ({ ev: Object.assign({ id: 'oa:1', sport: 'Tennis', a: 'Dan Evans', b: 'Alex de Minaur', day: hier, start: Date.now() + 36e5, key: 'tennis_atp_paris' }, o), mk: mk || { type: 'winner', side: 'A' } }), P = BK.Prog;
   eq([P.regleSeul(ligne()), P.regleSeul(ligne({ a: 'A. Martin / B. Rossi', b: 'C. Durand / D. Larsson' })), P.regleSeul(ligne({}, { type: 'other' })), P.regleSeul(ligne({}, { type: 'games_ou', ou: 'over' })), P.regleSeul(ligne({ sport: 'MMA' }))], [true, false, false, false, false]);
@@ -3413,8 +3432,14 @@ essai('match retrouvé : ce que le site promet pour un pari en attente', async (
   // Tennis d'aujourd'hui ou d'avant-hier : son résultat arrive tout seul, il n'y a rien à faire. Plus vieux : le site ne l'a pas trouvé.
   const le = (d, o) => S.normalizeBet(note(U, 'Sinner - Ruud', d, d, o)), foot = { ligne: { sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' } } };
   eq([le(0), le(-2), le(-3), le(0, foot), le(0, { ligne: { mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' } }), le(0, { plus: [foot.ligne] })].map(BK.Liens.bientot), [true, true, false, false, false, false]);
+  // Son score n'est pas venu après deux jours : le site n'attend plus, il peut être tapé.
+  eq([-1, -2, -3].map(n => BK.Settle.tarde({ ev: { id: 'mt:x', sport: 'Tennis', a: 'Sinner', b: 'Ruud', day: U.addDays(U.today(), n), key: 'atp' } })), [false, false, true]);
+  // Sans compte : rien ne se cherche, mais le site dit quels paris un compte gratuit règlerait.
+  const cpt = [t({ event: 'Alves - Ruud' }), t(), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' }), f(), le(0, { plus: [foot.ligne] })], avec = () => cpt.map(BK.Liens.avecCompte);
+  eq(avec(), Array(6).fill(false), 'connecté : rien à proposer');
   BK.Auth.user = null; BK.Caps = { acces: false, mu: false, premium: false, autoSettle: false };
   eq([[t(), f({ event: 'PSG' })].map(manque), [t({ event: 'Alves - Ruud' })].map(BK.Liens.possible)], [[false, false], [false]], 'sans compte, rien ne se cherche');
+  eq(avec(), [true, true, false, false, false, false]);
 });
 
 essai('règlement : un pari modifié pendant que les résultats arrivent garde sa modification', async () => {

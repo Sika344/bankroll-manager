@@ -126,9 +126,9 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await voir(b, 'Karim t\'invite dans « Les Essais »', V);
     await capture(b, '63-potes-invitation');
     await b.click(V + ' .invit [data-act=pt-compte]');
-    await b.fill(F + ' form[data-form=pt-compte] [name=email]', 'lina@exemple.fr');
-    await b.fill(F + ' form[data-form=pt-compte] [name=password]', 'secret12');
-    await b.click(F + ' form[data-form=pt-compte] button[type=submit]');
+    await b.fill(F + ' form[data-form=compte] [name=email]', 'lina@exemple.fr');
+    await b.fill(F + ' form[data-form=compte] [name=password]', 'secret12');
+    await b.click(F + ' form[data-form=compte] button[type=submit]');
     await voir(b, 'Ton nom dans le groupe', V);
     await voir(b, 'Karim t\'invite dans « Les Essais »', V);
     assert.equal(await texte(b, f + ' button[type=submit]'), 'Rejoindre le groupe');

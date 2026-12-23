@@ -521,6 +521,7 @@
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>' + ico('clock') + 'En attente' + (pending.length ? ' <span class="cnt">' + pending.length + '</span>' : '') + '</h3>' +
       '<span class="hint">' + (pending.length ? money(g.exposure) + ' engagés' : '') + '</span></div>' +
+      (writable() && !caps().account && pending.some(BK.Liens.avecCompte) ? '<p class="hint avec-cpt">Le tennis peut se régler tout seul, au score final. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' : '') +
       (aSaisir.length >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + BK.Score.titre(aSaisir) + ' · ' + aSaisir.length + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
         (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-htab="cours">Voir les ' + pending.length + ' paris en attente →</button>' : '')
@@ -1385,6 +1386,7 @@
       return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prixOffre()) + '</b></p>' + OFFRE +
         '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + esc(prixOffre()) + '</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="login">J\'ai déjà un compte</button></div>' +
+        '<p class="hint">Sans abonnement, un compte gratuit règle déjà tes paris de tennis tout seul, au score final. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' +
         '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p>';
     }
     var who = '<p class="acct-p">Connecté : <b>' + esc(A.user.email || '') + '</b></p>', etat = '', btns = [];
@@ -1412,7 +1414,8 @@
       // incomplete : premier paiement pas abouti (3D Secure, carte refusée) ;
       // tout autre statut sans accès : abonnement fini.
       var fini = !!ab.statut && ab.statut !== 'incomplete';
-      etat = '<p class="acct-p">' + (ab.statut === 'incomplete' ? 'Ton paiement n\'a pas abouti : tu peux réessayer.' : fini ? 'Ton abonnement est terminé.' : 'Compte sans abonnement.') + '</p>' + essaiTxt + OFFRE;
+      etat = '<p class="acct-p">' + (ab.statut === 'incomplete' ? 'Ton paiement n\'a pas abouti : tu peux réessayer.' : fini ? 'Ton abonnement est terminé.' : 'Compte sans abonnement.') + '</p>' + essaiTxt +
+        '<p class="hint">Tes paris de tennis se règlent tout seuls, au score final. Avec l\'abonnement :</p>' + OFFRE;
       btns.push('<button class="btn btn-primary btn-sm" data-act="subscribe">' + (fini ? 'Me réabonner' : 'S\'abonner') + ' · ' + esc(prixOffre()) + '</button>');
       if (ab.client) btns.push('<button class="btn btn-ghost btn-sm" data-act="abo-refresh">J\'ai payé : actualiser</button>');
     }
@@ -1436,8 +1439,9 @@
       '<div data-z="loginmsg" class="loginmsg">' + (msg ? esc(msg) : '') + '</div>' +
       '<div class="form-end"><button class="btn btn-primary" type="submit">Se connecter</button>' +
       '<button type="button" class="lnk" data-act="forgot">Mot de passe oublié ?</button></div>' +
-      '<p class="hint">Pas encore de compte ? ' + (suite === 'potes' ? '<button type="button" class="lnk" data-act="pt-compte">Crée-le</button>, c\'est gratuit.</p>'
-        : '<button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prixOffre()) + ')</button> : ton compte se crée en même temps.</p>') +
+      '<p class="hint">Pas encore de compte ? ' + (suite === 'abonnement' ? '<button type="button" class="lnk" data-act="subscribe">Abonne-toi (' + esc(prixOffre()) + ')</button> : ton compte se crée en même temps.'
+        : '<button type="button" class="lnk" data-act="' + (suite === 'potes' ? 'pt-compte' : 'compte') + '">Crée-le</button>, c\'est gratuit.' +
+          (suite === 'potes' ? '' : ' Pour des paris illimités : <button type="button" class="lnk" data-act="subscribe">abonne-toi (' + esc(prixOffre()) + ')</button>.')) + '</p>' +
       '</form>');
     // Curseur dans l'e-mail, sauf si un champ de la fenêtre l'a déjà (saisie ou
     // gestionnaire de mots de passe plus rapide) : sinon la suite de la saisie
@@ -1446,6 +1450,16 @@
       var m = $('bk-modal'), i = m && m.querySelector('input[name=email]');
       if (i && !m.contains(document.activeElement)) i.focus();
     }, 30);
+  }
+  /** Compte gratuit, sans abonnement ni carte. suite = 'potes' : demandé depuis le mode potes. */
+  function compteModal(suite) {
+    if (BK.Auth && BK.Auth.user) return accountModal();
+    modal('Ton compte gratuit', '<form class="bk-form" data-form="compte"' + (suite ? ' data-suite="' + esc(suite) + '"' : '') + ' autocomplete="on">' +
+      (suite === 'potes' ? '' : '<p class="acct-p">Tes paris de tennis se règlent tout seuls, au score final. Tes paris, eux, restent sur cet appareil.</p>') +
+      '<p class="hint">Sans carte bancaire. Tu as déjà un compte MatchUp Tennis ou Bankroll Manager\u00a0? <button type="button" class="lnk" data-act="' + (suite === 'potes' ? 'pt-login' : 'login') + '">Connecte-toi</button>, c\'est le même.</p>' +
+      CHAMPS(true) + '<div data-z="loginmsg" class="loginmsg" role="alert"></div>' +
+      '<div class="form-end"><button type="submit" class="btn btn-primary">Créer mon compte</button></div>' +
+      '<p class="hint">18 ans et plus. <a href="' + esc(LINKS().cgv) + '" target="_blank" rel="noopener">Conditions et données personnelles</a></p></form>');
   }
   function accountModal() {
     if (!(BK.Auth && BK.Auth.user)) return loginModal();
@@ -1629,7 +1643,7 @@
     toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow, pendingLine: pendingLine,
     syncBar: syncBar, attendCompte: attendCompte, gate: gate, departPlusTard: departPlusTard, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
     favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab, setMuFam: setMuFam,
-    settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
+    settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, compteModal: compteModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,
     scopeBar: scopeBar, bankrollModal: bankrollModal
   };

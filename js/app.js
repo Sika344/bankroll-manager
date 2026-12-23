@@ -370,6 +370,7 @@
           break;
         case 'account': UI.accountModal(); break;
         case 'login': UI.loginModal(); break;
+        case 'compte': UI.compteModal(); break;
         case 'logout': logout(); break;
         case 'forgot': {
           var mail = document.querySelector('#bk-modal input[name=email]');
@@ -509,6 +510,20 @@
           if (msg) msg.textContent = err.message;
           if (btn) btn.disabled = false;
         });
+        return;
+      }
+      if (f.dataset.form === 'compte') {
+        var cbtn = f.querySelector('button[type=submit]'), cmsg = f.querySelector('[data-z=loginmsg]'), potes = f.dataset.suite === 'potes';
+        cbtn.disabled = true;
+        cmsg.textContent = 'Création de ton compte…';
+        BK.Auth.signUp(val('email'), val('password')).then(function () {
+          UI.closeModal();
+          return app.connexion.then(function () {
+            // E-mail et mot de passe d'un compte qui existait : connecté, avec ce qu'il a déjà.
+            var C = majCaps();
+            UI.toast(C.premium ? 'Connecté · MatchUp Premium ✓ (Bankroll inclus)' : C.acces ? 'Connecté · abonnement actif ✓' : 'Ton compte est prêt ✓' + (potes ? '' : ' Tes paris de tennis se règlent tout seuls.'), 'ok');
+          });
+        }, function (err) { cbtn.disabled = false; cmsg.textContent = err.message; });
         return;
       }
       if (f.dataset.form === 'paywall') {
