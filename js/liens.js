@@ -51,19 +51,20 @@
   function fenetre(j) {
     return j.dit === j.note ? [j.note, U.addDays(j.note, AVANCE)] : [U.addDays(j.dit, -1), U.addDays(j.dit, 1)];
   }
-  /** Ce qu'il reste à retrouver : {mu, prog} (quoi lire), joues (les lignes de tennis dont le match a pu se jouer). */
+  /** Ce qu'il reste à retrouver : {mu, prog} (quoi lire), joues (les lignes de tennis dont le match a pu se jouer,
+   *  avec l'empreinte de ce qui y est écrit : corrigée, une ligne est cherchée de nouveau sans attendre). */
   function reste(bets, now) {
     now = now || Date.now();
     var auj = U.today(now), o = { mu: false, prog: false, joues: '' };
     (bets || []).forEach(function (b) {
       if (!enAttente(b)) return;
-      var f = fenetre(quand(b, now));
+      var j = quand(b, now), f = fenetre(j);
       if (f[1] < U.addDays(auj, -JOURS) || f[0] > U.addDays(auj, AVANCE)) return;
       (b.selections || []).forEach(function (s, k) {
         var q = source(s, b);
         if (!q) return;
         o[q] = true;
-        if (q === 'mu' && f[0] <= auj) o.joues += b.id + ':' + k + ' ';
+        if (q === 'mu' && f[0] <= auj) o.joues += b.id + ':' + k + ':' + U.hash(s.event + '|' + j.dit) + ' ';
       });
     });
     return o;
@@ -186,6 +187,10 @@
       return M.valid(s.mk) && !M.surJoueur(s.mk) && (q === 'mu' || (q === 'prog' && BK.Prog.state.events.length > 0));
     });
   }
+  /** Un seul nom écrit (« Alves gagne »), et son match n'est pas retrouvé : avec l'adversaire, il le serait. */
+  function sansAdversaire(b) {
+    return possible(b) && b.selections.some(function (s) { return source(s, b) && !SP.sides(s.event); });
+  }
 
   /* ── Un passage ───────────────────────────────────────────────────────── */
   /** Les résultats pèsent lourd (2 Mo) : pas relus plus d'une fois par heure pour des lignes déjà cherchées sans succès. */
@@ -215,5 +220,5 @@
     return faits;
   }
 
-  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, possible: possible };
+  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, possible: possible, sansAdversaire: sansAdversaire };
 })(window.BK = window.BK || {});

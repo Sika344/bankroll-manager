@@ -412,16 +412,6 @@
   }
 
   /* ── Conversion des lignes en paris ───────────────────────────────────── */
-  function hash(s) {
-    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-    for (var i = 0; i < s.length; i++) {
-      var ch = s.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-  }
   /** Même jour, mêmes lignes, même cote, même mise, même bookmaker : le même
    *  pari. Sert à ne pas doubler un export de ce site réimporté. */
   function cleContenu(b) {
@@ -577,7 +567,7 @@
       // Identifiant tiré du contenu : le même pari importé deux fois reste un seul pari.
       var empreinte = [d, sels.map(function (s) { return cle(s.event) + '>' + cle(s.pick); }).join('|'), is.cote, mise, cle(bk), txt(cellule(l0, carte, 'ticket'), 60)].join('#');
       vus[empreinte] = (vus[empreinte] || 0) + 1;
-      bet.id = 'imp-' + hash(empreinte + '#' + vus[empreinte]);
+      bet.id = 'imp-' + U.hash(empreinte + '#' + vus[empreinte]);
       // Déjà là : même identifiant (fichier déjà importé), ou même contenu
       // (export de ce site). Chaque pari présent n'en écarte qu'un.
       var kc = cleContenu(bet), nc = cont ? cont.get(kc) || 0 : 0;

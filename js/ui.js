@@ -308,6 +308,9 @@
     // Lignes à marché structuré : un score tapé (ou une réponse sur un joueur) règle tous les paris du match.
     var parScore = !BK.Score || BK.Score.attendScore(b);
     var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le ' + (parScore ? 'score' : 'résultat') + '</button>' : '';
+    var seul = !btn && BK.Liens.sansAdversaire(b);
+    // Un combiné dont les matchs trouvés sont déjà réglés : on parle de la ligne qui reste.
+    var reste = (btn || seul) && sels.some(function (s) { return !s.mu && (!s.result || s.result === 'pending'); });
     if (review) {
       var sx = sels.find(function (s) { return s.review; });
       var who = sx && sx.mu ? (review.winner === 'A' ? sx.mu.pa : sx.mu.pb) : '';
@@ -325,17 +328,18 @@
     } else if (BK.Prog && sels.some(function (s) { return s.ev; }) && !linked.length && BK.Prog.attente(b, now)) {
       msg = BK.Prog.attente(b, now);
       ic = /^En attente/.test(msg) ? 'refresh' : 'calendar';
-    } else if (linked.length) {
+    } else if (linked.length && !(reste && linked.every(function (s) { return s.result && s.result !== 'pending'; }))) {
       var started = linked.filter(function (s) { return s.mu.start && s.mu.start <= now; });
       var tous = started.length === linked.length || linked.some(function (s) { return s.result && s.result !== 'pending'; });
       var structure = linked.every(function (s) { return M.valid(s.mk); });
       if (auto && structure && (linked.length === sels.length || BK.Liens.possible(b))) { msg = tous ? 'En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
       else if (tous) { msg = 'Match commencé : règle-le dès qu\'il est fini'; ic = 'edit'; }
       else { msg = BK.Form.when(linked[0].mu); ic = 'clock'; }
-    } else if (btn) {
+    } else if (btn || seul) {
       var jour = b.eventDate, plusTard = jour && jour > U.today();
-      msg = plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : 'Match joué ?';
-      ic = plusTard ? 'calendar' : 'clock';
+      msg = plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : seul ? 'Il manque l\'adversaire pour retrouver le match' : 'Match joué ?';
+      ic = plusTard ? 'calendar' : seul ? 'edit' : 'clock';
+      if (seul && !plusTard && writable()) btn = ' <button class="lnk" data-act="edit" data-id="' + esc(b.id) + '">Compléter</button>';
     }
     msg = msg.charAt(0).toUpperCase() + msg.slice(1);   // « aujourd'hui 21:00 — … » en début de ligne
     return msg || btn ? '<div class="pline ' + cls + '">' + (msg && ic ? ico(ic) : '') + esc(msg) + btn + '</div>' : '';

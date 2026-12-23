@@ -2984,6 +2984,11 @@ essai('match retrouvé : les résultats (2 Mo) ne sont lus que s\'il le faut, et
   eq(await passe(), [[], 0], 'déjà cherché');
   const u = JSON.parse(x.ls.get('bk_liens_v1')); x.ls.set('bk_liens_v1', JSON.stringify({ l: u.l, at: u.at - 61 * 60e3 }));
   eq(await passe(), [[], 2], 'une heure après');
+  await recharge();
+  const autre = x.S.state.bets.find(b => b.selections[0].event === 'Autre - Inconnu');
+  x.S.updateBet(autre.id, { selections: [Object.assign({}, autre.selections[0], { event: 'Rossi - Larsson' })] });
+  eq(await passe(), [['Paolo Rossi'], 2], 'corrigé : cherché de nouveau tout de suite');
+  assert.ok(![...x.ls.values()].some((v, i) => [...x.ls.keys()][i] === 'bk_liens_v1' && /rossi|inconnu/i.test(v)), 'aucun nom gardé en clair');
   await recharge({ refus: f => f === 'recentHistory_wta' });
   pari('Shah - Vogt', -5, -4);
   eq((await passe())[0], [], 'les résultats des femmes ne répondent pas');
@@ -3039,11 +3044,16 @@ essai('match retrouvé : la nuit américaine et les affiches qui se répètent',
 essai('match retrouvé : ce que le site promet pour un pari en attente', async () => {
   const { BK, lectures } = siteProgramme([evProg({ start: sim.jourParis(-2) + 'T20:00:00Z' })]), S = BK.Store, U = BK.U;
   const f = o => S.normalizeBet(note(U, 'PSG - OM', -1, 2, { ligne: Object.assign({ sport: 'Football', mk: { type: 'res', side: 'A' } }, o) }));
-  eq([BK.Liens.possible(f()), lectures.length], [false, 0], 'programme pas encore lu : aucune promesse');
+  eq([BK.Liens.possible(f()), BK.Liens.sansAdversaire(f({ event: 'PSG' })), lectures.length], [false, false, 0], 'programme pas encore lu : aucune promesse');
   await BK.Prog.load();
   eq([f(), f({ mk: { type: 'other' }, market: 'Corners', pick: 'Plus de 9' }), f({ mk: { type: 'p_goal', player: 'Ousmane Dembélé' } }), f({ sport: 'MMA' }), f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })].map(BK.Liens.possible), [true, false, false, false, false]);
   BK.Caps = { acces: true, mu: true, premium: true, autoSettle: true };
   eq(BK.Liens.possible(f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })), true);
+  // Un seul nom : ce qui manque est dit, seulement si le site cherche vraiment ce match.
+  const t = o => f(Object.assign({ sport: 'Tennis', event: 'Alves', mk: { type: 'winner', side: 'A' } }, o)), manque = BK.Liens.sansAdversaire;
+  eq([t(), t({ event: 'Alves - Ruud' }), t({ mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' }), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'games_ou', ou: 'over', line: 20.5 } }), f({ event: 'PSG' }), t({ result: 'won' })].map(manque), [true, false, false, false, true, true, false]);
+  BK.Caps = { acces: true, mu: false, premium: false, autoSettle: false };
+  eq([t(), f({ event: 'PSG' })].map(manque), [false, true], 'sans Premium, le tennis ne se cherche pas');
 });
 
 essai('règlement : un pari modifié pendant que les résultats arrivent garde sa modification', async () => {

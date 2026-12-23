@@ -45,11 +45,13 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       ecrit('ecrit003', 2, 1, 'Tennis', [gagne('Keller - Bruno'), { event: 'Novak - Featherstonehaugh', mk: { type: 'games_ou', ou: 'over', line: 30.5 }, odds: 1.7 }]),
       ecrit('ecrit004', 2, 1, 'Tennis', [gagne('Berg - Faure')]),                                                                    // abandon : la règle change d'un site à l'autre
       ecrit('ecrit005', 2, 1, 'Tennis', [gagne('Inconnu - Personne')]),
-      ecrit('ecrit006', 2, 1, 'Tennis', [{ event: 'Martin - Durand', mk: null, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' }]) ] });
+      ecrit('ecrit006', 2, 1, 'Tennis', [{ event: 'Martin - Durand', mk: null, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' }]),
+      ecrit('ecrit007', 2, 1, 'Tennis', [gagne('Martin')]),                                                                          // lequel ? deux joueurs portent ce nom
+      ecrit('ecrit008', 2, 1, 'Tennis', [gagne('Keller - Bruno'), gagne('Martin')]) ] });                                            // un combiné : un match trouvé, l'autre pas
     await ouvrir(page);
     await seConnecter(page, 'premium@exemple.fr', 'secret12');
     await voir(page, '3 paris réglés automatiquement à partir des scores MatchUp', '#bk-toasts');
-    await synchro(page, 6);
+    await synchro(page, 8);
     const p = id => c.paris.get(id), dit = id => [p(id).status, p(id).autoSettled, p(id).selections.map(s => (s.review ? s.review.reason : s.result)).join('+')];
     assert.deepEqual(['ecrit001', 'ecrit002', 'ecrit003', 'ecrit004', 'ecrit005', 'ecrit006'].map(dit), [['won', true, 'won'], ['lost', true, 'lost'], ['won', true, 'won+won'], ['pending', false, 'ret'], ['pending', false, 'pending'], ['pending', false, 'market']]);
     const s = p('ecrit001').selections[0];
@@ -83,10 +85,25 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     const envois = monde.ops('save').length;
     assert.equal(lues(monde, 'recentHistory_wta'), 1);
     await page.reload();
-    await synchro(page, 6);
+    await synchro(page, 8);
     await attendre(page, () => BK.MU.state.cards.length > 0, null, 'programme relu');
     await page.waitForTimeout(1500);
     assert.deepEqual([lues(monde, 'recentHistory_wta'), monde.ops('save').length - envois], [1, 0]);
+    // Un seul nom, porté par deux joueurs : ce qui manque est dit. L'adversaire ajouté, le pari se règle dans la foulée.
+    await onglet(page, 'hist');
+    await sousHist(page, 'cours');
+    const carte = id => page.locator('#v-hist .brow', { has: page.locator('[data-act=edit][data-id=' + id + ']') }).first(), manque = /Il manque l'adversaire pour retrouver le match Compléter/;
+    assert.match(nu(await carte('ecrit007').innerText()), manque);
+    assert.match(nu(await carte('ecrit008').innerText()), manque, 'le match trouvé est réglé : on parle de celui qui reste');
+    assert.equal(p('ecrit008').selections.map(s => s.result).join(), 'won,pending');
+    await capture(page, 'liens-5-manque', '#v-hist');
+    await large(page, 'adversaire manquant');
+    await carte('ecrit007').getByText('Compléter').click();
+    await page.fill('#bk-modal form [data-f=event]', 'Martin - Durand');
+    await page.click('#bk-modal form button[type=submit]');
+    await voir(page, '1 pari réglé automatiquement à partir des scores MatchUp', '#bk-toasts');
+    await synchro(page, 8);
+    assert.deepEqual([p('ecrit007').status, p('ecrit007').autoSettled, p('ecrit007').selections[0].pick, p('ecrit007').stake], ['won', true, 'Lucas Martin', 10]);
   });
 
   scenario('match retrouvé : un pari tapé à la main est relié dès l\'enregistrement ; noté trop tôt, il attend son match, puis se règle', async ({ page, monde }) => {
