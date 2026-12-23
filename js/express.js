@@ -418,7 +418,7 @@
     return '<p class="hint">Écris comme tu parles : le match, ton choix, la mise, la cote. Touche un exemple pour voir :</p>' +
       exemples().map(function (t) { return '<button type="button" class="xp-ex" data-xp="exemple">' + esc(t) + '</button>'; }).join('') +
       '<p class="hint">Plusieurs paris ? Un par ligne : colle ta liste. Tu peux aussi dire « freebet », « live », « demain », « hier, gagné », « confiance 4 » ou « #ma-stratégie ».' +
-      (BK.Passes.ouvert() ? ' Un pari de tennis « d\'hier » ou « de samedi » retrouve son match MatchUp et se règle tout seul.' : '') +
+      (BK.Finaux.ouvert() ? ' Un pari de tennis « d\'hier » ou « de samedi » retrouve son match et se règle tout seul.' : '') +
       (Rec() ? ' Ta voix est transcrite par ton navigateur ou ton téléphone : le site n\'en reçoit que le texte.' : ' Le micro de ton clavier marche aussi.') + '</p>';
   }
   function faitsHTML() {

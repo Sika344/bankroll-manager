@@ -160,14 +160,13 @@
       marche: fin + (st ? '' : '. Complète le marché pour le régler tout de suite')
     }[v.pourquoi] };
   }
-  /** Ligne d'état du règlement (recalculée à chaque saisie). Le règlement
-   *  automatique demande un abonnement MatchUp connecté (résultats Premium). */
+  /** Ligne d'état du règlement (recalculée à chaque saisie) : automatique pour tout compte connecté. */
   function autoLine(mk, mu, o) {
     var auto = !!(BK.Caps && BK.Caps.autoSettle), v = BK.Passes.verdict(mu, mk, o), f = v && finiDit(v, mk, o || {});
     if (f) return '<div class="leg-auto ' + f.ton + '">' + f.html + '</div>';
     return M.valid(mk)
-      ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement après le match, à partir du score MatchUp</div>'
-        : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec MatchUp Premium</span></div>')
+      ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement au score final</div>'
+        : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec un compte gratuit</span></div>')
       : mk && mk.type === 'other'
         ? '<div class="leg-auto">Marché libre : tu le régleras à la main (le score te sera rappelé)</div>'
         : '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
@@ -286,7 +285,8 @@
     if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
     if (seul) return '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, tu tapes le résultat (« ' + esc(ex) + ' »)</div>';
-    return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés</div>';
+    return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés' +
+      (I.kind === 'tennis' && !BK.Caps.account ? ' <span class="dim">· tout seul avec un compte gratuit</span>' : '') + '</div>';
   }
   /** Tennis saisi à la main : la surface et le niveau se lisent dans le nom du tournoi, et se corrigent d'un menu. */
   function terrainHTML(sel) {

@@ -163,13 +163,13 @@
 
   /** Le pari vu par la règle : bookmaker, pari en live, niveau du tournoi. */
   function contexte(s, b) {
-    var f = BK.Tournois.fiche(s), mu = s.mu || {};
+    var f = BK.Tournois.fiche(s), m = s.mu || s.ev || {};
     // « ATP et WTA » : un WTA 125 et la Coupe Davis ne sont cités ni d'un côté ni de l'autre.
     var bas = (f.cat === 'C' && f.circuit !== 'WTA') || f.cat === 'I' || f.circuit === 'CH' || f.circuit === 'ITF';
     var haut = /^(G|M|500|250|F)$/.test(f.cat || '') || (!f.cat && f.circuit === 'ATP');
     return {
       book: b && b.bookmaker, live: !!(b && b.isLive), niveau: bas ? 'bas' : haut ? 'haut' : null,
-      cinq: f.cat === 'G' && f.circuit === 'ATP' && !mu.qualif
+      cinq: f.cat === 'G' && f.circuit === 'ATP' && !m.qualif
     };
   }
 

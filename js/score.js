@@ -21,8 +21,8 @@
   /** La ligne peut-elle se régler d'ici ? Marché structuré et deux camps connus. */
   function reglable(sel, bet) {
     if (!sel || (sel.result && sel.result !== 'pending')) return false;
-    // MatchUp Premium : les matchs MatchUp se règlent tout seuls.
-    if (sel.mu && BK.Caps && BK.Caps.autoSettle) return false;
+    // Match MatchUp : il se règle tout seul. Rien au bout de deux jours : on peut taper son score.
+    if (sel.mu && BK.Caps && BK.Caps.autoSettle && !SE().tarde(sel)) return false;
     if (!SE().campsOf(sel)) return false;
     return !!(sel.mk && sel.mk.type !== 'other' && M().valid(sel.mk));
   }

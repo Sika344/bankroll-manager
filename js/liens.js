@@ -6,8 +6,9 @@
    tôt, sans réseau, écrit à la main ou importé n'en avait pas : il restait en
    attente jusqu'à ce qu'on tape son score. Ici, à chaque passage du règlement
    automatique, ses lignes en attente sont comparées aux matchs connus :
-   - tennis, MatchUp Premium : le programme, puis les résultats des 14 derniers
-     jours (js/passes.js) ;
+   - tennis, tout compte connecté : les résultats (js/finaux.js), et avant le
+     match le programme que ce compte peut lire. MatchUp Premium y gagne
+     l'analyse du match ; les autres, l'affiche et le score, rien de plus ;
    - sports d'équipe, tout compte qui a l'accès : le programme tous sports.
 
    Personne n'est là pour vérifier : au moindre doute, rien n'est relié.
@@ -17,7 +18,9 @@
      (heure du tournoi). Un pari daté du jour où il a été noté peut aussi
      attendre un match des 4 jours suivants : la date a pu rester telle quelle.
    - Un seul nom (« Sinner gagne ») : son match de ce jour-là, pas encore fini
-     quand le pari a été noté, et personne d'autre qui porte ce nom.
+     quand le pari a été noté, et personne d'autre qui porte ce nom. Heure du
+     match inconnue : on attend 5 jours, et c'est celui-là s'il n'a joué qu'une
+     fois, ce jour-là ou le lendemain.
    - Un seul match possible, sinon aucun.
 
    Relié plus d'une heure après la saisie (tard), le match n'est plus tel qu'il
@@ -25,20 +28,21 @@
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var U = BK.U, M = BK.Markets, SP = BK.Sports;
-  var JOURS = 14, AVANCE = 4, DUREE = 3 * 3600e3, TARD = 3600e3, REPOS = 3600e3, CLE = 'bk_liens_v1';
+  var U = BK.U, M = BK.Markets, SP = BK.Sports, F = BK.Finaux;
+  var JOURS = 14, AVANCE = 4, DUREE = 3 * 3600e3, TARD = 3600e3;
 
   /* ── Où et quand chercher ─────────────────────────────────────────────── */
   /** Les camps écrits : [a, b], ou un seul nom [a] si le pari se comprend sans l'autre. null : rien à chercher. */
   function camps(s, sport) {
     return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && !M.surJoueur(s.mk) ? [s.event] : null);
   }
-  /** D'où viendrait le match de cette ligne : 'mu' (tennis, MatchUp), 'prog' (programme tous sports), '' (rien à chercher). */
+  /** D'où viendrait le match de cette ligne : 'mu' (tennis, avec l'analyse MatchUp : Premium), 'fin' (tennis, l'affiche et le score :
+   *  tout autre compte connecté), 'prog' (programme tous sports), '' (rien à chercher). */
   function source(s, b) {
     var sp = SP.ofSel(s, b);
     if (s.mu || s.ev || s.review || (s.result && s.result !== 'pending') || !camps(s, sp)) return '';
-    // « / », « & », « + » : un double, MatchUp n'a que les simples.
-    if (sp === 'Tennis') return BK.Caps && BK.Caps.mu && !/[\/&+]/.test(s.event) ? 'mu' : '';
+    // « / », « & », « + » : un double, les résultats n'ont que les simples.
+    if (sp === 'Tennis') return !F.ouvert() || /[\/&+]/.test(s.event) ? '' : BK.Caps && BK.Caps.mu ? 'mu' : 'fin';
     return BK.Prog.ok() && BK.Prog.auto(sp) ? 'prog' : '';
   }
   function enAttente(b) { return !!b && b.status === 'pending' && !b.manualLock; }
@@ -51,48 +55,33 @@
   function fenetre(j) {
     return j.dit === j.note ? [j.note, U.addDays(j.note, AVANCE)] : [U.addDays(j.dit, -1), U.addDays(j.dit, 1)];
   }
-  /** Ce qu'il reste à retrouver : {mu, prog} (quoi lire), joues (les lignes de tennis dont le match a pu se jouer,
-   *  avec l'empreinte de ce qui y est écrit : corrigée, une ligne est cherchée de nouveau sans attendre). */
+  /** Les jours de résultats à lire pour cette ligne de tennis. Un seul nom : deux semaines de plus, pour voir si d'autres joueurs le portent. */
+  function joursDe(s, f) { return F.jours(SP.sides(s.event) ? f[0] : U.addDays(f[0], -JOURS), f[1]); }
+  /** Tous ces jours viennent-ils d'être lus ? Pas si le premier est trop vieux pour le serveur : son match a pu tomber ce jour-là. */
+  function connus(s, f) { var l = joursDe(s, f); return f[0] >= U.addDays(U.today(), -F.AGE) && F.frais(l) && F.lus(l); }
+  /** Ce qu'il reste à retrouver : mu, fin, prog (y a-t-il des lignes de cette source ?) et jours (les résultats de tennis à lire). */
   function reste(bets, now) {
     now = now || Date.now();
-    var auj = U.today(now), o = { mu: false, prog: false, joues: '' };
+    var auj = U.today(now), o = { mu: false, fin: false, prog: false, jours: [] }, vus = {};
     (bets || []).forEach(function (b) {
       if (!enAttente(b)) return;
-      var j = quand(b, now), f = fenetre(j);
-      if (f[1] < U.addDays(auj, -JOURS) || f[0] > U.addDays(auj, AVANCE)) return;
-      (b.selections || []).forEach(function (s, k) {
+      var f = fenetre(quand(b, now));
+      if (f[0] > U.addDays(auj, AVANCE)) return;
+      (b.selections || []).forEach(function (s) {
         var q = source(s, b);
-        if (!q) return;
+        if (!q || f[1] < U.addDays(auj, q === 'prog' ? -JOURS : -F.AGE)) return;
         o[q] = true;
-        if (q === 'mu' && f[0] <= auj) o.joues += b.id + ':' + k + ':' + U.hash(s.event + '|' + j.dit) + ' ';
+        if (q !== 'prog') joursDe(s, f).forEach(function (j) { vus[j] = 1; });
       });
     });
+    o.jours = Object.keys(vus).sort();
     return o;
   }
   /** Ce jour-là ; « ce soir » en Amérique, c'est déjà demain ici. */
   function leJour(x, jour) { return x.day === jour || (x.day === U.addDays(jour, 1) && !!x.time && x.time < '08:00'); }
 
   /* ── Tennis : les joueurs écrits et ceux du match ─────────────────────── */
-  var PARTICULE = /^(?:van|von|de|der|den|del|di|da|la|le|el)$/, lus = Object.create(null), nLus = 0;
-  function mots(t) {
-    if (lus[t]) return lus[t];
-    if (++nLus > 6000) { lus = Object.create(null); nLus = 0; }
-    return (lus[t] = U.normName(String(t).replace(/[([].*?[)\]]/g, ' ')).split(' ').filter(Boolean));
-  }
-  function famille(n) { return n.length > 1 ? n.slice(1) : n; }
-  /** Ce qui est écrit désigne-t-il ce joueur ? Chaque mot est dans son nom, dont un de son nom de famille ; une lettre seule est une initiale. */
-  function joueur(t, nom) {
-    var m = mots(t), n = mots(nom), fam = famille(n);
-    if (!m.length || !n.length) return false;
-    if (m.join('') === fam.join('')) return true;                             // « OConnell »
-    return m.every(function (w) { return w.length === 1 ? n.some(function (x) { return x[0] === w; }) : n.indexOf(w) !== -1; }) &&
-      m.some(function (w) { return w.length > 1 && !PARTICULE.test(w) && fam.indexOf(w) !== -1; });
-  }
-  /** « Dan Evans » et « Daniel Evans » : le même joueur ; Francisco et Juan Manuel Cerundolo : non. */
-  function memeJoueur(a, b) {
-    var x = mots(a), y = mots(b);
-    return x.join(' ') === y.join(' ') || (famille(x).join(' ') === famille(y).join(' ') && (x[0].indexOf(y[0]) === 0 || y[0].indexOf(x[0]) === 0));
-  }
+  var joueur = F.joueur, memeJoueur = F.memeJoueur;
   /** Plusieurs joueurs portent-ils ce nom ? D'après les matchs lus et les joueurs connus. */
   function plusieurs(t, L) {
     var l = [];
@@ -101,29 +90,39 @@
     BK.Noms.publics().forEach(function (p) { if (p.sport === 'Tennis') voir(p.nom); });
     return l.length > 1;
   }
-  /** Les matchs de tennis connus, chacun une fois : joués (s'ils ont été lus), puis au programme. */
-  function cartes() {
+  /** Les matchs de tennis connus. Premium : ceux de MatchUp, joués puis au programme. Les autres comptes : ceux du programme tous sports
+   *  (l'heure, la clôture), puis les matchs joués. */
+  function cartes(q) {
     var vus = Object.create(null);
-    return BK.Passes.liste().concat(BK.MU.state.cards).filter(function (c) {
-      if (c.full === false || !c.day || vus[c.key]) return false;
-      return (vus[c.key] = true);
-    });
+    if (q === 'mu') {
+      return BK.Passes.toutes().concat(BK.MU.state.cards).filter(function (c) {
+        if (c.full === false || !c.day || vus[c.key]) return false;
+        return (vus[c.key] = true);
+      });
+    }
+    return (BK.Prog.ok() ? BK.Prog.state.events : []).filter(function (e) { return e.sport === 'Tennis'; }).map(function (e) {
+      return { pa: e.a, pb: e.b, day: e.day, time: e.time, start: e.start, ev: e };
+    }).concat(F.cartes());
   }
-  function paire(c) { return [U.normName(c.pa), U.normName(c.pb)].sort().join('|'); }
-  /** lu : les résultats viennent d'être lus. Sans eux, un match d'un autre jour que celui du pari attend : le bon a pu quitter le programme. */
+  /** Le même match, vu au programme et dans les résultats, où les noms s'écrivent parfois autrement. */
+  function memeCarte(a, b) {
+    return Math.abs(U.dayDiff(a.day, b.day)) <= 1 && ((F.pareil(a.pa, b.pa) && F.pareil(a.pb, b.pb)) || (F.pareil(a.pa, b.pb) && F.pareil(a.pb, b.pa)));
+  }
+  /** lu : les résultats de ces jours-là viennent d'être lus. Sans eux, un match d'un autre jour que celui du pari attend : le bon a pu quitter le programme. */
   function tennis(n, j, L, now, lu) {
     var f = fenetre(j), l = [];
     L.forEach(function (c) {
       if (c.day < f[0] || c.day > f[1]) return;
       var d = joueur(n[0], c.pa) && (!n[1] || joueur(n[1], c.pb)), i = joueur(n[0], c.pb) && (!n[1] || joueur(n[1], c.pa));
-      if (d !== i) l.push({ mu: c, sens: d ? 1 : -1, jour: c.day });
+      if (d !== i && !l.some(function (x) { return memeCarte(x.c, c); })) l.push({ c: c, sens: d ? 1 : -1, jour: c.day });
     });
     if (!n[1]) {
-      l = l.filter(function (x) { return leJour(x.mu, j.dit) && (j.dit !== j.note || x.mu.start >= j.pris - DUREE); });
-      return l.length === 1 && !plusieurs(n[0], L) ? l[0] : null;
+      var ce = l.filter(function (x) { return leJour(x.c, j.dit) && (j.dit !== j.note || x.c.start >= j.pris - DUREE); });
+      if (!ce.length && j.dit === j.note && lu && f[1] < U.today(now) && l.length === 1 && l[0].jour <= U.addDays(j.note, 1)) ce = l;
+      return ce.length === 1 && !plusieurs(n[0], L) ? ce[0] : null;
     }
     // « Cerundolo - Etcheverry » : deux frères, deux matchs. Lequel ? On ne choisit pas.
-    if (l.some(function (x) { return paire(x.mu) !== paire(l[0].mu); })) return null;
+    if (l.some(function (x) { return F.paire(x.c.pa, x.c.pb) !== F.paire(l[0].c.pa, l[0].c.pb); })) return null;
     if (l.length > 1) l = l.filter(function (x) { return x.jour === j.dit; });
     return l.length === 1 && (lu || l[0].jour === j.dit || (now - j.pris < TARD && j.dit >= j.note)) ? l[0] : null;
   }
@@ -141,36 +140,44 @@
       var apres = ce.filter(function (x) { return x.e.start >= j.pris - DUREE; });
       if (apres.length || !n[1]) ce = apres;
     }
-    return ce.length === 1 ? { ev: ce[0].e, sens: ce[0].swapped ? -1 : 1, jour: ce[0].e.day } : null;
+    return ce.length === 1 ? { c: { ev: ce[0].e }, sens: ce[0].swapped ? -1 : 1, jour: ce[0].e.day } : null;
   }
 
   /* ── La ligne reliée ──────────────────────────────────────────────────── */
+  /** Un match joué, pour un compte sans MatchUp Premium : l'affiche dans l'ordre où elle a été écrite, le tournoi, la surface, le tour. */
+  function photo(x, pris) {
+    var c = x.c, a = x.sens < 0;
+    return { id: 'mt:' + c.key, sport: 'Tennis', comp: c.tournament, key: c.src, start: null, day: c.day, time: '', a: a ? c.pb : c.pa, b: a ? c.pa : c.pb,
+      odds: null, at: new Date(pris).toISOString(), closing: null, circuit: c.circuit, tier: c.tier, surface: c.surface, round: c.round, qualif: c.qualif };
+  }
   /** Même ligne, son match en plus. Le pari, sa cote et son texte libre ne changent pas. */
-  function poser(s, x, j, now) {
-    var tard = now - j.pris >= TARD, o = Object.assign({}, s, { comp: '', mk: s.mk ? (x.sens < 0 ? M.flip(s.mk) : s.mk) : { type: 'other' } });
-    if (x.mu) {
-      o.mu = BK.MU.snapshot(x.mu);
-      if (tard) { o.mu.tard = true; ['odds', 'mkt', 'signal', 'valueSide', 'valueEdge'].forEach(function (k) { o.mu[k] = null; }); }
-    } else {
+  function poser(s, x, j, now, q) {
+    var tard = now - j.pris >= TARD, o = Object.assign({}, s, { comp: '', mk: s.mk || { type: 'other' } });
+    if (q === 'fin' && !x.c.ev) { o.ev = photo(x, j.pris); return o; }
+    if (x.sens < 0 && s.mk) o.mk = M.flip(s.mk);
+    if (x.c.ev) {
       // Pris au moment du pari, pas au moment du lien : la clôture relevée ensuite compte (CLV).
-      o.ev = BK.Prog.snapshot(x.ev, j.pris);
+      o.ev = BK.Prog.snapshot(x.c.ev, j.pris);
       if (tard) o.ev.odds = null;
+    } else {
+      o.mu = BK.MU.snapshot(x.c);
+      if (tard) { o.mu.tard = true; ['odds', 'mkt', 'signal', 'valueSide', 'valueEdge'].forEach(function (k) { o.mu[k] = null; }); }
     }
     return o;
   }
   /** Les paris en attente dont le match est maintenant connu : [{id, patch}]. Rien n'est écrit ici. */
-  function relier(bets, now, lu) {
+  function relier(bets, now) {
     now = now || Date.now();
     var out = [], L = null;
     (bets || []).forEach(function (b) {
       if (!enAttente(b)) return;
       var j = quand(b, now), seul = (b.selections || []).length === 1, jour = null, sels = (b.selections || []).map(function (s) {
         var q = source(s, b), sp = SP.ofSel(s, b), x = null;
-        if (q === 'mu') x = tennis(camps(s, sp), j, L || (L = cartes()), now, lu);
-        else if (q === 'prog') x = equipe(camps(s, sp), j, sp, U.normName(s.comp || (seul && b.competition) || ''));
+        if (q === 'prog') x = equipe(camps(s, sp), j, sp, U.normName(s.comp || (seul && b.competition) || ''));
+        else if (q) x = tennis(camps(s, sp), j, L || (L = cartes(q)), now, connus(s, fenetre(j)));
         if (!x) return s;
         jour = x.jour;
-        return poser(s, x, j, now);
+        return poser(s, x, j, now, q);
       });
       if (!jour) return;
       var patch = { selections: sels };
@@ -182,11 +189,15 @@
   /** Cette ligne écrite à la main se règlera-t-elle toute seule, une fois son match trouvé ? */
   function promet(s, b) {
     var q = source(s, b);
-    return M.valid(s.mk) && !M.surJoueur(s.mk) && (q === 'mu' || (q === 'prog' && BK.Prog.state.events.length > 0));
+    return M.valid(s.mk) && !M.surJoueur(s.mk) && (q === 'mu' || q === 'fin' || (q === 'prog' && BK.Prog.state.events.length > 0));
   }
   /** Ce pari attend-il un match que le site pourra trouver tout seul ? */
   function possible(b) {
     return enAttente(b) && b.selections.every(function (s) { return s.mu || s.ev || (s.result && s.result !== 'pending') || promet(s, b); });
+  }
+  /** Tennis du jour, ou presque : son résultat n'est pas encore tombé, il n'y a rien à faire. */
+  function bientot(b) {
+    return possible(b) && U.dayDiff(b.eventDate || b.betDate, U.today()) <= 2 && b.selections.every(function (s) { return source(s, b) !== 'prog'; });
   }
   /** Un seul nom écrit (« Alves gagne »), et son match n'est pas retrouvé : avec l'adversaire, il le serait. */
   function sansAdversaire(b) {
@@ -194,32 +205,23 @@
   }
 
   /* ── Un passage ───────────────────────────────────────────────────────── */
-  /** Les résultats pèsent lourd (2 Mo) : pas relus plus d'une fois par heure pour des lignes déjà cherchées sans succès. */
-  function dejaCherche(joues, now) {
-    try { var x = JSON.parse(localStorage.getItem(CLE) || 'null'); return !!x && x.l === joues && now >= x.at && now - x.at < REPOS; } catch (_) { return false; }
-  }
-  function noterCherche(joues, now) {
-    try { if (joues) localStorage.setItem(CLE, JSON.stringify({ l: joues, at: now })); else localStorage.removeItem(CLE); } catch (_) { /* stockage plein ou fermé */ }
-  }
   /** Lit ce qu'il faut, relie ce qui peut l'être. Rend les identifiants des paris reliés. */
   async function passer() {
     var S = BK.Store, r = reste(S.state.bets), faits = [];
-    function lier(lu) {
-      var p = S.canWrite() ? relier(S.state.bets, Date.now(), lu) : [];
+    function lier() {
+      var p = S.canWrite() ? relier(S.state.bets) : [];
       if (p.length) S.applyPatches(p);
       p.forEach(function (x) { faits.push(x.id); });
     }
-    if (!r.mu && !r.prog) return faits;
-    await Promise.all([r.prog ? BK.Prog.load() : null, r.mu ? BK.MU.load() : null]);
-    lier(false);
-    var j = reste(S.state.bets).joues;
-    if (!j || dejaCherche(j, Date.now())) return faits;
-    await BK.Passes.load();
-    var lu = BK.Passes.lu('atp') && BK.Passes.lu('wta') && !BK.Passes.muets().length;
-    lier(lu);
-    if (lu) noterCherche(reste(S.state.bets).joues, Date.now());
+    if (!r.mu && !r.fin && !r.prog) return faits;
+    await Promise.all([r.prog || r.fin ? BK.Prog.load() : null, r.mu ? BK.MU.load() : null]);
+    lier();
+    r = reste(S.state.bets);
+    if (!r.jours.length) return faits;
+    try { await Promise.all([F.lire(r.jours), r.mu ? BK.MU.vitesses() : null]); } catch (e) { console.warn('[bk]', e.message); return faits; }
+    lier();
     return faits;
   }
 
-  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, sansAdversaire: sansAdversaire };
+  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, bientot: bientot, sansAdversaire: sansAdversaire };
 })(window.BK = window.BK || {});

@@ -36,12 +36,12 @@
     if (b.tipster && b.tipster !== 'Perso') l.push(['Source', '<b>' + esc(b.tipster) + '</b>']);
     return '<div class="fp-g">' + l.map(function (x) { return '<div><span>' + x[0] + '</span>' + x[1] + '</div>'; }).join('') + '</div>';
   }
-  /** Contexte d'une ligne : MatchUp si elle est reliée (vu au moment du pari), sinon ce que dit le tournoi. */
+  /** Contexte d'une ligne : MatchUp si elle est reliée (vu au moment du pari), sinon ce que disent les résultats ou le tournoi. */
   function contexte(s, b) {
     if (s.mu) return BK.Form.contextChips(s);
     if (BK.Sports.ofSel(s, b) !== 'Tennis') return '';
     var t = BK.Tournois.fiche(s);
-    return [U.SURFACES[t.surface], BK.Tournois.CAT[t.cat], BK.Tournois.CIRCUIT[t.circuit]].filter(Boolean).map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('');
+    return [U.SURFACES[t.surface], BK.Tournois.CAT[t.cat], BK.Tournois.CIRCUIT[t.circuit], s.ev && s.ev.round].filter(Boolean).map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('');
   }
   /** Le résultat qui a réglé une ligne, en clair : « Lucas Martin gagne 6-4 7-6 », « Lyon 2-1 Lens », « 2-1 ». */
   function constat(s) {
@@ -53,8 +53,9 @@
       sc = e.winner === 'B' && !e.flou ? SE.scoreText(SE.swap(SE.parseScore(e.score))) : e.score;
       return BK.Abandon.phrase(sc, e.ab, e.book, c && BK.Form.short(c[e.winner === 'A' ? 1 : 0]));
     }
-    if (e.by !== 'matchup' || !s.mu || !e.winner) return e.score;
-    return e.winner === 'A' ? s.mu.pa + ' gagne ' + e.score : s.mu.pb + ' gagne ' + SE.scoreText(SE.swap(SE.parseScore(e.score)));
+    c = SE.campsOf(s);
+    if (e.by !== 'matchup' || !c || !e.winner) return e.score;
+    return e.winner === 'A' ? c[0] + ' gagne ' + e.score : c[1] + ' gagne ' + SE.scoreText(SE.swap(SE.parseScore(e.score)));
   }
   /** Pourquoi c'est gagné ou perdu, à vérifier d'un coup d'œil (un combiné le dit ligne par ligne). */
   function pourquoi(b) {

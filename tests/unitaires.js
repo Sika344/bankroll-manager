@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'passes', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -2570,7 +2570,8 @@ essai('MatchUp : points forts et faibles tirés de ces relevés ; ni la carte à
 });
 
 /* ── Matchs déjà joués (js/passes.js) ────────────────────────────────────── */
-/** Un compte Premium dont MatchUp rend les résultats de tests/simulation.js. o : {fichiers (remplacés), paire(a, b, femmes) → réponse ou {status}}. */
+/** Un compte Premium (o.caps : un autre) dont MatchUp rend les résultats de tests/simulation.js.
+ *  o : {fichiers (remplacés), refus(quoi) → true, tennis(réponse) → réponse, paire(a, b, femmes) → réponse ou {status}}. */
 async function joues(o) {
   o = o || {};
   const R = Object.assign(sim.resultats(), o.fichiers), lus = [];
@@ -2581,14 +2582,15 @@ async function joues(o) {
       lus.push('paire ' + x[0] + ' / ' + x[1] + (x[2] ? ' (femmes)' : ''));
       return v.status ? v : { status: 200, data: v };
     }
-    const f = /data\/(\w+)/.exec(url)[1];
-    lus.push(f);
+    const t = /\?tennis=([\d,-]+)$/.exec(url), f = t ? 'tennis' : /data\/(\w+)/.exec(url)[1];
+    lus.push(t ? 'tennis ' + t[1].split(',').length : f);
     if (o.refus && o.refus(f)) return { status: 503, data: {} };
+    if (t) { const v = sim.vueTennis(R, t[1]); return v ? { status: 200, data: o.tennis ? o.tennis(v) : v } : { status: 400, data: { error: 'jours_invalides' } }; }
     return { status: 200, data: R[f] !== undefined ? R[f] : sim.programme(f) };
   });
   s.ctx.setTimeout = (f, ms) => setTimeout(f, Math.min(ms, 5));
   s.BK.Auth = { user: { id: 'u1' }, premium: true, token: async () => 'jeton' };
-  s.BK.Caps = { account: true, premium: true, mu: true, autoSettle: true, acces: true };
+  s.BK.Caps = Object.assign({ account: true, premium: true, mu: true, autoSettle: true, acces: true }, o.caps);
   await s.BK.Store.boot(null);
   return Object.assign(s, { P: s.BK.Passes, S: s.BK.Store, U: s.BK.U, lus, R });
 }
@@ -2825,7 +2827,7 @@ essai('déjà joués : quatorze jours de matchs, chacun une fois, le vainqueur d
   eq(P.liste(), [], 'rien de lu, rien de montré');
   await Promise.all([P.load(), P.load()]);
   await P.load();
-  eq(lus.slice().sort(), ['currentEditionSpeed', 'currentEditionSpeed_wta', 'recentHistory_v2', 'recentHistory_wta', 'tournaments_categories_atp', 'tournaments_categories_wta'], 'chaque fichier une fois');
+  eq(lus.slice().sort(), ['currentEditionSpeed', 'currentEditionSpeed_wta', 'tennis 16'], 'chaque lecture une fois ; un jour de plus que ceux montrés, pour régler le premier');
   const l = P.liste();
   eq([l.length, new Set(l.map(c => c.key)).size, l.every(c => c.passe && c.full && c.start === null && U.dayDiff(c.day, auj) <= 14)], [10, 10, true]);
   assert.ok(!l.some(c => c.pa === 'Lucas Martin' && c.pb === 'Paolo Rossi'), 'le match d\'il y a vingt jours n\'y est plus');
@@ -2854,7 +2856,7 @@ essai('déjà joués : quatorze jours de matchs, chacun une fois, le vainqueur d
   eq([match(P, 'Marco Bianchi', 'Pablo Ruiz').res.winner, match(P, 'Marco Bianchi', 'Pablo Ruiz').res.score], ['B', '4-6 3-6']);
 });
 
-essai('déjà joués : réservé à Premium, rien pendant une pause ; un circuit qui ne répond pas se dit, l\'autre reste, et il se relit', async () => {
+essai('déjà joués : réservé à Premium, rien pendant une pause ; un serveur qui ne répond pas se dit, ce qui est lu reste, et il se relit', async () => {
   const a = await joues();
   a.BK.Caps.mu = false;
   await a.P.load();
@@ -2862,16 +2864,19 @@ essai('déjà joués : réservé à Premium, rien pendant une pause ; un circuit
   a.BK.Caps.mu = true; a.S.pause = () => ({ fin: Date.now() + 1e6 });
   await a.P.load();
   eq([a.lus, a.P.ouvert()], [[], false]);
-  let muet = 'recentHistory_wta';
-  const b = await joues({ refus: f => f === muet }), g = b.P.gen();
+  let muet = true;
+  const b = await joues({ refus: f => f === 'tennis' && muet }), g = b.P.gen(), lectures = () => b.lus.filter(x => /^tennis/.test(x)).length;
   await b.P.load();
-  eq([b.P.muets(), [...new Set(b.P.liste().map(c => c.src))], b.P.gen() > g], [['wta'], ['atp'], true]);
-  const n = b.lus.filter(x => x === muet).length;
+  eq([b.P.muet(), b.P.enCours(), b.P.liste(), b.P.gen() > g], [true, false, [], true]);
+  const n = lectures();
   await b.P.load();
-  assert.equal(b.lus.filter(x => x === muet).length, n, 'pas redemandé à chaque affichage');
-  muet = '';
-  await b.P.lire('wta', true);
-  eq([b.P.muets(), b.P.liste().some(c => c.src === 'wta')], [[], true]);
+  assert.equal(lectures(), n, 'pas redemandé à chaque affichage');
+  muet = false;
+  await b.P.load(true);
+  eq([b.P.muet(), b.P.liste().length], [false, 10]);
+  muet = true;
+  await b.P.load(true);
+  eq([b.P.muet(), b.P.liste().length], [true, 10], 'il se tait de nouveau : ce qui a été lu reste');
 });
 
 essai('déjà joués : le match d\'une phrase ou d\'une capture — ce jour-là à un jour près, sinon le plus récent ; jamais un autre jour', async () => {
@@ -2994,8 +2999,12 @@ essai('déjà joués : les joueurs lus après l\'enregistrement s\'ajoutent au p
   eq([mu(cinq).lu, P.aLire(S.state.bets).length], [undefined, 1]);
   // Rien de déjà relevé n'est remplacé.
   eq(brut(P.complete(Object.assign({}, m, { arch: ['Déjà', 'là'] })).arch), ['Déjà', 'là']);
-  // Les paris du compte de plus de trois semaines ne sont pas relus.
-  eq(P.aLire([{ selections: [{ mu: { passe: true, id: 'v', src: 'atp', day: BK.U.addDays(BK.U.today(), -22) } }] }]), []);
+  // Un match plus vieux : ses styles se lisent aussi, mais l'Elo de ce jour-là ne se retrouve plus (trop de matchs depuis).
+  muet = false;
+  const vieux = n => ({ passe: true, id: 'v' + n, src: 'atp', pa: 'Lucas Martin', pb: 'Victor Durand', surface: 'Hard', day: BK.U.addDays(BK.U.today(), -n) });
+  assert.equal(P.aLire([{ selections: [{ mu: vieux(22) }] }]).length, 1);
+  const lu = async n => { const x = await P.relever(vieux(n)); return [!!x.arch, !!x.elo]; };
+  eq([await lu(1), await lu(22)], [[true, true], [true, false]]);
 });
 
 essai('déjà joués : dans l\'analyse, ce qu\'un match fini ne dit plus est « non relevé », pas « inconnu » ni « sans value »', () => {
@@ -3086,7 +3095,7 @@ essai('match retrouvé : un pari de tennis noté à la main trouve son match, pu
   const n = (...a) => note(U, ...a);
   [n('Martin - Durand', -2, -1), n('durand vs martin', -2, -1), n('V. Durand - L. Martin', -2, -1, { ligne: { mk: { type: 'games_hcp', side: 'A', line: 4.5 } } }), n('Rossi - Larsson', -1, 0, { ligne: { mk: { type: 'sets_ou', ou: 'over', line: 2.5 } } }),
     n('Keller', -3, -1), n('Rossi (ITA) – Martin (FRA)', 0)].forEach(b => S.addBet(b));
-  const p = BK.Liens.relier(S.state.bets, undefined, true);
+  const p = BK.Liens.relier(S.state.bets);
   assert.equal(p.length, 6, 'tous reliés');
   S.applyPatches(p);
   const vus = S.state.bets.map(b => [affiche(b), b.eventDate === U.today() ? 'auj' : U.dayDiff(U.today(), b.eventDate)]).sort((a, b) => a[0].localeCompare(b[0]));
@@ -3097,7 +3106,7 @@ essai('match retrouvé : un pari de tennis noté à la main trouve son match, pu
   eq(S.state.bets.map(b => [b.selections[0].pick, b.status, b.autoSettled]).sort((a, b) => a[0].localeCompare(b[0])), [['Anna Keller', 'won', true], ['Lucas Martin', 'won', true], ['Paolo Rossi', 'pending', false],
     ['Plus de 2,5 sets', 'won', true], ['Victor Durand', 'lost', true], ['Victor Durand +4,5 jeux', 'won', true]]);
   assert.equal(S.state.bets.find(b => b.selections[0].pick === 'Lucas Martin').competition, 'Paris Indoor', 'le tournoi du match');
-  assert.equal(BK.Liens.relier(S.state.bets, undefined, true).length, 0, 'rien à refaire');
+  assert.equal(BK.Liens.relier(S.state.bets).length, 0, 'rien à refaire');
 });
 
 essai('match retrouvé : au moindre doute, rien — un double, un prénom, deux joueurs du même nom, deux affiches possibles, un autre jour', async () => {
@@ -3108,7 +3117,7 @@ essai('match retrouvé : au moindre doute, rien — un double, un prénom, deux 
   joue(1, 'Alexandre Dupont', 'Igor Sand');
   const { BK, S, P, U } = await joues({ fichiers: { recentHistory_v2: H } });
   await BK.MU.load(); await P.load();
-  const lie = (...a) => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, ...a))), p = BK.Liens.relier([b], undefined, true)[0]; return p ? affiche(S.normalizeBet(Object.assign({}, b, p.patch))) : null; };
+  const lie = (...a) => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, ...a))), p = BK.Liens.relier([b])[0]; return p ? affiche(S.normalizeBet(Object.assign({}, b, p.patch))) : null; };
   const non = { 'un double': ['Martin/Rossi - Berg/Novak', -2, -1], 'un double, avec &': ['Martin & Durand - Rossi & Larsson', -2, -1], 'des prénoms': ['Lucas - Victor', -2, -1], 'un autre joueur': ['Martin - Dupond', -2, -1],
     'un mot de trop': ['Lucas Martinez - Victor Durand', -2, -1], 'noté après coup, trois jours trop tard': ['Martin - Durand', 0, -4], 'deux frères, une affiche': ['Cerundolo - Etcheverry', -3, -1],
     'un nom, deux frères': ['Cerundolo', -3, -1], 'un nom, daté du jour où il a été noté, match d\'heure inconnue': ['Dupont', -1, -1], 'un nom, un autre jour': ['Dupont', -4, -2], 'un nom, le jour d\'après': ['Dupont', -3, 0],
@@ -3118,8 +3127,155 @@ essai('match retrouvé : au moindre doute, rien — un double, un prénom, deux 
     ['Francisco Cerundolo - Tomas Martin Etcheverry : Francisco Cerundolo', 'Juan Manuel Cerundolo - Tomas Martin Etcheverry : Juan Manuel Cerundolo', 'Juan Manuel Cerundolo - Tomas Martin Etcheverry : Juan Manuel Cerundolo',
       'Alexandre Dupont - Igor Sand : Alexandre Dupont', 'Leo Costa - Marcos Rey : Leo Costa', 'Marcos Rey - Leo Costa : Marcos Rey'], 'assez précis : un seul match possible');
   // Une date laissée à celle de la saisie : les jours suivants comptent aussi, mais seulement une fois les résultats lus.
-  const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Dupont - Sand', -3)));
-  eq([BK.Liens.relier([b], undefined, false).length, BK.Liens.relier([b], undefined, true).length], [0, 1]);
+  const x = await joues(), b = x.S.normalizeBet(Object.assign({ id: 'x' }, note(x.U, 'Martin - Rossi', -3))), n = () => x.BK.Liens.relier([b]).length;
+  await x.BK.MU.load();
+  const avant = n();
+  await x.P.load();
+  eq([avant, n()], [0, 1], 'au programme ce soir, mais ils ont pu se croiser depuis trois jours : on regarde d\'abord');
+});
+
+essai('match retrouvé : un nom seul, noté sans dire le jour ni l\'heure — cinq jours après, son seul match de ces jours-là', async () => {
+  const R = sim.resultats(), H = R.recentHistory_v2, j = n => sim.jourParis(n).replace(/-/g, '');
+  const joue = (n, g, p) => { (H[g] = H[g] || []).push([j(n), p, 'Paris Indoor', 'H', '6-4 6-4', 'R16', 1]); (H[p] = H[p] || []).push([j(n), g, 'Paris Indoor', 'H', '4-6 4-6', 'R16', 0]); };
+  joue(6, 'Alexandre Dupont', 'Igor Sand'); joue(5, 'Hugo Seul', 'Ugo Tiers'); joue(6, 'Nils Deux', 'Aldo Quart'); joue(4, 'Nils Deux', 'Bruno Cinq'); joue(4, 'Paul Tardif', 'Carl Six'); joue(3, 'Eric Frais', 'Denis Sept');
+  for (const caps of [{}, { premium: false, mu: false, acces: false }]) {
+    const { BK, S, P, U } = await joues({ fichiers: { recentHistory_v2: H }, caps });
+    if (BK.Caps.mu) await BK.MU.load();
+    const lie = async (event, n) => {
+      const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, event, -n)));
+      await BK.Finaux.lire(BK.Liens.reste([b]).jours);
+      const p = BK.Liens.relier([b])[0];
+      return p ? affiche(S.normalizeBet(Object.assign({}, b, p.patch))) : null;
+    };
+    eq([await lie('Dupont', 6), await lie('Dupont', 7), await lie('Sand', 6), await lie('Seul', 5)], ['Alexandre Dupont - Igor Sand : Alexandre Dupont', 'Alexandre Dupont - Igor Sand : Alexandre Dupont',
+      BK.Caps.mu ? 'Alexandre Dupont - Igor Sand : Igor Sand' : 'Igor Sand - Alexandre Dupont : Igor Sand', 'Hugo Seul - Ugo Tiers : Hugo Seul']);
+    eq([await lie('Deux', 6), await lie('Tardif', 6), await lie('Frais', 3)], [null, null, null], 'deux matchs ; le surlendemain seulement ; pas encore cinq jours');
+  }
+  // Le serveur n'a pas servi le premier de ces jours : son match a pu tomber là, on ne relie pas à celui du lendemain.
+  for (const [sans, n] of [[0, 1], [1, 0]]) {
+    const { BK, S, U } = await joues({ fichiers: { recentHistory_v2: H }, caps: { premium: false, mu: false, acces: false }, tennis: v => Object.assign({}, v, { jours: v.jours.filter(x => !sans || x !== sim.jourParis(6)) }) });
+    const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Seul', -6))), c = S.normalizeBet(Object.assign({ id: 'y' }, note(U, 'Seul - Tiers', -6)));
+    await BK.Finaux.lire(BK.Liens.reste([b]).jours);
+    eq([BK.Liens.relier([b]).length, BK.Liens.relier([c]).length], [n, n], sans + ' jour non servi');
+  }
+});
+
+essai('tennis pour tous : un compte sans abonnement — son pari trouve son match et se règle, abandon compris ; rien de l\'analyse MatchUp n\'est lu ni gardé', async () => {
+  const x = await joues({ caps: { premium: false, mu: false, acces: false } }), { BK, S, U, lus } = x, A = { type: 'winner', side: 'A' };
+  const n = (event, d, o) => S.addBet(note(U, event, d - 1, d, o)).id, pari = id => S.state.bets.find(b => b.id === id);
+  const passe = async () => { await BK.Liens.passer(); S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches); };
+  const droit = n('Martin - Durand', -1), envers = n('Durand - L. Martin', -1, { ligne: { mk: { type: 'games_hcp', side: 'A', line: 4.5 } } }), femme = n('Riya Shah', -4),
+    abandon = n('Berg - Faure', -1), garantie = n('Berg - Faure', -1, { pari: { bookmaker: 'Pinnacle' } }), libre = n('Martin - Larsson', -3, { ligne: { mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9,5' } }),
+    pasSur = n('Rossi - Volkov', -5), vieux = n('Martin - Rossi', -20), inconnu = n('Inconnu - Personne', -1);
+  await passe();
+  const dit = id => { const b = pari(id), s = b.selections[0]; return [affiche(b), b.status, s.review ? s.review.reason : s.settle ? s.settle.score : '', b.autoSettled]; };
+  eq([droit, envers, femme, abandon, garantie, libre, pasSur, vieux, inconnu].map(dit), [
+    ['Lucas Martin - Victor Durand : Lucas Martin', 'won', '6-4 7-6', true],
+    ['Victor Durand - Lucas Martin : Victor Durand +4,5 jeux', 'won', '4-6 6-7', true],
+    ['Riya Shah - Lena Vogt : Riya Shah', 'won', '6-7 6-4 6-1', true],
+    ['Jonas Berg - Nicolas Faure : Jonas Berg', 'void', '6-3 4-1 ab.', true],
+    ['Jonas Berg - Nicolas Faure : Jonas Berg', 'won', '6-3 4-1 ab.', true],
+    ['Lucas Martin - Emil Larsson : Plus de 9,5', 'pending', 'market', false],
+    ['Paolo Rossi - Dmitri Volkov : Paolo Rossi', 'pending', 'data', false],
+    ['Lucas Martin - Paolo Rossi : Lucas Martin', 'won', '6-4 6-4', true],
+    ['libre : Inconnu', 'pending', '', false]]);
+  // La photo : l'affiche, le tournoi, le tour. Pas un relevé, pas une cote, pas une analyse.
+  const s = pari(droit).selections[0], ev = Object.assign({}, s.ev), day = U.addDays(U.today(), -1);
+  assert.ok(/^mt:atp:p\d{8}-\w+$/.test(ev.id) && s.mu === null, ev.id);
+  delete ev.id; delete ev.at;
+  eq(ev, { sport: 'Tennis', comp: 'Paris Indoor', key: 'atp', start: null, day, time: '', a: 'Lucas Martin', b: 'Victor Durand', odds: null, closing: null, circuit: 'ATP', tier: '250', surface: 'Hard', round: '8e de finale', qualif: false });
+  eq([pari(droit).eventDate, pari(droit).competition, s.sport, s.settle.by, s.settle.winner], [day, 'Paris Indoor', 'Tennis', 'matchup', 'A']);
+  assert.ok(lus.length && lus.every(f => /^tennis/.test(f)), 'aucun autre fichier de MatchUp : ' + lus.join(', '));
+  // Rangé, relu, renvoyé par le serveur : la même ligne.
+  eq(S.normalizeBet(brut(pari(droit))).selections[0].ev, s.ev);
+  // La fiche : surface et niveau officiels, comme pour un Premium.
+  const f = id => { const t = BK.Tournois.fiche(pari(id).selections[0]); return [t.surface, t.cat, t.circuit]; };
+  eq([f(droit), f(femme), f(abandon)], [['Hard', '250', 'ATP'], ['Hard', 'I', 'ITF'], ['Clay', 'C', 'CH']]);
+  // Une pause volontaire n'arrête pas le règlement : le pari est déjà pris.
+  S.pause = () => ({ fin: Date.now() + 1e6 });
+  const apres = n('Rossi - Larsson', -1);
+  await passe();
+  eq(dit(apres).slice(0, 3), ['Paolo Rossi - Emil Larsson : Paolo Rossi', 'won', '3-6 6-3 6-4']);
+  // Sans compte : pas une requête, rien de promis.
+  BK.Auth.user = null; lus.length = 0;
+  const seul = n('Keller - Bruno', -1);
+  await passe();
+  eq([dit(seul).slice(0, 2), lus, BK.Liens.possible(pari(seul))], [['libre : Keller', 'pending'], [], false]);
+});
+
+essai('tennis pour tous : réglé seulement quand tous les jours possibles ont été lus ; le serveur muet n\'est pas harcelé, ce qui a été lu sert quand même', async () => {
+  let muet = false, sans = 0;
+  const { BK, S, U, lus, ctx } = await joues({ caps: { premium: false, mu: false, acces: false }, refus: f => f === 'tennis' && muet, tennis: v => (sans ? Object.assign({}, v, { jours: v.jours.slice(sans) }) : v) });
+  const F = BK.Finaux, l = n => F.jours(U.addDays(U.today(), -n), U.today()), lectures = () => lus.splice(0);
+  // Un jour que le serveur n'a pas servi (trop vieux pour lui) n'est pas un jour sans match.
+  const s = { mu: null, ev: { id: 'mt:x', sport: 'Tennis', a: 'Lucas Martin', b: 'Victor Durand', day: U.addDays(U.today(), -1), key: 'atp' }, mk: { type: 'winner', side: 'A' } };
+  const regle = () => { const r = BK.Settle.resultat(s, F.idx(), Date.now()); return r && r.score; };
+  eq([regle(), F.lus(l(2))], [null, false], 'rien de lu');
+  sans = 1; await F.lire(l(2));
+  eq([regle(), F.lus(l(2)), F.lus(l(1)), F.frais(l(2))], [null, false, true, true], 'la veille du match manque : le résultat attend');
+  sans = 0; await F.lire(l(2), true);
+  eq([regle(), F.lus(l(2)), lectures()], ['6-4 7-6', true, ['tennis 3', 'tennis 3']]);
+  // Déjà lus : rien de redemandé. Plus de 31 jours : plusieurs lectures, l'une après l'autre ; seulement ceux qui manquent.
+  await F.lire(l(2)); await Promise.all([F.lire(l(39)), F.lire(l(39)), F.lire(l(10))]);
+  eq([lectures(), F.lus(l(39)), F.enCours()], [['tennis 31', 'tennis 6'], true, false]);
+  eq([F.jours(U.addDays(U.today(), -400), U.addDays(U.today(), -179)).length, F.jours(U.today(), U.addDays(U.today(), 9)), F.jours('', U.today()), F.jours('n\'importe quoi', '')], [2, [U.today()], [], []]);
+  // Onze minutes plus tard, les trois derniers jours ont pu recevoir des résultats ; les autres attendent six heures.
+  const avance = m => vm.runInContext('(function () { var v = Date.now; Date.now = function () { return v() + ' + m + ' * 60e3; }; })()', ctx);
+  if (U.today(Date.now() + 12 * 60e3) === U.today()) {
+    avance(11); await F.lire(l(39));
+    eq(lectures(), ['tennis 3']);
+    // Muet : une erreur dite, pas redemandé pendant trente secondes, et ce qui est connu reste.
+    avance(11); muet = true;
+    const rate = async force => { try { await F.lire(l(2), force); return ''; } catch (e) { return e.message.replace(/ \(.*/, ''); } };
+    const g = F.gen();
+    eq([await rate(), await rate(), lectures().length, F.muet(), F.gen() > g, regle()], ['Les résultats du tennis n\'ont pas répondu', 'Les résultats du tennis n\'ont pas répondu', 2, true, true, '6-4 7-6'], 'relu une fois tout de suite, puis plus rien');
+    // Un pari dont les jours sont connus se règle quand même.
+    const b = S.addBet({ stake: 10, bookmaker: 'Betclic', selections: [{ sport: 'Tennis', ev: s.ev, mk: s.mk, odds: 1.8 }] }), r = await BK.Settle.run(() => S.state.bets);
+    eq([r.patches.map(x => [x.id === b.id, x.patch.status]), r.errors.length], [[[true, 'won']], 1]);
+    muet = false;
+    eq([await rate(true), F.muet()], ['', false], 'demandé par l\'abonné : tout de suite');
+  }
+  // Une réponse qui n'est pas la bonne (vieux serveur : les paris du compte) n'est jamais prise pour « aucun match ».
+  const y = await joues({ tennis: () => ({ bets: [] }) });
+  await assert.rejects(() => y.BK.Finaux.lire([y.U.today()]));
+  eq([y.BK.Finaux.lus([y.U.today()]), y.BK.Finaux.muet()], [false, true]);
+});
+
+essai('tennis pour tous : un match du programme se règle aux résultats, même si ses joueurs s\'y écrivent autrement ; dans le doute, non', async () => {
+  const R = sim.resultats(), H = R.recentHistory_v2, W = R.recentHistory_wta, j = n => sim.jourParis(n).replace(/-/g, '');
+  const joue = (T, n, g, p, s) => { (T[g] = T[g] || []).push([j(n), p, 'Paris Indoor', 'H', s || '6-4 6-3', 'QF', 1]); (T[p] = T[p] || []).push([j(n), g, 'Paris Indoor', 'H', s ? '4-6 6-3 2-6' : '4-6 3-6', 'QF', 0]); };
+  joue(H, 1, 'Daniel Evans', 'Alex De Minaur'); joue(W, 1, 'Xinyu Wang', 'Mia Dubois', '6-4 3-6 6-2'); joue(H, 1, 'Juan Manuel Cerundolo', 'Alexandre Dupont');
+  joue(H, 1, 'Francisco Cerundolo', 'Arthur Dupont');
+  const { BK, U } = await joues({ caps: { premium: false, mu: false }, fichiers: { recentHistory_v2: H, recentHistory_wta: W } }), F = BK.Finaux, SE = BK.Settle, hier = U.addDays(U.today(), -1);
+  await F.lire(F.jours(U.addDays(hier, -1), U.today()));
+  const lit = (a, b, o) => { const r = SE.resultat({ ev: Object.assign({ id: 'oa:1', sport: 'Tennis', a, b, day: hier, start: Date.now() - 20 * 36e5, key: 'tennis_atp_paris' }, o) }, F.idx(), Date.now()); return r && [r.winner, r.score]; };
+  const wta = { key: 'tennis_wta_linz' }, rien = { key: 'tennis' };
+  eq([lit('Dan Evans', 'Alex de Minaur'), lit('Alex de Minaur', 'Dan Evans'), lit('Wang Xinyu', 'Mia Dubois', wta), lit('Wang Xinyu', 'M. Dubois', rien), lit('Lucas Martin', 'Victor Durand', rien)],
+    [['A', '6-4 6-3'], ['B', '4-6 3-6'], ['A', '6-4 3-6 6-2'], ['A', '6-4 3-6 6-2'], ['A', '6-4 7-6']]);
+  eq([lit('Cerundolo', 'Dupont'), lit('Dan Evans', 'Alex de Minaur', wta), lit('Dan Evans', 'Alex de Minaur', { day: U.addDays(hier, -9) }), lit('A. Martin / B. Rossi', 'C. Durand / D. Larsson'), lit('Dan Evans', 'Alex de Minaur', { start: Date.now() - 60e3 }),
+    lit('Dan Evans', 'Alex de Minaur', { sport: 'MMA' })], [null, null, null, null, null, null], 'deux frères ; l\'autre circuit ; un autre jour ; un double ; à peine commencé ; un combat');
+  // Ce que le site en dit : réglé tout seul avec un compte ; un double, un marché libre ou incomplet, sans compte : non.
+  const ligne = (o, mk) => ({ ev: Object.assign({ id: 'oa:1', sport: 'Tennis', a: 'Dan Evans', b: 'Alex de Minaur', day: hier, start: Date.now() + 36e5, key: 'tennis_atp_paris' }, o), mk: mk || { type: 'winner', side: 'A' } }), P = BK.Prog;
+  eq([P.regleSeul(ligne()), P.regleSeul(ligne({ a: 'A. Martin / B. Rossi', b: 'C. Durand / D. Larsson' })), P.regleSeul(ligne({}, { type: 'other' })), P.regleSeul(ligne({}, { type: 'games_ou', ou: 'over' })), P.regleSeul(ligne({ sport: 'MMA' }))], [true, false, false, false, false]);
+  assert.ok(/Réglé automatiquement au score final/.test(P.autoLine(ligne())));
+  const att = l => P.attente({ selections: [l] });
+  eq(att(ligne({ start: Date.now() - 36e5 })), 'En attente du score final (mis à jour toutes les 3 h environ)');
+  BK.Caps.autoSettle = false;
+  eq([P.regleSeul(ligne()), /tu tapes le score/.test(P.autoLine(ligne())), att(ligne({ start: Date.now() - 36e5 }))], [false, true, null]);
+  // Le programme ne règle toujours pas le tennis avec son score à lui : il ne dit rien d'un abandon.
+  assert.equal(P.auto('Tennis'), false);
+});
+
+essai('tennis : surface et niveau d\'un match retrouvé dans les résultats ; ce que l\'abonné a précisé reste quand les résultats ne le disent pas', () => {
+  const { BK } = site(), T = BK.Tournois, f = (ev, o) => { const x = T.fiche(Object.assign({ sport: 'Tennis', comp: ev.comp, ev: Object.assign({ circuit: 'ATP' }, ev) }, o)); return [x.surface, x.cat, x.circuit]; };
+  eq([f({ comp: 'Rio De Janeiro', circuit: 'CH', tier: 'C', surface: 'Clay' }), f({ comp: 'Rio De Janeiro', tier: '500', surface: 'Clay' })], [['Clay', 'C', 'CH'], ['Clay', '500', 'ATP']], 'un Challenger en décembre, un ATP 500 en février');
+  eq(f({ comp: 'Vienna', tier: '500', surface: 'Hard' }), ['HardIn', '500', 'ATP'], 'les résultats disent « dur » ; le nom dit que c\'est en salle');
+  eq([f({ comp: 'Quelque Part', tier: null, surface: 'Hard' }, { surface: 'HardIn', cat: 'C' }), f({ comp: 'Quelque Part', surface: 'Clay' }, { surface: 'HardIn' }), f({ comp: 'Quelque Part', surface: null }, { surface: 'Grass' }), f({ comp: 'Quelque Part', surface: null })],
+    [['HardIn', null, 'ATP'], ['Clay', null, 'ATP'], ['Grass', null, 'ATP'], [null, null, 'ATP']]);
+  eq([f({ comp: 'W35 Pune', circuit: 'ITF', tier: 'ITF', surface: 'Hard' }), f({ comp: 'Linz', circuit: 'WTA', tier: '500', surface: 'Hard' })[1]], [['Hard', 'I', 'ITF'], '500']);
+  // La règle d'abandon du bookmaker suit le même niveau ; un match de qualification du Grand Chelem se joue en deux sets gagnants.
+  const c = (ev, o) => { const x = BK.Abandon.contexte(Object.assign({ sport: 'Tennis', comp: ev.comp, ev: Object.assign({ circuit: 'ATP', surface: 'Hard' }, ev) }, o), { bookmaker: 'Winamax' }); return [x.niveau, x.cinq]; };
+  eq([c({ comp: 'Rio De Janeiro', circuit: 'CH', tier: 'C' }), c({ comp: 'Australian Open', tier: 'G' }), c({ comp: 'Australian Open', tier: 'G', qualif: true }), c({ comp: 'Australian Open', tier: 'G', circuit: 'WTA' })], [['bas', false], ['haut', true], ['haut', false], ['haut', false]]);
 });
 
 essai('match retrouvé : un nom seul attend le match du jour, pas celui déjà fini quand le pari a été noté', async () => {
@@ -3134,69 +3290,67 @@ essai('match retrouvé : un nom seul attend le match du jour, pas celui déjà f
   if (a3.day === auj && U.today(Date.now() - 36e5) === auj) eq([lie('Petrov', h(-1)), lie('Petrov', h(0.4))], ['Hugo Blanc - Ivan Petrov : Ivan Petrov', null], 'commencé il y a 3 h');
 });
 
-essai('match retrouvé : réservé aux paris en attente sans match ; verrouillé, à vérifier, réglé, autre sport ou sans Premium : on n\'y touche pas', async () => {
+essai('match retrouvé : réservé aux paris en attente sans match ; verrouillé, à vérifier, réglé, autre sport ou sans compte : on n\'y touche pas', async () => {
   const { BK, S, P, U } = await joues();
   await BK.MU.load(); await P.load();
-  const n = o => S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Martin - Durand', -2, -1, o))), relie = o => BK.Liens.relier([n(o)], undefined, true).length;
-  eq(BK.Liens.reste([S.normalizeBet(note(U, 'Martin/Rossi - Berg/Novak', -2, -1))]), { mu: false, prog: false, joues: '' }, 'un double : pas même cherché, MatchUp n\'a que les simples');
+  const n = o => S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Martin - Durand', -2, -1, o))), relie = o => BK.Liens.relier([n(o)]).length;
+  const RIEN = { mu: false, fin: false, prog: false, jours: [] };
+  eq(BK.Liens.reste([S.normalizeBet(note(U, 'Martin/Rossi - Berg/Novak', -2, -1))]), RIEN, 'un double : pas même cherché, les résultats n\'ont que les simples');
   eq([relie(), relie({ pari: { manualLock: true } }), relie({ pari: { status: 'won' } }), relie({ ligne: { result: 'won' } }), relie({ ligne: { review: { reason: 'manual', score: '6-4 6-4' } } }), relie({ ligne: { sport: 'MMA' } }), relie({ ligne: { sport: 'Football' } })],
     [1, 0, 0, 0, 0, 0, 0]);
   // Un combiné : chaque ligne trouve le sien ; celle qui n'en a pas attend.
   const c = S.addBet(note(U, 'Martin - Durand', -2, -1, { plus: [{ sport: 'Tennis', event: 'Rossi - Larsson', mk: { type: 'winner', side: 'B' }, odds: 2 }, { sport: 'Tennis', event: 'Inconnu - Personne', mk: { type: 'winner', side: 'A' }, odds: 1.5 }] }));
-  S.applyPatches(BK.Liens.relier(S.state.bets, undefined, true));
+  S.applyPatches(BK.Liens.relier(S.state.bets));
   S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches);
   const b = S.state.bets.find(x => x.id === c.id);
   eq([affiche(b), b.selections.map(s => s.result), b.status], ['Lucas Martin - Victor Durand : Lucas Martin + Paolo Rossi - Emil Larsson : Emil Larsson + libre : Inconnu', ['won', 'lost', 'pending'], 'lost'], 'une ligne perdue suffit');
   // Marché écrit à sa façon : le match est retrouvé, le score rappelé, le réglage reste à la main.
   const l = S.addBet(note(U, 'Martin - Durand', -2, -1, { ligne: { mk: { type: 'other' }, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' } }));
-  S.applyPatches(BK.Liens.relier(S.state.bets, undefined, true));
+  S.applyPatches(BK.Liens.relier(S.state.bets));
   S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches);
   const y = S.state.bets.find(x => x.id === l.id);
   eq([y.status, y.selections[0].market, y.selections[0].pick, y.selections[0].review.reason, y.selections[0].review.score], ['pending', 'Nombre d\'aces', 'Plus de 9,5 pour Martin', 'market', '6-4 7-6']);
-  // L'abonné à 5 € n'a aucune donnée de MatchUp.
-  BK.Caps = { account: true, acces: true, premium: false, mu: false, autoSettle: false };
-  eq([relie(), BK.Liens.reste([n()])], [0, { mu: false, prog: false, joues: '' }]);
+  // L'abonné à 5 € retrouve son match aussi, sans rien de l'analyse MatchUp ; sans compte, on ne cherche rien.
+  BK.Caps = { account: true, acces: true, premium: false, mu: false, autoSettle: true };
+  const lien = BK.Liens.relier([n()])[0].patch.selections[0], hier = U.addDays(U.today(), -1);
+  eq([lien.mu, lien.ev.a, lien.ev.odds, BK.Liens.reste([n()])], [null, 'Lucas Martin', null, { mu: false, fin: true, prog: false, jours: [U.addDays(hier, -1), hier, U.today()] }]);
+  BK.Auth.user = null;
+  eq([relie(), BK.Liens.reste([n()])], [0, RIEN]);
 });
 
 essai('match retrouvé : relié longtemps après, la value et la cote du marché de ce moment-là sont « non relevées » ; tout de suite après, elles comptent', async () => {
   const { BK, S, U } = await joues(), ST = BK.Stats;
   await BK.MU.load();
-  const photo = pris => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Martin - Rossi', 0, 0, { pris }))); return S.normalizeBet(Object.assign({}, b, BK.Liens.relier([b], undefined, true)[0].patch)); };
+  const photo = pris => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Martin - Rossi', 0, 0, { pris }))); return S.normalizeBet(Object.assign({}, b, BK.Liens.relier([b])[0].patch)); };
   const dit = b => ['muValue', 'muPrice', 'muFav', 'muElo', 'muArch'].map(k => ST.key(b, k)), frais = photo(), tard = photo(new Date(Date.now() - 2 * 36e5).toISOString());
   eq([dit(frais).slice(0, 3), frais.selections[0].mu.tard], [['Dans le sens de la value', 'Moins bien payé que le marché', 'Favori du marché'], undefined]);
   eq([dit(tard).slice(0, 2), tard.selections[0].mu.tard, tard.selections[0].mu.odds], [['Non relevé', 'Non relevé'], true, null]);
   eq(dit(tard).slice(2), dit(frais).slice(2), 'ce qui ne bouge pas en quelques heures reste');
 });
 
-essai('match retrouvé : les résultats (2 Mo) ne sont lus que s\'il le faut, et pas deux fois dans l\'heure pour un pari introuvable', async () => {
-  let x = await joues();
-  /** Un passage : les paris reliés (leur premier joueur), et les gros fichiers lus. */
-  const passe = async () => { x.lus.length = 0; const l = await x.BK.Liens.passer(); return [l.map(id => x.S.state.bets.find(b => b.id === id).selections[0].mu.pa), x.lus.filter(f => /^recentHistory/.test(f)).length]; };
-  /** La page rechargée : même appareil, rien en mémoire. */
-  const recharge = async o => { const n = await joues(o); x.ls.forEach((v, k) => n.ls.set(k, v)); await n.S.boot(null); x = n; };
+essai('match retrouvé : les résultats ne sont lus que s\'il le faut, pour les seuls jours utiles, et pas à chaque passage pour un pari introuvable', async () => {
+  let muet = false;
+  const x = await joues({ refus: f => f === 'tennis' && muet });
+  /** Un passage : les paris reliés (leur premier joueur), et ce qui a été lu des résultats. */
+  const passe = async () => { x.lus.length = 0; const l = await x.BK.Liens.passer(); return [l.map(id => x.S.state.bets.find(b => b.id === id).selections[0].mu.pa), x.lus.filter(f => /^tennis/.test(f))]; };
   const pari = (...a) => x.S.addBet(note(x.U, ...a));
-  eq([await passe(), x.lus.length], [[[], 0], 0], 'aucun pari : aucune lecture');
+  eq([await passe(), x.lus.length], [[[], []], 0], 'aucun pari : aucune lecture');
   pari('Martin - Rossi', 0);
-  eq(await passe(), [['Lucas Martin'], 0], 'au programme : il suffit');
+  eq(await passe(), [['Lucas Martin'], []], 'au programme : il suffit');
   pari('Inconnu - Personne', 0, 3);
-  eq(await passe(), [[], 0], 'match à venir : pas encore de résultat à chercher');
+  eq(await passe(), [[], []], 'match à venir : pas encore de résultat à chercher');
   pari('Durand - Martin', -2, -1); pari('Autre - Inconnu', -2, -1);
-  eq(await passe(), [['Lucas Martin'], 2]);
-  await recharge();
-  eq(await passe(), [[], 0], 'déjà cherché');
-  const u = JSON.parse(x.ls.get('bk_liens_v1')); x.ls.set('bk_liens_v1', JSON.stringify({ l: u.l, at: u.at - 61 * 60e3 }));
-  eq(await passe(), [[], 2], 'une heure après');
-  await recharge();
-  const autre = x.S.state.bets.find(b => b.selections[0].event === 'Autre - Inconnu');
-  x.S.updateBet(autre.id, { selections: [Object.assign({}, autre.selections[0], { event: 'Rossi - Larsson' })] });
-  eq(await passe(), [['Paolo Rossi'], 2], 'corrigé : cherché de nouveau tout de suite');
-  assert.ok(![...x.ls.values()].some((v, i) => [...x.ls.keys()][i] === 'bk_liens_v1' && /rossi|inconnu/i.test(v)), 'aucun nom gardé en clair');
-  await recharge({ refus: f => f === 'recentHistory_wta' });
+  eq(await passe(), [['Lucas Martin'], ['tennis 3']], 'la veille, le jour dit et le lendemain');
+  eq(await passe(), [[], []], 'déjà lus : l\'autre pari reste introuvable, sans rien relire');
   pari('Shah - Vogt', -5, -4);
-  eq((await passe())[0], [], 'les résultats des femmes ne répondent pas');
-  await recharge();
-  eq(await passe(), [['Riya Shah'], 2], 'cherché de nouveau au passage suivant, sans attendre une heure');
-  eq(x.BK.Liens.reste([x.S.normalizeBet(note(x.U, 'Durand - Martin', -30, -29))]), { mu: false, prog: false, joues: '' }, 'trop vieux : plus cherché');
+  muet = true;
+  eq((await passe())[0], [], 'les résultats ne répondent pas');
+  eq(await passe(), [[], []], 'pas redemandé tout de suite');
+  muet = false;
+  vm.runInContext('(function () { var v = Date.now; Date.now = function () { return v() + 31e3; }; })()', x.ctx);
+  eq((await passe())[0], ['Riya Shah'], 'trente secondes après, si');
+  const reste = (...a) => { const r = x.BK.Liens.reste([x.S.normalizeBet(note(x.U, ...a))]); return [r.mu, r.jours.length]; };
+  eq([reste('Durand - Martin', -31, -30), reste('Durand', -31, -30), reste('Durand - Martin', -200, -199)], [[true, 3], [true, 17], [false, 0]], 'un nom seul : deux semaines de plus, pour voir qui d\'autre le porte ; trop vieux : plus cherché');
 });
 
 essai('match retrouvé : sports d\'équipe, par tous les abonnés — surnoms, à l\'envers, un seul nom ; puis réglé au score final', async () => {
@@ -3248,14 +3402,19 @@ essai('match retrouvé : ce que le site promet pour un pari en attente', async (
   const f = o => S.normalizeBet(note(U, 'PSG - OM', -1, 2, { ligne: Object.assign({ sport: 'Football', mk: { type: 'res', side: 'A' } }, o) }));
   eq([BK.Liens.possible(f()), BK.Liens.sansAdversaire(f({ event: 'PSG' })), lectures.length], [false, false, 0], 'programme pas encore lu : aucune promesse');
   await BK.Prog.load();
-  eq([f(), f({ mk: { type: 'other' }, market: 'Corners', pick: 'Plus de 9' }), f({ mk: { type: 'p_goal', player: 'Ousmane Dembélé' } }), f({ sport: 'MMA' }), f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })].map(BK.Liens.possible), [true, false, false, false, false]);
+  eq([f(), f({ mk: { type: 'other' }, market: 'Corners', pick: 'Plus de 9' }), f({ mk: { type: 'p_goal', player: 'Ousmane Dembélé' } }), f({ sport: 'MMA' }), f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })].map(BK.Liens.possible), [true, false, false, false, true]);
   BK.Caps = { acces: true, mu: true, premium: true, autoSettle: true };
   eq(BK.Liens.possible(f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })), true);
   // Un seul nom : ce qui manque est dit, seulement si le site cherche vraiment ce match.
   const t = o => f(Object.assign({ sport: 'Tennis', event: 'Alves', mk: { type: 'winner', side: 'A' } }, o)), manque = BK.Liens.sansAdversaire;
   eq([t(), t({ event: 'Alves - Ruud' }), t({ mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' }), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'games_ou', ou: 'over', line: 20.5 } }), f({ event: 'PSG' }), t({ result: 'won' })].map(manque), [true, false, false, false, true, true, false]);
-  BK.Caps = { acces: true, mu: false, premium: false, autoSettle: false };
-  eq([t(), f({ event: 'PSG' })].map(manque), [false, true], 'sans Premium, le tennis ne se cherche pas');
+  BK.Caps = { account: true, acces: true, mu: false, premium: false, autoSettle: true };
+  eq([t(), f({ event: 'PSG' })].map(manque), [true, true], 'sans Premium, pareil');
+  // Tennis d'aujourd'hui ou d'avant-hier : son résultat arrive tout seul, il n'y a rien à faire. Plus vieux : le site ne l'a pas trouvé.
+  const le = (d, o) => S.normalizeBet(note(U, 'Sinner - Ruud', d, d, o)), foot = { ligne: { sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' } } };
+  eq([le(0), le(-2), le(-3), le(0, foot), le(0, { ligne: { mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' } }), le(0, { plus: [foot.ligne] })].map(BK.Liens.bientot), [true, true, false, false, false, false]);
+  BK.Auth.user = null; BK.Caps = { acces: false, mu: false, premium: false, autoSettle: false };
+  eq([[t(), f({ event: 'PSG' })].map(manque), [t({ event: 'Alves - Ruud' })].map(BK.Liens.possible)], [[false, false], [false]], 'sans compte, rien ne se cherche');
 });
 
 essai('règlement : un pari modifié pendant que les résultats arrivent garde sa modification', async () => {

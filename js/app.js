@@ -5,8 +5,10 @@
    du Bankroll Manager de juillet), puis le compte s'il y en a un.
    BK.Caps dit ce que le compte permet ; tout le reste du site le lit là :
      premium    — MatchUp Premium (profil, ou réponse du serveur)
-     mu         — données MatchUp : programme, cotes, analyse, liaison des
-                  captures, règlement automatique. Premium SEULEMENT.
+     mu         — données MatchUp : programme, cotes, analyse. Premium
+                  SEULEMENT.
+     autoSettle — paris de tennis réglés tout seuls au score final : tout
+                  compte connecté, abonné ou non (js/finaux.js)
      acces      — paris illimités et synchro : abonné Bankroll ou Premium
      abonne     — abonnement Bankroll (5 €/mois) actif
    Le programme tous sports (js/prog.js) suit « acces » : abonné ou Premium.
@@ -25,7 +27,7 @@
     var A = BK.Auth || {}, ac = S.access || {};
     var premium = !!(A.user && (A.premium || (ac.connu && ac.premium)));
     BK.Caps = {
-      account: !!A.user, premium: premium, mu: premium, autoSettle: premium,
+      account: !!A.user, premium: premium, mu: premium, autoSettle: !!A.user,
       acces: premium || !!ac.acces || S.mode === 'cloud',
       abonne: !!(ac.abonnement && ac.abonnement.actif)
     };
@@ -105,7 +107,7 @@
       else app.rates = 0;
       if (app.rates > 1) return;            // encore raté : la suite a déjà été faite au premier essai
       if (BK.Caps.mu) BK.MU.load().catch(function () { /* affiché dans la vue */ });
-      if (BK.Caps.mu || BK.Caps.acces) autoSettle(true);
+      autoSettle(true);
       if (A && A.ready) apresRetour();
     }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
@@ -185,17 +187,37 @@
   }
 
   /* ── Règlement automatique + horaires / clôtures depuis le programme ──── */
-  /** Programme tous sports : reports, clôtures, règlement au score final. */
-  async function passeProgramme() {
-    if (!S.state.bets.some(BK.Prog.attend)) return;
+  /** Programme tous sports : reports, clôtures, règlement au score final. n compte ce qui a été réglé, et ce qui reste à trancher. */
+  async function passeProgramme(n) {
+    if (!BK.Prog.ok() || !S.state.bets.some(BK.Prog.attend)) return;
     await BK.Prog.load();
     var r = BK.Prog.refresh(S.state.bets);
-    if (!r.length) return;
     S.applyPatches(r.map(function (x) { return { id: x.id, patch: x.patch }; }));
-    var regles = r.filter(function (x) { return x.regle; }).length;
-    var revues = r.filter(function (x) { return x.revue && !x.regle; }).length;
-    if (regles) UI.toast(regles + ' pari' + (regles > 1 ? 's réglés' : ' réglé') + ' automatiquement au score final', 'ok');
-    if (revues) UI.toast(revues + ' pari' + (revues > 1 ? 's' : '') + ' à vérifier (prolongation possible, marché libre…)', 'warn');
+    r.forEach(function (x) { if (x.regle) n.regles++; else if (x.revue) n.revues++; });
+  }
+  /** MatchUp Premium : horaires et clôtures, vitesse des courts, joueurs pas encore lus. */
+  async function passeMatchUp() {
+    if (!BK.Caps.mu) return;
+    if (S.state.bets.some(function (b) { return b.status === 'pending' && (b.selections || []).some(function (s) { return s.mu; }); })) {
+      await BK.MU.load();
+      S.applyPatches(BK.MU.refreshFromSlate(S.state.bets));
+    }
+    if (BK.MU.sansVitesse(S.state.bets)) {
+      await BK.MU.vitesses();
+      S.applyPatches(BK.MU.completerVitesses(S.state.bets), true);
+    }
+    // Pari noté après le match, enregistré avant que ses joueurs soient lus.
+    if (BK.Passes.aLire(S.state.bets).length) {
+      await BK.Passes.lireManquants(S.state.bets);
+      S.applyPatches(BK.Passes.completer(S.state.bets), true);
+    }
+  }
+  /** Tennis : les résultats, pour tout compte connecté. */
+  async function passeTennis(n) {
+    var r = await BK.Settle.run(function () { return S.state.bets; });
+    S.applyPatches(r.patches);
+    r.patches.forEach(function (x) { if (x.patch.status) n.regles++; else if ((x.patch.selections || []).some(function (s) { return s.review; })) n.revues++; });
+    if (r.errors.length) console.warn('[bk] scores du tennis :', r.errors.join(' · '));
   }
 
   /** Combiné dont toutes les lignes ont leur résultat : il se règle dès qu'on peut calculer sa cote. */
@@ -207,7 +229,7 @@
   /** Un pari vient d'être noté sans son match : cherché tout de suite, pas au prochain passage. */
   function retrouver(raison) {
     var r = BK.Liens.reste(S.state.bets);
-    if (!r.mu && !r.prog) return;
+    if (!r.mu && !r.fin && !r.prog) return;
     clearTimeout(app.lien);
     app.lien = setTimeout(function () { autoSettle(true, raison === 'add'); }, 500);
   }
@@ -221,48 +243,22 @@
     if (n) UI.toast('Match trouvé au programme : ' + (n > 1 ? n + ' paris se règleront tout seuls ✓' : 'ce pari se règlera tout seul ✓'), 'ok');
   }
 
-  /** dire : un pari vient d'être noté, on annonce si son match est trouvé. */
+  /** Tout ce qui peut se régler se règle : tout compte connecté, chaque source pour ceux qui y ont droit.
+   *  dire : un pari vient d'être noté, on annonce si son match est trouvé. */
   async function autoSettle(force, dire) {
-    var prog = !!(BK.Prog && BK.Prog.ok());
-    // Programme tous sports : abonnés et Premium. Programme et résultats
-    // MatchUp : Premium seulement. Rien à lire pour les autres.
-    if ((!BK.Caps.mu && !prog) || !S.canWrite()) return;
+    if (!BK.Caps.account || !S.canWrite()) return;
     if (!force && Date.now() - app.lastSettle < 4 * 60e3) return;
     app.lastSettle = Date.now();
-    // Paris notés sans leur match : retrouvé, la suite les règle (js/liens.js).
-    try { var lies = await BK.Liens.passer(); if (dire) annoncerLiens(lies); } catch (e) { console.warn('[bk] match retrouvé', e); }
-    if (prog) {
-      try { await passeProgramme(); } catch (e) { console.warn('[bk] programme tous sports', e); }
-    }
-    if (!BK.Caps.mu) return;
-    try {
-      if (S.state.bets.some(function (b) { return b.status === 'pending' && (b.selections || []).some(function (s) { return s.mu; }); })) {
-        await BK.MU.load();
-        var p1 = BK.MU.refreshFromSlate(S.state.bets);
-        if (p1.length) S.applyPatches(p1);
-      }
-      if (BK.MU.sansVitesse(S.state.bets)) {
-        await BK.MU.vitesses();
-        S.applyPatches(BK.MU.completerVitesses(S.state.bets), true);
-      }
-      // Pari noté après le match, enregistré avant que ses joueurs soient lus.
-      if (BK.Passes.aLire(S.state.bets).length) {
-        await BK.Passes.lireManquants(S.state.bets);
-        S.applyPatches(BK.Passes.completer(S.state.bets), true);
-      }
-      if (!BK.Caps.autoSettle) return;      // résultats = fichiers Premium de MatchUp
-      var r = await BK.Settle.run(function () { return S.state.bets; });
-      if (r.patches.length) {
-        S.applyPatches(r.patches);
-        var regles = r.patches.filter(function (p) { return p.patch.status; }).length;
-        var revue = r.patches.filter(function (p) { return !p.patch.status && (p.patch.selections || []).some(function (s) { return s.review; }); }).length;
-        if (regles) UI.toast(regles + ' pari' + (regles > 1 ? 's réglés' : ' réglé') + ' automatiquement à partir des scores MatchUp', 'ok');
-        if (revue) UI.toast(revue + ' pari' + (revue > 1 ? 's' : '') + ' à vérifier (abandon, marché libre…)', 'warn');
-      }
-      if (r.errors.length) console.warn('[bk] résultats indisponibles :', r.errors.join(' · '));
-    } catch (e) {
-      console.warn('[bk] règlement automatique', e);
-    }
+    var n = { regles: 0, revues: 0 };
+    // Une source qui ne répond pas n'empêche pas les autres de régler les leurs.
+    async function etape(nom, fn) { try { await fn(n); } catch (e) { console.warn('[bk] ' + nom, e); } }
+    // Paris notés sans leur match : retrouvé d'abord, la suite les règle (js/liens.js).
+    await etape('match retrouvé', async function () { var l = await BK.Liens.passer(); if (dire) annoncerLiens(l); });
+    await etape('programme tous sports', passeProgramme);
+    await etape('programme MatchUp', passeMatchUp);
+    await etape('scores du tennis', passeTennis);
+    if (n.regles) UI.toast(n.regles + ' pari' + (n.regles > 1 ? 's réglés' : ' réglé') + ' automatiquement au score final', 'ok');
+    if (n.revues) UI.toast(n.revues + ' pari' + (n.revues > 1 ? 's' : '') + ' à vérifier (abandon, prolongation possible, marché libre…)', 'warn');
   }
 
   /* ── Export ───────────────────────────────────────────────────────────── */

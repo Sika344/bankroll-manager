@@ -83,6 +83,8 @@ function creerMonde() {
     programme: undefined,  // matchs de ?programme=1 : tableau, fonction (relue à chaque lecture),
                            // undefined = matchsTousSports(), null = serveur d'avant le programme
     lecturesProgramme: 0,
+    tennis: [],            // lectures de ?tennis=… : {uid, jours} ; les résultats sont ceux que m.cartes pose (resultats())
+    refusTennis: 0,        // ses n prochaines lectures arrêtées avant d'arriver
     potes: true,           // false : sql/potes.sql pas encore lancé (la porte n'existe pas)
     avantGeste: null,      // (geste, p, compte) : appelé avant chaque geste du mode potes (attendre, couper)
     apresGeste: null,      // pareil, la réponse prête mais pas encore partie (réponse en retard)
@@ -192,6 +194,24 @@ function resultats() {
     tournaments_categories_wta: { libelles: { 'WTA 250': ['WTA 250', 'A'], W35: ['ITF W35', 'I'] }, t: { 'WTA Linz': 'WTA 250', 'W35 Pune': 'W35' } }
   };
 }
+/** Réponse de /api/bankroll?tennis=jour,jour d'après ces résultats (forme de resultats()). Comme le vrai serveur : 31 jours par lecture
+ *  au plus, rien au-delà de 180 jours, le niveau des seuls tournois rendus. null : demande refusée (400). */
+function vueTennis(R, demande) {
+  const l = [...new Set(String(demande || '').split(',').filter(Boolean))].sort();
+  if (!l.length || l.length > 31 || l.some(j => !/^\d{4}-\d{2}-\d{2}$/.test(j))) return null;
+  const jours = l.filter(j => j >= jourParis(180) && j <= jourParis(-1)), o = { v: 1, jours, maj: { atp: null, wta: null }, cat: { atp: {}, wta: {} }, atp: {}, wta: {} };
+  [['atp', 'recentHistory_v2'], ['wta', 'recentHistory_wta']].forEach(([q, f]) => {
+    const H = R[f] || {}, N = R['tournaments_categories_' + q] || { t: {}, libelles: {} };
+    Object.keys(H).forEach(p => H[p].forEach(r => {
+      const j = String(r[0]).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3'), v = N.t[r[2]];
+      if (!jours.includes(j)) return;
+      (o[q][p] = o[q][p] || []).push(r);
+      const code = typeof v === 'string' || !v ? v : v[j.slice(0, 4)] || v[Object.keys(v).sort().pop()];
+      if (code) o.cat[q][r[2]] = [code, (N.libelles[code] || [code])[0]];
+    }));
+  });
+  return o;
+}
 /** Fiches des joueurs (forme de /api/h2h-paire), avec leurs derniers résultats. */
 const FICHES = { 'Lucas Martin': ['Big Server', 1902, 82], 'Victor Durand': ['Pur Terrien', 1768, 44], 'Paolo Rossi': ['Counter Puncher Offensif', 1816, 47], 'Jonas Berg': ['Pur Terrien', 1655, 31], 'Pablo Ruiz': ['Pur Terrien', 1702, 38], 'Marco Bianchi': ['Big Server', 1688, 71],
   'Anna Keller': ['Serveuse-Puncheuse', 1955], 'Sofia Bruno': ['Contre-Attaquante', 1890] };
@@ -288,9 +308,13 @@ async function apiBankroll(route, m) {
   const corps = corpsDe(req);
   // ?programme=1 : un serveur d'avant le programme (m.programme === null)
   // ne lit pas le paramètre et rend les paris, comme le vrai.
-  const prog = req.method() === 'GET' && new URL(req.url()).searchParams.get('programme') === '1' && m.programme !== null;
-  m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id, programme: prog });
-  if (m.pannes > 0 && req.method() === 'GET' && !prog) {
+  const demande = req.method() === 'GET' ? new URL(req.url()).searchParams : new URLSearchParams(), tennis = demande.get('tennis');
+  const prog = demande.get('programme') === '1' && m.programme !== null;
+  if (tennis !== null) {
+    m.tennis.push({ uid: c && c.id, jours: tennis.split(',') });
+    if (m.refusTennis > 0) { m.refusTennis--; return route.abort('failed'); }
+  } else m.requetes.push({ svc: 'bankroll', methode: req.method(), corps, uid: c && c.id, programme: prog });
+  if (m.pannes > 0 && req.method() === 'GET' && !prog && tennis === null) {
     if (m.pannes-- % 2) return route.abort('failed');
     return route.fulfill({ status: 403, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '<!DOCTYPE html><title>Vérification</title>' });
   }
@@ -300,6 +324,13 @@ async function apiBankroll(route, m) {
   const etat = () => Object.assign({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert },
     m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {});
 
+  // Les résultats du tennis : tout compte connecté, abonné ou non.
+  if (tennis !== null) {
+    const R = {};
+    if (m.cartes) ['recentHistory_v2', 'recentHistory_wta', 'tournaments_categories_atp', 'tournaments_categories_wta'].forEach(f => { R[f] = m.cartes(f, undefined); });
+    const v = vueTennis(R, tennis);
+    return v ? rep(200, v) : rep(400, { error: 'jours_invalides', max: 31 });
+  }
   if (prog) {
     m.lecturesProgramme++;
     if (!acces()) return rep(403, { error: 'acces_requis' });
@@ -509,4 +540,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

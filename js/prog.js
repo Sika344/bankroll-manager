@@ -33,7 +33,9 @@
    - basket, football américain, baseball : prolongations comprises, comme
      les marchés principaux des bookmakers ; un 1N2 (temps réglementaire) ne
      se règle jamais seul ;
-   - tennis, MMA, boxe : jamais (abandon, décision : pas de score fiable) ;
+   - tennis : jamais par ce score-ci, qui ne dit rien d'un abandon. Les
+     résultats de MatchUp le règlent (js/settle.js), pour tout compte ;
+   - MMA, boxe : jamais (décision, arrêt : pas de score) ;
    - marché libre ou incomplet : jamais.
 
    COTE DE CLÔTURE (CLV) : juste prix SANS MARGE du marché joué, à la même
@@ -260,9 +262,13 @@
     return mk;
   }
 
-  /** Le pari se réglera-t-il tout seul au score final ? (selon le sport) */
+  /** Le score du programme suffit-il à régler ce sport ? */
   function auto(sport) { var k = SP().kind(sport); return k === 'buts' || k === 'points'; }
-  function regleSeul(sel) { return !!(sel && sel.ev && auto(sel.ev.sport) && M().valid(sel.mk) && !M().surJoueur(sel.mk)); }
+  /** Cette ligne se règlera-t-elle toute seule au score final ? (tennis : js/settle.js, tout compte connecté) */
+  function regleSeul(sel) {
+    if (!sel || !sel.ev || !M().valid(sel.mk) || M().surJoueur(sel.mk)) return false;
+    return auto(sel.ev.sport) || (BK.Caps.autoSettle && !!BK.Settle.matchDe(sel));
+  }
 
   /* ── Photo du match et ligne de ticket ────────────────────────────────── */
   function snapshot(e, t) {
@@ -324,7 +330,7 @@
     if (!mk || mk.type === 'other') return '<div class="leg-auto">✍️ Marché libre : tu le régleras d\'un geste après le match (le score te sera rappelé)</div>';
     if (M().surJoueur(mk)) return BK.Form.autoJoueur(mk);
     if (!M().valid(mk)) return '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
-    if (!auto(ev.sport)) return '<div class="leg-auto">Tu le règles d\'un geste après le match : ' + (k === 'tennis' ? 'tu tapes le score' : 'tu dis qui a gagné') + '</div>';
+    if (!regleSeul(sel)) return '<div class="leg-auto">Tu le règles d\'un geste après le match : ' + (k === 'tennis' ? 'tu tapes le score' : 'tu dis qui a gagné') + '</div>';
     if (ev.sport === 'Hockey' && mk.type !== 'winner') return '<div class="leg-auto ok">✓ Réglé automatiquement au score final (prolongation : tu confirmes d\'un geste)</div>';
     if (SP().kind(ev.sport) === 'points' && mk.type === 'res') return '<div class="leg-auto">1N2 au temps réglementaire : tu confirmes d\'un geste après le match</div>';
     return '<div class="leg-auto ok">✓ Réglé automatiquement au score final</div>';
@@ -683,8 +689,9 @@
 
   /** Le pari attend-il quelque chose du programme ? (règlement, clôture, horaire) */
   function attend(b) {
+    // « mt: » : retrouvé dans les résultats du tennis (js/liens.js), le programme n'en sait rien.
     return !!b && b.status === 'pending' && !b.manualLock && (b.selections || []).some(function (s) {
-      return s.ev && s.ev.id && (!s.result || s.result === 'pending');
+      return s.ev && s.ev.id && !/^mt:/.test(s.ev.id) && (!s.result || s.result === 'pending');
     });
   }
 
@@ -697,7 +704,7 @@
     var next = legs.filter(function (s) { return s.ev.start > t; }).sort(function (x, y) { return x.ev.start - y.ev.start; })[0];
     if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement au score final'
       : legs.some(function (s) { return M().surJoueur(s.mk); }) ? ' — tu le règles d\'un geste après le match' : ' — tu le règles avec le score');
-    return seul ? 'En attente du score final (relevé toutes les heures)' : null;
+    return seul ? 'En attente du score final (' + (legs.some(function (s) { return !auto(s.ev.sport); }) ? 'mis à jour toutes les 3 h environ)' : 'relevé toutes les heures)') : null;
   }
 
   BK.Prog = {

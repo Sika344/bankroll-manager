@@ -300,7 +300,7 @@
   }
 
   /** Mes lignes en attente dont un pote a déjà donné le résultat. Deux potes qui ne disent
-   *  pas la même chose, ou un match que MatchUp règle tout seul : on ne propose rien. */
+   *  pas la même chose, ou un match de tennis qui se règle tout seul : on ne propose rien. */
   function reponses() {
     var f = P.fils[P.g], out = [], ecarts = lireLS(CLE_ECARTS) || [];
     if (P.ex) return f && f.exemple ? [f.exemple] : [];
@@ -308,7 +308,7 @@
     S.state.bets.forEach(function (b) {
       if (b.status !== 'pending' || b.betType === 'systeme') return;
       b.selections.forEach(function (s, i) {
-        if (s.result !== 'pending' || (s.mu && BK.Caps && BK.Caps.autoSettle)) return;
+        if (s.result !== 'pending' || (BK.Caps.autoSettle && BK.Settle.matchDe(s) && !BK.Settle.tarde(s))) return;
         var l = f.reponses.filter(function (r) { return memePari(s, b, r, r.jour) && (b.selections.length === 1 || /^(won|lost|void)$/.test(r.result)); });
         if (!l.length || l.some(function (r) { return r.result !== l[0].result; })) return;
         var k = (refDe(s) || U.normName(s.event)) + '|' + (cleMk(s.mk) || U.normName(s.pick)) + '|' + l[0].result;

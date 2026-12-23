@@ -1,12 +1,13 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Bankroll Manager — règlement automatique des paris tennis (BK.Settle)
 
-   Réservé aux abonnés MatchUp qui ont connecté leur compte : la source est
-   celle des pages MatchUp (api/data/recentHistory_v2 et recentHistory_wta,
-   fichiers Premium), lue avec leur jeton. Sans abonnement, rien n'est
-   téléchargé : le pari se règle d'un geste. Ligne = [aaaammjj, adversaire, tournoi, surface, score,
-   tour, gagné(0/1)], le score étant écrit du point de vue du joueur de la
-   ligne (fix_score_pov). Rien n'est ajouté au pipeline.
+   Pour tout compte connecté, abonné ou non : le score final vient des
+   résultats de MatchUp, lus jour par jour (js/finaux.js). Il suffit que la
+   ligne soit reliée à son match : pris au programme, ou retrouvé tout seul
+   (js/liens.js). Sans compte, le pari se règle en tapant son score.
+
+   Un match n'est réglé qu'une fois TOUS les jours où il a pu se jouer lus :
+   deux lignes qui se contredisent se voient, au lieu d'en croire une.
 
    Un match arrêté avant la fin (abandon, disqualification) ou pas joué
    (forfait) suit la règle du bookmaker du pari : js/abandon.js.
@@ -291,7 +292,7 @@
       var lu = resultText(rr, cible.sport, camps[0], camps[1]), res = evaluateAny(s.mk, rr, cible.sport);
       var ab = rr.passe || rr.wo ? BK.Abandon.juger(s.mk, { sc: rr, winner: rr.passe }, BK.Abandon.contexte(s, bet)) : null;
       if (ab && ab.res) return { result: ab.res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null, winner: rr.passe, ab: ab.code, book: bet.bookmaker } };
-      if (ab) return { review: { reason: 'ret', score: lu, winner: rr.passe, date: cible.day || null, manque: ab.manque } };
+      if (ab) return { review: { reason: 'ret', score: lu, winner: rr.passe, date: cible.day || null, manque: ab.manque, saisi: true } };
       if (res) return { result: res, settle: { by: 'score', at: new Date(now || Date.now()).toISOString(), score: lu, date: cible.day || null } };
       // Un joueur (le score ne dit pas qui a marqué), un marché libre ou
       // incomplet : rappel du score, l'abonné règle d'un geste.
@@ -319,6 +320,7 @@
     for (var k in hist) if (Object.prototype.hasOwnProperty.call(hist, k)) m.set(U.normName(k), hist[k]);
     return m;
   }
+  /** 20261221 → « 2026-12-21 ». */
   function ymd(v) { var s = String(v); return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8); }
 
   /** Lignes contre cet adversaire dans la fenêtre, la plus proche d'abord.
@@ -381,23 +383,44 @@
 
   function circuitHist(mu) { return mu && (mu.circuit === 'WTA' || mu.circuit === 'ITF') ? 'wta' : 'atp'; }
 
+  /** Le match de tennis d'une ligne reliée (photo MatchUp, programme tous sports, résultats) : {pa, pb, day, start, q} ; null sinon.
+   *  q : 'atp' ou 'wta' ; null si rien ne le dit, on cherche alors dans les deux. */
+  function matchDe(s) {
+    var m = s && s.mu, e = s && s.ev;
+    if (m) return m.pa && m.pb && m.day ? { pa: m.pa, pb: m.pb, day: m.day, start: m.start, q: circuitHist(m) } : null;
+    // « A. Martin / B. Durand » : un double, les résultats n'ont que les simples.
+    if (!e || !e.a || !e.b || !e.day || SP().canon(e.sport) !== 'Tennis' || /[\/&+]/.test(e.a + e.b)) return null;
+    return { pa: e.a, pb: e.b, day: e.day, start: e.start, q: /wta|women|itf_?w/i.test(e.key) ? 'wta' : /atp|challenger|men/i.test(e.key) ? 'atp' : null };
+  }
+  /** Joué depuis plus de 2 jours, et son résultat n'est toujours pas là : on n'attend plus, le score peut être tapé. */
+  function tarde(s) { var m = matchDe(s); return !!m && U.dayDiff(m.day, U.today()) > 2; }
+  /** Les jours où ce match a pu se jouer, jusqu'à aujourd'hui. */
+  function autour(day) { return BK.Finaux.jours(U.addDays(day, FENETRE[0]), U.addDays(day, FENETRE[1])); }
+
   /** La sélection attend-elle un résultat qui peut exister maintenant ? */
   function attend(s, now) {
-    if (!s || (s.result && s.result !== 'pending')) return false;
-    var mu = s.mu;
-    if (!mu || !mu.pa || !mu.pb || !mu.day) return false;
-    if (mu.start) return now >= mu.start + FIN_MIN_MS;
-    return U.dayDiff(mu.day, U.today(now)) >= 0;
+    var m = !s || (s.result && s.result !== 'pending') ? null : matchDe(s);
+    return !!m && (m.start ? now >= m.start + FIN_MIN_MS : U.dayDiff(m.day, U.today(now)) >= 0);
   }
 
-  /** Quels historiques charger : {atp: bool, wta: bool}. */
+  /** Les jours à lire pour régler ces paris. */
   function besoins(bets, now) {
-    var need = { atp: false, wta: false };
+    var vus = {};
     (bets || []).forEach(function (b) {
       if (b.status !== 'pending' || b.manualLock) return;
-      (b.selections || []).forEach(function (s) { if (attend(s, now)) need[circuitHist(s.mu)] = true; });
+      (b.selections || []).forEach(function (s) { if (attend(s, now)) autour(matchDe(s).day).forEach(function (j) { vus[j] = 1; }); });
     });
-    return need;
+    return Object.keys(vus).sort();
+  }
+
+  /** Le résultat du match d'une ligne reliée, vu de son premier joueur (lookup) ; null s'il n'est pas connu. idx : BK.Finaux.idx(). */
+  function resultat(s, idx, now) {
+    var m = attend(s, now) ? matchDe(s) : null, r = null, n;
+    if (!m || (idx.lus && !idx.lus(autour(m.day)))) return null;
+    (m.q ? [m.q] : ['atp', 'wta']).some(function (q) { return (r = lookup(idx[q], m.pa, m.pb, m.day)); });
+    // Écrits autrement que dans les résultats (« Dan Evans ») : les noms qu'ils y portent.
+    n = r || !idx.noms ? null : idx.noms(m.q, m.pa, m.pb, U.addDays(m.day, FENETRE[0]), U.addDays(m.day, FENETRE[1]));
+    return n ? lookup(idx[n.q], n.a, n.b, m.day) : r;
   }
 
   /** Cote de chaque ligne d'un combiné. Une seule manque : la cote totale la donne. null : on ne sait pas. */
@@ -432,15 +455,14 @@
 
   /**
    * Règle un pari si possible. Renvoie un patch {selections, status?, …} ou
-   * null si rien ne change. idx = {atp: Map|null, wta: Map|null}.
+   * null si rien ne change. idx = {atp: Map, wta: Map} (BK.Finaux.idx()).
    */
   function settleBet(bet, idx, now) {
     if (!bet || bet.status !== 'pending' || bet.manualLock) return null;
     var changed = false, dernier = null;
     var sels = (bet.selections || []).map(function (s) { return Object.assign({}, s); });
     sels.forEach(function (s) {
-      if (!attend(s, now)) return;
-      var r = lookup(idx[circuitHist(s.mu)], s.mu.pa, s.mu.pb, s.mu.day);
+      var r = resultat(s, idx, now);
       if (!r) return;
       // Abandon, disqualification, forfait : la règle du bookmaker. Score tronqué sans explication
       // (« 6-4 1-6 » noté gagné : la ligne existe dans la base) → jamais deviné.
@@ -505,7 +527,7 @@
       res = r && evaluateTeam(s.mk, r, sport);
     }
     if (!res) return null;
-    var e = { by: s.settle ? t.by : t.reason === 'market' || t.reason === 'ret' && s.mu ? 'matchup' : s.ev ? 'prog' : 'score', at: new Date().toISOString(), score: t.score, date: t.date || jourOf(s, bet) };
+    var e = { by: s.settle ? t.by : t.saisi ? 'score' : t.reason === 'market' || t.reason === 'ret' ? 'matchup' : s.ev ? 'prog' : 'score', at: new Date().toISOString(), score: t.score, date: t.date || jourOf(s, bet) };
     if (t.winner) e.winner = t.winner;
     if (ab) { e.ab = ab.code; e.book = bet.bookmaker; if (t.flou) e.flou = true; }
     return Object.assign({}, s, { result: res, settle: e, review: null });
@@ -542,46 +564,26 @@
     return bouge && apres.status !== 'pending' ? Object.assign(apres, { status: 'pending', settledOdds: null, settledAt: null, autoSettled: false }) : apres;
   }
 
-  /* ── Chargement des historiques (navigateur) ──────────────────────────── */
-  // brut : les mêmes lignes, sous les noms tels que MatchUp les écrit (js/passes.js les affiche).
-  var cache = { atp: null, wta: null, brut: { atp: null, wta: null }, at: { atp: 0, wta: 0 }, err: { atp: null, wta: null }, en: { atp: null, wta: null } };
-  var TTL = 15 * 60e3;
-  var SRC = { atp: 'recentHistory_v2', wta: 'recentHistory_wta' };
-
-  /** Un historique pèse plus d'un mégaoctet : une seule lecture à la fois, partagée. */
-  function charger(qui, force) {
-    if (cache.en[qui]) return cache.en[qui];
-    if (!force && cache[qui] && Date.now() - cache.at[qui] < TTL) return Promise.resolve(cache[qui]);
-    cache.en[qui] = BK.MU.getData(SRC[qui], { auth: true }).then(function (data) {
-      cache.en[qui] = null; cache.brut[qui] = data; cache[qui] = index(data); cache.at[qui] = Date.now(); cache.err[qui] = null;
-      return cache[qui];
-    }, function (e) {
-      cache.en[qui] = null; cache.err[qui] = e.message;
-      throw new Error('Résultats ' + qui.toUpperCase() + ' indisponibles (' + e.message + ')');
-    });
-    return cache.en[qui];
-  }
-
+  /* ── Un passage (navigateur) ──────────────────────────────────────────── */
   /**
-   * Passe sur tous les paris en attente. Renvoie {patches:[{id, patch}],
-   * checked, errors:[…]}. Ne charge que les historiques nécessaires.
+   * Passe sur tous les paris en attente. Renvoie {patches: [{id, patch}],
+   * checked, errors: […]}. Ne lit que les jours nécessaires.
    * bets : les paris, ou une fonction qui les rend (relus une fois les
    * résultats arrivés : un pari changé pendant la lecture reste comme il est).
    */
   async function run(bets, now) {
     function tous() { return (typeof bets === 'function' ? bets() : bets) || []; }
     now = now || Date.now();
-    var need = besoins(tous(), now), idx = { atp: null, wta: null }, errors = [];
-    for (var qui in need) {
-      if (!need[qui]) continue;
-      try { idx[qui] = await charger(qui); } catch (e) { errors.push(e.message); }
+    var jours = besoins(tous(), now), errors = [], patches = [];
+    // Un raté n'empêche pas de régler ce qui a déjà été lu.
+    if (jours.length) try { await BK.Finaux.lire(jours); } catch (e) { errors.push(e.message); }
+    if (jours.length) {
+      tous().forEach(function (b) {
+        var p = settleBet(b, BK.Finaux.idx(), now);
+        if (p) patches.push({ id: b.id, patch: p });
+      });
     }
-    var patches = [];
-    tous().forEach(function (b) {
-      var p = settleBet(b, idx, now);
-      if (p) patches.push({ id: b.id, patch: p });
-    });
-    return { patches: patches, checked: need.atp || need.wta, errors: errors };
+    return { patches: patches, checked: jours.length > 0, errors: errors };
   }
 
   BK.Settle = {
@@ -589,7 +591,7 @@
     evaluateTeam: evaluateTeam, evaluateAny: evaluateAny, lireScore: lireScore, retourne: retourne,
     resultText: resultText, campsOf: campsOf, jourOf: jourOf, memeMatch: memeMatch, byScore: byScore,
     evaluatePlayer: evaluatePlayer, memeQuestion: memeQuestion, byPlayer: byPlayer,
-    lookup: lookup, settleBet: settleBet, aggregate: aggregate, clore: clore, finir: finir, corriger: corriger, besoins: besoins, attend: attend,
-    charger: charger, quel: circuitHist, run: run, _cache: cache
+    lookup: lookup, resultat: resultat, settleBet: settleBet, aggregate: aggregate, clore: clore, finir: finir, corriger: corriger, besoins: besoins, attend: attend,
+    matchDe: matchDe, tarde: tarde, ymd: ymd, run: run
   };
 })(window.BK = window.BK || {});

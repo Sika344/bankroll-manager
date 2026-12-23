@@ -176,17 +176,24 @@
     return (cache[n] = o);
   }
 
-  /** Fiche d'une ligne de tennis : la photo MatchUp, puis ce que l'abonné a choisi, puis le nom du tournoi. */
+  /** Le niveau écrit sur une carte MatchUp ou dans les résultats ; à défaut, le nom du tournoi. */
+  function niveau(m, nom, t) {
+    var c = { G: 'G', M: 'M', '1000': 'M', '500': '500', '250': '250', C: 'C', '125': 'C', ITF: 'I', BJK: 'E' }[String(m.tier || '')] || { CH: 'C', ITF: 'I' }[m.circuit];
+    // Niveau WTA 250 ou 500 : la carte ne les sépare pas, le nom du tournoi oui.
+    return c || (m.circuit === 'WTA' ? lire('WTA ' + nom).cat : t.cat) || null;
+  }
+  /** Fiche d'une ligne de tennis : la photo du match (MatchUp ou résultats), puis ce que l'abonné a choisi, puis le nom du tournoi. */
   function fiche(sel) {
-    var mu = sel && sel.mu, t = lire(sel && sel.comp);
+    var mu = sel && sel.mu, ev = sel && sel.ev, t = lire(sel && sel.comp), s;
     if (mu) {
-      var s = mu.surface === 'Hard' && mu.indoor === true ? 'HardIn' : mu.surface;
-      var niv = String(mu.tier || ''), c = { G: 'G', M: 'M', '1000': 'M', '500': '500', '250': '250', C: 'C', '125': 'C', ITF: 'I', BJK: 'E' }[niv];
-      if (!c && mu.circuit === 'CH') c = 'C';
-      if (!c && mu.circuit === 'ITF') c = 'I';
-      // Niveau WTA 250 ou 500 : la carte ne les sépare pas, le nom du tournoi oui.
-      if (!c) c = mu.circuit === 'WTA' ? lire('WTA ' + (sel.comp || mu.tournament || '')).cat : t.cat;
-      return { surface: U.SURFACES[s] ? s : null, cat: c || null, circuit: CIRCUIT[mu.circuit] ? mu.circuit : null };
+      s = mu.surface === 'Hard' && mu.indoor === true ? 'HardIn' : mu.surface;
+      return { surface: U.SURFACES[s] ? s : null, cat: niveau(mu, sel.comp || mu.tournament || '', t), circuit: CIRCUIT[mu.circuit] ? mu.circuit : null };
+    }
+    if (ev && CIRCUIT[ev.circuit]) {
+      // Les résultats disent « dur », pas si c'est en salle : l'abonné ou le nom du tournoi, oui.
+      s = U.SURFACES[sel.surface] ? sel.surface : t.surface;
+      if (U.SURFACES[ev.surface] && !(ev.surface === 'Hard' && s === 'HardIn')) s = ev.surface;
+      return { surface: s || null, cat: niveau(ev, sel.comp || ev.comp || '', t), circuit: ev.circuit };
     }
     return {
       surface: sel && U.SURFACES[sel.surface] ? sel.surface : t.surface,

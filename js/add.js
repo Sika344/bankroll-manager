@@ -266,9 +266,6 @@
 
   /* ── Matchs déjà joués (js/passes.js) ─────────────────────────────────── */
   var LISTE_MAX = 120;
-  /** Les circuits demandés → les fichiers de résultats à lire. */
-  function sources() { return [['atp', ['ATP', 'CH']], ['wta', ['WTA', 'ITF']]].filter(function (x) { return x[1].some(function (c) { return A.circ[c]; }); }).map(function (x) { return x[0]; }); }
-  function qui(q) { return q.length > 1 ? 'du tennis' : q[0] === 'atp' ? 'des hommes' : 'des femmes'; }
   function cherche(c, mots) { var t = U.normName(c.pa + ' ' + c.pb + ' ' + c.tournament); return mots.every(function (m) { return t.indexOf(m) !== -1; }); }
   function jourNom(j) { var t = BK.Form.when({ day: j }); return t.charAt(0).toUpperCase() + t.slice(1); }
   /** Les matchs déjà joués qui répondent à cette recherche ; circ : seulement ces circuits. */
@@ -277,10 +274,9 @@
     return BK.Passes.liste().filter(function (c) { return (!circ || circ[c.circuit]) && cherche(c, mots); });
   }
   function joues(el, list) {
-    var P = BK.Passes, src = sources(), vu = P.gen(), z = el.querySelector('[data-z=jours]'), q = U.normName(A.q);
-    // Chaque circuit se montre dès qu'il arrive.
-    src.forEach(function (x) { P.lire(x).then(function () { if (P.gen() !== vu) U.apresAppui(progArrive); }); });
-    var l = trouver(A.q, A.circ), attend = src.filter(function (x) { return P.enCours(x); }), muets = P.muets().filter(function (x) { return src.indexOf(x) !== -1; });
+    var P = BK.Passes, vu = P.gen(), z = el.querySelector('[data-z=jours]'), q = U.normName(A.q);
+    P.load().then(function () { if (P.gen() !== vu) U.apresAppui(progArrive); });
+    var l = trouver(A.q, A.circ), muet = P.muet();
     var jours = l.map(function (c) { return c.day; }).filter(function (j, i, a) { return a.indexOf(j) === i; });
     // Une recherche porte sur les 14 jours ; sinon, un jour à la fois.
     if (jours.indexOf(A.jday) === -1) A.jday = q ? '' : jours[0] || '';
@@ -288,10 +284,10 @@
       return '<button type="button" data-act="jour" data-day="' + j + '" aria-pressed="' + (j === A.jday) + '">' + esc(j ? jourNom(j) : 'Tous les jours') + '</button>';
     }).join('') + '</div>' : '';
     if (z._h !== html) { z._h = html; z.innerHTML = html; }
-    var tete = muets.length ? '<p class="hors" role="status">' + ico('refresh') + '<span>Les résultats ' + qui(muets) + ' n\'ont pas répondu.</span><button class="lnk" data-act="reload">Réessayer</button></p>' : '';
-    var pied = attend.length ? '<div class="emptyline"><span class="spin"></span> Lecture des résultats ' + qui(attend) + '…</div>' : '';
+    var tete = muet ? '<p class="hors" role="status">' + ico('refresh') + '<span>Les résultats du tennis n\'ont pas répondu.</span><button class="lnk" data-act="reload">Réessayer</button></p>' : '';
+    var pied = P.enCours() ? '<div class="emptyline"><span class="spin"></span> Lecture des résultats…</div>' : '';
     if (!l.length) {
-      list.innerHTML = tete + (pied || (muets.length ? '' : '<div class="emptyline">' + (q ? 'Aucun match de ce nom sur les ' + P.JOURS + ' derniers jours. <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>' : 'Aucun match joué avec ces filtres.') + '</div>'));
+      list.innerHTML = tete + (pied || (muet ? '' : '<div class="emptyline">' + (q ? 'Aucun match de ce nom sur les ' + P.JOURS + ' derniers jours. <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>' : 'Aucun match joué avec ces filtres.') + '</div>'));
       return;
     }
     var v = l.filter(function (c) { return !A.jday || c.day === A.jday; }), trop = v.length - LISTE_MAX;
@@ -667,8 +663,8 @@
       if (vue === 'past' || (st.at && !cards.length && q.length > 2)) { lirePasses(); l = trouver(inp.value); if (l.length && !choisi) vue = 'past'; }
       body.querySelectorAll('[data-lm]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lm === vue)); });
       if (vue === 'past') {
-        var muets = P.muets(), lit = P.enCours('atp') || P.enCours('wta');
-        ll.innerHTML = (muets.length ? '<p class="hors" role="status">' + ico('refresh') + '<span>Les résultats ' + qui(muets) + ' n\'ont pas répondu : réessaie dans un instant.</span></p>' : '') +
+        var lit = P.enCours();
+        ll.innerHTML = (P.muet() ? '<p class="hors" role="status">' + ico('refresh') + '<span>Les résultats du tennis n\'ont pas répondu : réessaie dans un instant.</span></p>' : '') +
           (l.length ? groupes(l.slice(0, 40), Date.now(), true) + (l.length > 40 ? '<div class="emptyline">Écris un nom pour affiner : ' + l.length + ' matchs.</div>' : '') : lit ? '' : '<div class="emptyline">Aucun match de ce nom sur les ' + P.JOURS + ' derniers jours.</div>') +
           (lit ? '<div class="emptyline"><span class="spin"></span> Lecture des résultats…</div>' : '');
         return;
@@ -708,7 +704,7 @@
       prog(); return true;
     }
     if (act === 'reload') {
-      if (A.day === 'past') { sources().forEach(function (q) { BK.Passes.lire(q, true); }); prog(); } else BK.MU.load(true).then(prog);
+      if (A.day === 'past') { BK.Passes.load(true); prog(); } else BK.MU.load(true).then(prog);
       return true;
     }
     if (act === 'pick') { pick(b.dataset.key, b.dataset.side); return true; }

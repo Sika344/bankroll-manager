@@ -319,7 +319,7 @@
     var reste = (btn || seul) && sels.some(function (s) { return !s.mu && (!s.result || s.result === 'pending'); });
     if (review) {
       var sx = sels.find(function (s) { return s.review; });
-      var who = sx && sx.mu ? (review.winner === 'A' ? sx.mu.pa : sx.mu.pb) : '';
+      var camps = BK.Settle.campsOf(sx), who = camps ? camps[review.winner === 'A' ? 0 : 1] : '';
       var R = {
         ret: BK.Abandon.attente(review),
         data: 'Résultat incertain dans nos données (' + review.score + '). Vérifie avant de régler.',
@@ -337,13 +337,13 @@
       var started = linked.filter(function (s) { return s.mu.start && s.mu.start <= now; });
       var tous = started.length === linked.length || linked.some(function (s) { return s.result && s.result !== 'pending'; });
       var structure = linked.every(function (s) { return M.valid(s.mk); });
-      if (auto && structure && (linked.length === sels.length || BK.Liens.possible(b))) { msg = tous ? 'En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
+      if (auto && structure && (linked.length === sels.length || BK.Liens.possible(b))) { msg = tous ? 'En attente du score final (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
       else if (tous) { msg = 'Match commencé : règle-le dès qu\'il est fini'; ic = 'edit'; }
       else { msg = BK.Form.when(linked[0].mu); ic = 'clock'; }
     } else if (btn || seul) {
-      var jour = b.eventDate, plusTard = jour && jour > U.today();
-      msg = plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : seul ? 'Il manque l\'adversaire pour retrouver le match' : 'Match joué ?';
-      ic = plusTard ? 'calendar' : seul ? 'edit' : 'clock';
+      var jour = b.eventDate, plusTard = jour && jour > U.today(), bientot = !plusTard && !seul && BK.Liens.bientot(b);
+      msg = bientot ? 'En attente du score final (mis à jour toutes les 3 h environ)' : plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : seul ? 'Il manque l\'adversaire pour retrouver le match' : 'Match joué ?';
+      ic = bientot ? 'refresh' : plusTard ? 'calendar' : seul ? 'edit' : 'clock';
       if (seul && !plusTard && writable()) btn = ' <button class="lnk" data-act="edit" data-id="' + esc(b.id) + '">Compléter</button>';
     }
     msg = msg.charAt(0).toUpperCase() + msg.slice(1);   // « aujourd'hui 21:00 — … » en début de ligne
@@ -489,7 +489,7 @@
     ];
     if (showMu) {
       plus.push(kpi('Value MatchUp suivie', mv ? (mv.brut ? mv.won + '/' + mv.decided : U.pct(mv.yield)) : '—', mv ? mv.n + ' pari' + (mv.n > 1 ? 's' : '') + (mv.brut ? '' : ' · yield') : 'paris dans le sens d\'un signal', mv && !mv.brut ? U.pcls(mv.yield) : ''));
-      plus.push(kpi('Réglés tout seuls', String(g.nAuto), 'à partir des scores MatchUp', ''));
+      plus.push(kpi('Réglés tout seuls', String(g.nAuto), 'au score final', ''));
     } else {
       plus.push(kpi('Profit factor', g.profitFactor == null ? '—' : g.profitFactor === Infinity ? '∞' : U.fr(g.profitFactor, 2), 'gains ÷ pertes', ''));
       plus.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
@@ -1366,7 +1366,7 @@
       '<span class="fm-s">sans engagement, résiliable à tout moment</span></label></div>';
   }
   var PREMIUM_PLUS = '<ul class="perks"><li>Le programme tennis du jour : un pari en deux touches</li><li>L\'analyse MatchUp du match gardée avec ton pari : value, proba, styles, vitesse du court, altitude, Elo, forme, service, face-à-face</li><li>Ce qui te réussit et ce qui te coûte, selon chacune de ces données</li>' +
-    '<li>Paris tennis réglés tout seuls après le match</li></ul>';
+    '<li>Un pari noté après coup retrouve son match, avec son analyse</li></ul>';
   /** « 19 janvier 2027 » (heure de Paris). */
   function jour(iso) {
     var t = Date.parse(iso || '');
