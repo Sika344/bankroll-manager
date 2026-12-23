@@ -2287,6 +2287,33 @@ essai('phrase : un joueur dans un combiné ouvre sa ligne, avant ou après ; une
   ['Sinner - Ruud vainqueur -3,5 jeux, 10 € à 1,8 winamax', 'Lakers - Boston gagne +4,5, 10 € à 1,9 winamax'].forEach(t => assert.deepEqual(brut(lire(t).manque), ['choix'], t));
 });
 
+essai('phrase : un mot inconnu après l\'argent n\'entre pas dans le pari ; le total du match n\'est pas celui d\'une équipe ; l\'adversaire se dit où l\'on veut', () => {
+  const { lire, dire } = lecteur(), psg = 'Football | Paris Saint-Germain – Lyon | ', seul = 'Football | ? – ? | ';
+  lues(dire, [
+    // Un site mal écrit, ou pas encore fini : le pari reste entier.
+    ['Dembélé buteur, 10 € à 5,50 betcli', seul + 'Ousmane Dembélé buteur | 5.5 || 10'],
+    ['PSG Lyon : Dembélé et Barcola buteurs, 10 € à 5,50 bet', psg + 'Ousmane Dembélé buteur | - + ' + psg + 'Bradley Barcola buteur | - || 10 cote 5.5'],
+    ['Mbappé buteur 10 € à 2 sur mon compte', seul + 'Kylian Mbappé buteur | 2 || 10'],
+    ['Mbappé buteur 10 € à 2 en première mi-temps', seul + 'Kylian Mbappé : buteur en première mi temps | 2 || 10'],
+    // « jaune » n'est pas une équipe.
+    ['Mbappé carton jaune, 10 € à 5', seul + 'Kylian Mbappé reçoit un carton | 5 || 10'],
+    ['Mbappé reçoit un carton jaune contre Lyon, 10 € à 5', 'Football | Lyon – ? | Kylian Mbappé reçoit un carton | 5 || 10'],
+    ['Mbappé carton rouge, 10 € à 25', seul + 'Kylian Mbappé : carton rouge | 25 || 10'],
+    // Ceux du match, ou ceux d'une équipe.
+    ['PSG - Lyon plus de 9,5 corners, 10 € à 1,9', psg + '« Plus de 9,5 corners » | 1.9 || 10'],
+    ['plus de 9,5 corners PSG Lyon, 10 € à 1,9', psg + '« Plus de 9,5 corners » | 1.9 || 10'],
+    ['PSG - Lyon : Lyon plus de 4,5 corners, 10 € à 1,9', psg + '« Lyon : Plus de 4,5 corners » | 1.9 || 10'],
+    ['plus de 4,5 corners pour Lyon contre PSG, 10 € à 1,9', 'Football | Lyon – Paris Saint-Germain | « Lyon : Plus de 4,5 corners » | 1.9 || 10'],
+    // L'adversaire : après l'argent, ou d'abord.
+    ['PSG gagne, 10 € à 1,85 contre Lyon', psg + 'Paris Saint-Germain | 1.85 || 10'],
+    ['Sinner gagne, 10 € à 2 contre Ruud', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 2 || 10'],
+    ['Contre Lyon, PSG gagne, 10 € à 1,8', psg + 'Paris Saint-Germain | 1.8 || 10'],
+    ['Mbappé buteur contre Tartempion, 10 € à 2', 'Football | Tartempion – ? | Kylian Mbappé buteur | 2 || 10']
+  ]);
+  // Le mot qui reste est montré, pas oublié.
+  assert.deepEqual(brut(lire('Dembélé buteur, 10 € à 5,50 betcli').lignes[0].reste), ['betcli']);
+});
+
 essai('phrase : ce qui n\'est pas dit se demande, rien ne s\'invente ; les réponses de l\'écran complètent la phrase', () => {
   const { lire, dire } = lecteur(), manque = t => brut(lire(t).manque);
   assert.deepEqual(manque('sinner bat ruud'), ['cote', 'mise', 'livre']);
