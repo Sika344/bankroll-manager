@@ -211,9 +211,20 @@
 
   var SURF = { Hard: 'Dur', Clay: 'Terre battue', Grass: 'Gazon', Carpet: 'Moquette' };
   var NON_VISIBLE = 'Analyse non visible';
-  var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch', 'muOpp', 'muDuel'];
+  // Pari pris avant que ce relevé soit gardé avec lui : ce n'est pas « inconnu », on le dit à part.
+  var NON_RELEVE = 'Non relevé', SANS_COTE = 'Marché sans côté (totaux…)';
+  var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch', 'muOpp', 'muDuel', 'muSpeed', 'muAlt', 'muElo', 'muForm', 'muServe', 'muH2H'];
   var ROUND_ORDER = ['Qualifications', 'Premiers tours', 'Quarts', 'Demies', 'Finale', 'Tour inconnu'];
 
+  /** Écart d'un relevé (Elo, forme…) entre ton joueur et l'autre, rangé : [mieux, égal, moins bien] selon le seuil. */
+  function ecartMu(sel, k, seuil, noms, inconnu) {
+    var mu = sel.mu, s = side(sel);
+    if (!s) return SANS_COTE;
+    var moi = sideVal(mu, s, k), lui = sideVal(mu, autre(s), k);
+    if (moi == null || lui == null) return mu[k] === undefined ? NON_RELEVE : inconnu;
+    var d = moi - lui;
+    return noms[d >= seuil - 1e-9 ? 0 : d <= -seuil + 1e-9 ? 2 : 1];
+  }
   function muKey(b, dim) {
     if (b.selections && b.selections.length > 1) return 'Combinés';
     var sel = single(b), mu = sel && sel.mu;
@@ -235,12 +246,12 @@
       case 'muRound': return mu.roundGroup || 'Tour inconnu';
       case 'muFav': {
         var p = pMarket(sel);
-        if (p == null) return side(sel) ? 'Cote marché inconnue' : 'Marché sans côté (totaux…)';
+        if (p == null) return side(sel) ? 'Cote marché inconnue' : SANS_COTE;
         return p >= 0.5 ? 'Favori du marché' : 'Outsider du marché';
       }
       case 'muStyle': {
         var e = sideVal(mu, side(sel), 'styleEdge');
-        if (e == null) return side(sel) ? 'Style non mesuré' : 'Marché sans côté (totaux…)';
+        if (e == null) return side(sel) ? 'Style non mesuré' : SANS_COTE;
         // archetypeEdge (matrice style × style × surface) : médiane |0,047|,
         // max 0,19 sur le programme du 24/10. Sous 2 points : neutre.
         return e > 0.02 ? 'Le style favorise ton joueur' : e < -0.02 ? 'Le style le défavorise' : 'Style neutre';
@@ -252,11 +263,27 @@
         return r > 0.02 ? 'Mieux payé que le marché' : r < -0.02 ? 'Moins bien payé que le marché' : 'Au prix du marché';
       }
       case 'muMarket': return sel.mk ? (BK.Markets.LABEL[sel.mk.type] || 'Autre marché') : 'Autre marché';
-      case 'muArch': return sideVal(mu, side(sel), 'arch') || (side(sel) ? 'Style inconnu' : 'Marché sans côté (totaux…)');
-      case 'muOpp': return sideVal(mu, autre(side(sel)), 'arch') || (side(sel) ? 'Style inconnu' : 'Marché sans côté (totaux…)');
+      case 'muArch': return sideVal(mu, side(sel), 'arch') || (side(sel) ? 'Style inconnu' : SANS_COTE);
+      case 'muOpp': return sideVal(mu, autre(side(sel)), 'arch') || (side(sel) ? 'Style inconnu' : SANS_COTE);
       case 'muDuel': {
         var moi = sideVal(mu, side(sel), 'arch'), lui = sideVal(mu, autre(side(sel)), 'arch');
-        return moi && lui ? moi + ' contre ' + lui : side(sel) ? 'Style inconnu' : 'Marché sans côté (totaux…)';
+        return moi && lui ? moi + ' contre ' + lui : side(sel) ? 'Style inconnu' : SANS_COTE;
+      }
+      case 'muSpeed': return mu.speed == null ? (mu.speed === undefined ? NON_RELEVE : 'Vitesse inconnue') : 'Court ' + BK.MU.vitesseNom(mu.speed);
+      case 'muAlt': {
+        var h = mu.alt;
+        if (h == null) return h === undefined ? NON_RELEVE : 'Altitude inconnue';
+        return ORDRE.muAlt[h < 500 ? 0 : h < 1000 ? 1 : h < 2000 ? 2 : 3];
+      }
+      case 'muElo': {
+        var gros = ecartMu(sel, 'elo', 150, [0, 1, 4], 'Elo inconnu');
+        return typeof gros === 'string' ? gros : ORDRE.muElo[gros === 1 ? ecartMu(sel, 'elo', 50, [1, 2, 3]) : gros];
+      }
+      case 'muForm': return ecartMu(sel, 'form', 0.07, ORDRE.muForm, 'Forme inconnue');
+      case 'muServe': return ecartMu(sel, 'srv', 10, ORDRE.muServe, 'Service inconnu');
+      case 'muH2H': {
+        var v = mu.h2h && mu.h2h[0] + mu.h2h[1];
+        return mu.h2h && !v ? 'Première rencontre' : ecartMu(sel, 'h2h', 1, ORDRE.muH2H, 'Face-à-face inconnu');
       }
       default: return 'Autre';
     }
@@ -369,6 +396,13 @@
   function rang(l, k) { var i = l.indexOf(k); return i === -1 ? 99 : i; }
   /* Découpages dont les groupes gardent un ordre naturel. */
   var ORDRE = {
+    // Relevés MatchUp : du plus au moins favorable à ton joueur ; les conditions, du plus lent au plus rapide, du plus bas au plus haut.
+    muSpeed: ['Court très lent', 'Court lent', 'Court moyen', 'Court rapide', 'Court très rapide'],
+    muAlt: ['En plaine (moins de 500\u00a0m)', 'Altitude modérée (500 à 1\u00a0000\u00a0m)', 'Haute altitude (1\u00a0000 à 2\u00a0000\u00a0m)', 'Très haute altitude (2\u00a0000\u00a0m et plus)'],
+    muElo: ['Elo très supérieur (+150 et plus)', 'Elo supérieur (+50 à +150)', 'Elo proches (moins de 50)', 'Elo inférieur (−50 à −150)', 'Elo très inférieur (−150 et plus)'],
+    muForm: ['Ton joueur plus en forme', 'Formes proches', 'L\'adversaire plus en forme'],
+    muServe: ['Ton joueur sert mieux', 'Services proches', 'L\'adversaire sert mieux'],
+    muH2H: ['Ton joueur mène les face-à-face', 'Face-à-face à égalité', 'L\'adversaire mène les face-à-face', 'Première rencontre'],
     favori: ['Favoris (cote sous 2,00)', 'Outsiders (2,00 et plus)'],
     edge: ['Value nette (5 % et plus)', 'Petite value (0 à 5 %)', 'Sans value'],
     recul: Object.keys(U.JOURNAL.recul).map(function (k) { return U.JOURNAL.recul[k]; }),
@@ -796,7 +830,7 @@
   }
 
   BK.Stats = {
-    MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE,
+    MIN_PCT: MIN_PCT, FRAGILE: FRAGILE, WEEKDAYS: WEEKDAYS, NON_VISIBLE: NON_VISIBLE, NON_RELEVE: NON_RELEVE,
     isSettled: isSettled, betProfit: betProfit, oddsOf: oddsOf, realStake: realStake, sortKey: sortKey,
     unite: unite, uniteDe: uniteDe, profitUnites: profitUnites, profitNu: profitNu,
     bornes: bornes, passe: passe, filtrer: filtrer, compDe: compDe, sportsDe: sportsDe, tennis: tennis, cles: cles, edgeDe: edgeDe, SANS_TAG: SANS_TAG,

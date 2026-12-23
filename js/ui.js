@@ -786,19 +786,27 @@
   }
 
   /* ── Analyse ──────────────────────────────────────────────────────────── */
-  // [dimension, titre, aide, demande l'analyse d'abonné, pastille]
+  // Trois familles : qui joue, où, et à quel prix. Une seule rangée de pastilles à la fois.
+  var MU_FAM = [['duel', 'Les joueurs'], ['lieu', 'Le court'], ['pari', 'Le pari']];
+  // [dimension, titre, aide, demande l'analyse d'abonné, pastille, famille]
   var MU_DIMS = [
-    ['muValue', 'Avec ou contre la value MatchUp', 'Ton pari allait-il dans le sens d\'un signal value (ATP) au moment où tu l\'as pris ?', true, 'Value MatchUp'],
-    ['muFav', 'Favori ou outsider', 'D\'après la proba du marché (Pinnacle) au moment du pari.', true, 'Favori ou outsider'],
-    ['muStyle', 'Avantage de style', 'Matrice style × style × surface de MatchUp, vue du joueur que tu as joué.', true, 'Avantage de style'],
-    ['muPrice', 'Ta cote face au marché', 'Cote obtenue comparée à la cote du marché au moment du pari (vainqueur du match).', true, 'Cote vs marché'],
-    ['muSurface', 'Surface', '', false, 'Surface'],
-    ['muCircuit', 'Circuit', '', false, 'Circuit'],
-    ['muRound', 'Tour du tableau', '', false, 'Tour'],
-    ['muMarket', 'Type de marché', '', false, 'Type de marché'],
-    ['muArch', 'Style du joueur joué', '', true, 'Style joué'],
-    ['muOpp', 'Style de l\'adversaire', 'Contre quels joueurs tes paris passent, et contre lesquels ils coincent.', true, 'Style adverse'],
-    ['muDuel', 'Le matchup : ton joueur contre l\'autre', 'Le style de ton joueur face à celui de son adversaire.', true, 'Matchup']
+    ['muOpp', 'Style de l\'adversaire', 'Contre quels joueurs tes paris passent, et contre lesquels ils coincent.', true, 'Style adverse', 'duel'],
+    ['muElo', 'Écart d\'Elo', 'L\'Elo de ton joueur moins celui de l\'autre, sur la surface du match.', true, 'Elo', 'duel'],
+    ['muForm', 'Forme du moment', 'La forme MatchUp de ton joueur face à celle de l\'autre. Moins de 7 points d\'écart : elles sont proches.', true, 'Forme', 'duel'],
+    ['muServe', 'Service', 'L\'indice de service de ton joueur, sur 100, face à celui de l\'autre. Moins de 10 points d\'écart : ils se valent.', true, 'Service', 'duel'],
+    ['muH2H', 'Face-à-face', 'Leurs matchs déjà joués l\'un contre l\'autre.', true, 'Face-à-face', 'duel'],
+    ['muArch', 'Style du joueur joué', '', true, 'Style joué', 'duel'],
+    ['muDuel', 'Le matchup : ton joueur contre l\'autre', 'Le style de ton joueur face à celui de son adversaire.', true, 'Matchup', 'duel'],
+    ['muStyle', 'Avantage de style', 'Matrice style × style × surface de MatchUp, vue du joueur que tu as joué.', true, 'Avantage de style', 'duel'],
+    ['muSurface', 'Surface', '', false, 'Surface', 'lieu'],
+    ['muSpeed', 'Vitesse du court', 'L\'indice de vitesse MatchUp, mesuré sur les matchs déjà joués cette année-là dans le tournoi.', true, 'Vitesse', 'lieu'],
+    ['muAlt', 'Altitude', 'Plus c\'est haut, plus la balle va vite et rebondit haut.', true, 'Altitude', 'lieu'],
+    ['muCircuit', 'Circuit', '', false, 'Circuit', 'lieu'],
+    ['muRound', 'Tour du tableau', '', false, 'Tour', 'lieu'],
+    ['muValue', 'Avec ou contre la value MatchUp', 'Ton pari allait-il dans le sens d\'un signal value (ATP) au moment où tu l\'as pris ?', true, 'Value MatchUp', 'pari'],
+    ['muFav', 'Favori ou outsider', 'D\'après la proba du marché (Pinnacle) au moment du pari.', true, 'Favori ou outsider', 'pari'],
+    ['muPrice', 'Ta cote face au marché', 'Cote obtenue comparée à la cote du marché au moment du pari (vainqueur du match).', true, 'Cote vs marché', 'pari'],
+    ['muMarket', 'Type de marché', '', false, 'Type de marché', 'pari']
   ];
   var HORS = ['Hors programme MatchUp', 'Combinés'];
   // [dimension, libellé, 'tennis' : seulement s'il y a des paris de tennis, 'rempli' : seulement si l'info a été donnée, aide]
@@ -929,32 +937,55 @@
     var lies = settled.filter(function (b) { return b.selections && b.selections.length === 1 && b.selections[0].mu; });
     if (!lies.length) {
       if (!caps().mu) {
-        return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3><span class="hint">avec MatchUp Premium</span></div><p class="hint">Avec MatchUp Premium, tes paris tennis ajoutés depuis le programme sont découpés ici : surface, circuit, tour du tableau, value MatchUp, style de jeu, cote face au marché. ' +
+        return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3><span class="hint">avec MatchUp Premium</span></div><p class="hint">Avec MatchUp Premium, tu choisis un match et tout suit : style de l\'adversaire, vitesse du court, altitude, surface, écart d\'Elo, forme, service, face-à-face, value MatchUp. Tes paris sont découpés ici selon chacun. ' +
           '<a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></p></div>';
       }
-      return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3></div><p class="hint">Les paris tennis ajoutés depuis le programme MatchUp seront découpés ici : surface, circuit, tour du tableau, type de marché, value MatchUp, style de jeu et cote du marché.</p></div>';
+      return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3></div><p class="hint">Choisis tes matchs de tennis dans le programme MatchUp et tout suit : style de l\'adversaire, vitesse du court, altitude, surface, écart d\'Elo, forme, service, face-à-face, value MatchUp. Tes paris seront découpés ici selon chacun.</p></div>';
     }
     var full = lies.some(function (b) { return b.selections[0].mu.full !== false; });
-    var dims = MU_DIMS.filter(function (d) { return full || !d[3]; });
+    var dims = muDims(full), fam = (dims.filter(function (d) { return d[0] === muTab; })[0] || dims[0])[5];
     if (!dims.some(function (d) { return d[0] === muTab; })) muTab = dims[0][0];
     return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Lecture MatchUp</h3><span class="hint">tes paris reliés au programme, découpés avec les données MatchUp</span></div>' +
-      '<p class="disclaimer">Ces chiffres décrivent tes paris passés ; ils ne prédisent pas les prochains. Sous ' + ST.MIN_PCT + ' paris on n\'affiche pas de pourcentage, et sous ' + ST.FRAGILE + ' le chiffre est grisé.</p>' +
-      (full ? '' : '<p class="hint mu-lock">' + ico('lock') + ' Value MatchUp, avantage de style et cote du marché : visibles pour les paris ajoutés avec un compte <a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">MatchUp Premium</a> connecté.</p>') +
-      '<div class="tabs2" role="group" aria-label="Découpage MatchUp">' + dims.map(function (d) {
-        return '<button type="button" data-act="mutab" data-tab="' + d[0] + '" aria-pressed="' + (muTab === d[0]) + '">' + esc(d[4]) + '</button>';
+      (full ? '' : '<p class="hint mu-lock">' + ico('lock') + ' Value MatchUp, styles, vitesse du court, altitude, Elo, forme, service et face-à-face : visibles pour les paris ajoutés avec un compte <a href="' + esc(LINKS().premium) + '" target="_blank" rel="noopener">MatchUp Premium</a> connecté.</p>') +
+      (BK.Profil && full ? BK.Profil.conditions(lies) : '') +
+      '<div class="anav mu-f" role="group" aria-label="Ce que tu regardes">' + MU_FAM.filter(function (f) { return dims.some(function (d) { return d[5] === f[0]; }); }).map(function (f) {
+        return '<button type="button" data-act="mufam" data-f="' + f[0] + '" aria-pressed="' + (fam === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div>' +
-      '<div data-z="mu">' + muTable(S, muTab) + '</div></div>';
+      '<div class="tabs2" role="group" aria-label="Découpage MatchUp" data-full="' + (full ? 1 : '') + '">' + muPastilles(dims, fam) + '</div>' +
+      '<div data-z="mu">' + muTable(S, muTab) + '</div>' +
+      '<p class="disclaimer mu-d">Ces chiffres décrivent tes paris passés ; ils ne prédisent pas les prochains. « Confirmé » : au-delà de ce que la chance seule explique, 19 fois sur 20. Sous ' + ST.MIN_PCT + ' paris on n\'affiche pas de pourcentage, et sous ' + ST.FRAGILE + ' le chiffre est grisé.</p></div>';
+  }
+  function muDims(full) { return MU_DIMS.filter(function (d) { return full || !d[3]; }); }
+  function muPastilles(dims, fam) {
+    return dims.filter(function (d) { return d[5] === fam; }).map(function (d) {
+      return '<button type="button" data-act="mutab" data-tab="' + d[0] + '" aria-pressed="' + (muTab === d[0]) + '">' + esc(d[4]) + '</button>';
+    }).join('');
+  }
+  var muVu = {};   // le dernier découpage regardé dans chaque famille
+  /** Une autre famille : ses pastilles, et le tableau de celle qu'on y regardait. */
+  function setMuFam(f) {
+    var z = $('v-ana'), t = z && z.querySelector('.mu-f + .tabs2');
+    if (!t) return;
+    var dims = muDims(!!t.dataset.full).filter(function (d) { return d[5] === f; });
+    if (!dims.length) return;
+    muTab = (dims.filter(function (d) { return d[0] === muVu[f]; })[0] || dims[0])[0];
+    t.innerHTML = muPastilles(dims, f);
+    z.querySelectorAll('[data-act=mufam]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.f === f)); });
+    setMuTab(muTab);
   }
   /** Un découpage MatchUp : titre, aide, tableau. */
   function muTable(S, dim) {
     var d = MU_DIMS.filter(function (x) { return x[0] === dim; })[0];
     if (!d) return '';
-    var rows = ST.split(S, d[0]).filter(function (r) { return HORS.indexOf(r.key) === -1 && r.key !== ST.NON_VISIBLE; });
-    return '<h4 class="mu-t">' + esc(d[1]) + '</h4>' + (d[2] ? '<p class="hint">' + esc(d[2]) + '</p>' : '') + SPLIT_HEAD + splitRows(rows);
+    var tous = ST.split(S, d[0]).filter(function (r) { return HORS.indexOf(r.key) === -1 && r.key !== ST.NON_VISIBLE; });
+    var rows = tous.filter(function (r) { return r.key !== ST.NON_RELEVE; }), avant = (tous.filter(function (r) { return r.key === ST.NON_RELEVE; })[0] || {}).n;
+    return '<h4 class="mu-t">' + esc(d[1]) + '</h4>' + (d[2] ? '<p class="hint">' + esc(d[2]) + '</p>' : '') + (rows.length || !avant ? SPLIT_HEAD + splitRows(rows) : '') +
+      (avant ? '<p class="hint cut-a">' + avant + ' pari' + (avant > 1 ? 's plus anciens n\'ont' : ' plus ancien n\'a') + ' pas ce relevé : il est gardé avec chaque pari depuis le 23 décembre 2026.</p>' : '');
   }
   function setMuTab(t) {
-    if (!MU_DIMS.some(function (x) { return x[0] === t; })) return;
-    muTab = t;
+    var d = MU_DIMS.filter(function (x) { return x[0] === t; })[0];
+    if (!d) return;
+    muTab = t; muVu[d[5]] = t;
     var z = $('v-ana'); if (!z) return;
     z.querySelectorAll('[data-act=mutab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === t)); });
     centrer(z, true);
@@ -1308,7 +1339,7 @@
       '<span class="fm-t">Mensuelle</span><span class="fm-p">' + esc(prix()) + '</span>' +
       '<span class="fm-s">sans engagement, résiliable à tout moment</span></label></div>';
   }
-  var PREMIUM_PLUS = '<ul class="perks"><li>Le programme tennis du jour : un pari en deux touches</li><li>Cotes et analyse MatchUp au moment du pari (value, styles, proba)</li>' +
+  var PREMIUM_PLUS = '<ul class="perks"><li>Le programme tennis du jour : un pari en deux touches</li><li>L\'analyse MatchUp du match gardée avec ton pari : value, proba, styles, vitesse du court, altitude, Elo, forme, service, face-à-face</li><li>Ce qui te réussit et ce qui te coûte, selon chacune de ces données</li>' +
     '<li>Paris tennis réglés tout seuls après le match</li></ul>';
   /** « 19 janvier 2027 » (heure de Paris). */
   function jour(iso) {
@@ -1348,7 +1379,7 @@
             : fin ? (an ? 'Renouvellement le ' + esc(fin) + ' (' + esc(prixAn()) + ') : un e-mail te le rappelle avant.' : 'Prochain prélèvement le ' + esc(fin) + '.') : '') +
         ' Paris illimités, synchronisés sur tous tes appareils, programme tous sports et règlement au score final.</p>';
       btns.push('<button class="btn btn-ghost btn-sm" data-act="portail">' + (ab.resilie ? 'Reprendre mon abonnement' : ab.statut === 'past_due' ? 'Mettre ma carte à jour' : 'Gérer ou résilier') + '</button>');
-      etat += '<p class="hint">Le programme tennis MatchUp et son analyse (value, styles, probabilités) ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>';
+      etat += '<p class="hint">Le programme tennis MatchUp et son analyse (value, styles, vitesse du court, Elo, forme…) ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>';
     } else if (!ac.connu) {
       etat = '<p class="hint">' + (S.reason === 'unavailable' ? 'Compte connecté : l\'abonnement n\'est pas encore disponible sur ce site.' : '<span class="spin"></span> Vérification de ton abonnement…') + '</p>' + essaiTxt;
     } else {
@@ -1571,7 +1602,7 @@
     choixAna: choixAna, setAnaFiltre: setAnaFiltre, anaReset: anaReset, vueAna: vueAna, histTag: histTag, listeFiltree: function () { return dernier; }, histExport: histExport,
     toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow,
     syncBar: syncBar, attendCompte: attendCompte, gate: gate, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
-    favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab,
+    favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab, setMuFam: setMuFam,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,
     scopeBar: scopeBar, bankrollModal: bankrollModal

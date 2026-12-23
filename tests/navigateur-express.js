@@ -92,9 +92,24 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await manque(/^Il manque la mise$/);
     assert.equal(await champ(page, 'cote').inputValue(), '1,75', 'le champ garde ce qu\'on y tape');
     await page.click(K + ' .mises [data-v="20"]');
-    assert.equal(await champ(page, 'mise').inputValue(), '20', '2 u');
+    assert.equal(await champ(page, 'mise').inputValue(), '20', '2 u, au premier appui : quitter le champ de la cote ne refait rien sous le doigt');
     await page.click(ok);
     await attendre(page, () => BK.Store.state.bets.length === 1, null, 'premier pari');
+    // La mise tapée, puis « Enregistrer » : les « 2 u » s'effacent, le bouton remonte, l'appui compte quand même. La liste des sites n'est pas refaite non plus.
+    await ecrire(page, 'nice - lille plus de 1,5 buts 1,40');
+    await page.evaluate(() => { window.__liste = document.querySelector('#v-add .xp [data-xp-f=livre]'); });
+    await page.click(K + ' [data-xp-f=mise]');
+    await page.keyboard.type('15');
+    await page.selectOption(K + ' [data-xp-f=livre]', 'Betclic');
+    assert.ok(await page.evaluate(() => window.__liste.isConnected && window.__liste.value === 'Betclic'), 'même liste, même choix');
+    assert.equal(await page.locator(K + ' .mises').count(), 0, 'la mise est là : plus de raccourci');
+    await champ(page, 'mise').fill('');
+    await manque(/^Il manque la mise$/);
+    await champ(page, 'mise').click();
+    await page.keyboard.type('15');
+    await page.click(ok);
+    await attendre(page, () => BK.Store.state.bets.length === 2, null, 'enregistré au premier appui');
+    assert.deepEqual(await page.evaluate(() => { const b = BK.Store.state.bets.find(x => x.stake === 15); return [BK.Stats.oddsOf(b), b.bookmaker]; }), [1.4, 'Betclic']);
     // Deux camps, aucun choix : on demande qui.
     await ecrire(page, 'om - psg 3,20 10€');
     await dit(page, K, /Qui gagne \?/);
@@ -134,10 +149,10 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await page.click(K + ' [data-xp=sport][data-v=Rugby]');
     assert.equal(await page.getAttribute(K + ' [data-xp=sport][data-v=Rugby]', 'aria-pressed'), 'true');
     await page.click(ok);
-    await attendre(page, () => BK.Store.state.bets.length === 7, null, 'sept paris');
+    await attendre(page, () => BK.Store.state.bets.length === 8, null, 'huit paris');
     assert.deepEqual((await paris(page)).map(b => [b.sport, b.event, b.pick, b.odds, b.stake].join(' | ')).sort(), [
       'Football | Lyon - Lens | Lyon | 1.5 | 10', 'Football | Marseille - Paris Saint-Germain | Match nul | 3.2 | 10', 'Football | Paris Saint-Germain - Marseille | Plus de 2,5 buts | 1.75 | 20',
-      'Football |  | Kylian Mbappé buteur | 2.5 | 10', 'Padel | Dupont - Durand | Dupont | 1.5 | 10', 'Rugby | Toulouse | Toulouse | 1.5 | 10', 'Tennis | Carlos Alcaraz - Casper Ruud | Carlos Alcaraz | 1.5 | 10'].sort());
+      'Football | Nice - Lille | Plus de 1,5 but | 1.4 | 15', 'Football |  | Kylian Mbappé buteur | 2.5 | 10', 'Padel | Dupont - Durand | Dupont | 1.5 | 10', 'Rugby | Toulouse | Toulouse | 1.5 | 10', 'Tennis | Carlos Alcaraz - Casper Ruud | Carlos Alcaraz | 1.5 | 10'].sort());
     // « 2 unités » sans unité réglée : on le dit, rien n'est inventé.
     await page.evaluate(() => BK.Store.saveSettings({ unitValue: 0, unitPct: 0 }));
     await page.evaluate(() => { BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id)); });

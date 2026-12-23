@@ -1590,7 +1590,7 @@ select.xp-i{-webkit-appearance:none;appearance:none;max-width:260px;padding-righ
 .xp-ok b{color:var(--txt)}
 .xp.ouvert .xp-in{display:none}
 /* Une liste collée : un pari complet tient en deux lignes ; ses alertes restent visibles, ses champs se rouvrent. */
-.xp-t.serre [data-xp-z=champs],.xp-t.serre .xp-f,.xp-t.serre .xp-plus{display:none}
+.xp-t.serre [data-xp-z=champs],.xp-t.serre [data-xp-z=mises],.xp-t.serre .xp-f,.xp-t.serre .xp-plus{display:none}
 .xp-t.serre .xp-res{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 0 31px;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .xp-t.serre .aid{margin-top:0;min-height:0}
 .xp [data-xp-z=tout]{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
@@ -1600,3 +1600,28 @@ select.xp-i{-webkit-appearance:none;appearance:none;max-width:260px;padding-righ
 .xp.multi .xp-t.rien .xp-brut{margin:0}
 @media(prefers-reduced-motion:reduce){.xp-mic.on{animation:none;box-shadow:0 0 0 5px rgba(248,113,113,.3)}}
 @media(max-width:620px){.xp{padding:16px 14px}.xp-f .btn{min-width:0;padding-left:14px;padding-right:14px}.xp-f .btn-primary{max-width:none}.xp-g{gap:8px}.xp-g .f input,.xp-g .f select{padding-left:11px;padding-right:8px}}
+
+/* ── MatchUp : le match en chiffres, et l'analyse par famille ─────────── */
+.mx-l{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.mx table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+.mx th,.mx td{padding:8px 4px;text-align:center;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.mx thead th,.mx thead td{border-top:0;padding-top:2px;font-size:14px;font-weight:800;color:var(--txt)}
+.mx tbody th{font-size:12px;font-weight:600;color:var(--s500)}
+.mx tbody td{font-weight:800;font-variant-numeric:tabular-nums;color:var(--s300)}
+.mx tbody td.pos{color:var(--em)}
+.mx td small{font-size:11px;font-weight:600;color:var(--s500)}
+.mx .mx-s td{font-size:12.5px;font-weight:700;line-height:1.3}
+.mx .mx-n{font-size:12.5px;font-weight:600;color:var(--s500)}
+.mx thead th{width:33%;line-height:1.25;vertical-align:top}
+.mx thead small{display:block;font-size:11px;font-weight:700;color:var(--em)}
+.mx-i{white-space:nowrap}
+.leg .mx-d{margin-top:12px}
+details.mx-d>summary{flex-wrap:wrap;row-gap:3px}
+details.mx-d>summary em{flex:1 0 100%;padding-left:24px;font-size:12.5px;line-height:1.45;white-space:normal}
+.fp .mx{padding:12px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.03)}
+.mu-s{gap:14px 36px;margin:0 0 18px}
+.mu-d{margin:16px 0 0}
+.mu-s .pr-p:first-of-type{border-top:0}
+.mu-f.anav{margin-bottom:12px;width:100%;max-width:460px}
+.mu-f.anav button{flex:1 1 0}
+.mu-f.anav button[aria-pressed="true"]{color:#fff;background:rgba(255,255,255,.1);box-shadow:var(--hi)}

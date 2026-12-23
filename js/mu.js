@@ -11,7 +11,9 @@
    moment du pari (sel.mu) : cotes, proba du marché, signal value, styles.
    Elle n'est JAMAIS recalculée ensuite : « as-tu suivi la value MatchUp »
    doit décrire ce que tu voyais quand tu as parié, pas ce que le modèle a dit
-   plus tard. Seuls l'horaire (report) et la cote de clôture sont mis à jour.
+   plus tard. Seuls l'horaire (report) et la cote de clôture sont mis à jour ;
+   un relevé encore absent (vitesse d'un court pas encore mesurée) est complété,
+   jamais remplacé.
    Une photo prise sur une carte réduite porte full:false : la value, le style
    ou la proba y sont INCONNUS (et non « absents »), les découpages le disent.
 
@@ -69,6 +71,14 @@
   function num(v) { var n = U.num(v); return n == null ? null : n; }
   function pair(a, b) { return a == null && b == null ? null : [a == null ? null : a, b == null ? null : b]; }
 
+  /** Elo sur la surface du match, celui que montre la carte MatchUp ; à défaut, l'Elo général. */
+  function elo(d, general) { var v = d && (num(d.eloSurf) || num(d.elo)) || num(general); return v ? Math.round(v) : null; }
+  /** Victoires de chacun dans leurs face-à-face. Sur une carte complète, rien d'écrit = première rencontre. */
+  function duels(m) {
+    var h = m.h2hDetail;
+    return h ? [num(h.winsA) || 0, num(h.winsB) || 0] : m.detailA && m.detailB ? [0, 0] : null;
+  }
+
   /** Carte compacte d'un match du programme. src = 'atp' | 'wta'. */
   function normalize(m, src) {
     if (!m || !m.pa || !m.pb) return null;
@@ -80,7 +90,7 @@
     var tier = src === 'wta' ? (m.catTier || null) : (m.tierCode || null);
     var qualif = m.qualif === true || /^q\d$/i.test(String(m.round || '').split(' - ').pop().trim()) || QUALIF_RX.test(String(m.tournament || ''));
     var e = num(p.archetypeEdge != null ? p.archetypeEdge : m.archetypeEdge);
-    var elo = num(p.eloProbA);
+    var pA = num(p.eloProbA), dA = m.detailA || {}, dB = m.detailB || {};
     var signal = p.signal === 'STRONG_VALUE' || p.signal === 'MODERATE_VALUE' ? p.signal : null;
     return {
       key: src + ':' + m.id, id: String(m.id), src: src, circuit: circuit, tier: tier,
@@ -97,22 +107,28 @@
       mkt: pair(num(m.marketOa), num(m.marketOb)),
       pModel: pair(num(p.probA), num(p.probB)),
       pMkt: pair(num(p.marketProbA), num(p.marketProbB)),
-      pElo: elo == null ? null : [elo, +(1 - elo).toFixed(4)],
+      pElo: pA == null ? null : [pA, +(1 - pA).toFixed(4)],
       signal: signal, valueSide: signal && (p.valueSide === 'A' || p.valueSide === 'B') ? p.valueSide : null,
       valueEdge: signal ? num(p.valueEdge) : null,
       arch: pair(p.archA || (m.detailA && m.detailA.arch) || null, p.archB || (m.detailB && m.detailB.arch) || null),
       styleEdge: e == null ? null : [e, -e],
       vsStyle: pair(m.vsArchA || null, m.vsArchB || null),
-      rank: pair(num(m.rankA), num(m.rankB))
+      rank: pair(num(m.rankA), num(m.rankB)),
+      // Les conditions, et ce qui sépare les deux joueurs. La vitesse du court vient d'un autre fichier (vitesses()).
+      alt: num(m.altitude), speed: null,
+      elo: pair(elo(m.detailA, p.eloA), elo(m.detailB, p.eloB)), form: pair(num(dA.form), num(dB.form)),
+      srv: pair(num((m.idxA || {}).srv), num((m.idxB || {}).srv)), h2h: duels(m)
     };
   }
 
+  /** Relevés de MatchUp gardés avec le pari : l'analyse s'en sert (vitesse, altitude, Elo, forme, service, face-à-face). */
+  var RELEVES = ['alt', 'speed', 'elo', 'form', 'srv', 'h2h'];
   /** La photo enregistrée dans sel.mu (les deux côtés : le marché peut changer). */
   function snapshot(card) {
     var mu = {};
     ['id', 'src', 'full', 'circuit', 'tier', 'tierLabel', 'tournament', 'country', 'surface', 'indoor', 'round', 'roundGroup',
       'qualif', 'commence', 'start', 'day', 'time', 'pa', 'pb', 'odds', 'mkt', 'pModel', 'pMkt', 'pElo', 'signal',
-      'valueSide', 'valueEdge', 'arch', 'styleEdge', 'vsStyle', 'rank'].forEach(function (k) { mu[k] = card[k] == null ? null : card[k]; });
+      'valueSide', 'valueEdge', 'arch', 'styleEdge', 'vsStyle', 'rank'].concat(RELEVES).forEach(function (k) { mu[k] = card[k] == null ? null : card[k]; });
     mu.at = new Date().toISOString();
     mu.closing = null;
     return mu;
@@ -136,6 +152,63 @@
     if (!res.ok) { var e1 = new Error('HTTP ' + res.status); e1.status = res.status; throw e1; }
     return res.json();
   }
+
+  /* ── Vitesse des courts ───────────────────────────────────────────────── */
+  // Fichiers publics de MatchUp : l'édition en cours de chaque tournoi, mesurée sur ses matchs déjà joués.
+  var VIT = { at: 0, atp: {}, wta: {}, en: null }, VIT_TTL = 6 * 3600e3;
+  /** Lus une fois, relus toutes les 6 h. Un raté ne gêne rien : la vitesse reste inconnue. */
+  function vitesses() {
+    if (VIT.en) return VIT.en;
+    if (Date.now() - VIT.at < VIT_TTL) return Promise.resolve();
+    VIT.en = Promise.allSettled([getData('currentEditionSpeed'), getData('currentEditionSpeed_wta')]).then(function (r) {
+      ['atp', 'wta'].forEach(function (k, i) { if (r[i].status === 'fulfilled' && r[i].value && !Array.isArray(r[i].value)) VIT[k] = r[i].value; });
+      if (r[0].status === 'fulfilled') VIT.at = Date.now();
+      VIT.en = null;
+    });
+    return VIT.en;
+  }
+  function cleTournoi(s) { return String(s || '').toLowerCase().replace(/^atp\s+/, '').replace(/\s+masters?\s*(1000)?$/, '').replace(/\s+/g, ' ').trim(); }
+  /** Même tournoi ? L'un contient l'autre, au mot près, et ce qui suit n'est pas un numéro : « Genova 2 » n'est pas « Genova ». */
+  function memeTournoi(a, b) {
+    if (a === b) return true;
+    var lg = a.length >= b.length ? a : b, ct = lg === a ? b : a, i = ct ? lg.indexOf(ct) : -1, suite = lg.slice(i + ct.length);
+    return i !== -1 && !/[a-zà-ÿ0-9]$/.test(lg.slice(0, i)) && !/^[a-zà-ÿ0-9]/.test(suite) && !/^\s*(\d+|[ivx]+)\b/.test(suite);
+  }
+  /** Indice de vitesse d'un court, de 0 à 100, ou null s'il n'est pas encore mesuré. */
+  function vitesse(nom, src) {
+    var t = VIT[src === 'wta' ? 'wta' : 'atp'], n = cleTournoi(nom), noms = Object.keys(t), v;
+    var k = noms.filter(function (x) { return cleTournoi(x) === n; })[0] || noms.filter(function (x) { return memeTournoi(cleTournoi(x), n); })
+      .sort(function (a, b) { return b.length - a.length; })[0];
+    if (!n || !k || !t[k]) return null;
+    // Tournoi hommes et femmes : l'indice commun. Sous 5, ce n'est pas une mesure.
+    v = num(t[k].speedIndexUnified);
+    if (v == null) v = num(t[k].speedIndex) >= 5 ? num(t[k].speedIndex) : null;
+    return v == null ? null : Math.max(0, Math.min(100, Math.round(v)));
+  }
+  var VIT_JOURS = 21;
+  /** Ligne récente sans vitesse : le court n'était pas encore mesuré quand le pari a été pris. */
+  function aMesurer(s) {
+    var mu = s.mu;
+    return !!(mu && mu.full !== false && mu.speed == null && mu.day && U.dayDiff(mu.day, U.today()) <= VIT_JOURS);
+  }
+  function sansVitesse(bets) { return (bets || []).some(function (b) { return (b.selections || []).some(aMesurer); }); }
+  /** Vitesse connue après coup : MatchUp mesure un court au fil du tournoi, et garde sa mesure trois semaines.
+   *  C'est celle du lieu : elle se pose aussi sur un pari déjà réglé. Après vitesses(). Renvoie [{id, patch}]. */
+  function completerVitesses(bets) {
+    var out = [];
+    (bets || []).forEach(function (b) {
+      var vu = false, sels = (b.selections || []).map(function (s) {
+        var v = aMesurer(s) ? vitesse(s.mu.tournament, s.mu.src) : null;
+        if (v == null) return s;
+        vu = true;
+        return Object.assign({}, s, { mu: Object.assign({}, s.mu, { speed: v }) });
+      });
+      if (vu) out.push({ id: b.id, patch: { selections: sels } });
+    });
+    return out;
+  }
+  /** Les paliers de MatchUp : « très rapide » dès 75, « très lent » sous 20. */
+  function vitesseNom(v) { return v == null ? '' : v >= 75 ? 'très rapide' : v >= 60 ? 'rapide' : v >= 40 ? 'moyen' : v >= 20 ? 'lent' : 'très lent'; }
 
   /* ── Chargement du programme ──────────────────────────────────────────── */
   var state = { cards: [], at: 0, errors: [], loading: null, full: false, locked: false };
@@ -172,9 +245,14 @@
     state.loadingFull = p;
     state.loading = (async function () {
       try {
+        // La vitesse des courts part en même temps ; en retard, elle n'attend pas : elle est posée quand elle arrive.
+        var mesurer = function (l) { l.forEach(function (c) { if (c.full) c.speed = vitesse(c.tournament, c.src); }); };
+        var v = vitesses().then(function () { mesurer(state.cards); });
         var r = await Promise.allSettled([lire('matches', 'atp', p), lire('matches_wta', 'wta', p)]);
+        await Promise.race([v, new Promise(function (ok) { setTimeout(ok, 1200); })]);
         var cards = [], errors = [];
         r.forEach(function (x) { if (x.status === 'fulfilled') cards = cards.concat(x.value); else errors.push(x.reason && x.reason.message); });
+        mesurer(cards);
         cards.sort(function (a, b) { return (a.start || 0) - (b.start || 0) || a.tournament.localeCompare(b.tournament); });
         // Panne totale : on garde le dernier programme connu plutôt qu'une liste vide.
         if (cards.length || !state.cards.length) { state.cards = cards; state.full = p; }
@@ -217,9 +295,9 @@
   }
 
   /* ── Mise à jour des paris en attente depuis le programme ─────────────── */
-  /** Report d'horaire + cote de clôture (dernier relevé avant le coup
-   *  d'envoi : le pipeline garde les matchs commencés « tels quels » jusqu'au
-   *  soir, cf. rétention d'update_daily_v2). Renvoie [{id, patch}]. */
+  /** Report d'horaire, relevés encore absents du pari, cote de clôture (dernier
+   *  relevé avant le coup d'envoi : le pipeline garde les matchs commencés « tels
+   *  quels » jusqu'au soir, cf. rétention d'update_daily_v2). Renvoie [{id, patch}]. */
   function refreshFromSlate(bets, now) {
     var t = now || Date.now(), out = [];
     (bets || []).forEach(function (b) {
@@ -233,6 +311,11 @@
         if (!started(c, t) && c.start && c.start !== mu.start) {
           mu.start = c.start; mu.commence = c.commence; mu.day = c.day; mu.time = c.time; touched = true;
         }
+        // Relevé absent du pari : la vitesse et l'altitude sont celles du lieu, elles se reprennent tant que
+        // le match est au programme ; ce qui touche aux joueurs, seulement avant le coup d'envoi.
+        if (mu.full !== false && c.full) RELEVES.forEach(function (k) {
+          if (mu[k] == null && c[k] != null && (k === 'alt' || k === 'speed' || !started(c, t))) { mu[k] = c[k]; touched = true; }
+        });
         if (started(c, t) && !mu.closing && (c.odds || c.mkt)) {
           mu.closing = { odds: c.odds, mkt: c.mkt, at: new Date(t).toISOString() };
           touched = true;
@@ -249,6 +332,7 @@
   BK.MU = {
     CIRCUIT: CIRCUIT, TIER: TIER, surfaceLabel: surfaceLabel, roundLabel: roundLabel, roundGroup: roundGroup,
     normalize: normalize, snapshot: snapshot, load: load, invalidate: invalidate, getData: getData, byId: byId, started: started,
-    matchText: matchText, refreshFromSlate: refreshFromSlate, state: state
+    matchText: matchText, refreshFromSlate: refreshFromSlate, state: state,
+    vitesses: vitesses, vitesse: vitesse, vitesseNom: vitesseNom, sansVitesse: sansVitesse, completerVitesses: completerVitesses
   };
 })(window.BK = window.BK || {});

@@ -86,6 +86,57 @@
     return chips.join('');
   }
 
+  /* ── Le match en chiffres (relevés MatchUp gardés avec le pari) ─────── */
+  function entier(v) { return U.fr(v, 0).replace(/\B(?=(\d{3})+$)/g, '\u00a0'); }
+  function pc(v) { return Math.round(v * 100) + '\u00a0%'; }
+  /** [ton joueur, l'autre] d'un relevé ; null s'il manque l'un des deux. Sans côté joué : dans l'ordre de l'affiche. */
+  function deux(mu, k, side) {
+    var p = mu[k], a = side === 'B' ? 1 : 0;
+    return p && p[a] != null && p[1 - a] != null ? [p[a], p[1 - a]] : null;
+  }
+  /** Le lieu : « court rapide », « 1 230 m ». L'altitude ne compte qu'à partir de 500 m. */
+  function lieuMu(mu) {
+    return [mu.speed != null ? 'court ' + BK.MU.vitesseNom(mu.speed) : '', mu.alt >= 500 ? entier(mu.alt) + '\u00a0m d\'altitude' : ''].filter(Boolean);
+  }
+  /** En une ligne : le court, puis l'écart entre les deux joueurs, vu du côté joué. */
+  function brefMu(mu, side) {
+    if (!mu || mu.full === false) return [];
+    var l = lieuMu(mu), e = deux(mu, 'elo', side), f = deux(mu, 'form', side), h = deux(mu, 'h2h', side);
+    if (e) l.push('Elo ' + (side ? (e[0] >= e[1] ? '+' : '−') + entier(Math.abs(e[0] - e[1])) : entier(e[0]) + ' / ' + entier(e[1])));
+    if (f) l.push('forme ' + pc(f[0]) + ' / ' + pc(f[1]));
+    if (h && h[0] + h[1]) l.push('face-à-face ' + h[0] + '-' + h[1]);
+    if (l[0]) l[0] = l[0].charAt(0).toUpperCase() + l[0].slice(1);
+    return l;
+  }
+  /** La même ligne, prête à écrire : elle passe à la ligne entre deux relevés, jamais au milieu. */
+  function brefHTML(mu, side) { return brefMu(mu, side).map(function (x) { return '<span class="mx-i">' + esc(x) + '</span>'; }).join(' · '); }
+  var ELO_SUR = { Hard: 'Elo sur dur', Clay: 'Elo sur terre', Grass: 'Elo sur gazon' };
+  /** Les deux joueurs face à face : Elo, forme, service, face-à-face, style. '' si rien n'a été relevé. */
+  function ficheMu(sel) {
+    var mu = sel.mu;
+    if (!mu || mu.full === false) return '';
+    function ligne(nom, k, dire, seuil) {
+      var v = deux(mu, k);
+      if (!v) return '';
+      var d = v[0] - v[1];
+      return '<tr><td class="' + (d >= seuil ? 'pos' : '') + '">' + dire(v[0]) + '</td><th scope="row">' + nom + '</th><td class="' + (d <= -seuil ? 'pos' : '') + '">' + dire(v[1]) + '</td></tr>';
+    }
+    var h = mu.h2h, s = mu.arch, corps = ligne(ELO_SUR[mu.surface] || 'Elo', 'elo', entier, 1) + ligne('Forme', 'form', pc, 0.01) + ligne('Service', 'srv', function (v) { return entier(v) + '<small>/100</small>'; }, 1) +
+      (h && !(h[0] + h[1]) ? '<tr><td colspan="3" class="mx-n">Première rencontre</td></tr>' : ligne('Face-à-face', 'h2h', entier, 1)) +
+      (s && s[0] && s[1] ? '<tr class="mx-s"><td>' + esc(s[0]) + '</td><th scope="row">Style</th><td>' + esc(s[1]) + '</td></tr>' : '');
+    if (!deux(mu, 'elo') && !deux(mu, 'form') && !deux(mu, 'srv')) return '';
+    var lieu = [BK.MU.surfaceLabel(mu.surface, mu.indoor)].concat(mu.speed != null ? 'Court ' + BK.MU.vitesseNom(mu.speed) + ' (' + Math.round(mu.speed) + '/100)' : [], mu.alt != null ? (mu.alt >= 500 ? 'Altitude ' + entier(mu.alt) + '\u00a0m' : 'En plaine') : []).filter(Boolean);
+    var cote = BK.Stats.side(sel);
+    function camp(nom, c) { return '<th scope="col">' + esc(short(nom)) + (cote === c ? '<small>ton joueur</small>' : '') + '</th>'; }
+    return '<div class="mx"><div class="mx-l">' + lieu.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>' +
+      '<table><thead><tr>' + camp(mu.pa, 'A') + '<td></td>' + camp(mu.pb, 'B') + '</tr></thead><tbody>' + corps + '</tbody></table></div>';
+  }
+  var mxOuvert = false;   // « Le match en chiffres » : ouvert une fois, il le reste pour les tickets suivants
+  function mxHTML(sel) {
+    var t = ficheMu(sel);
+    return t ? '<details class="more mx-d" data-c="' + BK.Stats.side(sel) + '"' + (mxOuvert ? ' open' : '') + '><summary>Le match en chiffres<em>' + brefHTML(sel.mu, BK.Stats.side(sel)) + '</em></summary>' + t + '</details>' : '';
+  }
+
   /** Ligne d'état du règlement (recalculée à chaque saisie). Le règlement
    *  automatique demande un abonnement MatchUp connecté (résultats Premium). */
   function autoLine(mk) {
@@ -276,7 +327,7 @@
       (mk.type === 'other' ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M.LABEL.other ? sel.market : '') + '" placeholder="Aces de Sinner : plus de 9,5" autocomplete="off"></label>' : '') +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '"></label>' +
       '</div>' +
-      '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div>' + auto + '</div>';
+      '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div>' + mxHTML(Object.assign({}, sel, { mk: mk })) + auto + '</div>';
   }
 
   /**
@@ -510,6 +561,9 @@
         var cx = row.querySelector('.leg-ctx'), st = row.querySelector('.leg-auto');
         if (s.mu) {
           if (cx) cx.innerHTML = contextChips(s);
+          // Vu de l'autre côté quand le joueur change ; sinon rien ne bouge (un appui sur la ligne ne se perd pas).
+          var mx = row.querySelector('.mx-d'), cote = String(BK.Stats.side(s));
+          if (mx && mx.dataset.c !== cote) { mx.dataset.c = cote; mx.querySelector('summary em').innerHTML = brefHTML(s.mu, BK.Stats.side(s)); mx.querySelector('.mx').outerHTML = ficheMu(s); }
           if (st) st.outerHTML = autoLine(s.mk);
         } else if (s.ev && BK.Prog) {
           if (cx) cx.innerHTML = BK.Prog.chips(s);
@@ -575,6 +629,8 @@
       return s;
     }
 
+    // « toggle » ne remonte pas : on l'attrape en descendant.
+    el.addEventListener('toggle', function (e) { if (e.target.classList.contains('mx-d')) mxOuvert = e.target.open; }, true);
     el.addEventListener('input', function (e) {
       var row = e.target.closest('.leg');
       if (row) {
@@ -873,7 +929,7 @@
     return api;
   }
 
-  BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, when: when, short: short,
+  BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, lieuMu: lieuMu, brefHTML: brefHTML, ficheMu: ficheMu, when: when, short: short,
     rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt,
     marcheHTML: marcheHTML, lireJoueur: lireJoueur, autoJoueur: autoJoueur };
 })(window.BK = window.BK || {});

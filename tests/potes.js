@@ -195,7 +195,8 @@ essai('fil : ce qui sort d\'un pari, et rien d\'autre (notes, journal, stratégi
   const a = await pote('Ana'), b = await pote('Bob'), g = await groupe('Discret', a, b);
   await B.reglages(a.id, { unitValue: 10, currency: 'EUR', initialBankroll: 98765 });
   const mu = { id: 'A1', src: 'atp', full: true, circuit: 'ATP', tournament: 'Paris Indoor', start: Date.now() + 5 * H, day: jour(Date.now() + 5 * H), pa: 'Lucas Martin', pb: 'Paolo Rossi', odds: [1.85, 1.95], mkt: [1.9, 1.92],
-    pModel: [0.5612, 0.4388], pMkt: [0.51, 0.49], pElo: [0.55, 0.45], signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.0512, arch: ['Serveur', 'Contreur'], styleEdge: [0.034, -0.034], rank: [31, 44], closing: null };
+    pModel: [0.5612, 0.4388], pMkt: [0.51, 0.49], pElo: [0.55, 0.45], signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.0512, arch: ['Serveur', 'Contreur'], styleEdge: [0.034, -0.034], rank: [31, 44], closing: null,
+    speed: 72.5, alt: 1234, elo: [1871, 1802], form: [0.6543, 0.5432], srv: [83, 47], h2h: [7, 13] };
   await a.pari({ sel: { mu, mk: { type: 'winner', side: 'A' }, event: 'Lucas Martin - Paolo Rossi', market: 'Vainqueur', pick: 'Lucas Martin', odds: 1.85, sport: 'Tennis', comp: 'Paris Indoor' }, stake: 25, sport: 'Tennis' });
   await a.pari({ sel: { ev: ev(4) }, stake: 15 });
   await B.ecrire(a.id, 'noir000001', { kind: 'mvt', id: 'noir000001', type: 'noir', nom: 'Nom-en-liste-noire', sport: 'Football', note: 'note-de-liste', date: jour(Date.now()) });
@@ -208,7 +209,7 @@ essai('fil : ce qui sort d\'un pari, et rien d\'autre (notes, journal, stratégi
   const nombres = [];
   JSON.stringify(f, (k, v) => { if (typeof v === 'number') nombres.push(v); return v; });
   assert.ok(nombres.includes(1.85));
-  for (const n of [0.5612, 0.0512, 0.034, 4.4, 6.9, 98765]) assert.ok(!nombres.includes(n), 'nombre caché : ' + n);
+  for (const n of [0.5612, 0.0512, 0.034, 4.4, 6.9, 98765, 72.5, 1234, 1871, 1802, 0.6543, 0.5432, 83, 47, 7, 13]) assert.ok(!nombres.includes(n), 'nombre caché : ' + n);
   const [foot, tennis] = f;
   assert.deepEqual([tennis.cote, tennis.mise, tennis.eur, tennis.book], [1.85, 2.5, undefined, undefined]);
   assert.deepEqual(tennis.sel[0], { event: 'Lucas Martin - Paolo Rossi', market: 'Vainqueur', pick: 'Lucas Martin', sport: 'Tennis', comp: 'Paris Indoor', result: 'pending', odds: 1.85, mk: { type: 'winner', side: 'A' }, debut: mu.start, ref: 'mu:atp:A1' });

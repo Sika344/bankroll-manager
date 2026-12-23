@@ -39,6 +39,11 @@
     ['Titouan Droguet', 'Harold Mayot', 'Roanne Challenger', 'Hard', true, 'CH', 'Big Server', 'Solide Offensif Retourneur', 'FRA'],
     ['Thiago Agustin Tirante', 'Camilo Ugo Carabelli', 'Lima Challenger', 'Clay', false, 'CH', 'Pur Terrien', 'Solide Défensif', 'PER']
   ];
+  // Le lieu : [vitesse du court (0 à 100, inventée comme le reste), altitude].
+  var LIEUX = {
+    'Rolex Paris Masters': [58, 35], 'Swiss Indoors Basel': [71, 260], 'Erste Bank Open - Vienna': [63, 171], 'WTA Finals - Riyadh': [52, 612],
+    'Ningbo Open - Ningbo': [47, 4], 'Brest Challenger': [79, 40], 'Roanne Challenger': [74, 279], 'Lima Challenger': [31, 154]
+  };
   var BOOKS = ['Winamax', 'Betclic', 'Unibet', 'PMU', 'ParionsSport'];
 
   // [jour, match, marché, cote, mise, issue W/L/V (null : à venir), value 'pour'|'contre'|null]
@@ -170,6 +175,9 @@
     var pA = side === 'A' ? pSide : 1 - pSide;
     var oA = +(0.96 / pA).toFixed(2), oB = +(0.96 / (1 - pA)).toFixed(2);
     var e = ((i * 37) % 9 - 4) / 100;                 // avantage de style −4 à +4 pts
+    // Relevés du match : un écart d'Elo qui va avec la proba, le reste tiré au rang du pari.
+    var lieu = LIEUX[m[2]] || [null, null], elo = m[5] === 'CH' ? 1580 : 1990, ecart = Math.round(-200 * Math.log10(1 / pA - 1)) + (i * 13) % 31 - 15;
+    var sert = function (style, k) { return Math.min(96, (/serv/i.test(style) ? 78 : /polyvalente|terrien|contre|counter/i.test(style) ? 34 : 52) + (i * k) % 17); };
     var won = p[5] === 'W', settled = !!p[5];
     var res = p[5] === 'W' ? 'won' : p[5] === 'L' ? 'lost' : p[5] === 'V' ? 'void' : 'pending';
     var mu = {
@@ -182,6 +190,8 @@
       signal: p[6] ? 'MODERATE_VALUE' : null, valueSide: p[6] === 'pour' ? side : p[6] === 'contre' ? other : null, valueEdge: p[6] ? 0.021 : null,
       arch: [m[6], m[7]], styleEdge: [e, -e],
       vsStyle: [{ wr: 0.5 + e * 3, m: 14 + (i % 7) * 5 }, { wr: 0.5 - e * 3, m: 11 + (i % 5) * 6 }], rank: [null, null],
+      speed: lieu[0], alt: lieu[1], elo: [elo + ecart, elo - ecart], form: [(62 + (i * 29) % 25) / 100, (60 + (i * 41) % 27) / 100],
+      srv: [sert(m[6], 7), sert(m[7], 11)], h2h: [(i * 3) % 4, (i * 5) % 3],
       at: day + 'T09:00:00Z',
       closing: settled && mk.type === 'winner' ? { odds: null, mkt: side === 'A' ? [+(odds * (i % 3 ? 0.98 : 1.02)).toFixed(2), oB] : [oA, +(odds * (i % 3 ? 0.98 : 1.02)).toFixed(2)] } : null
     };

@@ -339,7 +339,7 @@
     return groups.map(function (g) {
       var c = g.card, flag = window.tFlag ? window.tFlag(c.tournament, c.country) : '🎾';
       return '<div class="tgroup"><div class="thead"><span>' + flag + ' ' + esc(c.tournament) + '</span>' +
-        '<span class="tmeta">' + esc([c.tierLabel || BK.MU.CIRCUIT[c.circuit], BK.MU.surfaceLabel(c.surface, c.indoor), A.day === 'all' ? U.fdate(c.day) : ''].filter(Boolean).join(' · ')) + '</span></div>' +
+        '<span class="tmeta">' + esc([c.tierLabel || BK.MU.CIRCUIT[c.circuit], BK.MU.surfaceLabel(c.surface, c.indoor)].concat(BK.Form.lieuMu(c), A.day === 'all' ? U.fdate(c.day) : '').filter(Boolean).join(' · ')) + '</span></div>' +
         g.list.map(function (m) { return matchRow(m, now); }).join('') + '</div>';
     }).join('');
   }

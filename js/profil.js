@@ -57,18 +57,25 @@
   /* ── Points forts, points faibles ─────────────────────────────────────── */
   /* Où chercher : [découpage, ce que c'est, MatchUp ?]. Un nom sans intérêt (« Autre »…) est écarté. */
   var OU = [['sport', 'Sport'], ['market', 'Marché'], ['surface', 'Surface'], ['cat', 'Niveau du tournoi'], ['circuit', 'Circuit'], ['oddsRange', 'Tranche de cotes'],
-    ['favori', 'Cotes'], ['betType', 'Formule'], ['live', 'Moment'], ['tag', 'Stratégie'], ['muArch', 'Style joué', 1], ['muOpp', 'Style adverse', 1]];
+    ['favori', 'Cotes'], ['betType', 'Formule'], ['live', 'Moment'], ['tag', 'Stratégie'], ['muArch', 'Style joué', 1], ['muOpp', 'Style adverse', 1],
+    ['muSpeed', 'Vitesse du court', 1], ['muElo', 'Écart d\'Elo', 1], ['muForm', 'Forme', 1], ['muServe', 'Service', 1], ['muH2H', 'Face-à-face', 1], ['muAlt', 'Altitude', 1]];
+  // Analyse → MatchUp : les mêmes, vus sur les seuls paris reliés au programme.
+  var OU_MU = [['muOpp', 'Style adverse'], ['muArch', 'Style joué'], ['muStyle', 'Avantage de style'], ['muElo', 'Écart d\'Elo'], ['muForm', 'Forme'], ['muServe', 'Service'], ['muH2H', 'Face-à-face'],
+    ['muSurface', 'Surface'], ['muSpeed', 'Vitesse du court'], ['muAlt', 'Altitude'], ['muRound', 'Tour'], ['muValue', 'Value MatchUp'], ['muFav', 'D\'après le marché'], ['muPrice', 'Ta cote']];
   // « Outsiders » et « 2,00 – 2,99 » disent la même chose : un seul des deux.
   var FAMILLE = { favori: 'cotes', oddsRange: 'cotes' };
   var VIDES = ['Autre', 'Autre marché', 'Cote inconnue', 'Surface inconnue', 'Niveau inconnu', 'Circuit inconnu', 'Style inconnu', 'Marché sans côté (totaux…)',
-    'Hors programme MatchUp', 'Combinés', ST.NON_VISIBLE, ST.SANS_TAG];
+    'Hors programme MatchUp', 'Combinés', 'Vitesse inconnue', 'Altitude inconnue', 'Elo inconnu', 'Forme inconnue', 'Service inconnu', 'Face-à-face inconnu', 'Style non mesuré',
+    'Tour inconnu', 'Cote marché inconnue', 'Prix non comparable', ST.NON_VISIBLE, ST.NON_RELEVE, ST.SANS_TAG];
+  // Ni pour ni contre : un groupe à ranger dans le découpage, pas un point fort ni un point faible.
+  var NEUTRES = ['Style neutre', 'Formes proches', 'Services proches', 'Face-à-face à égalité', 'Au prix du marché'];
   /**
    * Les groupes de paris qui sortent du lot : [{dim, quoi, nom, n, profit, yield, sur, t}].
    * t : yield rapporté à son incertitude (2 et plus : au-delà de la chance, 19 fois sur 20).
-   * Un groupe qui réunit presque tous les paris n'apprend rien : il est laissé de côté.
-   * min : le nombre de paris qu'il faut, {point, nom} (le rapport d'un mois se contente de moins).
+   * Un groupe qui réunit presque tous les paris (ou presque tous ceux de son découpage : « en plaine ») n'apprend rien : il est laissé de côté.
+   * min : le nombre de paris qu'il faut, {point, nom} (le rapport d'un mois se contente de moins). ou : où chercher, sans les noms.
    */
-  function groupes(state, mu, min) {
+  function groupes(state, mu, min, ou) {
     var regles = state.bets.filter(ST.isSettled), out = [], MP = min && min.point || MIN_POINT, MN = min && min.nom || MIN_NOM;
     function ajouter(dim, quoi, nom, l, min, sport) {
       if (l.length < min || l.length > regles.length * 0.85) return;
@@ -84,14 +91,15 @@
       var t = se > 0 ? y / se : 0;
       out.push({ dim: dim, quoi: quoi, nom: nom, n: g.n, profit: g.profit, yield: g.yield, won: g.won, decided: g.decided, sport: sport || null, t: t, sur: Math.abs(t) >= 1.96 && r.length >= MIN_POINT });
     }
-    OU.forEach(function (d) {
+    (ou || OU).forEach(function (d) {
       if (d[2] && !mu) return;
-      var par = {};
+      var par = {}, tot = 0;
       regles.forEach(function (b) {
-        ST.cles(b, d[0]).forEach(function (k) { if (VIDES.indexOf(k) === -1) (par[k] = par[k] || []).push(b); });
+        ST.cles(b, d[0]).forEach(function (k) { if (VIDES.indexOf(k) === -1) { (par[k] = par[k] || []).push(b); tot++; } });
       });
-      Object.keys(par).forEach(function (k) { ajouter(d[0], d[1], k, par[k], MP); });
+      Object.keys(par).forEach(function (k) { if (NEUTRES.indexOf(k) === -1 && (d[0] === 'tag' || par[k].length <= tot * 0.85)) ajouter(d[0], d[1], k, par[k], MP); });
     });
+    if (ou) return out;
     // Les camps joués, un par un : « Sinner », « PSG »…
     ST.parNom(regles).forEach(function (g) { ajouter('camp', BK.Sports.info(g.sport).side, g.nom, g.l, MN, g.sport); });
     return out;
@@ -187,6 +195,15 @@
       '<h4 class="rx-t">Contre quel style</h4>' + ui().splitTable(rows[0]) + '<h4 class="rx-t">Quel style tu joues</h4>' + ui().splitTable(rows[1]) +
       (rows[2].length > 1 ? '<h4 class="rx-t">Tes duels les plus joués</h4>' + ui().splitTable(rows[2]) : '') + '</div>';
   }
+  /** Analyse → MatchUp : dans quelles conditions tes paris passent, et lesquelles te coûtent. lies : les paris reliés au programme. */
+  function conditions(lies) {
+    var l = groupes({ bets: lies }, true, null, OU_MU), bon = choisir(l, 1, 3), mal = choisir(l, -1, 3);
+    if (!bon.length && !mal.length) return '';
+    function col(titre, ic, g, signe) {
+      return '<div><h4 class="rx-t">' + titre + '</h4>' + (g.length ? g.map(function (x) { return point(x, signe); }).join('') : '<div class="emptyline">Rien ne sort du lot pour l\'instant.</div>') + '</div>';
+    }
+    return '<div class="cols2 mu-s">' + col('Ce qui te réussit', 'trend', bon, 1) + col('Ce qui te coûte', 'trend-down', mal, -1) + '</div>';
+  }
   function html(state) {
     var x = lire(state, true);
     if (!x.assez) {
@@ -280,5 +297,5 @@
     });
   }
 
-  BK.Profil = { lire: lire, html: html, carte: carte, dessiner: dessiner, groupes: groupes, choisir: choisir, MIN: MIN };
+  BK.Profil = { lire: lire, html: html, carte: carte, conditions: conditions, dessiner: dessiner, groupes: groupes, choisir: choisir, MIN: MIN };
 })(window.BK = window.BK || {});

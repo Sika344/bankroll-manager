@@ -24,6 +24,7 @@ const { SITE } = sim;
 
 const T = 10000;
 const MOBILE = !!process.env.MOBILE;
+const APPUI = 70;   // durée d'un appui, en ms
 const CAPTURES = process.env.CAPTURES || '';
 const ECHECS = path.join(os.tmpdir(), 'bankroll-essais');
 const scenarios = [];
@@ -400,7 +401,7 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   await capture(page, '07-premium-programme', '#v-add .modes');
   const lus = monde.data.map(d => d.fichier);
   assert.ok(lus.includes('matches') && lus.includes('matches_wta'), 'programme ATP et WTA lus');
-  assert.ok(monde.data.every(d => d.jeton), 'lus avec le jeton du compte');
+  assert.ok(monde.data.every(d => d.jeton !== /^currentEditionSpeed/.test(d.fichier)), 'lus avec le jeton du compte (sauf la vitesse des courts, publique)');
   // Un pari depuis le programme, relié au match.
   await page.click('#v-add [data-act=pick][data-key="atp:A1"][data-side=A]');
   await page.fill('#bk-slip input[name=stake]', '25');
@@ -1894,6 +1895,7 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   await voir(page, 'Lecture MatchUp', '#v-ana');
   // Lecture MatchUp : un découpage à la fois, choisi par pastille.
   assert.equal(await page.locator('#v-ana .mu-t').count(), 1);
+  await page.click('#v-ana [data-act=mufam][data-f=lieu]');
   await page.click('#v-ana [data-act=mutab][data-tab=muSurface]');
   assert.equal(await texte(page, '#v-ana .mu-t'), 'Surface');
   assert.match(await texte(page, '#v-ana [data-z=mu]'), /Dur/);
@@ -2626,6 +2628,9 @@ require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, atten
 /* ── Saisie express : une phrase écrite ou dictée ───────────────────────── */
 require('./navigateur-express')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde });
 
+/* ── Option MatchUp : ce qu'un match du programme remplit tout seul ──────── */
+require('./navigateur-matchup')({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousOnglet, seConnecter, abonneProgramme, deborde });
+
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });
 
@@ -2636,6 +2641,8 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
   if (CAPTURES) fs.mkdirSync(CAPTURES, { recursive: true });
   fs.mkdirSync(ECHECS, { recursive: true });
   const browser = await chromium.launch();
+  const Loc = Object.getPrototypeOf((await (await browser.newContext()).newPage()).locator('body')), clicLoc = Loc.click;
+  Loc.click = function (x) { return clicLoc.call(this, Object.assign({ delay: APPUI }, x)); };
   const reglage = MOBILE ? Object.assign({}, devices['iPhone 13']) : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURES ? 2 : 1 };
   let ok = 0;
   const ko = [];
@@ -2646,6 +2653,8 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
       const c = await browser.newContext(Object.assign({}, reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: s.o.sw ? 'allow' : 'block' }));
       ouverts.push(c);
       await sim.brancher(c, monde);
+      // Les défilements doux, d'un coup : un essai clique plus vite qu'eux, une personne non.
+      await c.addInitScript(() => { const v = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (o) { return v.call(this, o && o.behavior ? Object.assign({}, o, { behavior: 'instant' }) : o); }; });
       const p = await c.newPage();
       p.on('pageerror', e => erreurs.push('erreur JS : ' + e.message));
       p.on('console', m => {
@@ -2653,6 +2662,9 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
         if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) erreurs.push('console : ' + m.text());
       });
       p.on('dialog', d => d.accept());
+      // Un appui dure, comme un vrai doigt : si la page se redessine dessous, le clic se perd, et l'essai le voit.
+      const clic = p.click;
+      p.click = (sel, x) => clic.call(p, sel, Object.assign({ delay: APPUI }, x));
       return p;
     };
     const page = await appareil(), ctx = page.context();

@@ -226,6 +226,7 @@
       '<div class="xp-m"><b>' + esc(titre) + '</b>' + (s.incertain && !ouvert ? ' <span class="badge b-amber">à vérifier</span>' : '') +
       (sous.length ? '<small>' + esc(sous.join(' · ')) + '</small>' : '') +
       (m ? '<small class="xp-r">' + ico('check') + (m.mu ? 'Relié au programme MatchUp' : 'Relié au programme') + '</small>' : '') +
+      (m && m.mu ? '<small>' + BK.Form.brefHTML(m.mu, ouvert ? null : BK.Stats.side({ mk: s.mk })) + '</small>' : '') +
       (s.corrige && s.corrige.length ? '<small class="xp-x">' + s.corrige.map(function (c) { return 'Compris « ' + esc(c.nom) + ' » pour « ' + esc(c.dit) + ' »'; }).join('<br>') + '</small>' : '') +
       (s.reste && s.reste.length ? '<small class="xp-x">Pas compris : « ' + esc(s.reste.join(' », « ')) + ' »</small>' : '') + '</div>' +
       (multi && x.d.selections[i] && x.d.selections[i].odds ? '<span class="mono xp-o">' + U.odds(x.d.selections[i].odds) + '</span>' : '') + '</div>';
@@ -269,20 +270,23 @@
     d.tags.forEach(function (t) { b(ico('flag') + esc(t)); });
     return ST && l.length ? '<div class="xp-e">' + l.join('') + '</div>' : '';
   }
-  function champHTML(k, titre, corps, vide) { return '<label class="f xp-c' + (vide ? ' vide' : '') + '" data-xp-c="' + k + '"><span>' + titre + '</span>' + corps + '</label>'; }
+  function champHTML(k, titre, corps) { return '<label class="f xp-c" data-xp-c="' + k + '"><span>' + titre + '</span>' + corps + '</label>'; }
+  /** Les champs sans leurs valeurs (posées par champs) : la grille reste en place, une liste ouverte ne se referme pas. */
   function champsHTML(x) {
-    var d = x.d, combi = d.selections.length > 1, c = coteDe(d), u = contexte().unite, manque = {};
-    x.trous.forEach(function (t) { manque[t.k] = 1; });
+    var d = x.d, combi = d.selections.length > 1;
     var livres = U.books(S.state.settings), choisi = d.bookmaker;
     if (choisi && livres.indexOf(choisi) === -1 && choisi !== 'Autre') livres = livres.concat([choisi]);
-    var h = '<div class="xp-g">' +
-      champHTML('cote', combi ? 'Cote totale' : 'Cote', '<input data-xp-f="cote" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="' + esc(x.rep.cote != null ? fr(x.rep.cote) : cote2(c)) + '" placeholder="1,85">', manque.cote) +
-      champHTML('mise', (d.isFreebet ? 'Freebet' : 'Mise') + ' (' + esc(U.money(0, cur(), 0).replace(/[\d\s,.\u00a0]/g, '')) + ')', '<input data-xp-f="mise" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="' + esc(fr(x.rep.mise != null ? x.rep.mise : d.stake)) + '" placeholder="10">', manque.mise) +
-      champHTML('livre', 'Site', '<select data-xp-f="livre"><option value="">Choisir…</option>' + livres.concat(['Autre']).map(function (b) { return BK.Form.opt(b, b, b === choisi); }).join('') + '</select>') +
-      (S.multi() ? champHTML('bk', 'Bankroll', '<select data-xp-f="bk">' + S.bankrolls().map(function (b) { return BK.Form.opt(b.id, b.nom, b.id === S.bkDe({ bk: d.bk != null ? d.bk : S.bkParDefaut() })); }).join('') + '</select>') : '') + '</div>';
+    return '<div class="xp-g">' +
+      champHTML('cote', combi ? 'Cote totale' : 'Cote', '<input data-xp-f="cote" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="1,85">') +
+      champHTML('mise', (d.isFreebet ? 'Freebet' : 'Mise') + ' (' + esc(U.money(0, cur(), 0).replace(/[\d\s,.\u00a0]/g, '')) + ')', '<input data-xp-f="mise" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="10">') +
+      champHTML('livre', 'Site', '<select data-xp-f="livre"><option value="">Choisir…</option>' + livres.concat(['Autre']).map(function (b) { return BK.Form.opt(b, b); }).join('') + '</select>') +
+      (S.multi() ? champHTML('bk', 'Bankroll', '<select data-xp-f="bk">' + S.bankrolls().map(function (b) { return BK.Form.opt(b.id, b.nom); }).join('') + '</select>') : '') + '</div>';
+  }
+  function misesHTML(x) {
+    var u = contexte().unite, h = '', manque = x.trous.some(function (t) { return t.k === 'mise'; });
     // La mise manque : une unité d'un geste. « 2 unités » dites sans unité réglée : on le dit.
-    if (manque.mise && u > 0) h += '<div class="mises">' + [0.5, 1, 2, 3].map(function (n) { return '<button type="button" class="chip-b" data-xp="mise" data-v="' + +(n * u).toFixed(2) + '" title="' + esc(U.money(n * u, cur())) + '">' + (n === 0.5 ? '½' : n) + '\u00a0u</button>'; }).join('') + '</div>';
-    else if (manque.mise && x.lu.unites) h += '<p class="warnline">Tu parles en unités, mais la tienne n\'est pas encore réglée. <button type="button" class="lnk" data-act="go" data-view="set">Dire ce que vaut 1 unité</button></p>';
+    if (manque && u > 0) h += '<div class="mises">' + [0.5, 1, 2, 3].map(function (n) { return '<button type="button" class="chip-b" data-xp="mise" data-v="' + +(n * u).toFixed(2) + '" title="' + esc(U.money(n * u, cur())) + '">' + (n === 0.5 ? '½' : n) + '\u00a0u</button>'; }).join('') + '</div>';
+    else if (manque && x.lu.unites) h += '<p class="warnline">Tu parles en unités, mais la tienne n\'est pas encore réglée. <button type="button" class="lnk" data-act="go" data-view="set">Dire ce que vaut 1 unité</button></p>';
     return h;
   }
   var NOMS = { sport: 'le sport', pari: 'ton pari', match: 'le match', qui: 'le nom de ton joueur', camp: 'ton choix', cote: 'la cote', mise: 'la mise' };
@@ -317,12 +321,28 @@
     if (n) { n.focus({ preventScroll: true }); try { if (p != null) n.setSelectionRange(p, p); } catch (_) { /* liste */ } }
   }
   function zone(el, n) { return el.querySelector('[data-xp-z="' + n + '"]'); }
+  /** Les champs du ticket et leurs valeurs ; celui qu'on tape garde son curseur. */
+  function champs(x) {
+    var z = zone(x.el, 'champs'), d = x.d, v = {
+      cote: x.rep.cote != null ? fr(x.rep.cote) : cote2(coteDe(d)), mise: fr(x.rep.mise != null ? x.rep.mise : d.stake),
+      livre: d.bookmaker || '', bk: S.multi() ? S.bkDe({ bk: d.bk != null ? d.bk : S.bkParDefaut() }) : ''
+    };
+    poser(z, champsHTML(x));
+    Object.keys(v).forEach(function (k) {
+      var c = z.querySelector('[data-xp-f="' + k + '"]');
+      if (!c || c.value === v[k]) return;
+      var p = c === document.activeElement && c.tagName === 'INPUT' ? c.selectionStart : null;
+      c.value = v[k];
+      if (p != null) c.setSelectionRange(p, p);
+    });
+    poser(zone(x.el, 'mises'), misesHTML(x));
+  }
   /** Le ticket : ses zones se mettent à jour, ses boutons restent en place (un doigt déjà posé n'est jamais perdu). */
   function ticket(x) {
     if (!x.el) {
       x.el = document.createElement('div');
       x.el.className = 'xp-t';
-      x.el.innerHTML = '<p class="xp-brut" data-xp-z="brut" hidden></p><div data-xp-z="lignes"></div><div class="xp-res" data-xp-z="resume"></div><div data-xp-z="champs"></div><div class="aid" data-xp-z="aide"></div><p class="xp-mqs" role="status" data-xp-z="pied"></p>' +
+      x.el.innerHTML = '<p class="xp-brut" data-xp-z="brut" hidden></p><div data-xp-z="lignes"></div><div class="xp-res" data-xp-z="resume"></div><div data-xp-z="champs"></div><div data-xp-z="mises"></div><div class="aid" data-xp-z="aide"></div><p class="xp-mqs" role="status" data-xp-z="pied"></p>' +
         '<div class="xp-f"><button type="button" class="btn btn-primary" data-xp="ok">' + ico('check') + '<span>Enregistrer</span></button><button type="button" class="btn btn-ghost" data-xp="modifier">' + ico('sliders') + '<span>Modifier</span></button></div>';
       x.el._x = x;
     }
@@ -331,7 +351,7 @@
     // Dans une liste, un pari complet tient en deux lignes ; « Ajuster » rouvre ses champs.
     x.el.classList.toggle('serre', E.l.length > 1 && !x.plus && !x.trous.length);
     poser(zone(x.el, 'lignes'), x.lu.lignes.map(function (s, i) { return ligneHTML(x, s, i); }).join('') + etiquettes(x));
-    poser(zone(x.el, 'champs'), champsHTML(x));
+    champs(x);
     suite(x);
     return x.el;
   }
@@ -375,6 +395,7 @@
       (Rec() ? '<button type="button" class="xp-b xp-mic" data-xp="mic" aria-label="Dicter ton pari" aria-pressed="false">' + ico('mic') + '</button>' : '') + '</div>' +
       '<p class="xp-etat" role="status" data-xp-z="etat" hidden></p><div class="xp-aide" data-xp-z="aide-page" hidden></div>' +
       '<div data-xp-z="tickets"></div><div data-xp-z="tout" hidden></div><div data-xp-z="forme" hidden></div><div data-xp-z="faits"></div></section>';
+    if (!E.root) guetter();
     E.root = hote.firstChild;
     E.root.addEventListener('click', clic);
     E.root.addEventListener('input', frappe);
@@ -398,7 +419,18 @@
   function redessiner() {
     if (prevu || !E.root) return;
     prevu = true;
-    requestAnimationFrame(function () { prevu = false; rendre(); });
+    requestAnimationFrame(function () { prevu = false; ensuite(rendre); });
+  }
+  /* Un appui en cours (souris enfoncée, doigt posé) : rien ne se redessine dessous avant le clic, sinon il perd sa cible.
+     Taper la cote puis toucher « 2 u », c'est aussi quitter le champ de la cote : l'appui d'abord, le dessin ensuite. */
+  var appui = null, retard = [];
+  function ensuite(fn) { if (appui) { if (retard.indexOf(fn) === -1) retard.push(fn); } else fn(); }
+  function relacher() { clearTimeout(appui); appui = null; rattraper(); }
+  function rattraper() { var l = retard; retard = []; l.forEach(function (fn) { fn(); }); }
+  function guetter() {
+    document.addEventListener('mousedown', function () { clearTimeout(appui); appui = setTimeout(relacher, 900); }, true);
+    // Le clic suit le relâchement, dans la même tâche : il passe avant.
+    document.addEventListener('mouseup', function () { if (appui) { clearTimeout(appui); appui = setTimeout(relacher, 0); } }, true);
   }
 
   function rendre() {
@@ -506,6 +538,8 @@
     var b = e.target.closest('[data-xp]');
     if (!b) return;
     var act = b.dataset.xp, x = xDe(b), i = b.dataset.i;
+    // Ce qu'on vient de taper compte avant le bouton touché.
+    rattraper();
     if (act === 'mic') { if (E.rec) arreter(); else dicter(); return; }
     if (act === 'aide') { E.aide = !E.aide; rendre(); return; }
     if (act === 'exemple') { ecrire(b.textContent); rendre(); champ().focus(); return; }
@@ -544,14 +578,17 @@
     x.rep[f] = t.value;
     preparer(x);
     x.cle = null;
-    zone(x.el, 'champs')._h = null;
     suite(x);
   }
   function change(e) {
-    var t = e.target, f = t.dataset.xpF, x = xDe(t), i = t.dataset.i, v = t.value.trim();
+    var t = e.target, f = t.dataset.xpF, x = xDe(t);
     if (!x || !f) return;
-    if (f === 'livre' || f === 'bk') { x.rep[f] = t.value; if (f === 'livre') E.livre = t.value; x.cle = null; rendre(); return; }
-    if (f === 'sport') { repondre(x, i, { sport: t.value || null }); return; }
+    if (t.tagName === 'INPUT' && e.type === 'change') { var v = t.value; ensuite(function () { changer(x, f, t.dataset.i, v); }); } else changer(x, f, t.dataset.i, t.value);
+  }
+  function changer(x, f, i, brut) {
+    var v = brut.trim();
+    if (f === 'livre' || f === 'bk') { x.rep[f] = brut; if (f === 'livre') E.livre = brut; x.cle = null; rendre(); return; }
+    if (f === 'sport') { repondre(x, i, { sport: brut || null }); return; }
     if (f === 'cote' || f === 'mise') { x.cle = null; redessiner(); return; }
     // Le match, l'adversaire, le pari : des mots de plus dans la phrase.
     var r = { dit: v, k: f, avant: null, ajout: null };

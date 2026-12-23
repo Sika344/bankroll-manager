@@ -209,6 +209,10 @@
         var p1 = BK.MU.refreshFromSlate(S.state.bets);
         if (p1.length) S.applyPatches(p1);
       }
+      if (BK.MU.sansVitesse(S.state.bets)) {
+        await BK.MU.vitesses();
+        S.applyPatches(BK.MU.completerVitesses(S.state.bets), true);
+      }
       if (!BK.Caps.autoSettle) return;      // résultats = fichiers Premium de MatchUp
       var r = await BK.Settle.run(S.state.bets);
       if (r.patches.length) {
@@ -386,6 +390,7 @@
         case 'anatab': UI.setAnaTab(b.dataset.tab); break;
         case 'anav': UI.setAnaVue(b.dataset.v); break;
         case 'mutab': UI.setMuTab(b.dataset.tab); break;
+        case 'mufam': UI.setMuFam(b.dataset.f); break;
         case 'cal': UI.calGo(b.dataset.ym); break;
         case 'export-json': download('bankroll-' + U.today() + '.json', JSON.stringify(S.exportData(), null, 2), 'application/json'); break;
         case 'export-csv': exportCSV(); break;

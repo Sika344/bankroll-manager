@@ -1095,13 +1095,14 @@
     return next;
   }
 
-  /** Lot de patches machine (règlement automatique, horaires, clôtures). */
-  function applyPatches(list) {
+  /** Lot de patches machine (règlement automatique, horaires, clôtures). tous : aussi les paris verrouillés
+   *  à la main, pour un relevé qui ne touche pas à leur résultat (vitesse du court). */
+  function applyPatches(list, tous) {
     if (!canWrite() || !list || !list.length) return 0;
     var byId = new Map(S.state.bets.map(function (b) { return [b.id, b]; })), out = [];
     list.forEach(function (x) {
       var prev = byId.get(x.id);
-      if (!prev || prev.manualLock) return;
+      if (!prev || prev.manualLock && !tous) return;
       out.push(normalizeBet(Object.assign({}, prev, x.patch, { id: prev.id, createdAt: prev.createdAt })));
     });
     putMany(out);

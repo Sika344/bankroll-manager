@@ -124,10 +124,14 @@ function programme(fichier) {
     return [
       { id: 'A1', pa: 'Lucas Martin', pb: 'Paolo Rossi', tournament: 'Paris Indoor', country: 'France', surface: 'Hard', indoor: true,
         level: 'ATP', tierCode: '250', round: 'Quarterfinals', commence: h(2), oa: 1.85, ob: 1.95, marketOa: 1.9, marketOb: 1.92,
-        rankA: 31, rankB: 44, prediction: { probA: 0.56, probB: 0.44, marketProbA: 0.51, marketProbB: 0.49, signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.05, eloProbA: 0.55 } },
+        rankA: 31, rankB: 44, prediction: { probA: 0.56, probB: 0.44, marketProbA: 0.51, marketProbB: 0.49, signal: 'MODERATE_VALUE', valueSide: 'A', valueEdge: 0.05, eloProbA: 0.55 },
+        altitude: 35, detailA: { elo: 1840, eloSurf: 1902.4, form: 0.74, arch: 'Big Server' }, detailB: { elo: 1835, eloSurf: 1815.6, form: 0.61, arch: 'Counter Puncher Offensif' },
+        idxA: { srv: 82, ret: 40 }, idxB: { srv: 47, ret: 66 }, h2hDetail: { matches: 3, winsA: 2, winsB: 1 } },
       { id: 'A2', pa: 'Jonas Berg', pb: 'Tomas Novak', tournament: 'Challenger Lyon', country: 'France', surface: 'Clay', indoor: false,
         level: 'CH', tierCode: 'C', round: 'Semi-finals', commence: h(5), oa: 1.6, ob: 2.3, rankA: 120, rankB: 151,
-        prediction: { probA: 0.6, probB: 0.4, marketProbA: 0.6, marketProbB: 0.4 } },
+        prediction: { probA: 0.6, probB: 0.4, marketProbA: 0.6, marketProbB: 0.4 },
+        altitude: 1230, detailA: { elo: 1610, eloSurf: 1655, form: 0.66, arch: 'Pur Terrien' }, detailB: { elo: 1580, eloSurf: 1490, form: 0.63, arch: 'Big Server' },
+        idxA: { srv: 31 }, idxB: { srv: 77 }, h2hDetail: null },
       // Commencé il y a 3 h ; et une finale d'il y a deux jours, restée au programme sans résultat.
       { id: 'A3', pa: 'Hugo Blanc', pb: 'Ivan Petrov', tournament: 'Challenger Lyon', country: 'France', surface: 'Clay', indoor: false,
         level: 'CH', tierCode: 'C', round: 'Semi-finals', commence: h(-3), oa: 1.5, ob: 2.5 },
@@ -141,6 +145,12 @@ function programme(fichier) {
         catTier: 'WTA', round: 'R16', commence: h(3), oa: 1.7, ob: 2.1, prediction: { probA: 0.58, probB: 0.42 } }
     ];
   }
+  // Vitesse des courts (fichier public) : un tournoi n'y entre qu'une fois mesuré ; « Challenger Lyon » ne l'est pas encore.
+  if (fichier === 'currentEditionSpeed') {
+    return { 'Paris Indoor': { speedIndex: 70, speedIndexUnified: 72, matches: 41, circuit: 'ATP' }, 'La Paz': { speedIndex: 59, speedIndexUnified: 59, matches: 79, circuit: 'CH' },
+      'La Paz 2': { speedIndex: 45, speedIndexUnified: 45, matches: 54, circuit: 'CH' } };
+  }
+  if (fichier === 'currentEditionSpeed_wta') return {};
   return [];
 }
 

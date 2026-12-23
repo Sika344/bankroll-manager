@@ -46,7 +46,7 @@
   var RES = { won: ['check', 'pos', 'Gagné'], lost: ['x', 'neg', 'Perdu'], void: ['undo', 'dim', 'Remboursé'], pending: ['clock', 'dim', 'En attente'] };
   function lignes(b) {
     var l = b.selections || [];
-    if (l.length < 2) return l[0] ? '<div class="leg-ctx">' + contexte(l[0], b) + '</div>' : '';
+    if (l.length < 2) return l[0] ? '<div class="leg-ctx">' + contexte(l[0], b) + '</div>' + BK.Form.ficheMu(l[0]) : '';
     return '<div class="fp-l">' + l.map(function (s) {
       var r = RES[s.result] || RES.pending;
       return '<div><span class="' + r[1] + '" title="' + r[2] + '">' + ico(r[0]) + '</span><div><b>' + esc(s.pick || s.event || 'Ligne') + '</b><span>' + esc([s.event !== s.pick ? s.event : '', s.market, s.comp].filter(Boolean).join(' · ')) + '</span></div><span class="mono">' + (U.num(s.odds) ? U.odds(s.odds) : '') + '</span></div>';

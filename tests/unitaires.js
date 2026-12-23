@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -2229,6 +2229,118 @@ essai('analyse : les écritures d\'un même nom ne font qu\'une ligne (« PSG »
   const psg = ST.favAxe(S.state, 'Football', 'who', 'n').rows.find(r => r.key === 'PSG');
   assert.equal(S.state.bets.filter(ST.favFiltre(S.state, 'Football', 'who', psg.k)).length, 4);
   assert.deepEqual(brut(ST.parNom(S.state.bets).filter(g => g.l.length > 1).map(g => [g.nom, g.sport, g.l.length])).sort(), [['Jannik Sinner', 'Tennis', 4], ['PSG', 'Football', 4]]);
+});
+
+/* ── MatchUp : relevés du match gardés avec le pari ───────────────────────── */
+/** Une carte du programme, telle que MatchUp l'envoie à un compte Premium. */
+const carteMu = o => Object.assign({ id: 'M1', pa: 'Lucas Martin', pb: 'Paolo Rossi', tournament: 'La Paz 2 (Bolivia) - Qualification', country: 'Bolivia', surface: 'Clay', indoor: false,
+  level: 'CH', tierCode: 'C', round: 'Q1', commence: '2026-12-23T15:00:00.000Z', oa: 1.85, ob: 1.95, altitude: 3232, prediction: { probA: 0.55, probB: 0.45, eloA: 1500, eloB: 1520, eloProbA: 0.47 },
+  detailA: { elo: 1512.8, eloSurf: 1534.8, form: 0.69 }, detailB: { elo: 1601.2, form: 0.73 }, idxA: { srv: 29 }, idxB: { srv: 25 }, h2hDetail: { matches: 5, winsA: 0, winsB: 5 } }, o);
+const RELEVES = ['alt', 'speed', 'elo', 'form', 'srv', 'h2h'];
+
+essai('MatchUp : ce que la carte mesure part avec le pari (altitude, Elo de la surface, forme, service, face-à-face), rien d\'inventé', () => {
+  const { BK } = site(), photo = o => brut(BK.MU.snapshot(BK.MU.normalize(carteMu(o), 'atp'))), six = o => { const m = photo(o); return RELEVES.map(k => m[k]); };
+  assert.deepEqual(six(), [3232, null, [1535, 1601], [0.69, 0.73], [29, 25], [0, 5]]);
+  assert.deepEqual(photo({ h2hDetail: null }).h2h, [0, 0], 'aucun match entre eux : première rencontre');
+  // Un joueur que MatchUp connaît mal : son côté reste vide.
+  assert.deepEqual(six({ detailB: {}, idxB: null, prediction: {}, altitude: null, h2hDetail: null }), [null, null, [1535, null], [0.69, null], [29, null], [0, 0]]);
+  // Carte réduite (compte sans Premium) : aucun de ces champs n'arrive, rien n'est écrit.
+  const nu = { premium_locked: true, altitude: undefined, prediction: undefined, detailA: undefined, detailB: undefined, idxA: undefined, idxB: undefined, h2hDetail: undefined };
+  assert.deepEqual(six(nu), [null, null, null, null, null, null]);
+  assert.equal(photo(nu).full, false);
+});
+
+essai('MatchUp : vitesse du court — le bon tournoi et lui seul, jamais une mesure trop faible, les paliers de MatchUp ; fichier public lu une fois', async () => {
+  const atp = { 'La Paz': { speedIndex: 59, speedIndexUnified: 59 }, 'La Paz 2': { speedIndex: 45, speedIndexUnified: 45 }, 'Trnava 2': { speedIndexUnified: 77 }, 'Rolex Paris Masters': { speedIndex: 70, speedIndexUnified: 62.4 },
+    Vienne: { speedIndex: 3 }, 'Next Gen ATP Finals - Reggio Calabria': { speedIndex: 78 }, Hersonissos: { speedIndex: 0, speedIndexUnified: 5 } };
+  const { BK, envois } = site((m, c, url) => ({ status: 200, data: /_wta/.test(url) ? { Linz: { speedIndex: 55 } } : atp })), v = (nom, src) => BK.MU.vitesse(nom, src || 'atp');
+  assert.equal(v('La Paz 2'), null, 'rien de lu, rien de dit');
+  await Promise.all([BK.MU.vitesses(), BK.MU.vitesses()]);
+  await BK.MU.vitesses();
+  assert.equal(envois.length, 2);
+  assert.ok(envois.every(e => !e.jeton), 'fichiers publics : aucun jeton n\'est envoyé');
+  assert.deepEqual(['La Paz 2 (Bolivia) - Qualification', 'La Paz (Bolivia)', 'La Paz 3', 'Trnava', 'ATP Rolex Paris Masters 1000', 'Vienne', 'Reggio Calabria', 'Hersonissos', 'Hersonissos 2', 'Linz', ''].map(x => v(x)),
+    [45, 59, null, null, 62, null, 78, 5, null, null, null]);
+  assert.deepEqual([v('WTA Linz', 'wta'), v('La Paz', 'wta')], [55, null]);
+  assert.deepEqual([100, 75, 74, 60, 59, 40, 39, 20, 19, 0, null].map(BK.MU.vitesseNom), ['très rapide', 'très rapide', 'rapide', 'rapide', 'moyen', 'moyen', 'lent', 'lent', 'très lent', 'très lent', '']);
+  // MatchUp injoignable : la vitesse reste inconnue, sans erreur.
+  const k = site(() => ({ status: 503, data: {} }));
+  await k.BK.MU.vitesses();
+  assert.equal(k.BK.MU.vitesse('La Paz', 'atp'), null);
+});
+
+essai('MatchUp : ce qui manquait au pari se complète (le court pendant trois semaines, les joueurs avant le match), ce qui est relevé ne bouge plus', async () => {
+  const { BK } = site((m, c, url) => ({ status: 200, data: /_wta/.test(url) ? {} : { 'La Paz 2': { speedIndexUnified: 45 } } })), S = BK.Store, MU = BK.MU, U = BK.U, auj = U.today();
+  await S.boot(null);
+  const photo = o => Object.assign(brut(MU.snapshot(MU.normalize(carteMu(), 'atp'))), { day: auj }, o);
+  const ajoute = (mu, o) => S.addBet(Object.assign({ stake: 10, bookmaker: 'Winamax', selections: [{ odds: 1.85, mk: { type: 'winner', side: 'A' }, mu }] }, o)).id;
+  const lu = id => S.state.bets.find(b => b.id === id), vit = id => lu(id).selections[0].mu.speed;
+  const l = [ajoute(photo()), ajoute(photo({ day: U.addDays(auj, -21) }), { status: 'won', manualLock: true }), ajoute(photo({ day: U.addDays(auj, -22) })), ajoute(photo({ speed: 51 })), ajoute(photo({ full: false })), ajoute(photo({ tournament: 'Lyon' }))];
+  assert.ok(MU.sansVitesse(S.state.bets));
+  assert.equal(MU.completerVitesses(S.state.bets).length, 0, 'rien de lu encore');
+  await MU.vitesses();
+  assert.equal(S.applyPatches(MU.completerVitesses(S.state.bets), true), 2);
+  assert.deepEqual(l.map(vit), [45, 45, null, 51, null, null]);
+  assert.deepEqual([lu(l[1]).status, lu(l[1]).manualLock, brut(lu(l[1]).selections[0].mu.elo)], ['won', true, [1535, 1601]]);
+  assert.equal(MU.completerVitesses(S.state.bets).length, 0, 'une fois posée, elle ne change plus');
+  assert.equal(S.applyPatches([{ id: l[1], patch: { status: 'lost' } }]), 0, 'un pari réglé à la main reste réglé à la main');
+  // Pari d'avant ces relevés, match au programme : tout se complète avant le coup d'envoi, seulement le lieu après.
+  const vieux = o => { const m = photo(o); RELEVES.forEach(k => { if (!(o && k in o)) delete m[k]; }); return m; }, H = 3600e3;
+  const refait = (mu, start) => { MU.state.cards = [Object.assign(MU.normalize(carteMu(), 'atp'), { start, speed: 45 })];
+    const p = MU.refreshFromSlate([{ id: 'x', status: 'pending', selections: [{ result: 'pending', mu }] }])[0]; return p ? RELEVES.map(k => brut({ v: p.patch.selections[0].mu[k] }).v) : null; };
+  assert.deepEqual(refait(vieux(), Date.now() + H), [3232, 45, [1535, 1601], [0.69, 0.73], [29, 25], [0, 5]]);
+  assert.deepEqual(refait(vieux({ elo: [1, 2] }), Date.now() + H)[2], [1, 2], 'déjà relevé au moment du pari : il reste');
+  assert.deepEqual(refait(vieux(), Date.now() - H), [3232, 45, undefined, undefined, undefined, undefined]);
+});
+
+essai('MatchUp : tes paris par vitesse, altitude, écart d\'Elo, forme, service et face-à-face, vus de ton joueur', () => {
+  const { BK } = site(), ST = BK.Stats, A = { type: 'winner', side: 'A' }, B = { type: 'winner', side: 'B' }, T = { type: 'games_ou', ou: 'over', line: 22.5 };
+  const pari = (mu, mk, i) => ({ id: 'b' + (i || 0), status: 'won', stake: 10, totalOdds: 2, betType: 'simple', eventDate: '2026-12-01', selections: [{ odds: 2, result: 'won', sport: 'Tennis', mk: mk || A, mu: Object.assign({ pa: 'A', pb: 'B', full: true }, mu) }] });
+  const g = (dim, mu, mk) => ST.cles(pari(mu, mk), dim).join();
+  assert.deepEqual([75, 60, 40, 20, 0, null].map(speed => g('muSpeed', { speed })), ['Court très rapide', 'Court rapide', 'Court moyen', 'Court lent', 'Court très lent', 'Vitesse inconnue']);
+  assert.deepEqual([0, 499, 500, 1000, 2000, null].map(alt => g('muAlt', { alt }).replace(/ \(.*/, '')), ['En plaine', 'En plaine', 'Altitude modérée', 'Haute altitude', 'Très haute altitude', 'Altitude inconnue']);
+  const elo = (a, b, mk) => g('muElo', { elo: [a, b] }, mk).replace(/ \(.*/, '');
+  assert.deepEqual([elo(1700, 1550), elo(1700, 1551), elo(1600, 1550), elo(1600, 1551), elo(1550, 1600), elo(1550, 1700), elo(1700, 1550, B), elo(1600, null)],
+    ['Elo très supérieur', 'Elo supérieur', 'Elo supérieur', 'Elo proches', 'Elo inférieur', 'Elo très inférieur', 'Elo très inférieur', 'Elo inconnu']);
+  assert.deepEqual([[0.74, 0.67], [0.73, 0.67], [0.67, 0.74]].map(form => g('muForm', { form })), ['Ton joueur plus en forme', 'Formes proches', 'L\'adversaire plus en forme']);
+  assert.deepEqual([[60, 50], [59, 50], [50, 60]].map(srv => g('muServe', { srv }, B)), ['L\'adversaire sert mieux', 'Services proches', 'Ton joueur sert mieux']);
+  assert.deepEqual([[2, 1], [1, 1], [0, 0], null].map(h2h => g('muH2H', { h2h }, B)), ['L\'adversaire mène les face-à-face', 'Face-à-face à égalité', 'Première rencontre', 'Face-à-face inconnu']);
+  // Un total n'a pas de « ton joueur » ; le court, lui, compte.
+  const plein = { speed: 45, alt: 35, elo: [1700, 1500], form: [0.7, 0.5], srv: [60, 40], h2h: [2, 1] };
+  assert.deepEqual(['muElo', 'muForm', 'muServe', 'muH2H'].map(d => g(d, plein, T)), Array(4).fill('Marché sans côté (totaux…)'));
+  assert.equal(g('muSpeed', plein, T), 'Court moyen');
+  // Pari d'avant ces relevés, carte réduite, combiné : dit à part, jamais mêlé aux autres.
+  const six = ['muSpeed', 'muAlt', 'muElo', 'muForm', 'muServe', 'muH2H'];
+  assert.deepEqual(six.map(d => g(d, {})), Array(6).fill(ST.NON_RELEVE));
+  assert.deepEqual(six.map(d => g(d, Object.assign({}, plein, { full: false }))), Array(6).fill(ST.NON_VISIBLE));
+  const combi = pari(plein); combi.selections.push(combi.selections[0]);
+  assert.deepEqual(six.map(d => ST.cles(combi, d).join()), Array(6).fill('Combinés'));
+  // Dans l'ordre naturel, l'inconnu en dernier.
+  const l = [null, 80, 10, 65, 45].map((speed, i) => pari({ speed }, A, i));
+  assert.deepEqual(brut(ST.split({ bets: l }, 'muSpeed').map(r => r.key)), ['Court très lent', 'Court moyen', 'Court rapide', 'Court très rapide', 'Vitesse inconnue']);
+});
+
+essai('MatchUp : points forts et faibles tirés de ces relevés ; ni la carte à partager ni le PDF n\'en disent un mot', async () => {
+  const { BK } = site(), S = BK.Store, P = BK.Profil;
+  await S.boot(null);
+  BK.UI = { title: b => b.selections[0].pick };
+  // 40 paris : 14 sur court rapide qui passent, 14 sur court lent qui coincent, 12 d'avant ces relevés.
+  const paris = Array.from({ length: 40 }, (_, i) => {
+    const f = i < 14 ? 'vite' : i < 28 ? 'lent' : 'vieux', won = f === 'vite' ? i % 4 !== 0 : f === 'lent' ? i % 4 === 0 : i % 2 === 0;
+    const mu = Object.assign({ id: 'm' + i, src: 'atp', pa: 'Joueur ' + i, pb: 'Autre ' + i, full: true, tournament: 'Lyon', surface: 'Hard' }, f === 'vieux' ? {} : { speed: f === 'vite' ? 80 : 25, alt: 170, elo: [1700, 1690], form: [0.6, 0.6], srv: [50, 50], h2h: [0, 0] });
+    return { id: 'p' + i, status: won ? 'won' : 'lost', stake: 10, totalOdds: 2, betType: 'simple', betDate: '2026-11-0' + (1 + i % 9), eventDate: '2026-11-0' + (1 + i % 9), bookmaker: 'Winamax', bankrollBefore: 1000,
+      selections: [{ odds: 2, result: won ? 'won' : 'lost', sport: 'Tennis', comp: 'Lyon', event: 'Joueur ' + i + ' - Autre ' + i, pick: 'Joueur ' + i, market: 'Vainqueur du match', mk: { type: 'winner', side: 'A' }, mu }] };
+  });
+  const etat = Object.assign({}, S.state, { bets: paris }), avec = P.groupes(etat, true), sans = P.groupes(etat, false);
+  const vit = avec.filter(g => g.dim === 'muSpeed');
+  assert.deepEqual(brut(vit.map(g => [g.nom, g.n, g.yield > 0])).sort(), [['Court lent', 14, false], ['Court très rapide', 14, true]]);
+  assert.ok(!avec.some(g => /inconnu|relevé|Analyse non visible/i.test(g.nom)), 'un relevé qui manque n\'est pas un point fort');
+  assert.ok(!avec.some(g => g.dim === 'muAlt' || g.dim === 'muElo'), 'tous dans le même groupe : rien à en dire');
+  assert.ok(!sans.some(g => /^mu/.test(g.dim)));
+  // Le bilan en PDF de ces mêmes paris : pas un mot des relevés.
+  const pdf = Buffer.from(BK.Rapport.pdf(etat, '', { euros: true }).octets()).toString('latin1');
+  assert.ok(pdf.includes('Joueur '), 'les paris y sont');
+  for (const mot of ['Court', 'Elo', 'Altitude', 'Forme', 'Service', 'Face-', 'contre']) assert.ok(!new RegExp('\\(' + mot).test(pdf), mot);
 });
 
 (async () => {
