@@ -216,9 +216,10 @@
   var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch', 'muOpp', 'muDuel', 'muSpeed', 'muAlt', 'muElo', 'muForm', 'muServe', 'muH2H'];
   var ROUND_ORDER = ['Qualifications', 'Poules', 'Premiers tours', 'Quarts', 'Demies', 'Finale', 'Tour inconnu'];
 
-  /** Relevé absent : pas encore gardé quand le pari a été pris, ou perdu parce que le match était déjà joué quand
-   *  le pari a été noté (mu.passe, js/passes.js). « Sans value » ou « forme inconnue » serait faux. */
-  function absent(mu, v, inconnu) { return v === undefined || mu.passe ? NON_RELEVE : inconnu; }
+  /** Relevé absent : pas encore gardé quand le pari a été pris, perdu parce que le match était déjà joué quand le
+   *  pari a été noté (mu.passe, js/passes.js), ou match retrouvé plus tard (mu.tard, js/liens.js). « Sans value »
+   *  ou « forme inconnue » serait faux. */
+  function absent(mu, v, inconnu) { return v === undefined || mu.passe || mu.tard ? NON_RELEVE : inconnu; }
   /** Écart d'un relevé (Elo, forme…) entre ton joueur et l'autre, rangé : [mieux, égal, moins bien] selon le seuil. */
   function ecartMu(sel, k, seuil, noms, inconnu) {
     var mu = sel.mu, s = side(sel);

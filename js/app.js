@@ -198,13 +198,33 @@
     if (revues) UI.toast(revues + ' pari' + (revues > 1 ? 's' : '') + ' à vérifier (prolongation possible, marché libre…)', 'warn');
   }
 
-  async function autoSettle(force) {
+  /** Un pari vient d'être noté sans son match : cherché tout de suite, pas au prochain passage. */
+  function retrouver(raison) {
+    var r = BK.Liens.reste(S.state.bets);
+    if (!r.mu && !r.prog) return;
+    clearTimeout(app.lien);
+    app.lien = setTimeout(function () { autoSettle(true, raison === 'add'); }, 500);
+  }
+  /** Un pari noté à l'instant vient de trouver son match à venir : il n'y a plus rien à faire. (Match déjà joué : c'est le règlement qui le dit.) */
+  function annoncerLiens(ids) {
+    var t = Date.now(), n = S.state.bets.filter(function (b) {
+      return ids.indexOf(b.id) !== -1 && b.selections.every(function (s) {
+        return s.mu ? BK.Caps.autoSettle && BK.Markets.valid(s.mk) && s.mu.start > t : !!s.ev && s.ev.start > t && BK.Prog.regleSeul(s);
+      });
+    }).length;
+    if (n) UI.toast('Match trouvé au programme : ' + (n > 1 ? n + ' paris se règleront tout seuls ✓' : 'ce pari se règlera tout seul ✓'), 'ok');
+  }
+
+  /** dire : un pari vient d'être noté, on annonce si son match est trouvé. */
+  async function autoSettle(force, dire) {
     var prog = !!(BK.Prog && BK.Prog.ok());
     // Programme tous sports : abonnés et Premium. Programme et résultats
     // MatchUp : Premium seulement. Rien à lire pour les autres.
     if ((!BK.Caps.mu && !prog) || !S.canWrite()) return;
     if (!force && Date.now() - app.lastSettle < 4 * 60e3) return;
     app.lastSettle = Date.now();
+    // Paris notés sans leur match : retrouvé, la suite les règle (js/liens.js).
+    try { var lies = await BK.Liens.passer(); if (dire) annoncerLiens(lies); } catch (e) { console.warn('[bk] match retrouvé', e); }
     if (prog) {
       try { await passeProgramme(); } catch (e) { console.warn('[bk] programme tous sports', e); }
     }
@@ -225,7 +245,7 @@
         S.applyPatches(BK.Passes.completer(S.state.bets), true);
       }
       if (!BK.Caps.autoSettle) return;      // résultats = fichiers Premium de MatchUp
-      var r = await BK.Settle.run(S.state.bets);
+      var r = await BK.Settle.run(function () { return S.state.bets; });
       if (r.patches.length) {
         S.applyPatches(r.patches);
         var regles = r.patches.filter(function (p) { return p.patch.status; }).length;
@@ -646,6 +666,7 @@
       U.apresAppui(BK.Fiche.maj);
       majCaps();
       renderAll();
+      if (/^(?:add|update|import|merge|copy)$/.test(reason)) retrouver(reason);
     });
     // Retour de la page de paiement Stripe : lu tout de suite, traité une
     // fois le compte branché (apresRetour).

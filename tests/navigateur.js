@@ -341,7 +341,7 @@ scenario('abonnement : inscription, paiement Stripe, retour, activation, paris d
   assert.equal(monde.profilsEcrits[0].is_premium, false);
   assert.equal(monde.profilsEcrits[0].subscription_status, 'free');
   assert.equal(monde.checkouts.length, 1);
-  assert.equal(monde.checkouts[0].cgv, '2026-12-22');
+  assert.equal(monde.checkouts[0].cgv, '2026-12-23');
   assert.equal(monde.checkouts[0].formule, 'annuel', 'formule annuelle cochée par défaut');
   assert.equal(monde.checkouts[0].formuleVendue, 'annuel');
   assert.equal(monde.checkouts[0].acces_immediat, true);
@@ -867,8 +867,8 @@ scenario('programme tous sports : ligne libre reliée au programme ; ancien serv
   await attendre(page, () => BK.Store.state.bets.length === 1, null, 'pari enregistré');
   const b = await page.evaluate(() => BK.Store.state.bets[0]);
   assert.deepEqual([b.source, b.selections[0].ev.id, b.selections[0].mk, b.selections[0].odds], ['prog', 'oa:l1-ol-losc', { type: 'res', side: 'A' }, 2.35]);
-  // Depuis « Modifier » : le choix du match s'ouvre par-dessus, la saisie en cours reste ; renoncer ne perd rien.
-  await page.evaluate(() => { const y = BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', selections: [{ sport: 'Football', event: 'Arsenal - Chelsea', market: 'Résultat (1N2)', pick: 'Arsenal', odds: 1.9, mk: { type: 'res', side: 'A' } }] }); window.__id = y.id; });
+  // Depuis « Modifier » : le choix du match s'ouvre par-dessus, la saisie en cours reste ; renoncer ne perd rien. (Mauvais jour : le site ne le relie pas tout seul.)
+  await page.evaluate(() => { const y = BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', eventDate: BK.U.addDays(BK.U.today(), 9), selections: [{ sport: 'Football', event: 'Arsenal - Chelsea', market: 'Résultat (1N2)', pick: 'Arsenal', odds: 1.9, mk: { type: 'res', side: 'A' } }] }); window.__id = y.id; });
   await onglet(page, 'hist');
   await page.locator('#v-hist .bet-c, #v-hist .hrow, #v-hist [data-act=edit]').first().waitFor({ timeout: T });
   await page.evaluate(() => document.querySelector('#v-hist [data-act=edit][data-id="' + window.__id + '"]').click());
@@ -1595,8 +1595,8 @@ scenario('plusieurs paris à la suite : chacun avec son match, sa mise et son bo
   };
   await main('Football', 'Lens - Lille', '10', 'Betclic', 4);
   await main(null, 'Nice - Lyon', '25', 'Winamax', 5);
-  await main('Hockey', 'Rangers - Bruins', '40', 'PMU', 6);
-  assert.deepEqual((await paris()).slice(3), [['Lens - Lille', 'Lens', 10, 'Betclic'], ['Nice - Lyon', 'Nice', 25, 'Winamax'], ['Rangers - Bruins', 'Rangers', 40, 'PMU']]);
+  await main('Hockey', 'Oilers - Flames', '40', 'PMU', 6);     // aucun des trois n'est au programme : ils restent comme ils sont écrits
+  assert.deepEqual((await paris()).slice(3), [['Lens - Lille', 'Lens', 10, 'Betclic'], ['Nice - Lyon', 'Nice', 25, 'Winamax'], ['Oilers - Flames', 'Oilers', 40, 'PMU']]);
   assert.doesNotMatch(await texte(page, '#bk-toasts'), /Ajoute au moins une ligne|Indique ta mise/, 'aucun message d\'erreur');
   // Deux paris modifiés à la suite : chacun garde le sien.
   await onglet(page, 'dash');
@@ -1613,7 +1613,7 @@ scenario('plusieurs paris à la suite : chacun avec son match, sa mise et son bo
   await modifier(ids[4], '27');
   assert.deepEqual(await paris(), [
     ['Paris SG - Marseille', 'Paris SG', 20, 'Winamax'], ['Jannik Sinner - Carlos Alcaraz', 'Jannik Sinner', 35, 'Betclic'], ['Paris SG - Marseille', 'Marseille', 5, 'Unibet'],
-    ['Lens - Lille', 'Lens', 10, 'Betclic'], ['Nice - Lyon', 'Nice', 27, 'Winamax'], ['Rangers - Bruins', 'Rangers', 41, 'PMU']]);
+    ['Lens - Lille', 'Lens', 10, 'Betclic'], ['Nice - Lyon', 'Nice', 27, 'Winamax'], ['Oilers - Flames', 'Oilers', 41, 'PMU']]);
   // Un dépôt commencé, abandonné, puis refait : noté une seule fois.
   for (const fin of ['abandon', 'noté']) {
     await page.evaluate(() => BK.Soldes.ouvrir());
@@ -2719,6 +2719,9 @@ require('./navigateur-matchup')({ scenario, sim, assert, T, ouvrir, attendre, vo
 
 /* ── Matchs déjà joués : un pari oublié, relié et réglé tout de suite ────── */
 require('./navigateur-passes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde });
+
+/* ── Match retrouvé plus tard : un pari écrit à la main, relié puis réglé ── */
+require('./navigateur-liens')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde });
 
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });

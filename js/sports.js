@@ -155,16 +155,25 @@
   function individuel(name) { var k = kind(name); return k === 'tennis' || k === 'duel' || ['Fléchettes', 'Snooker', 'Tennis de table', 'Badminton', 'Golf', 'F1', 'Cyclisme'].indexOf(name) !== -1; }
   function unit(name, n) { var u = def(name)[3]; return Math.abs(n) >= 2 ? u[1] : u[0]; }
 
+  /** « PSG-OM », « Saint-Étienne-Lyon » : coupé au seul trait d'union qui n'est pas dans un nom. */
+  function serre(s) {
+    function entier(t) { return t.indexOf('-') === -1 || !!(BK.Noms && BK.Noms.compose(t)); }
+    var l = [];
+    if (entier(s)) return null;
+    for (var i = s.indexOf('-'); i !== -1; i = s.indexOf('-', i + 1)) {
+      if (s.slice(0, i).trim() && s.slice(i + 1).trim() && entier(s.slice(0, i)) && entier(s.slice(i + 1))) l.push([s, s.slice(0, i), s.slice(i + 1)]);
+    }
+    return l.length === 1 ? l[0] : null;
+  }
   /**
    * Les deux camps d'un événement saisi (« PSG - OM », « Lakers vs Celtics »,
-   * « Jones contre Aspinall »). Trait d'union seul (« PSG-OM ») accepté s'il
-   * n'y en a qu'un. null si on ne sait pas couper.
+   * « Jones contre Aspinall »). Trait d'union seul (« PSG-OM ») accepté, sauf
+   * dans un nom (« Paris Saint-Germain »). null si on ne sait pas couper.
    */
   function sides(event) {
     var s = String(event || '').replace(/\s+/g, ' ').trim();
     if (!s) return null;
-    var m = s.match(/^(.+?)\s+(?:-|–|—|vs\.?|v\.?|contre|@)\s+(.+)$/i);
-    if (!m && (s.match(/-/g) || []).length === 1) m = s.match(/^(.+?)-(.+)$/);
+    var m = s.match(/^(.+?)\s+(?:-|–|—|vs\.?|v\.?|contre|@)\s+(.+)$/i) || serre(s);
     if (!m) return null;
     var a = m[1].trim(), b = m[2].trim();
     return a && b && a.toLowerCase() !== b.toLowerCase() ? [a, b] : null;

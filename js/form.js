@@ -130,7 +130,7 @@
     function camp(nom, c) { return '<th scope="col">' + esc(short(nom)) + (cote === c ? '<small>ton joueur</small>' : '') + '</th>'; }
     return '<div class="mx"><div class="mx-l">' + lieu.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>' +
       '<table><thead><tr>' + camp(mu.pa, 'A') + '<td></td>' + camp(mu.pb, 'B') + '</tr></thead><tbody>' + corps + '</tbody></table>' +
-      (mu.passe ? '<p class="mx-p">Match noté après coup : l\'Elo est recalculé à la date du match, à quelques points près. La forme du jour et la value ne sont plus connues.</p>' : '') + '</div>';
+      (mu.passe ? '<p class="mx-p">Match ' + (mu.tard ? 'retrouvé' : 'noté') + ' après coup : l\'Elo est recalculé à la date du match, à quelques points près. La forme du jour et la value ne sont plus connues.</p>' : '') + '</div>';
   }
   var mxOuvert = false;   // « Le match en chiffres » : ouvert une fois, il le reste pour les tickets suivants
   function mxHTML(sel) {

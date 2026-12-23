@@ -168,6 +168,28 @@
     return PUBLICS;
   }
 
+  var CONNUS = null;
+  /** Les noms publics qui s'écrivent exactement ainsi : nom, surnom, ou nom de famille d'un joueur. */
+  function connus(t) {
+    if (!CONNUS) {
+      CONNUS = Object.create(null);
+      publics().forEach(function (q) {
+        var n = U.normName(q.nom), l = [n].concat(q.alias.map(U.normName));
+        if (q.genre === 'joueur' || individuel(q.sport)) l.push(n.split(' ').slice(1).join(' '));
+        l.forEach(function (k) { if (k) (CONNUS[k] || (CONNUS[k] = [])).push(q); });
+      });
+    }
+    return CONNUS[U.normName(t)] || [];
+  }
+  /** Un trait d'union dans un nom (« Saint-Étienne », « Auger-Aliassime », « Paris-SG »), et pas entre deux camps (« PSG-OM », « Inter-Milan ») ? */
+  function compose(t) {
+    var p = String(t).split('-');
+    if (p.length === 2 && /(?:^| )(?:saint|sainte|st|ste|al|el)$/.test(U.normName(p[0]))) return true;
+    if (!connus(t).length) return false;
+    // « Inter-Milan », « Lazio-Rome » : chaque moitié est aussi un club, c'est le derby.
+    return p.length > 2 || !connus(p[0]).some(function (a) { return connus(p[1]).some(function (b) { return a !== b && a.sport === b.sport; }); });
+  }
+
   /**
    * Range des noms pour les retrouver. sources : [{nom, sport, genre: 'camp' |
    * 'joueur', rang, match?, camp?: 'A' | 'B'}]. Les noms publics s'ajoutent
@@ -283,5 +305,5 @@
     };
   }
 
-  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics };
+  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics, connus: connus, compose: compose };
 })(window.BK = window.BK || {});

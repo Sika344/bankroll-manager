@@ -509,4 +509,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer };
+module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

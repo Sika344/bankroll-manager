@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'passes', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'passes', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -283,7 +283,7 @@ essai('paiement : demande conforme (version des CGV, accès immédiat, page de r
   BK.Store.boot(null);
   assert.equal(await BK.Store.checkout(), 'https://checkout.stripe.com/c/pay/cs_test_1');
   const d = envois.find(e => e.corps && e.corps.op === 'checkout');
-  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: '2026-12-22', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
+  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: '2026-12-23', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
   assert.equal(d.methode, 'POST');
 });
 
@@ -2834,6 +2834,227 @@ essai('phrase : un match déjà joué se retrouve à un jour près, « samedi »
   eq(vu('samedi dernier Berg bat Faure 20 € à 1,85').slice(0, 3), ['Nicolas Faure', j(-4), j(-4)]);
   // Martin joue ce soir : « gagné » parle forcément de son dernier match ; sans résultat, c'est celui de ce soir.
   eq([vu('Martin, 20 € à 1,85, gagné').slice(0, 2), vu('Martin gagne, 20 € à 1,85').slice(0, 2)], [['Victor Durand', j(-1)], ['Paolo Rossi', auj]]);
+});
+
+/* ── Match retrouvé plus tard (js/liens.js) ──────────────────────────────── */
+essai('camps : un trait d\'union dans un nom ne le coupe pas (« PSG gagne » reste Paris Saint-Germain) ; entre deux camps, si', () => {
+  const { BK } = site(), coupe = e => { const c = BK.Sports.sides(e); return c ? c.join(' | ') : null; };
+  const uns = ['Paris Saint-Germain', 'Saint-Étienne', 'St-Etienne', 'Real-Madrid', 'Paris-SG', 'Paris-FC', 'Auger-Aliassime', 'Felix Auger-Aliassime', 'Carreno-Busta', 'Jan-Lennard Struff', 'Bourg-en-Bresse',
+    'Al-Nassr', 'Cesson-Rennes', 'Bordeaux-Bègles', 'Nouvelle-Zélande', 'Boston-Celtics', 'Maccabi Tel-Aviv', 'Karl-Anthony Towns', '-PSG', 'PSG-', '-'];
+  uns.forEach(e => assert.equal(coupe(e), null, e));
+  const deux = { 'PSG-OM': 'PSG | OM', 'PSG - OM': 'PSG | OM', 'Inter-Milan': 'Inter | Milan', 'Lazio-Rome': 'Lazio | Rome', 'Real-Sociedad': 'Real | Sociedad', 'Sinner-Alcaraz': 'Sinner | Alcaraz',
+    'Saint-Étienne-Lyon': 'Saint-Étienne | Lyon', 'Lyon-Saint-Étienne': 'Lyon | Saint-Étienne', 'Auger-Aliassime-Sinner': 'Auger-Aliassime | Sinner', 'Paris-SG-OM': 'Paris-SG | OM',
+    'France-Nouvelle-Zélande': 'France | Nouvelle-Zélande', 'Al-Nassr-Al-Hilal': 'Al-Nassr | Al-Hilal', 'Bordeaux-Toulouse': 'Bordeaux | Toulouse', 'Lakers vs Celtics': 'Lakers | Celtics' };
+  Object.keys(deux).forEach(e => assert.equal(coupe(e), deux[e], e));
+  // Ce que l'abonné voit : le nom entier.
+  BK.Store.boot(null);
+  const { dire } = lecteur();
+  const b = (event, mk, sport) => BK.Store.normalizeBet({ selections: [{ sport, event, mk, odds: 1.4 }], stake: 20 }).selections[0].pick;
+  assert.match(dire('PSG gagne 1,40 20€'), /^Football \| Paris Saint-Germain – \?/);
+  eq([b('Paris Saint-Germain', { type: 'res', side: 'A' }, 'Football'), b('Felix Auger-Aliassime', { type: 'winner', side: 'A' }, 'Tennis'), b('Saint-Étienne', { type: 'hcp', side: 'A', line: 1.5 }, 'Football')],
+    ['Paris Saint-Germain', 'Felix Auger-Aliassime', 'Saint-Étienne +1,5']);
+});
+
+essai('équipes : deux clubs connus d\'un même sport ne se confondent jamais ; les surnoms, si', () => {
+  const { BK } = site(), P = BK.Prog, N = BK.Noms.publics().filter(x => x.genre === 'camp' && !BK.Sports.individuel(x.sport)), faux = [];
+  N.forEach((a, i) => {
+    N.slice(i + 1).forEach(b => { if (a.sport === b.sport && P.memeCamp(a.nom, b.nom)) faux.push(a.nom + ' = ' + b.nom); });
+    a.alias.forEach(x => { if (!P.memeCamp(x, a.nom)) faux.push(x + ' ≠ ' + a.nom); });
+  });
+  eq(faux, []);
+  // Un nom du programme qui n'est pas dans la liste : la forme des mots décide.
+  const oui = [['Villa', 'Aston Villa FC'], ['Lyon', 'Olympique Lyonnais'], ['Brest', 'Stade Brestois 29'], ['Gladbach', 'Borussia Monchengladbach'], ['Séville', 'Sevilla FC'], ['Allemagne', 'Germany'], ['Stras', 'Strasbourg']],
+    non = [['PSG', 'Germany'], ['Villarreal CF', 'Aston Villa FC'], ['Hambourg SV', 'West Ham Utd'], ['Glasgow Rangers FC', 'Angers SCO'], ['Southampton FC', 'South Korea'], ['Paris FC', 'Paris Saint Germain FC']];
+  eq([oui.filter(x => !P.memeCamp(...x)), non.filter(x => P.memeCamp(...x))], [[], []]);
+  eq(Object.values(P.nomsEquipes(['Allemagne', 'PSG', 'Paris SG', 'PSG'])).map(x => x.nom), ['Allemagne', 'PSG', 'PSG'], 'l\'Allemagne n\'est pas une écriture du PSG');
+});
+
+/** Un pari de tennis noté à la main : noté il y a n jours (à midi), pour le match du jour d (jours aussi). */
+function note(U, event, n, d, o) {
+  o = o || {};
+  const auj = U.today(), le = x => U.addDays(auj, x);
+  const l = Object.assign({ sport: 'Tennis', event, mk: { type: 'winner', side: 'A' }, odds: 1.8 }, o.ligne);
+  return Object.assign({ createdAt: o.pris || (n ? le(n) + 'T11:00:00.000Z' : new Date().toISOString()), betDate: le(n), eventDate: le(d == null ? n : d), stake: 10, bookmaker: 'Winamax', selections: [l].concat(o.plus || []) }, o.pari);
+}
+const affiche = b => b.selections.map(s => (s.mu ? s.mu.pa + ' - ' + s.mu.pb : s.ev ? s.ev.a + ' - ' + s.ev.b : 'libre') + ' : ' + s.pick).join(' + ');
+
+essai('match retrouvé : un pari de tennis noté à la main trouve son match, puis se règle tout seul ; à l\'envers, sans prénom, avec une initiale', async () => {
+  const { BK, S, P, U } = await joues();
+  await BK.MU.load(); await P.load();
+  const n = (...a) => note(U, ...a);
+  [n('Martin - Durand', -2, -1), n('durand vs martin', -2, -1), n('V. Durand - L. Martin', -2, -1, { ligne: { mk: { type: 'games_hcp', side: 'A', line: 4.5 } } }), n('Rossi - Larsson', -1, 0, { ligne: { mk: { type: 'sets_ou', ou: 'over', line: 2.5 } } }),
+    n('Keller', -3, -1), n('Rossi (ITA) – Martin (FRA)', 0)].forEach(b => S.addBet(b));
+  const p = BK.Liens.relier(S.state.bets, undefined, true);
+  assert.equal(p.length, 6, 'tous reliés');
+  S.applyPatches(p);
+  const vus = S.state.bets.map(b => [affiche(b), b.eventDate === U.today() ? 'auj' : U.dayDiff(U.today(), b.eventDate)]).sort((a, b) => a[0].localeCompare(b[0]));
+  eq(vus, [['Anna Keller - Sofia Bruno : Anna Keller', -1], ['Lucas Martin - Paolo Rossi : Paolo Rossi', 'auj'], ['Lucas Martin - Victor Durand : Lucas Martin', -1], ['Lucas Martin - Victor Durand : Victor Durand', -1],
+    ['Lucas Martin - Victor Durand : Victor Durand +4,5 jeux', -1], ['Paolo Rossi - Emil Larsson : Plus de 2,5 sets', -1]]);
+  const r = await BK.Settle.run(() => S.state.bets);
+  S.applyPatches(r.patches);
+  eq(S.state.bets.map(b => [b.selections[0].pick, b.status, b.autoSettled]).sort((a, b) => a[0].localeCompare(b[0])), [['Anna Keller', 'won', true], ['Lucas Martin', 'won', true], ['Paolo Rossi', 'pending', false],
+    ['Plus de 2,5 sets', 'won', true], ['Victor Durand', 'lost', true], ['Victor Durand +4,5 jeux', 'won', true]]);
+  assert.equal(S.state.bets.find(b => b.selections[0].pick === 'Lucas Martin').competition, 'Paris Indoor', 'le tournoi du match');
+  assert.equal(BK.Liens.relier(S.state.bets, undefined, true).length, 0, 'rien à refaire');
+});
+
+essai('match retrouvé : au moindre doute, rien — un double, un prénom, deux joueurs du même nom, deux affiches possibles, un autre jour', async () => {
+  const R = sim.resultats(), j = n => +sim.jourParis(n).replace(/-/g, ''), H = R.recentHistory_v2;
+  const joue = (n, g, p) => { (H[g] = H[g] || []).unshift([String(j(n)), p, 'Paris Indoor', 'H', '6-4 6-4', 'R16', 1]); (H[p] = H[p] || []).unshift([String(j(n)), g, 'Paris Indoor', 'H', '4-6 4-6', 'R16', 0]); };
+  joue(2, 'Francisco Cerundolo', 'Tomas Martin Etcheverry'); joue(1, 'Juan Manuel Cerundolo', 'Tomas Martin Etcheverry');         // deux frères, le même adversaire
+  joue(6, 'Marcos Rey', 'Leo Costa'); joue(4, 'Leo Costa', 'Marcos Rey');                                                          // la même affiche deux fois
+  joue(1, 'Alexandre Dupont', 'Igor Sand');
+  const { BK, S, P, U } = await joues({ fichiers: { recentHistory_v2: H } });
+  await BK.MU.load(); await P.load();
+  const lie = (...a) => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, ...a))), p = BK.Liens.relier([b], undefined, true)[0]; return p ? affiche(S.normalizeBet(Object.assign({}, b, p.patch))) : null; };
+  const non = { 'un double': ['Martin/Rossi - Berg/Novak', -2, -1], 'un double, avec &': ['Martin & Durand - Rossi & Larsson', -2, -1], 'des prénoms': ['Lucas - Victor', -2, -1], 'un autre joueur': ['Martin - Dupond', -2, -1],
+    'un mot de trop': ['Lucas Martinez - Victor Durand', -2, -1], 'noté après coup, trois jours trop tard': ['Martin - Durand', 0, -4], 'deux frères, une affiche': ['Cerundolo - Etcheverry', -3, -1],
+    'un nom, deux frères': ['Cerundolo', -3, -1], 'un nom, daté du jour où il a été noté, match d\'heure inconnue': ['Dupont', -1, -1], 'un nom, un autre jour': ['Dupont', -4, -2], 'un nom, le jour d\'après': ['Dupont', -3, 0],
+    'la même affiche deux fois, un jour entre les deux': ['Rey - Costa', -8, -5], 'une particule': ['Van - De', -2, -1] };
+  Object.keys(non).forEach(k => assert.equal(lie(...non[k]), null, k));
+  eq([lie('F. Cerundolo - Etcheverry', -3, -2), lie('J. Cerundolo - Martin Etcheverry', -3, -1), lie('Juan Manuel Cerundolo', -3, -1), lie('Dupont', -3, -1), lie('Costa - Rey', -8, -4), lie('Rey - Costa', -8, -6)],
+    ['Francisco Cerundolo - Tomas Martin Etcheverry : Francisco Cerundolo', 'Juan Manuel Cerundolo - Tomas Martin Etcheverry : Juan Manuel Cerundolo', 'Juan Manuel Cerundolo - Tomas Martin Etcheverry : Juan Manuel Cerundolo',
+      'Alexandre Dupont - Igor Sand : Alexandre Dupont', 'Leo Costa - Marcos Rey : Leo Costa', 'Marcos Rey - Leo Costa : Marcos Rey'], 'assez précis : un seul match possible');
+  // Une date laissée à celle de la saisie : les jours suivants comptent aussi, mais seulement une fois les résultats lus.
+  const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Dupont - Sand', -3)));
+  eq([BK.Liens.relier([b], undefined, false).length, BK.Liens.relier([b], undefined, true).length], [0, 1]);
+});
+
+essai('match retrouvé : un nom seul attend le match du jour, pas celui déjà fini quand le pari a été noté', async () => {
+  const { BK, S, U, ctx } = await joues();
+  vm.runInContext(sim.HORAIRE, ctx);
+  await BK.MU.load();
+  const lie = (event, pris) => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, event, 0, 0, { pris }))), p = BK.Liens.relier([b])[0]; return p ? affiche(S.normalizeBet(Object.assign({}, b, p.patch))) : null; };
+  const h = n => new Date(Date.now() + n * 36e5).toISOString();
+  const a1 = BK.MU.state.cards.find(c => c.id === 'A1'), a3 = BK.MU.state.cards.find(c => c.id === 'A3'), auj = U.today();
+  // Près de minuit, ces matchs simulés tombent un autre jour : rien à dire alors.
+  if (a1.day === auj) eq([lie('L. Martin'), lie('Rossi'), lie('Martin')], ['Lucas Martin - Paolo Rossi : Lucas Martin', 'Lucas Martin - Paolo Rossi : Paolo Rossi', null], '« Martin » : Lucas, ou Tomas Martin Etcheverry');
+  if (a3.day === auj && U.today(Date.now() - 36e5) === auj) eq([lie('Petrov', h(-1)), lie('Petrov', h(0.4))], ['Hugo Blanc - Ivan Petrov : Ivan Petrov', null], 'commencé il y a 3 h');
+});
+
+essai('match retrouvé : réservé aux paris en attente sans match ; verrouillé, à vérifier, réglé, autre sport ou sans Premium : on n\'y touche pas', async () => {
+  const { BK, S, P, U } = await joues();
+  await BK.MU.load(); await P.load();
+  const n = o => S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Martin - Durand', -2, -1, o))), relie = o => BK.Liens.relier([n(o)], undefined, true).length;
+  eq(BK.Liens.reste([S.normalizeBet(note(U, 'Martin/Rossi - Berg/Novak', -2, -1))]), { mu: false, prog: false, joues: '' }, 'un double : pas même cherché, MatchUp n\'a que les simples');
+  eq([relie(), relie({ pari: { manualLock: true } }), relie({ pari: { status: 'won' } }), relie({ ligne: { result: 'won' } }), relie({ ligne: { review: { reason: 'manual', score: '6-4 6-4' } } }), relie({ ligne: { sport: 'MMA' } }), relie({ ligne: { sport: 'Football' } })],
+    [1, 0, 0, 0, 0, 0, 0]);
+  // Un combiné : chaque ligne trouve le sien ; celle qui n'en a pas attend.
+  const c = S.addBet(note(U, 'Martin - Durand', -2, -1, { plus: [{ sport: 'Tennis', event: 'Rossi - Larsson', mk: { type: 'winner', side: 'B' }, odds: 2 }, { sport: 'Tennis', event: 'Inconnu - Personne', mk: { type: 'winner', side: 'A' }, odds: 1.5 }] }));
+  S.applyPatches(BK.Liens.relier(S.state.bets, undefined, true));
+  S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches);
+  const b = S.state.bets.find(x => x.id === c.id);
+  eq([affiche(b), b.selections.map(s => s.result), b.status], ['Lucas Martin - Victor Durand : Lucas Martin + Paolo Rossi - Emil Larsson : Emil Larsson + libre : Inconnu', ['won', 'lost', 'pending'], 'lost'], 'une ligne perdue suffit');
+  // Marché écrit à sa façon : le match est retrouvé, le score rappelé, le réglage reste à la main.
+  const l = S.addBet(note(U, 'Martin - Durand', -2, -1, { ligne: { mk: { type: 'other' }, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' } }));
+  S.applyPatches(BK.Liens.relier(S.state.bets, undefined, true));
+  S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches);
+  const y = S.state.bets.find(x => x.id === l.id);
+  eq([y.status, y.selections[0].market, y.selections[0].pick, y.selections[0].review.reason, y.selections[0].review.score], ['pending', 'Nombre d\'aces', 'Plus de 9,5 pour Martin', 'market', '6-4 7-6']);
+  // L'abonné à 5 € n'a aucune donnée de MatchUp.
+  BK.Caps = { account: true, acces: true, premium: false, mu: false, autoSettle: false };
+  eq([relie(), BK.Liens.reste([n()])], [0, { mu: false, prog: false, joues: '' }]);
+});
+
+essai('match retrouvé : relié longtemps après, la value et la cote du marché de ce moment-là sont « non relevées » ; tout de suite après, elles comptent', async () => {
+  const { BK, S, U } = await joues(), ST = BK.Stats;
+  await BK.MU.load();
+  const photo = pris => { const b = S.normalizeBet(Object.assign({ id: 'x' }, note(U, 'Martin - Rossi', 0, 0, { pris }))); return S.normalizeBet(Object.assign({}, b, BK.Liens.relier([b], undefined, true)[0].patch)); };
+  const dit = b => ['muValue', 'muPrice', 'muFav', 'muElo', 'muArch'].map(k => ST.key(b, k)), frais = photo(), tard = photo(new Date(Date.now() - 2 * 36e5).toISOString());
+  eq([dit(frais).slice(0, 3), frais.selections[0].mu.tard], [['Dans le sens de la value', 'Moins bien payé que le marché', 'Favori du marché'], undefined]);
+  eq([dit(tard).slice(0, 2), tard.selections[0].mu.tard, tard.selections[0].mu.odds], [['Non relevé', 'Non relevé'], true, null]);
+  eq(dit(tard).slice(2), dit(frais).slice(2), 'ce qui ne bouge pas en quelques heures reste');
+});
+
+essai('match retrouvé : les résultats (2 Mo) ne sont lus que s\'il le faut, et pas deux fois dans l\'heure pour un pari introuvable', async () => {
+  let x = await joues();
+  /** Un passage : les paris reliés (leur premier joueur), et les gros fichiers lus. */
+  const passe = async () => { x.lus.length = 0; const l = await x.BK.Liens.passer(); return [l.map(id => x.S.state.bets.find(b => b.id === id).selections[0].mu.pa), x.lus.filter(f => /^recentHistory/.test(f)).length]; };
+  /** La page rechargée : même appareil, rien en mémoire. */
+  const recharge = async o => { const n = await joues(o); x.ls.forEach((v, k) => n.ls.set(k, v)); await n.S.boot(null); x = n; };
+  const pari = (...a) => x.S.addBet(note(x.U, ...a));
+  eq([await passe(), x.lus.length], [[[], 0], 0], 'aucun pari : aucune lecture');
+  pari('Martin - Rossi', 0);
+  eq(await passe(), [['Lucas Martin'], 0], 'au programme : il suffit');
+  pari('Inconnu - Personne', 0, 3);
+  eq(await passe(), [[], 0], 'match à venir : pas encore de résultat à chercher');
+  pari('Durand - Martin', -2, -1); pari('Autre - Inconnu', -2, -1);
+  eq(await passe(), [['Lucas Martin'], 2]);
+  await recharge();
+  eq(await passe(), [[], 0], 'déjà cherché');
+  const u = JSON.parse(x.ls.get('bk_liens_v1')); x.ls.set('bk_liens_v1', JSON.stringify({ l: u.l, at: u.at - 61 * 60e3 }));
+  eq(await passe(), [[], 2], 'une heure après');
+  await recharge({ refus: f => f === 'recentHistory_wta' });
+  pari('Shah - Vogt', -5, -4);
+  eq((await passe())[0], [], 'les résultats des femmes ne répondent pas');
+  await recharge();
+  eq(await passe(), [['Riya Shah'], 2], 'cherché de nouveau au passage suivant, sans attendre une heure');
+  eq(x.BK.Liens.reste([x.S.normalizeBet(note(x.U, 'Durand - Martin', -30, -29))]), { mu: false, prog: false, joues: '' }, 'trop vieux : plus cherché');
+});
+
+essai('match retrouvé : sports d\'équipe, par tous les abonnés — surnoms, à l\'envers, un seul nom ; puis réglé au score final', async () => {
+  const h = n => new Date(Date.now() + n * 36e5).toISOString(), jour = n => sim.jourParis(-n);
+  let evs = [evProg({ id: 'oa:1', start: jour(2) + 'T20:00:00Z' }), evProg({ id: 'oa:2', start: jour(1) + 'T18:00:00Z', a: 'Manchester City', b: 'Liverpool', comp: 'Premier League' }),
+    evProg({ id: 'oa:3', start: jour(3) + 'T18:00:00Z', a: 'Lyon', b: 'Monaco' }), evProg({ id: 'oa:4', start: jour(3) + 'T18:00:00Z', a: 'Boston Celtics', b: 'Miami Heat', sport: 'Basketball', comp: 'NBA' })];
+  const { BK } = siteProgramme(() => evs), S = BK.Store, U = BK.U;
+  await BK.Prog.load();
+  const pari = (event, n, d, o) => note(U, event, n, d, Object.assign({}, o, { ligne: Object.assign({ sport: 'Football', mk: { type: 'res', side: 'A' } }, o && o.ligne) }));
+  const lie = (...a) => { const b = S.normalizeBet(Object.assign({ id: 'x' }, pari(...a))), p = BK.Liens.relier([b])[0]; return p ? affiche(S.normalizeBet(Object.assign({}, b, p.patch))) : null; };
+  eq([lie('PSG - OM', -1, 2), lie('Marseille - Paris Saint-Germain', -1, 2), lie('PSG', -1, 2), lie('PSG - OM', -1), lie('PSG - OM', -1, null, { ligne: { comp: 'Ligue 1' } })],
+    ['Paris SG - Marseille : Paris SG', 'Paris SG - Marseille : Marseille', 'Paris SG - Marseille : Paris SG', 'Paris SG - Marseille : Paris SG', 'Paris SG - Marseille : Paris SG']);
+  const non = { 'un autre jour': ['PSG - OM', -1, 1], 'un nom, daté du jour où il a été noté': ['PSG', -1], 'une autre compétition, jour pas dit': ['PSG - OM', -1, null, { ligne: { comp: 'Coupe de France' } }],
+    'deux clubs à Manchester': ['Manchester', -1, 1], 'les féminines': ['PSG Féminines - OM', -1, 2], 'les jeunes': ['PSG U19 - OM U19', -1, 2], 'un autre sport': ['PSG - OM', -1, 2, { ligne: { sport: 'Handball' } }],
+    'une équipe inconnue': ['PSG - Lens', -1, 2], 'un joueur, sans son match': ['', -1, 2, { ligne: { mk: { type: 'p_goal', player: 'Ousmane Dembélé' } } }] };
+  Object.keys(non).forEach(k => assert.equal(lie(...non[k]), null, k));
+  assert.equal(lie('Manchester - Liverpool', -1, 1), 'Manchester City - Liverpool : Manchester City', 'l\'adversaire et le jour tranchent');
+  eq(lie('Paris Saint-Germain - Marseille', -1, 2, { ligne: { mk: { type: 'p_goal', player: 'Ousmane Dembélé' } } }), 'Paris SG - Marseille : Ousmane Dembélé buteur', 'un pari sur un joueur garde sa question');
+  // Réglé au score final ; la cote de clôture compte, le pari a été noté avant le match.
+  const [a, b] = ['Marseille - PSG', 'PSG'].map((e, i) => S.addBet(pari(e, -1, 2, { ligne: { mk: i ? { type: 'res', side: 'A' } : { type: 'dc', dc: '1X' }, odds: 1.6 } })));
+  S.applyPatches(BK.Liens.relier(S.state.bets));
+  evs = [Object.assign({}, evs[0], { start: h(-3), done: true, score: [2, 1], close: { h2h: [1.45, 4.6, 6.8], pin: [1.48, 4.8, 7.2], n: 6, src: 'fr', at: h(-3.1) } })];
+  await BK.Prog.load(true);
+  S.applyPatches(BK.Prog.refresh(S.state.bets));
+  const r = id => S.state.bets.find(x => x.id === id);
+  eq([[r(a.id).status, r(a.id).selections[0].pick, r(a.id).selections[0].settle.score], [r(b.id).status, r(b.id).autoSettled]], [['lost', 'Nul ou Marseille', 'Paris SG 2-1 Marseille'], ['won', true]]);
+  assert.ok(BK.Stats.clvOf(r(b.id)) > 0, 'la clôture compte');
+  // Sans accès : rien.
+  BK.Caps = { acces: false, mu: false };
+  eq([lie('PSG - OM', -1, 2), BK.Liens.reste([S.normalizeBet(pari('PSG - OM', -1, 2))]).prog], [null, false]);
+});
+
+essai('match retrouvé : la nuit américaine et les affiches qui se répètent', async () => {
+  const auj = sim.jourParis(), j = n => sim.jourParis(-n), nuit = (id, n, a, b) => evProg({ id, sport: 'Basketball', comp: 'NBA', start: j(n) + 'T01:30:00Z', a, b });
+  const { BK } = siteProgramme([nuit('oa:h', 0, 'Los Angeles Lakers', 'Boston Celtics'), nuit('oa:s', 1, 'Los Angeles Lakers', 'Boston Celtics'), nuit('oa:d', 2, 'Los Angeles Lakers', 'Boston Celtics'), nuit('oa:m', 1, 'Miami Heat', 'Chicago Bulls')]);
+  await BK.Prog.load();
+  const S = BK.Store, U = BK.U, lie = (event, pris, dit) => {
+    const b = S.normalizeBet({ id: 'x', createdAt: pris, betDate: U.today(Date.parse(pris)), eventDate: dit, stake: 10, selections: [{ sport: 'Basketball', event, mk: { type: 'winner', side: 'A' }, odds: 1.9 }] });
+    const p = BK.Liens.relier([b])[0]; return p ? p.patch.selections[0].ev.id : null;
+  };
+  const midi = auj + 'T11:00:00Z';
+  eq([lie('Heat - Bulls', midi, auj), lie('Bulls', midi, auj), lie('Lakers - Celtics', midi, auj), lie('Lakers', midi, auj)], ['oa:m', 'oa:m', 'oa:s', 'oa:s'], '« ce soir », c\'est cette nuit ; la nuit d\'avant est finie');
+  eq([lie('Lakers - Celtics', j(-1) + 'T11:00:00Z', j(-1)), lie('Lakers', j(-3) + 'T11:00:00Z', auj)], ['oa:h', null], 'hier soir : la nuit suivante ; « le 23 » : la nuit d\'avant ou celle d\'après, on ne sait pas');
+  assert.equal(lie('Los Angeles', midi, auj), null, 'Lakers ou Clippers');
+});
+
+essai('match retrouvé : ce que le site promet pour un pari en attente', async () => {
+  const { BK, lectures } = siteProgramme([evProg({ start: sim.jourParis(-2) + 'T20:00:00Z' })]), S = BK.Store, U = BK.U;
+  const f = o => S.normalizeBet(note(U, 'PSG - OM', -1, 2, { ligne: Object.assign({ sport: 'Football', mk: { type: 'res', side: 'A' } }, o) }));
+  eq([BK.Liens.possible(f()), lectures.length], [false, 0], 'programme pas encore lu : aucune promesse');
+  await BK.Prog.load();
+  eq([f(), f({ mk: { type: 'other' }, market: 'Corners', pick: 'Plus de 9' }), f({ mk: { type: 'p_goal', player: 'Ousmane Dembélé' } }), f({ sport: 'MMA' }), f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })].map(BK.Liens.possible), [true, false, false, false, false]);
+  BK.Caps = { acces: true, mu: true, premium: true, autoSettle: true };
+  eq(BK.Liens.possible(f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })), true);
+});
+
+essai('règlement : un pari modifié pendant que les résultats arrivent garde sa modification', async () => {
+  const { BK, S, U } = await joues();
+  const b = S.addBet({ stake: 10, betDate: U.addDays(U.today(), -2), bookmaker: 'Winamax', selections: [{ mu: { id: 'z', src: 'atp', full: true, pa: 'Lucas Martin', pb: 'Victor Durand', day: U.addDays(U.today(), -1), tournament: 'Paris Indoor' }, mk: { type: 'winner', side: 'A' }, odds: 1.8 }] });
+  const autre = S.addBet(note(U, 'Inconnu - Personne', 0)), p = BK.Settle.run(() => S.state.bets);
+  S.deleteBet(autre.id);
+  S.updateBet(b.id, { stake: 25, selections: [Object.assign({}, b.selections[0], { mk: { type: 'winner', side: 'B' } })] });
+  S.applyPatches((await p).patches);
+  const x = S.state.bets[0];
+  eq([x.stake, x.selections[0].pick, x.status], [25, 'Victor Durand', 'lost']);
 });
 
 /* ── Accueil du visiteur ─────────────────────────────────────────────────── */

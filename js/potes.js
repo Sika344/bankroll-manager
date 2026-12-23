@@ -344,6 +344,7 @@
   function moment(c) {
     if (c.live) return '<span class="avant ap" title="Pari pris pendant le match">En direct</span>';
     if (c.quand === 'avant') return '<span class="avant" title="Enregistré avant le début, et pas modifié depuis">' + ico('check') + 'Avant match</span>';
+    if (c.quand === 'relie') return '<span class="avant ap" title="Enregistré avant le début, écrit à la main ; son match a été ajouté au pari ensuite">Match ajouté après le début</span>';
     if (c.quand === 'modifie') return '<span class="avant ap" title="Le pari a changé après le début du match">Modifié après le début</span>';
     if (c.quand === 'apres') return '<span class="avant ap" title="Enregistré une fois le match commencé">Noté après le début</span>';
     return '';

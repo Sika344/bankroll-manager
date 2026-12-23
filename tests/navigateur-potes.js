@@ -283,6 +283,34 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     assert.ok(g.id);
   });
 
+  scenario('potes : un pari écrit à la main, relié et réglé tout seul après le match — « Match ajouté après le début », jamais « Modifié »', async ({ page, monde, appareil }) => {
+    const match = (o, x) => pari(Object.assign({ sport: 'Football', comp: 'Ligue 1', market: 'Résultat (90 min)', pick: 'Lens', odds: 1.7, event: 'Lens - Nantes', mk: { type: 'res', side: 'A' } }, o), Object.assign({ h: 30, dans: -20 }, x));
+    const seul = match(), change = match({ event: 'RC Lens - FC Nantes' }, { mise: 10 });
+    const karim = abonne(monde, 'karim', [seul, change]), lina = abonne(monde, 'lina');
+    const g = await groupe('Les Lève-tard', [[lina, 'Lina'], [karim, 'Karim']]);
+    await (await sim.laBase()).sql("update potes.membres set rejoint_le = now() - interval '3 days' where groupe = '" + g.id + "'");     // un groupe d'avant ces paris
+    // Karim ouvre le site le lendemain : le match est trouvé, les deux paris se règlent.
+    await entrer(page, karim);
+    await voir(page, '2 paris réglés automatiquement au score final', '#bk-toasts');
+    await synchro(page);
+    assert.deepEqual([seul, change].map(b => { const x = karim.paris.get(b.id); return [x.status, x.autoSettled, x.selections[0].ev.id]; }), [['won', true, 'oa:l1-rcl-fcn'], ['won', true, 'oa:l1-rcl-fcn']]);
+    // Puis il change la mise de l'un, le match joué.
+    await page.evaluate(id => BK.Store.updateBet(id, { stake: 100 }), change.id);
+    await synchro(page);
+    const chez = await appareil();
+    await entrer(chez, lina);
+    for (const p of [page, chez]) {
+      await plusTard(p);
+      await voir(p, 'Match ajouté après le début', carte(karim, seul.id));
+      await absent(p, 'Modifié après le début', carte(karim, seul.id));
+      await absent(p, 'Avant match', carte(karim, seul.id));
+      await voir(p, 'Modifié après le début', carte(karim, change.id));
+    }
+    for (const w of [320, 390, 1280]) assert.deepEqual(await deborde(page, w, 800), [], 'fil à ' + w);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await capture(page, '79-potes-match-ajoute', carte(karim, seul.id));
+  });
+
   scenario('potes : classement et profils, les mêmes chiffres que chez soi ; ce qu\'on montre, ce qu\'on cache', async ({ page, monde, appareil }) => {
     const visible = pari('haaland', { h: 0.5 }), autre = pari('humbert', { h: 1 });
     const karim = abonne(monde, 'karim', mois(12, 7, 20).concat(visible, autre)), lina = abonne(monde, 'lina', mois(4, 3, 10), { reglages: reglages(10) });

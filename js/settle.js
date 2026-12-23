@@ -474,16 +474,19 @@
   /**
    * Passe sur tous les paris en attente. Renvoie {patches:[{id, patch}],
    * checked, errors:[…]}. Ne charge que les historiques nécessaires.
+   * bets : les paris, ou une fonction qui les rend (relus une fois les
+   * résultats arrivés : un pari changé pendant la lecture reste comme il est).
    */
   async function run(bets, now) {
+    function tous() { return (typeof bets === 'function' ? bets() : bets) || []; }
     now = now || Date.now();
-    var need = besoins(bets, now), idx = { atp: null, wta: null }, errors = [];
+    var need = besoins(tous(), now), idx = { atp: null, wta: null }, errors = [];
     for (var qui in need) {
       if (!need[qui]) continue;
       try { idx[qui] = await charger(qui); } catch (e) { errors.push(e.message); }
     }
     var patches = [];
-    (bets || []).forEach(function (b) {
+    tous().forEach(function (b) {
       var p = settleBet(b, idx, now);
       if (p) patches.push({ id: b.id, patch: p });
     });

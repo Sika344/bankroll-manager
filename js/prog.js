@@ -456,6 +456,12 @@
     de: 1, du: 1, des: 1, le: 1, les: 1, the: 1, club: 1, calcio: 1 };
   /** Le nom complet d'un surnom de club (« psg » → « paris saint germain »), ou le même. */
   function surnom(n) { return Object.prototype.hasOwnProperty.call(SURNOMS, n) ? SURNOMS[n] : n; }
+  /** Les clubs de la liste publique (js/noms.js) qui portent ce nom, « FC », « AS »… en trop compris (« Toulouse FC »). */
+  function clubs(nom) {
+    var l = BK.Noms.connus(nom);
+    if (!l.length) l = BK.Noms.connus(U.normName(nom).split(' ').filter(function (x) { return !VIDES[x]; }).join(' '));
+    return l.filter(function (q) { return q.genre === 'camp'; });
+  }
   var lus = Object.create(null), nLus = 0;
   function mots(nom) {
     if (lus[nom]) return lus[nom];
@@ -465,18 +471,20 @@
       if (w) (MOT[w] || w).split(' ').forEach(function (x) { if (x.length > 1) tous.push(x); });
     });
     if (++nLus > 3000) { lus = Object.create(null); nLus = 0; }                        // la saisie express relit les mêmes noms à chaque lettre
-    return (lus[nom] = { u: tous.filter(function (x) { return !VIDES[x]; }), t: tous });
+    return (lus[nom] = { u: tous.filter(function (x) { return !VIDES[x]; }), t: tous, k: clubs(nom) });
   }
   /** Deux mots du même nom : égaux, l'un début de l'autre (lyon / lyonnais),
-   *  l'un dans l'autre (gladbach), ou même racine (seville / sevilla). */
-  function memeMot(a, b) {
+   *  l'un dans l'autre (gladbach), ou même racine (seville / sevilla). seul : a
+   *  est tout le nom ; un mot plus court de l'autre n'en est pas l'abrégé
+   *  (Villarreal et Aston « Villa », Hambourg et West « Ham »). */
+  function memeMot(a, b, seul) {
     if (a === b) return true;
     var c = a.length <= b.length ? a : b, l = c === a ? b : a;
-    if (c.length >= 3 && l.indexOf(c) === 0) return true;
-    if (c.length >= 5 && l.indexOf(c) !== -1) return true;
+    if (c.length >= 3 && l.indexOf(c) === 0 && !(seul && c === b)) return true;
+    if (c.length >= 8 && l.indexOf(c) !== -1) return true;                               // « Angers » n'est pas dans « Rangers »
     var k = 0;
     while (k < c.length && c[k] === l[k]) k++;
-    return k >= 5 && l.length - k <= 2 && c.length - k <= 2;
+    return k >= 5 && l.length - k <= 2 && c.length - k <= 2 && l.length + c.length - 2 * k <= 3;     // germain / germany : non
   }
   /** « sg » = Saint-Germain, « la » = Los Angeles : initiales de mots qui se suivent. */
   function initiales(t, toks) {
@@ -491,13 +499,16 @@
   /** Même camp : chaque mot du nom le plus court se retrouve dans l'autre. */
   function memeCamp(t, n) {
     var A = mots(t), B = mots(n);
+    // Deux clubs connus (js/noms.js) d'un même sport : le même (« UBB »), ou non (« Real » n'est pas la Real Sociedad, Kiel n'est pas Kielce).
+    if (A.k.some(function (x) { return B.k.indexOf(x) !== -1; })) return true;
+    if (A.k.some(function (x) { return B.k.some(function (y) { return x.sport === y.sport; }); })) return false;
     if (!A.u.length || !B.u.length) return false;
     var court = A.u.length <= B.u.length ? A : B, long = court === A ? B : A;
     // « Paris FC » n'est pas « Paris Saint-Germain » : un nom ramené à un mot
     // en perdant son « FC », « AS »… ne suffit pas face à un nom de plusieurs
     // mots qui ne l'a pas.
     if (court.u.length === 1 && long.u.length >= 2 && court.t.some(function (x) { return VIDES[x] && long.t.indexOf(x) === -1; })) return false;
-    return court.u.every(function (x) { return long.u.some(function (y) { return memeMot(x, y); }) || initiales(x, long.u); });
+    return court.u.every(function (x) { return long.u.some(function (y) { return memeMot(x, y, court.u.length === 1 && long.u.length > 1); }) || initiales(x, long.u); });
   }
   // « France Espoirs » n'est pas la France, « Barcelone B » n'est pas Barcelone.
   var A_PART = /\b(?:u ?\d\d|espoirs?|femmes?|feminines?|feminins?|women|ladies|dames|jeunes|reserve|b|ii)\b/;
@@ -546,6 +557,28 @@
     out.sort(function (x, y) { return y.note - x.note || x.d - y.d; });
     if (out.length > 1 && out[1].note === out[0].note) return null;     // deux matchs possibles : on ne choisit pas
     return { e: out[0].e, swapped: out[0].swapped };
+  }
+  /** Même camp, et la même équipe du club : « Lyon Féminines » n'est pas Lyon. */
+  function memeEquipe(t, n) {
+    return memeCamp(t, n) && (A_PART.exec(U.normName(t)) || [''])[0] === (A_PART.exec(U.normName(n)) || [''])[0];
+  }
+  /** Tous les matchs du programme entre ces deux camps (b absent : ceux de a) : [{e, swapped}]. Pour js/liens.js, qui choisit, ou non. */
+  function candidats(a, b, sport) {
+    var l = [];
+    state.events.forEach(function (e) {
+      if (e.sport !== sport) return;
+      var d = memeEquipe(a, e.a) && (!b || memeEquipe(b, e.b)), i = memeEquipe(a, e.b) && (!b || memeEquipe(b, e.a));
+      if (d !== i) l.push({ e: e, swapped: i });
+    });
+    return l;
+  }
+  /** Ce nom peut-il désigner plusieurs équipes (« Manchester », « Los Angeles ») ? D'après le programme et les clubs connus. */
+  function plusieurs(nom, sport) {
+    var l = [];
+    function voir(n) { if (memeEquipe(nom, n) && !l.some(function (x) { return memeEquipe(x, n); })) l.push(n); }
+    state.events.forEach(function (e) { if (e.sport === sport) { voir(e.a); voir(e.b); } });
+    BK.Noms.publics().forEach(function (p) { if (p.sport === sport && p.genre === 'camp') voir(p.nom); });
+    return l.length > 1;
   }
 
   /* ── Choix d'un match (ticket, saisie à la main, modification) ────────── */
@@ -678,6 +711,6 @@
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,
     autoLine: autoLine, chips: chips, legHTML: legHTML, rowHTML: rowHTML, groupsHTML: groupsHTML, cherche: cherche,
     picker: picker, douteux: douteux, refresh: refresh, attend: attend, attente: attente,
-    matchText: matchText, memeCamp: memeCamp, surnom: surnom, nomsEquipes: nomsEquipes
+    matchText: matchText, candidats: candidats, plusieurs: plusieurs, memeCamp: memeCamp, surnom: surnom, nomsEquipes: nomsEquipes
   };
 })(window.BK = window.BK || {});

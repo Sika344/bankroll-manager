@@ -289,6 +289,44 @@ essai('« avant match » : heure du serveur, contenu inchangé ; sinon on ne dit
   assert.equal(await quand(await a.pari({ sels: [l(2), pari().selections[0]], eventDate: jour(Date.now() + 2 * J) })), undefined);
 });
 
+essai('match retrouvé par le site : le même pari, jamais « modifié » ; après le début, c\'est dit', async () => {
+  const a = await pote('Ana'), g = await groupe('Retrouvé', a), M = BK.Markets;
+  const quand = async d => { const x = (await a.cartes(g.id)).find(c => c.id === d.id); return x && x.quand; };
+  /** Le pari relié comme par js/liens.js : son match en plus, à l'endroit (1) ou à l'envers (-1). */
+  const relie = (d, h, sens, o) => { const n = JSON.parse(JSON.stringify(d)), s = n.selections[0], e = ev(h); n.selections[0] = Object.assign(s, { ev: e, event: e.a + ' - ' + e.b, mk: s.mk && sens < 0 ? M.flip(s.mk) : s.mk }, o); n.eventDate = e.day; return a.modifie(n, {}); };
+  const hier = { cree: iso(Date.now() - 30 * H) }, ecrit = (o, t) => a.pari(Object.assign({ createdAt: t ? t.cree : iso(Date.now()), eventDate: jour(Date.now()) }, o), t);
+  // Avant le début : « avant match », comme un pari pris au programme.
+  const tot = await relie(await ecrit({ sel: { event: 'PSG - OM' } }), 3, 1);
+  assert.equal(await quand(tot), 'avant');
+  // Après le début (le site n'avait pas été rouvert) : ni « modifié », ni « avant match ».
+  const tard = await relie(await ecrit({ sel: { event: 'OM - PSG', mk: { type: 'dc', dc: '1X' }, pick: 'OM ou nul' } }, hier), -1, -1, { pick: 'Nul ou Marseille' });
+  assert.equal(await quand(tard), 'relie');
+  await a.modifie(tard, regle('lost'));
+  assert.equal(await quand(tard), 'relie', 'puis réglé : pareil');
+  await a.modifie(tard, { stake: 50 });
+  assert.equal(await quand(tard), 'modifie', 'un vrai changement, après : dit');
+  // Changé après le début, puis relié : ça reste dit.
+  const triche = await ecrit({ sel: { event: 'PSG - OM' } }, hier);
+  await relie(await a.modifie(triche, { stake: 200 }), -1, 1);
+  assert.equal(await quand(triche), 'modifie');
+  // Le match arrive avec autre chose : la cote, le camp joué sans que l'affiche soit retournée…
+  const autre = async (o, sens) => quand(await relie(await ecrit({ sel: { event: 'PSG - OM', mk: { type: 'hcp3', side: 'A', line: -1 } } }, hier), -1, sens || 1, o));
+  assert.deepEqual([await autre(), await autre({}, -1), await autre({ odds: 2.4 }), await autre({ mk: { type: 'hcp3', side: 'A', line: -2 } }), await autre({ mk: { type: 'hcp3', side: 'B', line: -1 } }), await autre({ mk: { type: 'res', side: 'A' } })],
+    ['relie', 'relie', 'modifie', 'modifie', 'modifie', 'modifie']);
+  // D'un match à un autre : changé. Un match déjà fini, sans heure (résultats MatchUp) : le jour décide.
+  assert.equal(await quand(await relie(await a.pari({ sel: { ev: ev(5) }, createdAt: hier.cree }, hier), -1, 1)), 'modifie');
+  const mu = o => ({ selections: [Object.assign({}, pari().selections[0], { sport: 'Tennis', event: 'Lucas Martin - Victor Durand', mk: { type: 'winner', side: 'A' }, pick: 'Lucas Martin', mu: { id: 'x1', src: 'atp', start: null, day: jour(Date.now()), pa: 'Lucas Martin', pb: 'Victor Durand' } }, o)] });
+  const tennis = () => ecrit({ sel: { sport: 'Tennis', event: 'Martin - Durand', mk: { type: 'winner', side: 'A' }, pick: 'Martin' } }, hier);
+  assert.deepEqual([await quand(await a.modifie(await tennis(), mu())), await quand(await a.modifie(await tennis(), mu({ odds: 3 })))], ['relie', 'modifie']);
+  // Combiné : une ligne trouve son match, l'autre avait le sien ; une ligne de plus, c'est un autre pari.
+  const l = o => Object.assign({}, pari({ sel: o }).selections[0]), deux = () => ecrit({ sels: [l({ ev: ev(-1) }), l({ event: 'Lyon - Lens' })] }, hier), lie = l({ ev: ev(-2) });
+  assert.deepEqual([await quand(await a.modifie(await deux(), { selections: [l({ ev: ev(-1) }), lie] })), await quand(await a.modifie(await deux(), { selections: [l({ ev: ev(-1) }), lie, lie] }))], ['relie', 'modifie']);
+  // Le marché retourné en base est celui du site, pour chaque marché.
+  const mks = [{ type: 'winner', side: 'A' }, { type: 'res', side: 'X' }, { type: 'dc', dc: '1X' }, { type: 'dc', dc: '12' }, { type: 'hcp', side: 'B', line: -1.5 }, { type: 'hcp3', side: 'X', line: 1 }, { type: 'score', score: '3-1' }, { type: 'total', ou: 'over', line: 2.5 },
+    { type: 'btts', yes: true }, { type: 'sets_score', side: 'A', score: '2-1' }, { type: 'p_goal', player: 'Ousmane Dembélé' }];
+  for (const k of mks) assert.deepEqual((await B.db.query('select potes.envers($1::jsonb) as r', [JSON.stringify(k)]))[0].r, JSON.parse(JSON.stringify(M.flip(k))), JSON.stringify(k));
+});
+
 essai('fil : page par page, sans trou ni doublon, même réglés à la même seconde', async () => {
   const a = await pote('Ana'), b = await pote('Bob'), g = await groupe('Pages', a, b);
   const t = Date.now() + 1000, tous = [];

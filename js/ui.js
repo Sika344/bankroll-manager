@@ -329,12 +329,12 @@
       var started = linked.filter(function (s) { return s.mu.start && s.mu.start <= now; });
       var tous = started.length === linked.length || linked.some(function (s) { return s.result && s.result !== 'pending'; });
       var structure = linked.every(function (s) { return M.valid(s.mk); });
-      if (auto && structure) { msg = tous ? 'En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
+      if (auto && structure && (linked.length === sels.length || BK.Liens.possible(b))) { msg = tous ? 'En attente du résultat MatchUp (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
       else if (tous) { msg = 'Match commencé : règle-le dès qu\'il est fini'; ic = 'edit'; }
       else { msg = BK.Form.when(linked[0].mu); ic = 'clock'; }
     } else if (btn) {
       var jour = b.eventDate, plusTard = jour && jour > U.today();
-      msg = plusTard ? U.fdate(jour) + (parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : 'Match joué ?';
+      msg = plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : 'Match joué ?';
       ic = plusTard ? 'calendar' : 'clock';
     }
     msg = msg.charAt(0).toUpperCase() + msg.slice(1);   // « aujourd'hui 21:00 — … » en début de ligne

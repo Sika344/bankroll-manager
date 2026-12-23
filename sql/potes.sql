@@ -28,7 +28,9 @@
 --
 -- « AVANT MATCH » : heure du SERVEUR (created_at) contre heure du match. Un
 --   pari dont le contenu a changé après coup (équipe, marché, cote, mise) perd
---   la mention : le déclencheur potes_choix note l'heure du changement.
+--   la mention : le déclencheur potes_choix note l'heure du changement. Écrit à
+--   la main, puis relié à son match par le site (js/liens.js) : le même pari ;
+--   relié une fois le match commencé, c'est dit (« Match ajouté après le début »).
 --
 -- MODÉRATION : un commentaire signalé disparaît tout de suite pour la personne
 --   qui le signale, et pour tout le groupe dès 2 signalements (ou un seul du
@@ -84,15 +86,18 @@ create table if not exists potes.membres (
 );
 create index if not exists membres_personne on potes.membres (user_id);
 
--- Heure (serveur) du dernier changement de CONTENU d'un pari. Pas de ligne :
--- le contenu n'a jamais changé depuis son arrivée (bankroll_bets.created_at).
+-- Heures (serveur) : fixe_le, dernier changement de CONTENU d'un pari ; relie_le,
+-- son match ajouté à une ligne écrite à la main. Pas de ligne : rien n'a changé
+-- depuis son arrivée (bankroll_bets.created_at).
 create table if not exists potes.choix (
-  user_id uuid        not null,
-  pari_id text        not null,
-  fixe_le timestamptz not null default now(),
+  user_id  uuid        not null,
+  pari_id  text        not null,
+  fixe_le  timestamptz not null default now(),
+  relie_le timestamptz,
   primary key (user_id, pari_id),
   foreign key (user_id, pari_id) references public.bankroll_bets (user_id, id) on delete cascade
 );
+alter table potes.choix add column if not exists relie_le timestamptz;
 
 -- Réactions et commentaires : ils partent avec le pari, avec leur auteur, et
 -- avec la personne du pari quand elle quitte le groupe.
@@ -322,29 +327,55 @@ create or replace function potes.titre(d jsonb) returns text language sql immuta
     else coalesce(potes.court(potes.lignes_de(d) -> 0 ->> 'pick', 80), potes.court(potes.lignes_de(d) -> 0 ->> 'event', 80), 'Pari') end
 $$;
 
+/* Le match d'une ligne reliée (programme tous sports, MatchUp) ; écrite à la main : null. */
+create or replace function potes.ref(s jsonb) returns text language sql immutable as $$
+  select coalesce(s -> 'ev' ->> 'id', (s -> 'mu' ->> 'src') || ':' || (s -> 'mu' ->> 'id'))
+$$;
 /* Ce qui fait le pari : matchs, marchés, cotes, mise. Ni le statut, ni les
    notes, ni l'horaire (un match reporté n'est pas un changement d'avis). */
+create or replace function potes.essentiel_ligne(s jsonb, d jsonb) returns jsonb language sql immutable as $$
+  select jsonb_build_array(coalesce(potes.ref(s), s ->> 'event'),
+    case when s -> 'mk' ->> 'type' <> 'other' then s -> 'mk' else jsonb_build_array(s -> 'market', s -> 'pick') end,
+    s -> 'odds', case when potes.ref(s) is null then d -> 'eventDate' end)
+$$;
 create or replace function potes.essentiel(d jsonb) returns jsonb language sql immutable as $$
   select jsonb_build_array(d -> 'stake', d -> 'totalOdds', d -> 'isFreebet',
-    (select jsonb_agg(jsonb_build_array(
-        coalesce(x.s -> 'ev' ->> 'id', (x.s -> 'mu' ->> 'src') || ':' || (x.s -> 'mu' ->> 'id'), x.s ->> 'event'),
-        case when x.s -> 'mk' ->> 'type' <> 'other' then x.s -> 'mk' else jsonb_build_array(x.s -> 'market', x.s -> 'pick') end,
-        x.s -> 'odds',
-        case when x.s -> 'ev' ->> 'id' is null and x.s -> 'mu' ->> 'id' is null then d -> 'eventDate' end) order by x.n)
-     from jsonb_array_elements(potes.lignes_de(d)) with ordinality as x(s, n)))
+    (select jsonb_agg(potes.essentiel_ligne(x.s, d) order by x.n) from jsonb_array_elements(potes.lignes_de(d)) with ordinality as x(s, n)))
+$$;
+/* Le même marché, camps échangés : l'affiche était écrite à l'envers (flip, js/markets.js). */
+create or replace function potes.envers(mk jsonb) returns jsonb language sql immutable as $$
+  select mk || jsonb_strip_nulls(jsonb_build_object(
+    'side',  case mk ->> 'side' when 'A' then 'B' when 'B' then 'A' end,
+    'dc',    case mk ->> 'dc' when '1X' then 'X2' when 'X2' then '1X' end,
+    'line',  case when mk ->> 'type' = 'hcp3' then -potes.num(mk -> 'line') end,
+    'score', case when mk ->> 'type' = 'score' and mk ->> 'score' ~ '^[0-9]+-[0-9]+$' then split_part(mk ->> 'score', '-', 2) || '-' || split_part(mk ->> 'score', '-', 1) end))
+$$;
+/* Une ligne écrite à la main a trouvé son match (js/liens.js), rien d'autre n'a changé. */
+create or replace function potes.relie(a jsonb, b jsonb) returns boolean language sql immutable as $$
+  select jsonb_build_array(a -> 'stake', a -> 'totalOdds', a -> 'isFreebet') = jsonb_build_array(b -> 'stake', b -> 'totalOdds', b -> 'isFreebet')
+    and jsonb_array_length(potes.lignes_de(a)) = jsonb_array_length(potes.lignes_de(b))
+    and not exists (
+      select 1 from jsonb_array_elements(potes.lignes_de(a)) with ordinality as x(s, n)
+        join jsonb_array_elements(potes.lignes_de(b)) with ordinality as y(s, n) on y.n = x.n
+        cross join lateral (select potes.essentiel_ligne(x.s, a) as v, potes.essentiel_ligne(y.s, b) as w) e
+       where e.v <> e.w and not (potes.ref(x.s) is null and potes.ref(y.s) is not null
+         and e.v -> 2 = e.w -> 2 and (e.v -> 1 = e.w -> 1 or potes.envers(e.v -> 1) = e.w -> 1)))
 $$;
 
-/* « avant » : posé avant le début, et pas touché depuis. « modifie » : changé
-   après le début. « apres » : noté après, d'après l'appareil de son auteur lui-même.
+/* « avant » : posé avant le début, et pas touché depuis. « relie » : pareil, mais
+   son match n'a été ajouté qu'après le début. « modifie » : changé après le début.
+   « apres » : noté après, d'après l'appareil de son auteur lui-même.
    Sinon null : on ne sait pas, on ne dit rien. */
-create or replace function potes.moment(d jsonb, pose timestamptz, fixe timestamptz) returns text language sql stable as $$
+create or replace function potes.moment(d jsonb, pose timestamptz, fixe timestamptz, relie timestamptz) returns text language sql stable as $$
   select case
     when x.debut is not null then case
-      when fixe < x.debut then 'avant'
+      when greatest(fixe, relie) < x.debut then 'avant'
+      when fixe < x.debut then 'relie'
       when pose < x.debut then 'modifie'
       when x.note >= x.debut then 'apres' end
     when x.n = 1 and x.jour ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then case
-      when x.jour > potes.jour_paris(fixe) then 'avant'
+      when x.jour > potes.jour_paris(greatest(fixe, relie)) then 'avant'
+      when x.jour > potes.jour_paris(fixe) then 'relie'
       when x.jour > potes.jour_paris(pose) then 'modifie'
       when x.jour < potes.jour_paris(x.note) then 'apres' end
     end
@@ -359,7 +390,11 @@ $$;
 create or replace function potes.suivre_choix() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if potes.essentiel(old.data) is distinct from potes.essentiel(new.data) then
+  if potes.essentiel(old.data) is not distinct from potes.essentiel(new.data) then return null; end if;
+  if potes.relie(old.data, new.data) then
+    insert into potes.choix as c (user_id, pari_id, fixe_le, relie_le) values (new.user_id, new.id, new.created_at, now())
+    on conflict (user_id, pari_id) do update set relie_le = excluded.relie_le;
+  else
     insert into potes.choix as c (user_id, pari_id, fixe_le) values (new.user_id, new.id, now())
     on conflict (user_id, pari_id) do update set fixe_le = excluded.fixe_le;
   end if;
@@ -456,7 +491,7 @@ returns jsonb language sql stable as $$
       'book', case when c.book then potes.court(c.d ->> 'bookmaker', 40) end,
       'copie', potes.court(c.copie, 110),
       'live', case when potes.vrai(c.d -> 'isLive') then true end, 'fb', case when potes.vrai(c.d -> 'isFreebet') then true end,
-      'quand', potes.moment(c.d, c.pose, coalesce((select k.fixe_le from potes.choix k where k.user_id = c.u and k.pari_id = c.id), c.pose)),
+      'quand', (select potes.moment(c.d, c.pose, coalesce(max(k.fixe_le), c.pose), max(k.relie_le)) from potes.choix k where k.user_id = c.u and k.pari_id = c.id),
       'avec', (select jsonb_agg(distinct v.u) from vus v where v.copie = c.cle and v.u <> c.u),
       're', (select jsonb_agg(jsonb_build_object('s', r.signe, 'n', r.n, 'moi', r.a_moi) order by r.premier)
                from (select x.signe, count(*) as n, bool_or(x.user_id = moi) as a_moi, min(x.cree_le) as premier from potes.reactions x

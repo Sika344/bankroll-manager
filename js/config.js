@@ -43,7 +43,7 @@
     ECO_AN: '35\u00a0%',
     // Version des CGV (cgv.html) : envoyée au paiement quand la case est
     // cochée, gardée par le serveur. À changer avec le texte des CGV.
-    CGV: '2026-12-22',
+    CGV: '2026-12-23',
     // Version des règles du mode potes (cgv.html#potes), gardée dans le profil de
     // chacun quand la case est cochée. À changer avec ce texte.
     POTES: '2026-12-22',

@@ -43,13 +43,26 @@
     var t = BK.Tournois.fiche(s);
     return [U.SURFACES[t.surface], BK.Tournois.CAT[t.cat], BK.Tournois.CIRCUIT[t.circuit]].filter(Boolean).map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('');
   }
+  /** Le résultat qui a réglé une ligne, en clair : « Lucas Martin gagne 6-4 7-6 », « Lyon 2-1 Lens », « 2-1 ». */
+  function constat(s) {
+    var e = s.settle, SE = BK.Settle;
+    if (!e || !e.score) return '';
+    if (e.by !== 'matchup' || !s.mu || !e.winner) return e.score;
+    return e.winner === 'A' ? s.mu.pa + ' gagne ' + e.score : s.mu.pb + ' gagne ' + SE.scoreText(SE.swap(SE.parseScore(e.score)));
+  }
+  /** Pourquoi c'est gagné ou perdu, à vérifier d'un coup d'œil (un combiné le dit ligne par ligne). */
+  function pourquoi(b) {
+    var l = b.selections || [], c = l.length === 1 ? constat(l[0]) : '';
+    if (!ST.isSettled(b) || !(c || b.autoSettled)) return '';
+    return '<div class="fp-j">' + ico('check') + '<span>' + (b.autoSettled ? 'Réglé tout seul' + (c ? ' : ' : ', avec le score de chaque match') : l[0].settle.by === 'joueur' ? '' : 'Score : ') + esc(c) + '</span></div>';
+  }
   var RES = { won: ['check', 'pos', 'Gagné'], lost: ['x', 'neg', 'Perdu'], void: ['undo', 'dim', 'Remboursé'], pending: ['clock', 'dim', 'En attente'] };
   function lignes(b) {
     var l = b.selections || [];
     if (l.length < 2) return l[0] ? '<div class="leg-ctx">' + contexte(l[0], b) + '</div>' + BK.Form.ficheMu(l[0]) : '';
     return '<div class="fp-l">' + l.map(function (s) {
       var r = RES[s.result] || RES.pending;
-      return '<div><span class="' + r[1] + '" title="' + r[2] + '">' + ico(r[0]) + '</span><div><b>' + esc(s.pick || s.event || 'Ligne') + '</b><span>' + esc([s.event !== s.pick ? s.event : '', s.market, s.comp].filter(Boolean).join(' · ')) + '</span></div><span class="mono">' + (U.num(s.odds) ? U.odds(s.odds) : '') + '</span></div>';
+      return '<div><span class="' + r[1] + '" title="' + r[2] + '">' + ico(r[0]) + '</span><div><b>' + esc(s.pick || s.event || 'Ligne') + '</b><span>' + esc([s.event !== s.pick ? s.event : '', s.market, s.comp, constat(s)].filter(Boolean).join(' · ')) + '</span></div><span class="mono">' + (U.num(s.odds) ? U.odds(s.odds) : '') + '</span></div>';
     }).join('') + '</div>';
   }
   function etiquettes(b) {
@@ -95,7 +108,7 @@
     return '<div class="fp">' +
       '<div class="fp-h"><span class="flag" aria-hidden="true">' + UI.flagOf(b) + '</span><div><p>' + esc(UI.sub(b)) + '</p><p class="hint">' + esc([jourLong(ST.jourDe(b)), b.isLive ? 'pari en live' : ''].filter(Boolean).join(' · ')) + '</p></div>' +
       '<div class="fp-r">' + (regle ? '<b class="mono ' + U.cls(p) + '">' + smoney(p) + '</b>' : '') + UI.badge(b.status) + '</div></div>' +
-      cases(b) + lignes(b) + etiquettes(b) + journal(b) + sansCash(b, w) +
+      pourquoi(b) + cases(b) + lignes(b) + etiquettes(b) + journal(b) + sansCash(b, w) +
       (regle && w ? '<div class="fp-q"><h4>Avec le recul ?</h4><div class="jrow-c">' + Object.keys(U.JOURNAL.recul).map(function (k) {
         return '<button type="button" class="chip-b" data-act="recul" data-id="' + id + '" data-v="' + k + '" aria-pressed="' + (j.recul === k) + '">' + esc(U.JOURNAL.recul[k]) + '</button>';
       }).join('') + '</div></div>' : '') +
