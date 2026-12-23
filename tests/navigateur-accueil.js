@@ -91,6 +91,20 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.equal(await paris(page), 0);
   });
 
+  scenario('accueil : le ticket en exemple se voit entier dès l\'ouverture, au-dessus de la barre d\'onglets, barres du navigateur comprises', async ({ page }) => {
+    await ouvrir(page);
+    // Largeur, hauteur vraiment visible (Safari ou Chrome, barres affichées), et ce qui doit s'y voir : la cote, la mise, le site et le gain, ou le bouton aussi.
+    const ECRANS = MOBILE ? [[390, 664, '.vit-f'], [430, 739, '.vit-f'], [412, 732, '.vit-f'], [375, 553, '.vit-e.on .vit-g'], [360, 640, '.vit-e.on .vit-g']] : [[1280, 720, '.vit-f'], [1024, 700, '.vit-f']];
+    for (const [w, h, sel] of ECRANS) {
+      assert.deepEqual(await deborde(page, w, h), [], w + ' x ' + h);
+      const [bas, limite] = await page.evaluate(s => {
+        const n = document.querySelector('.bk-tabs'), fixe = getComputedStyle(n).position === 'fixed';
+        return [document.querySelector('#bk-vitrine ' + s).getBoundingClientRect().bottom, fixe ? n.getBoundingClientRect().top : window.innerHeight];
+      }, sel);
+      assert.ok(bas <= limite, w + ' x ' + h + ' : ' + sel + ' finit à ' + Math.round(bas) + ', la place s\'arrête à ' + Math.round(limite));
+    }
+  });
+
   scenario('accueil : animations réduites, rien ne bouge ; la page tient sur un petit téléphone', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.clock.install();
