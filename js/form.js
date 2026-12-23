@@ -274,15 +274,17 @@
   /** Ce qui se passera au règlement d'une ligne saisie. */
   function freeAuto(sel, mk, I) {
     if (mk.type === 'other') return '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
+    var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
       if (M.surJoueur(mk)) return '<div class="leg-auto">Ajoute le match' + exe + ' pour le retrouver facilement. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
-      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>'
+      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
         : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
     }
     if (M.surJoueur(mk)) return autoJoueur(mk);
     if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
+    if (seul) return '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, tu tapes le résultat (« ' + esc(ex) + ' »)</div>';
     return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés</div>';
   }
   /** Tennis saisi à la main : la surface et le niveau se lisent dans le nom du tournoi, et se corrigent d'un menu. */

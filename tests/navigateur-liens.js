@@ -31,6 +31,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await page.fill(F + ' [data-f=odds]', o.cote || '1,80');
     await page.fill(F + ' input[name=stake]', '10');
     if (o.jour) await page.fill(F + ' input[name=eventDate]', o.jour);
+    if (o.dit) assert.match(nu(await page.locator(F + ' .leg-auto').first().innerText()), o.dit, 'ce que le formulaire promet');
     await page.click(F + ' button[type=submit]');
     await voir(page, 'Pari enregistré ✓', '#bk-toasts');
   }
@@ -115,7 +116,11 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await seConnecter(page, 'premium@exemple.fr', 'secret12');
     await synchro(page, 0);
     await onglet(page, 'add');
-    await saisir(page, 'Tennis', 'L. Martin - Rossi', { camp: 'B' });
+    await page.click('#v-add .modes [data-mode=manual]');
+    await page.selectOption(F + ' [data-f=sport]', 'Tennis');
+    await page.fill(F + ' [data-f=event]', 'Martin');
+    await voir(page, 'le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours', F);
+    await saisir(page, 'Tennis', 'L. Martin - Rossi', { camp: 'B', dit: /^✓ Se règle tout seul quand le site a trouvé le match\. Sinon, tu tapes le résultat \(« 6-4 3-6 7-5 »\)$/ });
     await voir(page, 'Match trouvé au programme : ce pari se règlera tout seul ✓', '#bk-toasts');
     await capture(page, 'liens-3-trouve', null);
     await synchro(page, 1);
@@ -155,7 +160,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual([p('foot0001').status, p('foot0001').selections[0].pick, p('foot0001').selections[0].settle.score, p('foot0001').competition], ['won', 'Lens', 'Lens 2-1 Nantes', 'Ligue 1']);
     assert.deepEqual([p('foot0002').status, p('foot0002').selections[0].review.reason, p('tennis01').status, p('tennis01').selections[0].mu], ['pending', 'joueur', 'pending', null]);
     // Un pari tapé maintenant, sur un match du soir.
-    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', cote: '1,55' });
+    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', cote: '1,55', dit: /Se règle tout seul quand le site a trouvé le match/ });
     await voir(page, 'Match trouvé au programme : ce pari se règlera tout seul ✓', '#bk-toasts');
     await synchro(page, 4);
     await onglet(page, 'hist');
@@ -172,7 +177,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
   scenario('match retrouvé : à l\'essai gratuit, aucun match n\'est cherché ni promis', async ({ page, monde }) => {
     await ouvrir(page);
     await onglet(page, 'add');
-    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', jour: sim.jourParis(-2) });
+    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', jour: sim.jourParis(-2), dit: /^✓ Se règle d'un geste : tu tapes le résultat/ });
     await onglet(page, 'hist');
     assert.match(nu(await page.locator('#v-hist .brow', { hasText: 'PSG' }).first().innerText()), /se règle avec le score/);
     await page.waitForTimeout(900);

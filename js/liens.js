@@ -179,13 +179,14 @@
     });
     return out;
   }
+  /** Cette ligne écrite à la main se règlera-t-elle toute seule, une fois son match trouvé ? */
+  function promet(s, b) {
+    var q = source(s, b);
+    return M.valid(s.mk) && !M.surJoueur(s.mk) && (q === 'mu' || (q === 'prog' && BK.Prog.state.events.length > 0));
+  }
   /** Ce pari attend-il un match que le site pourra trouver tout seul ? */
   function possible(b) {
-    return enAttente(b) && b.selections.every(function (s) {
-      if (s.mu || s.ev || (s.result && s.result !== 'pending')) return true;
-      var q = source(s, b);
-      return M.valid(s.mk) && !M.surJoueur(s.mk) && (q === 'mu' || (q === 'prog' && BK.Prog.state.events.length > 0));
-    });
+    return enAttente(b) && b.selections.every(function (s) { return s.mu || s.ev || (s.result && s.result !== 'pending') || promet(s, b); });
   }
   /** Un seul nom écrit (« Alves gagne »), et son match n'est pas retrouvé : avec l'adversaire, il le serait. */
   function sansAdversaire(b) {
@@ -220,5 +221,5 @@
     return faits;
   }
 
-  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, possible: possible, sansAdversaire: sansAdversaire };
+  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, sansAdversaire: sansAdversaire };
 })(window.BK = window.BK || {});
