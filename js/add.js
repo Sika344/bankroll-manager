@@ -186,6 +186,25 @@
    *  (un jour entier : un match arrêté par la pluie peut finir le lendemain). */
   function perime(start, now) { return !!start && start < now - 24 * 3600e3; }
 
+  /** Hommes ou femmes sans réponse : on le dit, sinon on croirait qu'ils ne jouent pas. (Aucun match du tout : message de la liste.) */
+  function progMuet(st) {
+    var m = st.muets || [];
+    if (!m.length || !st.cards.length) return '';
+    var connu = st.cards.some(function (c) { return m.indexOf(c.src) !== -1; });
+    return '<p class="hors" role="status">' + ico('refresh') + '<span>' + (m.length > 1 ? 'Le programme' : m[0] === 'atp' ? 'Le programme des hommes' : 'Le programme des femmes') +
+      ' n\'a pas répondu' + (connu ? ' : voici le dernier connu.' : '.') + '</span><button class="lnk" data-act="reload">Réessayer</button></p>';
+  }
+
+  /** L'appli revient à l'écran : le programme affiché est relu s'il date. */
+  function reprendre() {
+    if (!z() || !z().querySelector('[data-z=plist]')) return;      // pause, ou écran d'un autre état
+    if (A.mode === 'prog' && mu()) prog();
+    else if (A.mode === 'tous') tous();
+  }
+
+  /** Un programme vient d'arriver : la liste affichée se redessine. */
+  function progArrive() { if (A.mode === 'prog') prog(); else if (A.mode === 'tous') tous(); }
+
   function prog() {
     var el = z(), st = BK.MU.state;
     var lock = el.querySelector('[data-z=proglock]'), grid = el.querySelector('[data-z=addgrid]');
@@ -198,12 +217,14 @@
     lock.hidden = true; lock.innerHTML = ''; grid.hidden = false;
     el.querySelectorAll('[data-act=day]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.day === A.day)); });
     el.querySelectorAll('[data-act=circ]').forEach(function (b) { b.setAttribute('aria-pressed', String(!!A.circ[b.dataset.c])); });
-    var list = el.querySelector('[data-z=plist]');
-    if (!st.at) {
+    var list = el.querySelector('[data-z=plist]'), vu = st.at;
+    // Programme périmé (appli laissée ouverte) ou incomplet : relu en douce, la liste se redessine à l'arrivée.
+    BK.MU.load().then(function (s2) { if (s2 && s2.at !== vu) U.apresAppui(progArrive); }, function () {});
+    if (!vu) {
       list.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>';
-      BK.MU.load().then(function () { if (A.mode === 'prog') prog(); });
       return;
     }
+    var muet = progMuet(st);
     var today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.q), now = Date.now();
     var cards = st.cards.filter(function (c) {
       if (!A.circ[c.circuit] || perime(c.start, now)) return false;
@@ -218,7 +239,7 @@
     var avenir = cards.filter(function (c) { return !BK.MU.started(c, now); });
     var commences = cards.filter(function (c) { return BK.MU.started(c, now); });
     if (!cards.length) {
-      list.innerHTML = '<div class="emptyline">' + (st.errors.length && !st.cards.length ? 'Programme MatchUp indisponible pour le moment (' + esc(st.errors.join(' · ')) + '). <button class="lnk" data-act="reload">Réessayer</button> · <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>' :
+      list.innerHTML = muet + '<div class="emptyline">' + (st.errors.length && !st.cards.length ? 'Programme MatchUp indisponible pour le moment (' + esc(st.errors.join(' · ')) + '). <button class="lnk" data-act="reload">Réessayer</button> · <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>' :
         A.day === 'today' && st.cards.some(function (c) { return c.day === tom; }) ? 'Aucun match aujourd\'hui avec ces filtres. <button class="lnk" data-act="day" data-day="tomorrow">Voir demain →</button>' :
           'Aucun match avec ces filtres.') + '</div>';
       return;
@@ -230,7 +251,7 @@
       html += '<details class="started-box"' + (A.startedOpen ? ' open' : '') + '><summary>Déjà commencés · ' + commences.length +
         ' match' + (commences.length > 1 ? 's' : '') + ' <span class="hint">(paris en live)</span></summary>' + groupes(commences, now) + '</details>';
     }
-    list.innerHTML = html;
+    list.innerHTML = muet + html;
     var det = list.querySelector('details.started-box');
     if (det) det.addEventListener('toggle', function () { A.startedOpen = det.open; });
   }
@@ -265,7 +286,7 @@
     var st = BK.Prog.state, list = el.querySelector('[data-z=tlist]'), vu = st.at;
     el.querySelectorAll('[data-act=tday]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.day === A.tday)); });
     // Programme périmé : relu en douce, la liste se redessine à l'arrivée.
-    BK.Prog.load().then(function (s2) { if (A.mode === 'tous' && s2 && s2.at !== vu) tous(); }, function () {});
+    BK.Prog.load().then(function (s2) { if (s2 && s2.at !== vu) U.apresAppui(progArrive); }, function () {});
     if (!st.at) {
       lock.hidden = true; grid.hidden = false;
       list.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>';
@@ -634,5 +655,5 @@
   /** Une image collée dans la saisie express : l'onglet Capture la lit. */
   function capture(list) { A.mode = 'ocr'; A.modeAuto = false; render(); return files(list); }
 
-  BK.Add = { A: A, render: render, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, lien: lien, choix: choix, dejaLa: dejaLa, capture: capture, _detected: detected };
+  BK.Add = { A: A, render: render, reprendre: reprendre, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, lien: lien, choix: choix, dejaLa: dejaLa, capture: capture, _detected: detected };
 })(window.BK = window.BK || {});

@@ -136,6 +136,76 @@ module.exports = ({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, ong
     assert.ok(!/court (très )?(lent|rapide|moyen)|elo |altitude|face-à-face|en forme|sert mieux/i.test(mots), mots.slice(0, 900));
   });
 
+  scenario('matchup : des matchs hommes ou femmes qui ne répondent pas, c\'est dit, et les derniers connus restent ; le programme laissé ouvert se relit seul', async ({ page, monde }) => {
+    const L = '#v-add [data-z=plist]', DIT = L + ' .hors', lus = f => monde.data.filter(d => d.fichier === f).length;
+    monde.refusData = { matches: 2 };                 // refusé, relu, refusé encore
+    await premium(page, monde);
+    await onglet(page, 'add');
+    await page.click('#v-add [data-act=day][data-day=all]');
+    await voir(page, 'Anna Keller', L);
+    assert.match(await lu(page, DIT), /^Le programme des hommes n'a pas répondu\. Réessayer$/);
+    assert.equal(await page.locator(L, { hasText: 'Lucas Martin' }).count(), 0);
+    for (const [w, h] of [[320, 640], [390, 800], [1280, 900]]) assert.deepEqual(await deborde(page, w, h), [], 'à ' + w);
+    await page.click(DIT + ' [data-act=reload]');
+    await voir(page, 'Lucas Martin', L);
+    await voir(page, 'Anna Keller', L);
+    assert.equal(await page.locator(DIT).count(), 0);
+    // Un seul refus : relu dans la foulée, rien à dire.
+    let n = lus('matches_wta');
+    monde.refusData = { matches_wta: 1 };
+    await page.evaluate(() => BK.MU.load(true).then(() => BK.Add.prog()));
+    assert.equal(lus('matches_wta'), n + 2);
+    assert.equal(await page.locator(DIT).count(), 0);
+    // Les femmes ne répondent plus : leurs derniers matchs restent, et c'est dit.
+    monde.refusData = { matches_wta: 2 };
+    await page.evaluate(() => BK.MU.load(true).then(() => BK.Add.prog()));
+    assert.match(await lu(page, DIT), /^Le programme des femmes n'a pas répondu : voici le dernier connu\. Réessayer$/);
+    await voir(page, 'Anna Keller', L);
+    // Le lendemain, l'appli est restée ouverte : au retour, le programme est relu, une seule fois.
+    monde.cartes = (f, x) => (f === 'matches_wta' ? x.concat(Object.assign({}, x[0], { id: 'W2', pa: 'Clara Novak', pb: 'Elsa Lund' })) : x);
+    n = lus('matches');
+    await page.evaluate(() => { BK.MU.state.at -= 9 * 3600e3; document.dispatchEvent(new Event('visibilitychange')); });
+    await voir(page, 'Clara Novak', L);
+    assert.equal(await page.locator(DIT).count(), 0);
+    await page.waitForTimeout(700);
+    assert.equal(lus('matches'), n + 1, 'relu une fois, pas en boucle');
+  });
+
+  scenario('un clic n\'est jamais perdu : le compte ou le programme qui répondent pendant l\'appui attendent qu\'il soit fini', async ({ page, monde }) => {
+    await premium(page, monde, [1, 2, 3].map(i => sim.pari(i, { id: 'appui' + i, status: 'pending', settledAt: null })));
+    /** Bouton enfoncé, la page reçoit une réponse (`pendant`), deux images passent, bouton relâché. Rend [toujours là sous le doigt ?, redessiné ensuite ?]. */
+    const cliquer = async (sel, pendant) => {
+      const b = page.locator(sel).first();
+      await b.scrollIntoViewIfNeeded();
+      const r = await b.boundingBox();
+      await b.evaluate(e => { window.__cible = e; });
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+      await page.mouse.down();
+      await page.evaluate(pendant);
+      const la = await page.evaluate(() => new Promise(ok => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(document.contains(window.__cible)))), 60)));
+      await page.mouse.up();
+      await page.waitForFunction(() => !document.contains(window.__cible), null, { timeout: T }).catch(() => { throw new Error('jamais redessiné : ' + sel); });
+      return la;
+    };
+    await onglet(page, 'dash');
+    assert.equal(await cliquer('#v-dash [data-act=edit][data-id=appui2]', "void BK.Store.updateBet('appui1', { notes: 'arrivée entre-temps' })"), true, 'accueil : rien ne bouge sous le doigt');
+    await voir(page, 'Modifier le pari', '#bk-modal [data-z=mtitle]');
+    await page.evaluate(() => BK.UI.closeModal());
+    await onglet(page, 'add');
+    await voir(page, 'Lucas Martin', '#v-add [data-z=plist]');
+    // Le programme périmé se relit ; sa réponse, retenue ici, n'arrive que bouton enfoncé.
+    await page.evaluate(() => {
+      const f = window.fetch, l = [];
+      window.fetch = (...a) => f(...a).then(r => new Promise(ok => l.push(() => ok(r))));
+      window.__lacher = () => { window.fetch = f; l.forEach(x => x()); return new Promise(ok => { const v = setInterval(() => { if (Date.now() - BK.MU.state.at < 60e3) { clearInterval(v); ok(); } }, 5); }); };
+      window.__recues = l;
+      BK.MU.state.at -= 9 * 3600e3; BK.Add.reprendre();
+    });
+    await attendre(page, () => window.__recues.length >= 2, null, 'réponses retenues');
+    assert.equal(await cliquer('#v-add [data-act=pick][data-key="atp:A1"][data-side=A]', 'window.__lacher()'), true, 'programme : rien ne bouge sous le doigt');
+    await attendre(page, () => /Martin/.test((document.querySelector('#bk-slip .leg.linked') || {}).textContent || ''), null, 'le match est au ticket');
+  });
+
   scenario('matchup : un court mesuré après le pari se complète tout seul, même pour un pari réglé à la main ; envoyé une seule fois', async ({ page, monde }) => {
     const [p, q] = saison(2, 0), hier = sim.dans(-1).slice(0, 10), vieux = sim.dans(-40).slice(0, 10);
     // Pris avant que « Paris Indoor » soit mesuré, réglé à la main ; et un pari trop ancien pour l'édition en cours.

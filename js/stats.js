@@ -214,7 +214,7 @@
   // Pari pris avant que ce relevé soit gardé avec lui : ce n'est pas « inconnu », on le dit à part.
   var NON_RELEVE = 'Non relevé', SANS_COTE = 'Marché sans côté (totaux…)';
   var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch', 'muOpp', 'muDuel', 'muSpeed', 'muAlt', 'muElo', 'muForm', 'muServe', 'muH2H'];
-  var ROUND_ORDER = ['Qualifications', 'Premiers tours', 'Quarts', 'Demies', 'Finale', 'Tour inconnu'];
+  var ROUND_ORDER = ['Qualifications', 'Poules', 'Premiers tours', 'Quarts', 'Demies', 'Finale', 'Tour inconnu'];
 
   /** Écart d'un relevé (Elo, forme…) entre ton joueur et l'autre, rangé : [mieux, égal, moins bien] selon le seuil. */
   function ecartMu(sel, k, seuil, noms, inconnu) {
@@ -243,7 +243,8 @@
         return s === 'Dur' && mu.indoor === true ? 'Dur (salle)' : s;
       }
       case 'muCircuit': return { ATP: 'ATP', CH: 'Challenger', WTA: 'WTA', ITF: 'ITF' }[mu.circuit] || 'Circuit inconnu';
-      case 'muRound': return mu.roundGroup || 'Tour inconnu';
+      // « First » (circuit ITF) n'était pas reconnu avant le 23/12/2026 : relu sur les paris déjà notés.
+      case 'muRound': return ROUND_ORDER.indexOf(mu.roundGroup) < ROUND_ORDER.length - 1 && mu.roundGroup ? mu.roundGroup : BK.MU.roundGroup(mu.round, mu.qualif);
       case 'muFav': {
         var p = pMarket(sel);
         if (p == null) return side(sel) ? 'Cote marché inconnue' : SANS_COTE;

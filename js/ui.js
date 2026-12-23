@@ -1010,12 +1010,15 @@
     anaPane(S, g);
     centrer(z);
   }
-  /** Sur téléphone, une rangée de pastilles défile de côté : la choisie se place en entier à l'écran. */
+  var RIVE = 28;   // de quoi voir dépasser la pastille voisine
+  /** Sur téléphone, une rangée de pastilles défile de côté : la choisie se place en entier à l'écran.
+   *  Au doigt (« doux »), une pastille déjà entière ne fait rien bouger : l'appui suivant tombe où on vise. */
   function centrer(z, doux) {
     z.querySelectorAll('.tabs2, .anav').forEach(function (r) {
       var b = r.querySelector('[aria-pressed="true"], [aria-selected="true"]');
       if (!b || r.scrollWidth <= r.clientWidth) return;
       var x = r.getBoundingClientRect(), y = b.getBoundingClientRect();
+      if (doux && y.left >= x.left + RIVE && y.right <= x.right - RIVE) return;
       r.scrollTo({ left: r.scrollLeft + y.left - x.left - (x.width - y.width) / 2, behavior: doux ? 'auto' : 'instant' });
     });
   }

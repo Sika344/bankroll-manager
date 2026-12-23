@@ -64,6 +64,8 @@ function creerMonde() {
     comptes: [],
     requetes: [],          // api/bankroll et Supabase : {svc, methode, chemin, corps, uid}
     data: [],              // lectures api/data : {fichier, jeton}
+    refusData: {},         // {fichier: n} : ses n prochaines lectures arrêtées avant d'arriver (réseau, pare-feu)
+    cartes: null,          // (fichier, contenu) → contenu : le programme MatchUp tel qu'il est maintenant
     checkouts: [],         // corps des demandes de paiement
     portails: [],          // corps des demandes de portail
     profilsEcrits: [],     // lignes profiles écrites par le navigateur
@@ -311,7 +313,9 @@ async function apiData(route, m) {
   const fichier = u.pathname.split('/').pop();
   const cl = lireJeton(req.headers().authorization);
   m.data.push({ fichier, jeton: !!(cl && cl.sub) });
-  return route.fulfill({ status: 200, headers: h, body: JSON.stringify(programme(fichier)) });
+  if (m.refusData[fichier] > 0) { m.refusData[fichier]--; return route.abort('failed'); }
+  const contenu = programme(fichier);
+  return route.fulfill({ status: 200, headers: h, body: JSON.stringify(m.cartes ? m.cartes(fichier, contenu) : contenu) });
 }
 
 /* ── Mode potes : la vraie base ──────────────────────────────────────────

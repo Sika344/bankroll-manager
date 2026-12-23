@@ -1763,6 +1763,26 @@ essai('tournois : surface, niveau et circuit lus dans le nom ; ce qui n\'est pas
   assert.equal(f({ comp: 'Rome' }).surface, 'Clay');
 });
 
+essai('tournois : les noms officiels (sponsors) des calendriers 2026 et 2027 ; un niveau qui a changé d\'année en année reste vide', () => {
+  const { BK } = site(), l = n => { const x = BK.Tournois.lire(n); return brut([x.surface, x.cat, x.circuit]); };
+  const attendu = {
+    'Copa Colsanitas': ['Clay', '250', 'WTA'], 'WTA ATX Open': ['Hard', '250', 'WTA'], 'Transylvania Open': ['HardIn', '250', 'WTA'], 'Korea Open': ['Hard', '250', 'WTA'], 'WTA Seoul': ['Hard', '250', 'WTA'],
+    'Abierto GNP Seguros': ['Hard', '500', 'WTA'], 'Grand Prix De SAR La Princesse Lalla Meryem': ['Clay', '250', 'WTA'], 'The Memphis Classic': ['Hard', '250', 'WTA'], 'Ostrava Open': ['HardIn', '250', 'WTA'],
+    'WTA Athens Open': ['Hard', '250', 'WTA'], 'SP Open': ['Hard', '250', 'WTA'], 'Porsche Tennis Grand Prix': ['Clay', '500', 'WTA'], 'Omnium Banque Nationale': ['Hard', 'M', null], 'U.S. Open': ['Hard', 'G', null],
+    'Grand Prix Hassan II': ['Clay', '250', 'ATP'], "US Men's Clay Court Championship": ['Clay', '250', 'ATP'], 'EFG Swiss Open': ['Clay', '250', 'ATP'], 'Swiss Indoors': ['HardIn', '500', 'ATP'], 'Boss Open': ['Grass', '250', 'ATP'],
+    'HSBC Championships': ['Grass', '500', null], 'Rothesay International': ['Grass', '250', null], 'Hellenic Championship - Athens': ['HardIn', '250', 'ATP'], 'Grand Prix Auvergne-Rhône-Alpes': ['HardIn', '250', 'ATP'],
+    // Tokyo chez les hommes, Osaka chez les femmes.
+    'ATP Japan Open': ['Hard', '500', 'ATP'], 'WTA Japan Open': ['Hard', '250', 'WTA'], 'Japan Open': ['Hard', null, null], 'Rakuten Japan Open': ['Hard', '500', null],
+    // 250 puis 125 ; et un tournoi féminin dans une ville qui n'a ici que des hommes.
+    'Jiangxi Open': ['Hard', null, 'WTA'], "Mallorca Women's Championships": [null, null, 'WTA'],
+    // Une ville américaine n'est pas un tournoi : Memphis joue aussi au basket.
+    'Memphis Grizzlies': [null, null, null], 'Ostrava': [null, null, null]
+  };
+  Object.keys(attendu).forEach(n => assert.deepEqual(l(n), attendu[n], n));
+  // Pari relié : la carte dit « WTA », le nom dit le niveau.
+  assert.equal(BK.Tournois.fiche({ mu: { circuit: 'WTA', tier: 'WTA', surface: 'Clay' }, comp: 'Copa Colsanitas' }).cat, '250');
+});
+
 /* ── Statistiques nouvelles ──────────────────────────────────────────────── */
 essai('découpages : surface, niveau, favori ou outsider, étiquettes, journal, value annoncée', () => {
   const { BK } = site(), S = BK.Store, ST = BK.Stats;
@@ -2267,6 +2287,66 @@ essai('MatchUp : vitesse du court — le bon tournoi et lui seul, jamais une mes
   const k = site(() => ({ status: 503, data: {} }));
   await k.BK.MU.vitesses();
   assert.equal(k.BK.MU.vitesse('La Paz', 'atp'), null);
+});
+
+essai('MatchUp : un refus passager est relu une fois ; un circuit muet garde ses matchs et se dit ; relu plus tôt que d\'habitude, jamais en boucle', async () => {
+  let refus = {}, code = 0, vide = false;
+  const nouveau = () => {
+    const s = site((m, c, url) => {
+      const f = /data\/(\w+)/.exec(url)[1];
+      if (refus[f] > 0) { refus[f]--; if (code) return { status: code, data: {} }; throw new TypeError('Failed to fetch'); }
+      return { status: 200, data: vide ? [] : f === 'matches' ? [carteMu()] : f === 'matches_wta' ? [carteMu({ id: 'W1', pa: 'Anna Keller', pb: 'Mia Dubois', tournament: 'WTA Linz', catTier: 'WTA' })] : {} };
+    });
+    s.BK.Auth.premium = true;
+    s.ctx.setTimeout = (f, ms) => setTimeout(f, Math.min(ms, 5));
+    s.n = f => s.envois.filter(e => e.url.includes('/' + f + '?')).length;
+    s.st = s.BK.MU.state;
+    s.vu = () => [s.st.cards.map(c => c.src).sort().join(' '), s.st.muets.join(' '), s.st.errors.length];
+    return s;
+  };
+  const a = nouveau();
+  refus = { matches: 1 };
+  await a.BK.MU.load();
+  assert.deepEqual(a.vu(), ['atp wta', '', 0], 'relu dans la foulée');
+  assert.deepEqual([a.n('matches'), a.n('matches_wta')], [2, 1]);
+  // Refusé deux fois : ses derniers matchs restent, et on sait qui manque.
+  refus = { matches: 2 }; code = 503;
+  await a.BK.MU.load(true);
+  assert.deepEqual(a.vu(), ['atp wta', 'atp', 1]);
+  await a.BK.MU.load();
+  assert.equal(a.n('matches'), 4, 'pas relu tout de suite');
+  a.st.at -= 31e3;
+  await a.BK.MU.load();
+  assert.deepEqual(a.vu(), ['atp wta', '', 0]);
+  assert.equal(a.n('matches'), 5, 'relu au bout de 30 secondes');
+  a.st.at -= 31e3;
+  await a.BK.MU.load();
+  assert.equal(a.n('matches'), 5, 'complet : bon pour cinq minutes');
+  // Rien de connu : l'autre circuit s'affiche seul, et c'est dit.
+  const b = nouveau();
+  refus = { matches_wta: 9 };
+  await b.BK.MU.load();
+  assert.deepEqual(b.vu(), ['atp', 'wta', 1]);
+  // Un vrai refus (droits, adresse) ne se retente pas.
+  const c = nouveau();
+  refus = { matches: 9 }; code = 403;
+  await c.BK.MU.load();
+  assert.deepEqual([c.n('matches'), c.vu()], [1, ['wta', 'atp', 1]]);
+  // Aucun match nulle part : une lecture, pas une à chaque affichage.
+  const d = nouveau();
+  refus = {}; vide = true;
+  await d.BK.MU.load(); await d.BK.MU.load();
+  assert.deepEqual([d.n('matches'), d.vu()], [1, ['', '', 0]]);
+});
+
+essai('MatchUp : le tour se lit en français, celui du circuit ITF compris ; un pari noté avant qu\'on le reconnaisse se range quand même', () => {
+  const { BK } = site(), { roundLabel: L, roundGroup: G } = BK.MU;
+  const VOULU = { 'First': ['1er tour', 'Premiers tours'], 'Second': ['2e tour', 'Premiers tours'], 'Third round': ['3e tour', 'Premiers tours'], 'RR': ['Poule', 'Poules'], 'Rubber 2': ['Match 2', 'Poules'],
+    'Q3': ['Qualif. T3', 'Qualifications'], 'ATP Almaty - Semi-finals': ['Demi-finale', 'Demies'], '1/4': ['Quart de finale', 'Quarts'], 'La Paz 2 - Final': ['Finale', 'Finale'], 'R16': ['8e de finale', 'Premiers tours'], '': ['', 'Tour inconnu'] };
+  Object.keys(VOULU).forEach(r => eq([L(r), G(r)], VOULU[r], r));
+  ['1er tour', 'Demi-finale', 'Quart de finale', 'Finale', 'Poule'].forEach(r => eq(L(r), r, 'déjà en français : ' + r));
+  const pari = (round, roundGroup) => ({ selections: [{ mu: { full: true, round, roundGroup }, mk: { type: 'winner', side: 'A' } }] });
+  eq(['First', 'Demi-finale'].map((r, i) => BK.Stats.key(pari(r, ['Tour inconnu', 'Demies'][i]), 'muRound')), ['Premiers tours', 'Demies']);
 });
 
 essai('MatchUp : ce qui manquait au pari se complète (le court pendant trois semaines, les joueurs avant le match), ce qui est relevé ne bouge plus', async () => {

@@ -25,6 +25,10 @@ const { SITE } = sim;
 const T = 10000;
 const MOBILE = !!process.env.MOBILE;
 const APPUI = 70;   // durée d'un appui, en ms
+/** Une fenêtre qui s'ouvre glisse un quart de seconde : comme quelqu'un, on attend qu'elle soit posée pour y appuyer. */
+function posee(page) {
+  return page.evaluate(() => Promise.all([...document.querySelectorAll('.bk-mbox')].flatMap(b => b.getAnimations()).map(a => a.finished.catch(() => {}))).then(() => 0)).catch(() => 0);
+}
 const CAPTURES = process.env.CAPTURES || '';
 const ECHECS = path.join(os.tmpdir(), 'bankroll-essais');
 const scenarios = [];
@@ -1865,6 +1869,16 @@ scenario('exemple du visiteur : deux mois tous sports, fictifs, jamais enregistr
   await sousOnglet(page, 'resume');
   await toucher('[data-act=favsport][data-sport=Football]');
   await entiere('[data-sport=Football]');
+  // Une pastille déjà entière à l'écran : on la choisit, la rangée ne bouge pas sous le doigt.
+  const rangee = await page.$eval('#v-ana .favc .tabs2', r => {
+    const x = r.getBoundingClientRect(), avant = r.scrollLeft;
+    const b = [...r.children].find(e => { const y = e.getBoundingClientRect(); return e.getAttribute('aria-pressed') === 'false' && y.left >= x.left + 28 && y.right <= x.right - 28; });
+    if (b) b.click();
+    return { vue: !!b, avant, apres: r.scrollLeft, choisie: b && b.getAttribute('aria-pressed') };
+  });
+  assert.ok(rangee.vue, 'une autre pastille entière à l\'écran');
+  assert.deepEqual([rangee.apres, rangee.choisie], [rangee.avant, 'true']);
+  await toucher('[data-act=favsport][data-sport=Football]');
   // PSG est le préféré et celui qui rapporte le plus : dit sur sa case, pas en double.
   assert.match(await fav(), /Équipe préférée (?:· )?te rapporte le plus Paris Saint-Germain 3 paris (?:· )?\+13 €/i);
   // Un sport collectif a aussi ses joueurs, à part des équipes.
@@ -2642,7 +2656,7 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
   fs.mkdirSync(ECHECS, { recursive: true });
   const browser = await chromium.launch();
   const Loc = Object.getPrototypeOf((await (await browser.newContext()).newPage()).locator('body')), clicLoc = Loc.click;
-  Loc.click = function (x) { return clicLoc.call(this, Object.assign({ delay: APPUI }, x)); };
+  Loc.click = async function (x) { await posee(this.page()); return clicLoc.call(this, Object.assign({ delay: APPUI }, x)); };
   const reglage = MOBILE ? Object.assign({}, devices['iPhone 13']) : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURES ? 2 : 1 };
   let ok = 0;
   const ko = [];
@@ -2654,6 +2668,11 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
       ouverts.push(c);
       await sim.brancher(c, monde);
       // Les défilements doux, d'un coup : un essai clique plus vite qu'eux, une personne non.
+      // Le lanceur amène lui-même une pastille à l'écran avant d'appuyer : sans glissade, sinon il vise une pastille qui bouge encore.
+      await c.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+        const f = new CSSStyleSheet(); f.replaceSync('*{scroll-behavior:auto!important}');
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat(f);
+      }));
       await c.addInitScript(() => { const v = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (o) { return v.call(this, o && o.behavior ? Object.assign({}, o, { behavior: 'instant' }) : o); }; });
       const p = await c.newPage();
       p.on('pageerror', e => erreurs.push('erreur JS : ' + e.message));
@@ -2664,7 +2683,7 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
       p.on('dialog', d => d.accept());
       // Un appui dure, comme un vrai doigt : si la page se redessine dessous, le clic se perd, et l'essai le voit.
       const clic = p.click;
-      p.click = (sel, x) => clic.call(p, sel, Object.assign({ delay: APPUI }, x));
+      p.click = async (sel, x) => { await posee(p); return clic.call(p, sel, Object.assign({ delay: APPUI }, x)); };
       return p;
     };
     const page = await appareil(), ctx = page.context();

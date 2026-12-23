@@ -65,15 +65,17 @@
     else if (app.view === 'ana') UI.ana();
     else if (app.view === 'set') UI.settings();
   }
+  function dessiner() {
+    // Une fois des paris enregistrés, l'accroche d'accueil laisse la place
+    // aux chiffres (sur téléphone elle occupait le premier écran).
+    // Un compte qui a l'accès (abonné, Premium) n'a pas besoin de l'accroche non plus.
+    document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces || !!UI.attendCompte());
+    UI.acct(); UI.syncBar(); UI.gate(); renderView();
+  }
+  /** Redessine à la prochaine image, jamais sous un appui en cours. */
   function renderAll() {
     cancelAnimationFrame(app.raf);
-    app.raf = requestAnimationFrame(function () {
-      // Une fois des paris enregistrés, l'accroche d'accueil laisse la place
-      // aux chiffres (sur téléphone elle occupait le premier écran).
-      // Un compte qui a l'accès (abonné, Premium) n'a pas besoin de l'accroche non plus.
-      document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces || !!UI.attendCompte());
-      UI.acct(); UI.syncBar(); UI.gate(); renderView();
-    });
+    app.raf = requestAnimationFrame(function () { U.apresAppui(dessiner); });
   }
 
   /* ── Compte ───────────────────────────────────────────────────────────── */
@@ -607,6 +609,7 @@
       // Retour sur l'onglet après un abonnement pris sur matchup-tennis.fr.
       if (BK.Auth.user) BK.Auth.refresh(false);
       autoSettle(false);
+      if (app.view === 'add') BK.Add.reprendre();
     });
     setInterval(function () { if (document.visibilityState === 'visible') autoSettle(false); }, 10 * 60e3);
     // Retour du réseau : ce qui attendait part tout de suite (sans attendre le prochain essai).
@@ -615,7 +618,7 @@
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }
       BK.Potes.paris(reason);
-      BK.Fiche.maj();
+      U.apresAppui(BK.Fiche.maj);
       majCaps();
       renderAll();
     });

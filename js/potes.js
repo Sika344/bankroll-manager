@@ -126,7 +126,7 @@
     var A = BK.Auth || {}, la = PORTE;
     if (!A.ready || !affiche() || la.lit || Date.now() - la.at < 15e3 || (!la.bientot && (A.user || la.at))) return;
     la.lit = true;
-    appeler('ouvert').then(function () { PORTE = { bientot: false, at: Date.now() }; dessiner(); }, function () { la.lit = false; dessiner(); });
+    appeler('ouvert').then(function () { PORTE = { bientot: false, at: Date.now() }; U.apresAppui(dessiner); }, function () { la.lit = false; U.apresAppui(dessiner); });
   }
   /** Un geste dans le groupe affiché ; l'exemple répond sur place. */
   function geste(nom, p) {
@@ -165,7 +165,7 @@
         setTimeout(lireEtat, 0);
       } else if (e.code === 'exclu' || e.code === 'profil_requis') setTimeout(lireEtat, 0);
       return false;
-    }).then(function (ok) { delete la.en[quoi]; dessiner(); return ok; });
+    }).then(function (ok) { delete la.en[quoi]; U.apresAppui(dessiner); return ok; });
     return la.en[quoi];
   }
   function poserEtat(e) {

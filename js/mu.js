@@ -39,11 +39,14 @@
     return indoor === true ? s + ' (salle)' : s;
   }
 
-  /** « ATP Almaty - Semi-finals » → « Demi-finale » ; « 1/2 » → idem ; « Q1 » → « Qualif. T1 ». */
+  var RANG = { first: '1er tour', second: '2e tour', third: '3e tour', fourth: '4e tour' };
+  /** « ATP Almaty - Semi-finals » → « Demi-finale » ; « 1/2 » → idem ; « Q1 » → « Qualif. T1 » ; « First » → « 1er tour ». */
   function roundLabel(r) {
     var s = String(r || '').split(' - ').pop().trim();
     if (!s) return '';
-    var t = s.toLowerCase();
+    var t = s.toLowerCase(), x = /^(first|second|third|fourth)(?: round)?$/.exec(t) || /^rubber (\d)$/.exec(t);
+    if (x) return RANG[x[1]] || 'Match ' + x[1];
+    if (/^(rr|round robin|group stage)$/.test(t)) return 'Poule';
     if (/^q(\d)$/.test(t)) return 'Qualif. T' + t.slice(1);
     if (/semi|^1\/2/.test(t) || t === 'sf') return 'Demi-finale';
     if (/quarter|^1\/4/.test(t) || t === 'qf') return 'Quart de finale';
@@ -60,7 +63,8 @@
     if (/semi|1\/2\b|\bsf\b|demi/.test(t)) return 'Demies';
     if (/quarter|1\/4\b|\bqf\b|quart/.test(t)) return 'Quarts';
     if (/(^|\s|-)(final|finale|f)$/.test(t.trim())) return 'Finale';
-    if (/1\/8|1\/16|1\/32|1\/64|\br(16|32|64|128)\b|round|tour/.test(t)) return 'Premiers tours';
+    if (/\brr\b|round robin|group stage|rubber/.test(t)) return 'Poules';
+    if (/1\/8|1\/16|1\/32|1\/64|\br(16|32|64|128)\b|round|tour|first|second|third|fourth/.test(t)) return 'Premiers tours';
     return 'Tour inconnu';
   }
 
@@ -137,7 +141,17 @@
   /* ── Lecture de l'API de MatchUp ──────────────────────────────────────── */
   /** GET d'un fichier de données de MatchUp. opts.auth : envoyer le jeton du
    *  compte connecté (abonné). Lève une erreur parlante, jamais muette. */
+  /** Un refus passager (réseau, pare-feu de l'hébergeur, serveur qui démarre) : relu une fois, un instant après. */
+  var RELIRE = 900;
   async function getData(file, opts) {
+    try { return await lireFichier(file, opts); }
+    catch (e) {
+      if (e.status && e.status !== 429 && e.status < 500) throw e;
+      await new Promise(function (ok) { setTimeout(ok, RELIRE); });
+      return lireFichier(file, opts);
+    }
+  }
+  async function lireFichier(file, opts) {
     var headers = {};
     if (opts && opts.auth && BK.Auth) {
       var t = await BK.Auth.token();
@@ -211,8 +225,9 @@
   function vitesseNom(v) { return v == null ? '' : v >= 75 ? 'très rapide' : v >= 60 ? 'rapide' : v >= 40 ? 'moyen' : v >= 20 ? 'lent' : 'très lent'; }
 
   /* ── Chargement du programme ──────────────────────────────────────────── */
-  var state = { cards: [], at: 0, errors: [], loading: null, full: false, locked: false };
-  var TTL = 5 * 60e3;
+  // muets : les circuits qui n'ont pas répondu ('atp', 'wta') ; leurs derniers matchs connus restent là.
+  var state = { cards: [], at: 0, errors: [], muets: [], loading: null, full: false, locked: false };
+  var TTL = 5 * 60e3, TTL_MUET = 30e3;
 
   async function lire(file, src, auth) {
     var data;
@@ -229,13 +244,13 @@
     // Rien de MatchUp sans Premium (20/12/2026 : l'abonnement Bankroll à
     // 5 € n'en donne aucune donnée) : pas une seule requête, programme vide.
     if (!p) {
-      state.cards = []; state.full = false; state.errors = []; state.at = Date.now(); state.locked = true;
+      state.cards = []; state.full = false; state.errors = []; state.muets = []; state.at = Date.now(); state.locked = true;
       return state;
     }
     state.locked = false;
     // Un programme chargé sans jeton ne doit pas servir à un abonné (ni
     // l'inverse) : le statut fait partie de la clé du cache.
-    if (!force && state.cards.length && state.full === p && Date.now() - state.at < TTL) return state;
+    if (!force && state.at && state.full === p && Date.now() - state.at < (state.muets.length ? TTL_MUET : TTL)) return state;
     if (state.loading) {
       // Chargement en cours avec l'AUTRE statut (connexion pendant la lecture) :
       // on attend qu'il finisse, puis on relit avec le bon.
@@ -250,13 +265,18 @@
         var v = vitesses().then(function () { mesurer(state.cards); });
         var r = await Promise.allSettled([lire('matches', 'atp', p), lire('matches_wta', 'wta', p)]);
         await Promise.race([v, new Promise(function (ok) { setTimeout(ok, 1200); })]);
-        var cards = [], errors = [];
-        r.forEach(function (x) { if (x.status === 'fulfilled') cards = cards.concat(x.value); else errors.push(x.reason && x.reason.message); });
+        var cards = [], errors = [], muets = [], avant = state.full === p ? state.cards : [];
+        r.forEach(function (x, i) {
+          if (x.status === 'fulfilled') { cards = cards.concat(x.value); return; }
+          var src = i ? 'wta' : 'atp';
+          muets.push(src); errors.push(x.reason && x.reason.message);
+          cards = cards.concat(avant.filter(function (c) { return c.src === src; }));
+        });
         mesurer(cards);
         cards.sort(function (a, b) { return (a.start || 0) - (b.start || 0) || a.tournament.localeCompare(b.tournament); });
         // Panne totale : on garde le dernier programme connu plutôt qu'une liste vide.
         if (cards.length || !state.cards.length) { state.cards = cards; state.full = p; }
-        state.errors = errors; state.at = Date.now();
+        state.errors = errors; state.muets = muets; state.at = Date.now();
         return state;
       } finally { state.loading = null; }
     })();

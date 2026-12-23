@@ -131,8 +131,26 @@
   /* Surfaces d'un match de tennis, telles qu'on les choisit et les affiche. */
   var SURFACES = { Hard: 'Dur', HardIn: 'Dur (salle)', Clay: 'Terre battue', Grass: 'Gazon', Carpet: 'Moquette' };
 
+  /* ── Un appui en cours ────────────────────────────────────────────────── */
+  /* Souris enfoncée ou doigt posé : rien ne se redessine dessous avant le clic, sinon il perd sa cible (le compte
+     qui répond, le programme qui arrive, un champ quitté en touchant un bouton). L'appui d'abord, le dessin ensuite. */
+  var appui = null, retard = [];
+  /** Fait fn tout de suite, ou juste après l'appui en cours (une seule fois, même demandé plusieurs fois). */
+  function apresAppui(fn) { if (!appui) fn(); else if (retard.indexOf(fn) === -1) retard.push(fn); }
+  /** Ce qui attendait la fin de l'appui, maintenant. */
+  function rattraper() { var l = retard; retard = []; l.forEach(function (fn) { fn(); }); }
+  function fini() { clearTimeout(appui); appui = null; }
+  function relacher() { fini(); rattraper(); }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('mousedown', function () { clearTimeout(appui); appui = setTimeout(relacher, 900); }, true);
+    // Le clic suit le relâchement, dans la même tâche : il passe avant.
+    document.addEventListener('mouseup', function () { if (appui) { clearTimeout(appui); appui = setTimeout(relacher, 0); } }, true);
+    // Il a trouvé sa cible : ce qu'il fait se voit tout de suite, ce qui attendait vient juste après.
+    document.addEventListener('click', function () { if (appui) { fini(); setTimeout(rattraper, 0); } }, true);
+  }
+
   BK.U = {
-    JOURNAL: JOURNAL, SURFACES: SURFACES,
+    JOURNAL: JOURNAL, SURFACES: SURFACES, apresAppui: apresAppui, rattraper: rattraper,
     esc: esc, uid: uid, num: num, money: money, signMoney: signMoney, pct: pct, odds: odds, fr: fr,
     cls: cls, pcls: pcls, today: today, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
     normName: normName, lastName: lastName, BOOKS: BOOKS, books: books, SPORTS: SPORTS, STATUS: STATUS

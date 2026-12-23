@@ -395,7 +395,6 @@
       (Rec() ? '<button type="button" class="xp-b xp-mic" data-xp="mic" aria-label="Dicter ton pari" aria-pressed="false">' + ico('mic') + '</button>' : '') + '</div>' +
       '<p class="xp-etat" role="status" data-xp-z="etat" hidden></p><div class="xp-aide" data-xp-z="aide-page" hidden></div>' +
       '<div data-xp-z="tickets"></div><div data-xp-z="tout" hidden></div><div data-xp-z="forme" hidden></div><div data-xp-z="faits"></div></section>';
-    if (!E.root) guetter();
     E.root = hote.firstChild;
     E.root.addEventListener('click', clic);
     E.root.addEventListener('input', frappe);
@@ -419,18 +418,7 @@
   function redessiner() {
     if (prevu || !E.root) return;
     prevu = true;
-    requestAnimationFrame(function () { prevu = false; ensuite(rendre); });
-  }
-  /* Un appui en cours (souris enfoncée, doigt posé) : rien ne se redessine dessous avant le clic, sinon il perd sa cible.
-     Taper la cote puis toucher « 2 u », c'est aussi quitter le champ de la cote : l'appui d'abord, le dessin ensuite. */
-  var appui = null, retard = [];
-  function ensuite(fn) { if (appui) { if (retard.indexOf(fn) === -1) retard.push(fn); } else fn(); }
-  function relacher() { clearTimeout(appui); appui = null; rattraper(); }
-  function rattraper() { var l = retard; retard = []; l.forEach(function (fn) { fn(); }); }
-  function guetter() {
-    document.addEventListener('mousedown', function () { clearTimeout(appui); appui = setTimeout(relacher, 900); }, true);
-    // Le clic suit le relâchement, dans la même tâche : il passe avant.
-    document.addEventListener('mouseup', function () { if (appui) { clearTimeout(appui); appui = setTimeout(relacher, 0); } }, true);
+    requestAnimationFrame(function () { prevu = false; U.apresAppui(rendre); });
   }
 
   function rendre() {
@@ -539,7 +527,7 @@
     if (!b) return;
     var act = b.dataset.xp, x = xDe(b), i = b.dataset.i;
     // Ce qu'on vient de taper compte avant le bouton touché.
-    rattraper();
+    U.rattraper();
     if (act === 'mic') { if (E.rec) arreter(); else dicter(); return; }
     if (act === 'aide') { E.aide = !E.aide; rendre(); return; }
     if (act === 'exemple') { ecrire(b.textContent); rendre(); champ().focus(); return; }
@@ -580,10 +568,11 @@
     x.cle = null;
     suite(x);
   }
+  /* Taper la cote puis toucher « 2 u », c'est aussi quitter le champ de la cote : l'appui d'abord, le dessin ensuite. */
   function change(e) {
     var t = e.target, f = t.dataset.xpF, x = xDe(t);
     if (!x || !f) return;
-    if (t.tagName === 'INPUT' && e.type === 'change') { var v = t.value; ensuite(function () { changer(x, f, t.dataset.i, v); }); } else changer(x, f, t.dataset.i, t.value);
+    if (t.tagName === 'INPUT' && e.type === 'change') { var v = t.value; U.apresAppui(function () { changer(x, f, t.dataset.i, v); }); } else changer(x, f, t.dataset.i, t.value);
   }
   function changer(x, f, i, brut) {
     var v = brut.trim();
