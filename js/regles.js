@@ -211,7 +211,7 @@
   }
 
   /* ── Alertes à la saisie ──────────────────────────────────────────────── */
-  /** Lignes d'alerte sous la mise. d : {selections, stake, totalOdds, isLive, isFreebet, tags, id, bankroll (€)}. */
+  /** Lignes d'alerte sous la mise. d : {selections, stake, totalOdds, isLive, isFreebet, tags, id, bankroll (€), fini (match déjà joué)}. */
   function alertes(d) {
     var h = '', st = S.state, set = st.settings, l = noirs(), vus = {};
     (d.selections || []).forEach(function (s) {
@@ -228,7 +228,7 @@
       var e = ecarts(f, d, st);
       if (e.length) h += '<div class="warnline">⚠️ Hors de «' + NB + esc(f.nom) + NB + '» : ' + esc(e.join(', ')) + '.</div>';
     });
-    if (!d.id && S.mode !== 'demo') {
+    if (!d.id && !d.fini && S.mode !== 'demo') {
       var mise = d.isFreebet ? 0 : U.num(d.stake) || 0, lim = U.num(set.maxExposurePct);
       var enJeu = d.attente != null ? d.attente : 0;
       if (lim > 0 && mise > 0 && d.bankroll > 0 && (enJeu + mise) / d.bankroll * 100 > lim + 1e-9) {

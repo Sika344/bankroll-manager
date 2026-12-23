@@ -15,6 +15,7 @@ const vm = require('vm');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert/strict');
+const sim = require('./simulation');
 
 const JS = path.resolve(__dirname, '..', 'js');
 const essais = [];
@@ -53,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'mu', 'passes', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -2421,6 +2422,273 @@ essai('MatchUp : points forts et faibles tirés de ces relevés ; ni la carte à
   const pdf = Buffer.from(BK.Rapport.pdf(etat, '', { euros: true }).octets()).toString('latin1');
   assert.ok(pdf.includes('Joueur '), 'les paris y sont');
   for (const mot of ['Court', 'Elo', 'Altitude', 'Forme', 'Service', 'Face-', 'contre']) assert.ok(!new RegExp('\\(' + mot).test(pdf), mot);
+});
+
+/* ── Matchs déjà joués (js/passes.js) ────────────────────────────────────── */
+/** Un compte Premium dont MatchUp rend les résultats de tests/simulation.js. o : {fichiers (remplacés), paire(a, b, femmes) → réponse ou {status}}. */
+async function joues(o) {
+  o = o || {};
+  const R = Object.assign(sim.resultats(), o.fichiers), lus = [];
+  const s = site((m, c, url) => {
+    const p = /h2h-paire\?a=([^&]+)&b=([^&]+)(&circuit=wta)?$/.exec(url);
+    if (p) {
+      const x = [decodeURIComponent(p[1]), decodeURIComponent(p[2]), !!p[3]], v = (o.paire || sim.paire)(...x);
+      lus.push('paire ' + x[0] + ' / ' + x[1] + (x[2] ? ' (femmes)' : ''));
+      return v.status ? v : { status: 200, data: v };
+    }
+    const f = /data\/(\w+)/.exec(url)[1];
+    lus.push(f);
+    if (o.refus && o.refus(f)) return { status: 503, data: {} };
+    return { status: 200, data: R[f] !== undefined ? R[f] : sim.programme(f) };
+  });
+  s.ctx.setTimeout = (f, ms) => setTimeout(f, Math.min(ms, 5));
+  s.BK.Auth = { user: { id: 'u1' }, premium: true, token: async () => 'jeton' };
+  s.BK.Caps = { account: true, premium: true, mu: true, autoSettle: true, acces: true };
+  await s.BK.Store.boot(null);
+  return Object.assign(s, { P: s.BK.Passes, S: s.BK.Store, U: s.BK.U, lus, R });
+}
+/** Un match de la liste, par son vainqueur (ou le premier nommé) et l'autre. */
+const match = (P, a, b) => { const c = P.liste().find(x => x.pa === a && x.pb === b); assert.ok(c, a + ' - ' + b + ' est dans la liste'); return c; };
+
+essai('MatchUp : le tour se lit dans le tour, pas dans le nom du tournoi (« … - Qualification » suit le tableau final) ; les paris déjà notés se rangent bien', () => {
+  const { BK } = site(), G = BK.MU.roundGroup;
+  eq(['8e de finale', '16e de finale', '1er tour', 'Demi-finale', 'Quart de finale', 'Finale', 'Poule', 'Match 2', 'Qualif. T2', 'Qualif.', ''].map(t => G(t)),
+    ['Premiers tours', 'Premiers tours', 'Premiers tours', 'Demies', 'Quarts', 'Finale', 'Poules', 'Poules', 'Qualifications', 'Qualifications', 'Tour inconnu']);
+  const lu = o => { const m = BK.MU.normalize(carteMu(o), 'atp'); return [m.round, m.roundGroup, m.qualif]; };
+  eq(lu({ round: 'R16' }), ['8e de finale', 'Premiers tours', false]);
+  eq(lu({ round: 'Q1' }), ['Qualif. T1', 'Qualifications', true]);
+  eq(lu({ round: '' }), ['', 'Qualifications', true], 'aucun tour dit : le nom du tournoi est tout ce qu\'on a');
+  // Rangé à tort en qualifications avant cette correction : relu.
+  eq(BK.Stats.key({ selections: [{ mu: { full: true, round: 'Demi-finale', roundGroup: 'Qualifications' }, mk: { type: 'winner', side: 'A' } }] }, 'muRound'), 'Demies');
+});
+
+essai('score : sets courts des Next Gen Finals ; forfait et « pas joué » ; un abandon se lit pareil des deux côtés', () => {
+  const { BK } = site(), SE = BK.Settle, p = SE.parseScore, e = (mk, t) => SE.evaluate(mk, p(t)), A = { type: 'winner', side: 'A' };
+  eq(['4-3(5) 4-2 3-4(3) 4-1', '4-1 4-2 4-3(8)', '3-4(3) 4-1 2-4 4-3(4) 4-2'].map(t => p(t).complete), [true, true, true]);
+  // Quatre jeux ailleurs que dans ce tournoi : un match arrêté, jamais un score fini.
+  eq(['4-1 4-2', '6-4 4-1', '4-3 4-4 4-2', '6-4 4-1 ret.', '4-1 4-2 4-3 2-1'].map(t => p(t).complete), [false, false, false, false, false]);
+  eq([e(A, '4-3(5) 4-2 3-4(3) 4-1'), e({ type: 'games_ou', ou: 'over', line: 24.5 }, '4-3(5) 4-2 3-4(3) 4-1'), e({ type: 'tiebreak', yes: true }, '4-1 4-2 4-0'), e({ type: 'tiebreak', yes: true }, '4-3(5) 4-2 4-0')], ['won', 'won', 'lost', 'won']);
+  // Personne n'a joué : « 0-0 W/O », « n/p », « def. » seul.
+  eq(['0-0 W/O', 'n/p', 'def.', 'W/O'].map(t => [p(t).wo, p(t).def, p(t).sets.length, SE.scoreText(p(t))]), Array(4).fill([true, false, 0, 'forfait']));
+  eq(['6-1 6-7(3) def.', '6-3 4-1 ret.'].map(t => SE.scoreText(p(t))), ['6-1 6-7 disq.', '6-3 4-1 ab.']);
+  // Le même texte chez les deux joueurs, sans dire qui menait : jamais retourné, qu'il soit lu chez l'un ou chez l'autre.
+  const l = (a, b, H) => { const x = SE.lookup(SE.index(H), a, b, '2026-12-20'); return [x.winner, x.score]; }, r = (n, g) => ['20261220', n, 'Lyon', 'C', '6-3 1-4 ret.', 'QF', g];
+  eq([l('Un', 'Deux', { Un: [r('Deux', 1)] }), l('Un', 'Deux', { Deux: [r('Un', 0)] }), l('Deux', 'Un', { Un: [r('Deux', 1)] })], [['A', '6-3 1-4 ab.'], ['A', '6-3 1-4 ab.'], ['B', '6-3 1-4 ab.']]);
+});
+
+essai('déjà joués : quatorze jours de matchs, chacun une fois, le vainqueur d\'abord ; niveau, tour, surface, vitesse et altitude ; un résultat qui se contredit n\'est pas sûr', async () => {
+  const { BK, P, U, lus, S } = await joues(), auj = U.today();
+  eq(P.liste(), [], 'rien de lu, rien de montré');
+  await Promise.all([P.load(), P.load()]);
+  await P.load();
+  eq(lus.slice().sort(), ['currentEditionSpeed', 'currentEditionSpeed_wta', 'recentHistory_v2', 'recentHistory_wta', 'tournaments_categories_atp', 'tournaments_categories_wta'], 'chaque fichier une fois');
+  const l = P.liste();
+  eq([l.length, new Set(l.map(c => c.key)).size, l.every(c => c.passe && c.full && c.start === null && U.dayDiff(c.day, auj) <= 14)], [10, 10, true]);
+  assert.ok(!l.some(c => c.pa === 'Lucas Martin' && c.pb === 'Paolo Rossi'), 'le match d\'il y a vingt jours n\'y est plus');
+  eq(l.map(c => c.day), l.map(c => c.day).slice().sort().reverse(), 'du plus récent au plus ancien');
+  const dit = (a, b) => { const c = match(P, a, b); return [U.dayDiff(c.day, auj), c.circuit, c.tierLabel, c.tournament, c.round, c.roundGroup, c.surface, c.speed, c.res.score, c.res.sur]; };
+  eq(dit('Lucas Martin', 'Victor Durand'), [1, 'ATP', 'ATP 250', 'Paris Indoor', '8e de finale', 'Premiers tours', 'Hard', 72, '6-4 7-6', true]);
+  eq(dit('Tomas Novak', 'Bartholomew Featherstonehaugh'), [1, 'CH', 'Challenger 75', 'Challenger Lyon', 'Quart de finale', 'Quarts', 'Clay', null, '7-5 6-7 7-6', true]);
+  // Le nom dit « Qualification », le tour dit quart de finale.
+  eq(dit('Lucas Martin', 'Emil Larsson'), [3, 'CH', 'Challenger 75', 'Challenger Bogota (Colombia)', 'Quart de finale', 'Quarts', 'Clay', null, '6-1 6-2', true]);
+  eq(dit('Anna Keller', 'Sofia Bruno').slice(0, 9), [1, 'WTA', 'WTA 250', 'WTA Linz', '1er tour', 'Premiers tours', 'Hard', null, '6-2 6-3'], 'femmes : R128 est le premier tour');
+  eq(dit('Riya Shah', 'Lena Vogt').slice(0, 9), [4, 'ITF', 'W35', 'W35 Pune', 'Demi-finale', 'Demies', 'Hard', null, '6-7 6-4 6-1']);
+  eq(dit('Jonas Berg', 'Nicolas Faure').slice(8), ['6-3 4-1 ab.', true]);
+  eq(dit('Hugo Blanc', 'Ivan Petrov').slice(8), ['forfait', true]);
+  assert.equal(l.find(c => /Volkov/.test(c.pa + c.pb)).res.sur, false, 'chacun se dit vainqueur');
+  // Altitude et salle : celles du lieu, lues sur un autre match du même tournoi (au programme, ou déjà noté).
+  const lieu = (a, b) => { const c = match(P, a, b); return [c.alt, c.indoor]; };
+  eq([lieu('Lucas Martin', 'Victor Durand'), lieu('Lucas Martin', 'Emil Larsson')], [[null, null], [null, null]]);
+  await BK.MU.load();
+  S.addBet({ stake: 10, bookmaker: 'Winamax', selections: [{ odds: 1.8, mk: { type: 'winner', side: 'A' }, mu: { id: 'z', src: 'atp', full: true, tournament: 'Challenger Bogota (Colombia)', pa: 'X', pb: 'Y', alt: 2600, indoor: false, day: auj } }] });
+  await P.load(true);
+  eq([lieu('Lucas Martin', 'Victor Durand'), lieu('Lucas Martin', 'Emil Larsson')], [[35, true], [2600, false]]);
+  // Encore au programme : la vraie carte, avec ses cotes et ses relevés, et son résultat vu dans son ordre à elle.
+  const v = match(P, 'Pablo Ruiz', 'Marco Bianchi');
+  eq([v.key, v.odds, v.passe, v.res.winner, v.res.score], ['atp:A4', [2.06, 1.82], undefined, 'A', '6-4 6-3'], 'JSON');
+  BK.MU.state.cards = BK.MU.state.cards.map(c => (c.id === 'A4' ? Object.assign({}, c, { pa: c.pb, pb: c.pa }) : c)); BK.MU.state.at++;
+  eq([match(P, 'Marco Bianchi', 'Pablo Ruiz').res.winner, match(P, 'Marco Bianchi', 'Pablo Ruiz').res.score], ['B', '4-6 3-6']);
+});
+
+essai('déjà joués : réservé à Premium, rien pendant une pause ; un circuit qui ne répond pas se dit, l\'autre reste, et il se relit', async () => {
+  const a = await joues();
+  a.BK.Caps.mu = false;
+  await a.P.load();
+  eq([a.lus, a.P.liste(), a.P.verdict({ src: 'atp', pa: 'Lucas Martin', pb: 'Victor Durand', day: a.U.today() }, { type: 'winner', side: 'A' })], [[], [], null]);
+  a.BK.Caps.mu = true; a.S.pause = () => ({ fin: Date.now() + 1e6 });
+  await a.P.load();
+  eq([a.lus, a.P.ouvert()], [[], false]);
+  let muet = 'recentHistory_wta';
+  const b = await joues({ refus: f => f === muet }), g = b.P.gen();
+  await b.P.load();
+  eq([b.P.muets(), [...new Set(b.P.liste().map(c => c.src))], b.P.gen() > g], [['wta'], ['atp'], true]);
+  const n = b.lus.filter(x => x === muet).length;
+  await b.P.load();
+  assert.equal(b.lus.filter(x => x === muet).length, n, 'pas redemandé à chaque affichage');
+  muet = '';
+  await b.P.lire('wta', true);
+  eq([b.P.muets(), b.P.liste().some(c => c.src === 'wta')], [[], true]);
+});
+
+essai('déjà joués : le match d\'une phrase ou d\'une capture — ce jour-là à un jour près, sinon le plus récent ; jamais un autre jour', async () => {
+  const { P, U, BK } = await joues(), j = n => U.addDays(U.today(), -n);
+  await P.load();
+  const c = (e, p, n) => { const h = P.chercher(e, p, n == null ? '' : j(n)); return h && [h.card.tournament, h.side, U.dayDiff(h.card.day, U.today())]; };
+  eq(c('Martin - Durand', 'Durand', 1), ['Paris Indoor', 'B', 1]);
+  eq(c('Durand Victor vs Martin Lucas', 'Martin', 2), ['Paris Indoor', 'A', 1], 'un jour d\'écart : l\'heure du tournoi n\'est pas la nôtre');
+  eq([c('Martin - Durand', 'Durand', 4), c('Martin - Rossi', 'Martin'), c('Martin', 'Martin', 1)], [null, null, null]);
+  eq(c('Martin - Larsson', 'Larsson'), ['Challenger Bogota (Colombia)', 'B', 3]);
+});
+
+/** Ce que MatchUp fait d'un match gagné : l'Elo de surface des deux joueurs après lui. */
+const apresMatch = (w, l, k) => { const d = k * (1 - 1 / (1 + Math.pow(10, (l - w) / 400))); return [w + d, l - d]; };
+
+essai('déjà joués : styles, service, face-à-face et Elo remis à la veille du match, sans ce match ni ceux d\'après ; un relevé introuvable reste vide', async () => {
+  const { BK, P } = await joues(), calc = (d, mu) => brut(P._calculer(d, Object.assign({ src: 'atp', id: 'x', pa: 'Ana', pb: 'Bob', surface: 'Hard', day: '2026-12-18' }, mu)));
+  const TN = { Lyon: { level: '250', surface: 'Hard', indoor: 'I' }, 'Lyon CH': { level: 'C', indoor: 'O' } }, fiche = (e, o) => Object.assign({ arch: 'Big Server', elo: 1800, eloH: e, eloC: 1500, idx: { srv: 61 } }, o);
+  // Seul match : l'Elo d'avant est retrouvé au point près, que ton joueur ait gagné ou perdu.
+  let e = apresMatch(1700, 1650, 28);
+  const RH = g => ({ Ana: [['20261218', 'Bob', 'Lyon', 'H', '6-4 6-4', 'QF', g]], Bob: [['20261218', 'Ana', 'Lyon', 'H', '6-4 6-4', 'QF', 1 - g]] });
+  eq(calc({ P: { Ana: fiche(e[0]), Bob: fiche(e[1], { arch: null, idx: {} }) }, RH: RH(1), TN, H2H: { 'Ana|Bob': [3, 2] }, ELO: {} }), { lu: true, arch: ['Big Server', null], srv: [61, null], elo: [1700, 1650], h2h: [2, 2], indoor: true });
+  e = apresMatch(1650, 1700, 28).reverse();
+  eq(calc({ P: { Ana: fiche(e[0]), Bob: fiche(e[1]) }, RH: RH(0), TN, H2H: { 'Bob|Ana': [3, 2] }, ELO: {} }).elo, [1700, 1650]);
+  // Depuis, Ana a rejoué deux fois (une fois Bob, une fois en Challenger) : à quelques points près ; la terre ne compte pas.
+  e = apresMatch(1700, 1650, 28); let a = e[0], b = e[1];
+  [a] = apresMatch(a, 1750, 10); [b, a] = apresMatch(b, a, 28);
+  const plus = RH(1);
+  plus.Ana.unshift(['20261220', 'Bob', 'Lyon', 'H', '3-6 3-6', 'F', 0], ['20261219', 'Cid', 'Lyon CH', 'H', '6-1 6-1', 'SF', 1], ['20261219', 'Dov', 'Lyon', 'C', '6-1 6-1', 'SF', 1]); plus.Bob.unshift(['20261220', 'Ana', 'Lyon', 'H', '6-3 6-3', 'F', 1]);
+  const x = calc({ P: { Ana: fiche(a, { elo: a }), Bob: fiche(b, { elo: b }) }, RH: plus, TN, H2H: { 'Ana|Bob': [3, 3] }, ELO: { Cid: 1750, Dov: 1600, Bob: b, Ana: a } });
+  assert.ok(Math.abs(x.elo[0] - 1700) <= 3 && Math.abs(x.elo[1] - 1650) <= 3, 'Elo retrouvé : ' + x.elo);
+  eq(x.h2h, [2, 2], 'les face-à-face d\'avant : ni ce match, ni la finale d\'après');
+  // Rien d'inventé : match absent de ses dix derniers, Elo ou surface inconnus.
+  eq(calc({ P: { Ana: fiche(1700), Bob: fiche(1650) }, RH: { Ana: [], Bob: [] }, TN, H2H: { 'Ana|Bob': [1, 0] } }), { lu: true, arch: ['Big Server', 'Big Server'], srv: [61, 61] });
+  eq(calc({ P: { Ana: fiche(null), Bob: {} }, RH: RH(1), TN, H2H: {} }), { lu: true, arch: ['Big Server', null], srv: [61, null], indoor: true });
+  eq(calc({}), { lu: true });
+  // Femmes : leurs face-à-face sont datés, le barème aussi est le leur.
+  await P.load();
+  e = apresMatch(1900, 1950, 28);
+  const F = { P: { Ana: { arch: 'Serveuse-Puncheuse', elo: 1900, eloH: e[0] }, Bob: { elo: 1950, eloH: e[1] } }, RH: { Ana: [['20261218', 'Bob', 'WTA Linz', 'H', '6-4 6-4', 'QF', 1]], Bob: [['20261218', 'Ana', 'WTA Linz', 'H', '4-6 4-6', 'QF', 0]] }, ELO: {},
+    L: [['20261222', 'Pune', 'F', '6-1 6-1', 1, 'H', 0, 'WTA 250', ''], ['20261218', 'WTA Linz', 'QF', '6-4 6-4', 1, 'H', 1, 'WTA 250', ''], ['20250101', 'Rome', 'F', '2-6 3-6', 0, 'C', null, 'WTA 1000', '']] };
+  eq(calc(F, { src: 'wta' }), { lu: true, arch: ['Serveuse-Puncheuse', null], elo: [1900, 1950], h2h: [0, 1], indoor: true });
+});
+
+essai('déjà joués : à l\'enregistrement, le pari est daté du jour du match et réglé par son score ; abandon, forfait, marché libre et résultat pas sûr restent à la main', async () => {
+  const { BK, P, S, U } = await joues(), auj = U.today(), A = { type: 'winner', side: 'A' };
+  await P.load();
+  const note = (l, o) => P.ajouter(Object.assign({ stake: 10, bookmaker: 'Winamax', selections: l.map(x => ({ odds: x[3] || 1.85, mk: x[2] || A, market: x[4], mu: BK.MU.snapshot(match(P, x[0], x[1])) })) }, o));
+  const vu = r => [r.bet.status, U.dayDiff(r.bet.betDate, auj), U.dayDiff(r.bet.eventDate, auj), String(r.bet.settledAt).slice(0, 10) === r.bet.eventDate, r.bet.autoSettled, r.dit, r.ton];
+  const M = ['Lucas Martin', 'Victor Durand'], sg = v => U.signMoney(v, 'EUR');
+  eq(vu(note([M])), ['won', 1, 1, true, true, ' : gagné (6-4 7-6), ' + sg(8.5), 'ok']);
+  eq(vu(note([[...M, { type: 'winner', side: 'B' }]])), ['lost', 1, 1, true, true, ' : perdu (6-4 7-6), ' + sg(-10), 'ok']);
+  eq(vu(note([[...M, { type: 'games_ou', ou: 'over', line: 23 }]])).slice(0, 1), ['void'], '23 jeux juste : remboursé');
+  // Un combiné : pris au plus tard le jour du premier match, réglé si toutes ses lignes le sont.
+  const c = note([M, ['Lucas Martin', 'Emil Larsson', A, 1.5]]);
+  eq([c.bet.status, U.dayDiff(c.bet.betDate, auj), c.bet.betType, c.dit], ['won', 3, 'combine', ' : gagné, ' + sg(17.75)]);
+  // Une date déjà dite, plus ancienne : elle reste.
+  eq(U.dayDiff(note([M], { betDate: U.addDays(auj, -6) }).bet.betDate, auj), 6);
+  const reste = r => [r.bet.status, r.bet.selections[0].review && r.bet.selections[0].review.reason, r.dit, r.ton];
+  eq(reste(note([['Jonas Berg', 'Nicolas Faure']])), ['pending', 'ret', '. À régler à la main : match arrêté avant la fin (6-3 4-1 ab.)', 'warn']);
+  eq(reste(note([['Hugo Blanc', 'Ivan Petrov']])), ['pending', 'wo', '. À régler à la main : forfait avant le match', 'warn']);
+  eq(reste(note([[...M, { type: 'other' }, 2, 'Aces de Martin']])), ['pending', 'market', '. À régler à la main : marché libre (6-4 7-6)', 'warn']);
+  const V = P.liste().find(x => /Volkov/.test(x.pa + x.pb));
+  eq(reste(note([[V.pa, V.pb]])).slice(0, 2), ['pending', 'data']);
+  // Le résultat dit par l'abonné l'emporte ; il compte quand même au jour du match.
+  const d = note([M], { status: 'lost', manualLock: true });
+  eq([d.bet.status, d.bet.autoSettled, d.bet.settledAt.slice(0, 10), d.dit], ['lost', false, U.addDays(auj, -1), '']);
+  // Un match à venir : rien ne change.
+  await BK.MU.load();
+  const x = P.ajouter({ stake: 10, bookmaker: 'Winamax', selections: [{ odds: 1.85, mk: A, mu: BK.MU.snapshot(BK.MU.state.cards.find(y => y.id === 'A1')) }] });
+  eq([x.bet.status, x.bet.betDate, x.dit], ['pending', auj, '']);
+  // Autre sport, noté déjà réglé : son résultat compte au jour du match aussi ; pas de date passée, pas de changement.
+  eq(S.addBet({ stake: 10, status: 'won', betDate: '2026-11-28', eventDate: '2026-11-28', selections: [{ sport: 'Football', event: 'Lyon - Lille', pick: 'Lyon', odds: 2 }] }).settledAt, '2026-11-28T21:00:00.000Z');
+  eq(S.addBet({ stake: 10, status: 'won', selections: [{ sport: 'Football', event: 'Lyon - Lille', pick: 'Lyon', odds: 2 }] }).settledAt.slice(0, 10), new Date().toISOString().slice(0, 10));
+});
+
+essai('déjà joués : ce que le ticket en dit avant d\'enregistrer', async () => {
+  const { BK, P } = await joues(), A = { type: 'winner', side: 'A' };
+  await P.load();
+  const v = (a, b, mk) => { const x = P.verdict(BK.MU.snapshot(match(P, a, b)), mk || A); return x && [x.etat, x.pourquoi || x.dit, x.score]; };
+  eq(v('Lucas Martin', 'Victor Durand'), ['won', 'gagné', '6-4 7-6']);
+  eq(v('Lucas Martin', 'Victor Durand', { type: 'games_ou', ou: 'over' }), [null, 'marche', '6-4 7-6']);
+  eq(v('Lucas Martin', 'Victor Durand', { type: 'other' }), [null, 'libre', '6-4 7-6']);
+  eq([v('Jonas Berg', 'Nicolas Faure'), v('Hugo Blanc', 'Ivan Petrov')], [[null, 'ret', '6-3 4-1 ab.'], [null, 'wo', 'forfait']]);
+  const s = (a, b) => ({ mu: BK.MU.snapshot(match(P, a, b)) }), venir = { mu: { src: 'atp', id: 'k', pa: 'Lucas Martin', pb: 'Paolo Rossi', day: BK.U.today(), start: Date.now() + 36e5 } };
+  eq([P.finis([s('Lucas Martin', 'Victor Durand')]), P.finis([s('Lucas Martin', 'Victor Durand'), venir]), P.finis([]), P.jourMax([venir]), P.jourMax([venir, s('Lucas Martin', 'Emil Larsson')])],
+    [true, false, false, null, BK.U.addDays(BK.U.today(), -3)]);
+});
+
+essai('déjà joués : les joueurs lus après l\'enregistrement s\'ajoutent au pari, même réglé ; une fois par affiche, sans rien remplacer', async () => {
+  let muet = false;
+  const { BK, P, S, lus } = await joues({ paire: (a, b, f) => (muet ? { status: 503, data: {} } : a === 'Tomas Novak' ? { status: 404, data: {} } : sim.paire(a, b, f)) }), A = { type: 'winner', side: 'A' };
+  await P.load();
+  const photo = (a, b) => BK.MU.snapshot(match(P, a, b)), note = mu => P.ajouter({ stake: 10, bookmaker: 'Winamax', selections: [{ odds: 1.85, mk: A, mu }] }).bet.id, mu = id => brut(S.state.bets.find(b => b.id === id).selections[0].mu);
+  const paires = () => lus.filter(x => /^paire/.test(x)), calme = () => attendre(40);
+  // Lus avant : ils partent avec le pari.
+  const m = photo('Lucas Martin', 'Victor Durand');
+  eq([m.passe, m.lu, P.attendus(m)], [true, undefined, true]);
+  await Promise.all([P.relever(m), P.relever(m)]);
+  const un = mu(note(m));
+  eq([un.lu, un.arch, un.srv, un.h2h, un.speed, un.indoor], [true, ['Big Server', 'Pur Terrien'], [82, 44], [1, 0], 72, true]);
+  assert.ok(un.elo[0] < 1902 && un.elo[1] > 1768, 'sans les points de ce match : ' + un.elo);
+  // Pas encore lus : le pari part tout de suite, il se complète juste après.
+  const deux = note(photo('Lucas Martin', 'Victor Durand')), trois = note(photo('Anna Keller', 'Sofia Bruno'));
+  assert.equal(mu(trois).lu, undefined);
+  await calme();
+  eq([mu(deux).lu, mu(trois).lu, mu(trois).arch, mu(trois).h2h, S.state.bets.find(b => b.id === trois).status], [true, true, ['Serveuse-Puncheuse', 'Contre-Attaquante'], [0, 0], 'won']);
+  eq(paires(), ['paire Lucas Martin / Victor Durand', 'paire Anna Keller / Sofia Bruno (femmes)'], 'une lecture par affiche');
+  // MatchUp n'a pas de fiche pour l'un d'eux : on n'insiste pas.
+  const quatre = note(photo('Tomas Novak', 'Bartholomew Featherstonehaugh'));
+  await calme();
+  eq([mu(quatre).lu, mu(quatre).arch, P.aLire(S.state.bets)], [true, null, []]);
+  // Injoignable : rien n'est posé, et ce sera relu plus tard.
+  muet = true;
+  const cinq = note(photo('Lucas Martin', 'Emil Larsson'));
+  await calme();
+  eq([mu(cinq).lu, P.aLire(S.state.bets).length], [undefined, 1]);
+  // Rien de déjà relevé n'est remplacé.
+  eq(brut(P.complete(Object.assign({}, m, { arch: ['Déjà', 'là'] })).arch), ['Déjà', 'là']);
+  // Les paris du compte de plus de trois semaines ne sont pas relus.
+  eq(P.aLire([{ selections: [{ mu: { passe: true, id: 'v', src: 'atp', day: BK.U.addDays(BK.U.today(), -22) } }] }]), []);
+});
+
+essai('déjà joués : dans l\'analyse, ce qu\'un match fini ne dit plus est « non relevé », pas « inconnu » ni « sans value »', () => {
+  const { BK } = site(), ST = BK.Stats, A = { type: 'winner', side: 'A' };
+  const cle = (mu, d) => ST.cles({ status: 'won', stake: 10, totalOdds: 2, betType: 'simple', selections: [{ odds: 2, result: 'won', sport: 'Tennis', mk: A, mu: Object.assign({ pa: 'A', pb: 'B', full: true, passe: true, surface: 'Hard' }, mu) }] }, d).join();
+  const nul = { elo: null, form: null, srv: null, h2h: null, speed: null, alt: null, arch: null, valueSide: null, pMkt: null, styleEdge: null }, perdus = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muForm', 'muElo', 'muH2H', 'muAlt', 'muServe'];
+  perdus.forEach(d => assert.equal(cle(nul, d), ST.NON_RELEVE, d));
+  assert.equal(cle(nul, 'muSpeed'), 'Vitesse inconnue', 'la vitesse du court, elle, se lit encore après le match');
+  // Le style se relit : tant que les joueurs ne sont pas lus il n'est pas relevé, ensuite il est connu, ou inconnu de MatchUp.
+  eq([cle(nul, 'muOpp'), cle(Object.assign({ lu: true }, nul), 'muOpp'), cle(Object.assign({}, nul, { lu: true, arch: ['X', 'Big Server'] }), 'muOpp')], [ST.NON_RELEVE, 'Style inconnu', 'Big Server']);
+  eq([cle(Object.assign({}, nul, { elo: [1800, 1700] }), 'muElo').replace(/ \(.*/, ''), cle(Object.assign({}, nul, { speed: 72 }), 'muSpeed')], ['Elo supérieur', 'Court rapide']);
+});
+
+essai('déjà joués : dans le mode potes, un match noté après coup se compare par ses joueurs et son jour, pas par son numéro', () => {
+  const { P } = potes(), A = { type: 'winner', side: 'A' }, mu = o => Object.assign({ src: 'atp', id: 'p20261220-abc', pa: 'Lucas Martin', pb: 'Victor Durand', day: '2026-12-20' }, o);
+  const meme = (m, l, mk) => P._memePari({ sport: 'Tennis', event: 'Lucas Martin - Victor Durand', mk: mk || A, mu: m }, { eventDate: '2026-12-20', sport: 'Tennis' }, Object.assign({ sport: 'Tennis', event: 'Lucas Martin - Victor Durand', mk: A }, l), '2026-12-20');
+  // Lui l'avait pris au programme, moi après coup (ou l'inverse, ou les deux) : le même pari quand même.
+  eq([meme(mu(), { ref: 'mu:atp:M12' }), meme(mu({ id: 'M12' }), { ref: 'mu:atp:p20261220-abc' }), meme(mu(), { ref: 'mu:atp:p20261220-zzz' }), meme(mu(), {})], [true, true, true, true]);
+  eq([meme(mu(), { ref: 'mu:atp:M12', event: 'Victor Durand - Lucas Martin' }), meme(mu(), { ref: 'mu:atp:M12', event: 'Victor Durand - Lucas Martin' }, { type: 'winner', side: 'B' })], [false, true], 'à l\'envers : le bon joueur');
+  // Un autre match reste un autre match ; deux numéros du programme se comparent toujours entre eux.
+  eq([meme(mu(), { ref: 'mu:atp:M12', event: 'Lucas Martin - Paolo Rossi' }), meme(mu({ day: '2026-12-17' }), { ref: 'mu:atp:M12' }), meme(mu({ id: 'M11' }), { ref: 'mu:atp:M12' }), meme(mu({ id: 'M12' }), { ref: 'mu:atp:M12' })], [false, false, false, true]);
+});
+
+essai('phrase : un match déjà joué se retrouve à un jour près, « samedi » suivi d\'un résultat est samedi dernier, un pari gagné n\'est jamais sur un match à venir', () => {
+  const { BK } = site(), U = BK.U, auj = '2026-12-23', now = Date.parse(auj + 'T18:00:00Z'), j = n => U.addDays(auj, n);
+  const m = (a, b, day, o) => Object.assign({ sport: 'Tennis', comp: 'Lyon', a, b, start: null, day, done: true, passe: true, mu: {} }, o);
+  const l = [m('Lucas Martin', 'Victor Durand', j(-1)), m('Lucas Martin', 'Victor Durand', j(-6)), m('Jonas Berg', 'Nicolas Faure', j(-4)), m('Lucas Martin', 'Paolo Rossi', auj, { start: now + 36e5, done: false, passe: undefined })];
+  const noms = [].concat(...l.map(x => ['A', 'B'].map(c => ({ nom: c === 'A' ? x.a : x.b, sport: 'Tennis', genre: 'camp', rang: 0, match: x, camp: c }))));
+  const lire = t => BK.Phrase.lire(t, { noms: BK.Noms.index(noms), matchs: l, comps: BK.Phrase.competitions([]), livres: U.BOOKS, tags: [], unite: 10, bankroll: 1000, auj, now, sport: null });
+  const vu = t => { const d = lire(t), s = d.lignes[0]; return [s.match ? s.match.b : null, s.match ? s.match.day : null, d.jour, d.statut]; };
+  eq(vu('hier Martin bat Durand 20 € à 1,85'), ['Victor Durand', j(-1), j(-1), null]);
+  eq(vu('Martin bat Durand avant-hier, 20 € à 1,85'), ['Victor Durand', j(-1), j(-2), null], 'un match fini après minuit');
+  eq(vu('Martin a battu Durand, 20 € à 1,85'), ['Victor Durand', j(-1), null, 'won'], 'sans jour : le plus récent');
+  eq(vu('le 17/12 Martin bat Durand 20 € à 1,85').slice(0, 2), ['Victor Durand', j(-6)]);
+  eq(vu('le 20/12 Martin bat Durand 20 € à 1,85')[0], null, 'aucun match ces jours-là');
+  // Le 23/12/2026 est un mercredi : « samedi » est à venir, sauf si le résultat est dit.
+  eq([vu('samedi Berg a battu Faure 20 € à 1,85'), vu('samedi Berg bat Faure 20 € à 1,85').slice(1)], [['Nicolas Faure', j(-4), j(-4), 'won'], [null, j(3), null]]);
+  eq(vu('samedi dernier Berg bat Faure 20 € à 1,85').slice(0, 3), ['Nicolas Faure', j(-4), j(-4)]);
+  // Martin joue ce soir : « gagné » parle forcément de son dernier match ; sans résultat, c'est celui de ce soir.
+  eq([vu('Martin, 20 € à 1,85, gagné').slice(0, 2), vu('Martin gagne, 20 € à 1,85').slice(0, 2)], [['Victor Durand', j(-1)], ['Paolo Rossi', auj]]);
 });
 
 (async () => {

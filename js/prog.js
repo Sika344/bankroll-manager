@@ -550,9 +550,9 @@
 
   /* ── Choix d'un match (ticket, saisie à la main, modification) ────────── */
   function picker(cb, sel) {
-    var body = BK.UI.modal('Choisir un match du programme', '<input class="fin" data-z="pq" placeholder="Équipe, joueur ou compétition…" autocomplete="off">' +
+    // En feuille, par-dessus : « Modifier un pari » est lui-même une fenêtre, sa saisie doit rester.
+    var body = BK.UI.feuille('Choisir un match du programme', '<input class="fin" data-z="pq" placeholder="Équipe, joueur ou compétition…" autocomplete="off">' +
       '<div data-z="pl" class="plist pick-list"></div>');
-    if (!body) return;
     var inp = body.querySelector('[data-z=pq]'), ll = body.querySelector('[data-z=pl]');
     var camps = sel && SP().sides(sel.event);
     inp.value = camps ? camps[0] : sel && sel.event ? String(sel.event) : '';
@@ -572,7 +572,7 @@
       if (!b) return;
       ev.stopPropagation();
       var e = byId(b.dataset.id), mk = e && fromBtn(e, b.dataset.m, b.dataset.side, b.dataset.ou);
-      if (e && mk) { BK.UI.closeModal(); cb(e, mk); }
+      if (e && mk) { BK.UI.fermerFeuille(); cb(e, mk); }
     });
     load().then(draw, draw);
     draw();

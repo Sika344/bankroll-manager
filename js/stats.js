@@ -216,15 +216,20 @@
   var MU_CACHE = ['muValue', 'muFav', 'muStyle', 'muPrice', 'muArch', 'muOpp', 'muDuel', 'muSpeed', 'muAlt', 'muElo', 'muForm', 'muServe', 'muH2H'];
   var ROUND_ORDER = ['Qualifications', 'Poules', 'Premiers tours', 'Quarts', 'Demies', 'Finale', 'Tour inconnu'];
 
+  /** Relevé absent : pas encore gardé quand le pari a été pris, ou perdu parce que le match était déjà joué quand
+   *  le pari a été noté (mu.passe, js/passes.js). « Sans value » ou « forme inconnue » serait faux. */
+  function absent(mu, v, inconnu) { return v === undefined || mu.passe ? NON_RELEVE : inconnu; }
   /** Écart d'un relevé (Elo, forme…) entre ton joueur et l'autre, rangé : [mieux, égal, moins bien] selon le seuil. */
   function ecartMu(sel, k, seuil, noms, inconnu) {
     var mu = sel.mu, s = side(sel);
     if (!s) return SANS_COTE;
     var moi = sideVal(mu, s, k), lui = sideVal(mu, autre(s), k);
-    if (moi == null || lui == null) return mu[k] === undefined ? NON_RELEVE : inconnu;
+    if (moi == null || lui == null) return absent(mu, mu[k], inconnu);
     var d = moi - lui;
     return noms[d >= seuil - 1e-9 ? 0 : d <= -seuil + 1e-9 ? 2 : 1];
   }
+  /** Style absent : « inconnu » si MatchUp n'en a pas pour ce joueur ; d'un match déjà joué, ses joueurs sont peut-être encore à lire. */
+  function sansStyle(sel) { return !side(sel) ? SANS_COTE : sel.mu.passe && !sel.mu.lu ? NON_RELEVE : 'Style inconnu'; }
   function muKey(b, dim) {
     if (b.selections && b.selections.length > 1) return 'Combinés';
     var sel = single(b), mu = sel && sel.mu;
@@ -236,44 +241,48 @@
     switch (dim) {
       case 'muValue': {
         var f = follows(sel);
-        return f === true ? 'Dans le sens de la value' : f === false ? 'Contre la value' : 'Sans value MatchUp';
+        return f === true ? 'Dans le sens de la value' : f === false ? 'Contre la value' : absent(mu, null, 'Sans value MatchUp');
       }
       case 'muSurface': {
         var s = SURF[mu.surface] || 'Surface inconnue';
         return s === 'Dur' && mu.indoor === true ? 'Dur (salle)' : s;
       }
       case 'muCircuit': return { ATP: 'ATP', CH: 'Challenger', WTA: 'WTA', ITF: 'ITF' }[mu.circuit] || 'Circuit inconnu';
-      // « First » (circuit ITF) n'était pas reconnu avant le 23/12/2026 : relu sur les paris déjà notés.
-      case 'muRound': return ROUND_ORDER.indexOf(mu.roundGroup) < ROUND_ORDER.length - 1 && mu.roundGroup ? mu.roundGroup : BK.MU.roundGroup(mu.round, mu.qualif);
+      // Relu dans le tour lui-même : avant le 23/12/2026, « First » (ITF) était inconnu, et la finale d'un tournoi
+      // nommé « … - Qualification » était rangée dans les qualifications.
+      case 'muRound': {
+        var tour = BK.MU.roundGroup(mu.round, !mu.round && mu.qualif);
+        return tour === 'Tour inconnu' && ROUND_ORDER.indexOf(mu.roundGroup) !== -1 ? mu.roundGroup : tour;
+      }
       case 'muFav': {
         var p = pMarket(sel);
-        if (p == null) return side(sel) ? 'Cote marché inconnue' : SANS_COTE;
+        if (p == null) return side(sel) ? absent(mu, null, 'Cote marché inconnue') : SANS_COTE;
         return p >= 0.5 ? 'Favori du marché' : 'Outsider du marché';
       }
       case 'muStyle': {
         var e = sideVal(mu, side(sel), 'styleEdge');
-        if (e == null) return side(sel) ? 'Style non mesuré' : SANS_COTE;
+        if (e == null) return side(sel) ? absent(mu, null, 'Style non mesuré') : SANS_COTE;
         // archetypeEdge (matrice style × style × surface) : médiane |0,047|,
         // max 0,19 sur le programme du 24/10. Sous 2 points : neutre.
         return e > 0.02 ? 'Le style favorise ton joueur' : e < -0.02 ? 'Le style le défavorise' : 'Style neutre';
       }
       case 'muPrice': {
         var mk = sideVal(mu, side(sel), 'mkt'), taken = U.num(sel.odds);
-        if (!(sel.mk && sel.mk.type === 'winner') || !mk || !taken) return 'Prix non comparable';
+        if (!(sel.mk && sel.mk.type === 'winner') || !mk || !taken) return absent(mu, null, 'Prix non comparable');
         var r = taken / mk - 1;
         return r > 0.02 ? 'Mieux payé que le marché' : r < -0.02 ? 'Moins bien payé que le marché' : 'Au prix du marché';
       }
       case 'muMarket': return sel.mk ? (BK.Markets.LABEL[sel.mk.type] || 'Autre marché') : 'Autre marché';
-      case 'muArch': return sideVal(mu, side(sel), 'arch') || (side(sel) ? 'Style inconnu' : SANS_COTE);
-      case 'muOpp': return sideVal(mu, autre(side(sel)), 'arch') || (side(sel) ? 'Style inconnu' : SANS_COTE);
+      case 'muArch': return sideVal(mu, side(sel), 'arch') || sansStyle(sel);
+      case 'muOpp': return sideVal(mu, autre(side(sel)), 'arch') || sansStyle(sel);
       case 'muDuel': {
         var moi = sideVal(mu, side(sel), 'arch'), lui = sideVal(mu, autre(side(sel)), 'arch');
-        return moi && lui ? moi + ' contre ' + lui : side(sel) ? 'Style inconnu' : SANS_COTE;
+        return moi && lui ? moi + ' contre ' + lui : sansStyle(sel);
       }
       case 'muSpeed': return mu.speed == null ? (mu.speed === undefined ? NON_RELEVE : 'Vitesse inconnue') : 'Court ' + BK.MU.vitesseNom(mu.speed);
       case 'muAlt': {
         var h = mu.alt;
-        if (h == null) return h === undefined ? NON_RELEVE : 'Altitude inconnue';
+        if (h == null) return absent(mu, h, 'Altitude inconnue');
         return ORDRE.muAlt[h < 500 ? 0 : h < 1000 ? 1 : h < 2000 ? 2 : 3];
       }
       case 'muElo': {

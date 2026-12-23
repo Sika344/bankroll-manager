@@ -22,6 +22,7 @@
   BK.CONF = {
     MU: MU,
     DATA: MU + '/api/data/',
+    PAIRE: MU + '/api/h2h-paire',   // deux joueurs : styles, Elo, face-à-face (Premium)
     SYNC: MU + '/api/bankroll',
     // Compte MatchUp : même projet Supabase que matchup-tennis.fr. La clé
     // « anon » est publique par nature (chaque page du site MatchUp la porte) ;

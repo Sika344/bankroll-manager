@@ -215,6 +215,11 @@
         await BK.MU.vitesses();
         S.applyPatches(BK.MU.completerVitesses(S.state.bets), true);
       }
+      // Pari noté après le match, enregistré avant que ses joueurs soient lus.
+      if (BK.Passes.aLire(S.state.bets).length) {
+        await BK.Passes.lireManquants(S.state.bets);
+        S.applyPatches(BK.Passes.completer(S.state.bets), true);
+      }
       if (!BK.Caps.autoSettle) return;      // résultats = fichiers Premium de MatchUp
       var r = await BK.Settle.run(S.state.bets);
       if (r.patches.length) {
@@ -285,7 +290,13 @@
         full: true, saveLabel: 'Enregistrer les modifications', linkPicker: BK.Caps.mu && !S.pause() ? BK.Add.linkPicker : null,
         progPicker: BK.Prog && BK.Prog.ok() && !S.pause() ? BK.Prog.picker : null, toast: UI.toast,
         onCancel: UI.closeModal,
-        onSave: function (raw) { S.updateBet(id, raw, { manual: true }); UI.closeModal(); UI.toast('Pari modifié ✓', 'ok'); }
+        onSave: function (raw) {
+          raw.selections.forEach(function (s) { if (s.mu) s.mu = BK.Passes.complete(s.mu); });
+          var apres = S.updateBet(id, raw, { manual: true });
+          UI.closeModal(); UI.toast('Pari modifié ✓', 'ok');
+          // Relié à un match déjà joué : réglé sans attendre le prochain passage.
+          if (apres && apres.status === 'pending' && BK.Passes.jourMax(apres.selections)) autoSettle(true);
+        }
       });
     });
   }

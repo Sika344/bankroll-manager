@@ -42,20 +42,25 @@
   function parseScore(raw) {
     var s = String(raw == null ? '' : raw).trim();
     var ret = /\bret\b|ret\.|\babd\b|abandon|retired/i.test(s);
-    var wo = /\bw\s*\/\s*o\b|walk\s*over|forfait/i.test(s);
-    var def = /\bdef\b|def\.|disq/i.test(s);
+    // « 0-0 W/O », « n/p » (pas joué), « def. » sans un jeu : personne n'a joué.
+    var wo = /\bw\s*\/\s*o\b|\bn\s*\/\s*p\b|walk\s*over|forfait/i.test(s) || /^def\.?$/i.test(s);
+    var def = !wo && /\bdef\b|def\.|disq/i.test(s);
     var sets = [], tb = [], m, re = /(\d{1,2})-(\d{1,2})(?:\((\d{1,2})\))?/g;
     while ((m = re.exec(s))) {
       var a = +m[1], b = +m[2];
+      if (wo && !a && !b) continue;
       sets.push([a, b]);
       tb.push((a === 7 && b === 6) || (a === 6 && b === 7));
     }
     var won = 0, lost = 0;
     sets.forEach(function (x) { if (x[0] > x[1]) won++; else if (x[1] > x[0]) lost++; });
     var need = Math.max(won, lost) >= 3 ? 3 : 2;
+    // Next Gen ATP Finals : trois sets gagnants de quatre jeux, jeu décisif à 3-3.
+    var courts = need === 3 && sets.every(function (x) { return Math.max(x[0], x[1]) === 4 && x[0] !== x[1]; });
+    if (courts) tb = sets.map(function (x) { return x[0] + x[1] === 7; });
     var complete = !ret && !wo && !def && sets.length >= 2 &&
       (won === need || lost === need) && won + lost === sets.length &&
-      sets.every(function (x) { return validSet(x[0], x[1]); });
+      (courts || sets.every(function (x) { return validSet(x[0], x[1]); }));
     return { raw: s, sets: sets, tb: tb, setsA: won, setsB: lost, bestOf: need === 3 ? 5 : 3,
       ret: ret, wo: wo, def: def, complete: complete };
   }
@@ -71,7 +76,7 @@
   function scoreText(sc) {
     var txt = sc.sets.map(function (x) { return x[0] + '-' + x[1]; }).join(' ');
     if (sc.wo) return (txt ? txt + ' ' : '') + 'forfait';
-    if (sc.ret) return txt + ' ab.';
+    if (sc.ret || sc.def) return txt + (sc.ret ? ' ab.' : ' disq.');
     return txt;
   }
 
@@ -350,7 +355,8 @@
       var row = found.row;
       var sc = parseScore(row[4]);
       var gagne = row[6] === 1 || row[6] === '1' || row[6] === true;
-      var scA = inverse ? swap(sc) : sc;
+      // Abandon : MatchUp écrit le même score chez les deux joueurs, sans dire qui menait. Rappelé tel quel, jamais retourné.
+      var scA = inverse && sc.complete ? swap(sc) : sc;
       var winner = (gagne !== inverse) ? 'A' : 'B';
       // Le drapeau de victoire doit dire la même chose que le score, et
       // aucune autre ligne du même match ne doit dire autre chose.
@@ -446,22 +452,23 @@
   }
 
   /* ── Chargement des historiques (navigateur) ──────────────────────────── */
-  var cache = { atp: null, wta: null, at: { atp: 0, wta: 0 }, err: { atp: null, wta: null } };
+  // brut : les mêmes lignes, sous les noms tels que MatchUp les écrit (js/passes.js les affiche).
+  var cache = { atp: null, wta: null, brut: { atp: null, wta: null }, at: { atp: 0, wta: 0 }, err: { atp: null, wta: null }, en: { atp: null, wta: null } };
   var TTL = 15 * 60e3;
   var SRC = { atp: 'recentHistory_v2', wta: 'recentHistory_wta' };
 
-  async function charger(qui) {
-    if (cache[qui] && Date.now() - cache.at[qui] < TTL) return cache[qui];
-    var data;
-    try { data = await BK.MU.getData(SRC[qui], { auth: true }); }
-    catch (e) {
-      cache.err[qui] = e.message;
+  /** Un historique pèse plus d'un mégaoctet : une seule lecture à la fois, partagée. */
+  function charger(qui, force) {
+    if (cache.en[qui]) return cache.en[qui];
+    if (!force && cache[qui] && Date.now() - cache.at[qui] < TTL) return Promise.resolve(cache[qui]);
+    cache.en[qui] = BK.MU.getData(SRC[qui], { auth: true }).then(function (data) {
+      cache.en[qui] = null; cache.brut[qui] = data; cache[qui] = index(data); cache.at[qui] = Date.now(); cache.err[qui] = null;
+      return cache[qui];
+    }, function (e) {
+      cache.en[qui] = null; cache.err[qui] = e.message;
       throw new Error('Résultats ' + qui.toUpperCase() + ' indisponibles (' + e.message + ')');
-    }
-    cache[qui] = index(data);
-    cache.at[qui] = Date.now();
-    cache.err[qui] = null;
-    return cache[qui];
+    });
+    return cache.en[qui];
   }
 
   /**
@@ -489,6 +496,6 @@
     resultText: resultText, campsOf: campsOf, jourOf: jourOf, memeMatch: memeMatch, byScore: byScore,
     evaluatePlayer: evaluatePlayer, memeQuestion: memeQuestion, byPlayer: byPlayer,
     lookup: lookup, settleBet: settleBet, aggregate: aggregate, besoins: besoins, attend: attend,
-    run: run, _cache: cache
+    charger: charger, quel: circuitHist, run: run, _cache: cache
   };
 })(window.BK = window.BK || {});

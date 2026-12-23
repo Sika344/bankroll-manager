@@ -42,7 +42,7 @@
   function when(mu) {
     if (!mu || !mu.day) return '';
     var d = new Date(mu.day + 'T12:00:00Z');
-    var label = mu.day === U.today() ? 'aujourd\'hui' : mu.day === U.addDays(U.today(), 1) ? 'demain' : WD[d.getUTCDay()] + ' ' + U.fdate(mu.day);
+    var n = U.dayDiff(U.today(), mu.day), label = n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : n === -1 ? 'hier' : WD[d.getUTCDay()] + ' ' + U.fdate(mu.day);
     return label + (mu.time ? ' ' + mu.time : '');
   }
 
@@ -129,18 +129,41 @@
     var cote = BK.Stats.side(sel);
     function camp(nom, c) { return '<th scope="col">' + esc(short(nom)) + (cote === c ? '<small>ton joueur</small>' : '') + '</th>'; }
     return '<div class="mx"><div class="mx-l">' + lieu.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>' +
-      '<table><thead><tr>' + camp(mu.pa, 'A') + '<td></td>' + camp(mu.pb, 'B') + '</tr></thead><tbody>' + corps + '</tbody></table></div>';
+      '<table><thead><tr>' + camp(mu.pa, 'A') + '<td></td>' + camp(mu.pb, 'B') + '</tr></thead><tbody>' + corps + '</tbody></table>' +
+      (mu.passe ? '<p class="mx-p">Match noté après coup : l\'Elo est recalculé à la date du match, à quelques points près. La forme du jour et la value ne sont plus connues.</p>' : '') + '</div>';
   }
   var mxOuvert = false;   // « Le match en chiffres » : ouvert une fois, il le reste pour les tickets suivants
   function mxHTML(sel) {
     var t = ficheMu(sel);
+    // Match déjà joué : ses deux joueurs se lisent à part (js/passes.js), la place est prête.
+    if (sel.mu && BK.Passes.attendus(sel.mu)) return '<p class="mx-a">' + (sel.sansLire ? 'Styles, Elo et face-à-face pas encore lus : ils s\'ajouteront au pari tout seuls.' : '<span class="spin"></span> Styles, Elo et face-à-face des deux joueurs…') + '</p>';
     return t ? '<details class="more mx-d" data-c="' + BK.Stats.side(sel) + '"' + (mxOuvert ? ' open' : '') + '><summary>Le match en chiffres<em>' + brefHTML(sel.mu, BK.Stats.side(sel)) + '</em></summary>' + t + '</details>' : '';
   }
 
+  /** Match déjà joué : ce que donne ce pari, {ton: 'ok' | 'warn' | '', html}. v : BK.Passes.verdict ;
+   *  o : {statut (celui choisi pour le ticket), id (pari déjà enregistré), combi}. */
+  function finiDit(v, mk, o) {
+    var st = o.statut && o.statut !== 'pending' ? U.STATUS[o.statut] : null, sc = esc(v.score.replace(/ ?(?:ab\.|disq\.|forfait)$/, ''));
+    if (v.etat) {
+      // Un combiné perdu peut avoir des lignes gagnées ; gagné, il n'en a aucune perdue.
+      if (st && o.statut !== 'cashout' && o.statut !== v.etat && (!o.combi || (o.statut === 'won' && v.etat === 'lost'))) {
+        return { ton: 'warn', html: 'Tu as mis « ' + st[0] + ' », mais MatchUp a noté ' + sc + ' : ' + v.dit + '. Vérifie ton ticket.' };
+      }
+      return { ton: v.etat === 'lost' ? '' : 'ok', html: (v.etat === 'lost' ? '' : '✓ ') + 'Match terminé, ' + sc + ' : ' + v.dit + (st || o.id ? '' : ', réglé dès l\'enregistrement') };
+    }
+    return { ton: st ? '' : 'warn', html: {
+      ret: (/disq\.$/.test(v.score) ? 'Disqualification' : 'Abandon') + (sc ? ' (' + sc + ')' : '') + (st ? '' : ' : la règle change d\'un site à l\'autre, tu diras si c\'est gagné, perdu ou remboursé'),
+      wo: 'Forfait avant le match' + (st ? '' : ' : la plupart des sites remboursent, tu le régleras d\'un geste'),
+      data: 'Résultat pas sûr chez MatchUp' + (st ? '' : ' : tu le régleras à la main'),
+      libre: 'Match terminé, ' + sc + (st ? '' : '. Marché libre : tu le régleras à la main'),
+      marche: 'Match terminé, ' + sc + (st ? '' : '. Complète le marché pour le régler tout de suite')
+    }[v.pourquoi] };
+  }
   /** Ligne d'état du règlement (recalculée à chaque saisie). Le règlement
    *  automatique demande un abonnement MatchUp connecté (résultats Premium). */
-  function autoLine(mk) {
-    var auto = !!(BK.Caps && BK.Caps.autoSettle);
+  function autoLine(mk, mu, o) {
+    var auto = !!(BK.Caps && BK.Caps.autoSettle), v = BK.Passes.verdict(mu, mk), f = v && finiDit(v, mk, o || {});
+    if (f) return '<div class="leg-auto ' + f.ton + '">' + f.html + '</div>';
     return M.valid(mk)
       ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement après le match, à partir du score MatchUp</div>'
         : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec MatchUp Premium</span></div>')
@@ -308,10 +331,10 @@
     var mu = sel.mu, mk = sel.mk || { type: 'winner', side: 'A' };
     var need = M.NEEDS[mk.type] || [];
     var flag = typeof window !== 'undefined' && window.tFlag ? window.tFlag(mu.tournament, mu.country) : '🎾';
-    var meta = [mu.tournament, mu.round, BK.MU.surfaceLabel(mu.surface, mu.indoor), when(mu)].filter(Boolean).join(' · ');
+    // Déjà joué, le jour d'abord : c'est lui qui dit que c'est le bon match, et la ligne peut être coupée.
+    var meta = [mu.tournament, mu.passe ? when(mu) : '', mu.round, BK.MU.surfaceLabel(mu.surface, mu.indoor), mu.passe ? '' : when(mu)].filter(Boolean).join(' · ');
     var types = M.TYPES.map(function (t) { return opt(t[0], t[1], t[0] === mk.type); }).join('');
     var lineVal = mk.line == null ? '' : String(mk.line).replace('.', ',');
-    var auto = autoLine(mk);
     return '<div class="leg linked" data-i="' + i + '">' +
       '<div class="leg-top"><span class="leg-meta">' + flag + ' ' + esc(meta) + '</span>' +
       '<span class="pill pill-' + esc(mu.circuit) + '">' + esc(BK.MU.CIRCUIT[mu.circuit] || mu.circuit) + '</span>' +
@@ -325,16 +348,16 @@
       (need.indexOf('score') !== -1 ? '<label class="f sm"><span>Score</span><select data-f="score">' + M.SCORES.map(function (s) { return opt(s, s, mk.score === s); }).join('') + '</select></label>' : '') +
       (need.indexOf('yes') !== -1 ? '<label class="f sm"><span>Tie-break</span><select data-f="yes">' + opt('1', 'Oui', mk.yes !== false) + opt('0', 'Non', mk.yes === false) + '</select></label>' : '') +
       (mk.type === 'other' ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M.LABEL.other ? sel.market : '') + '" placeholder="Aces de Sinner : plus de 9,5" autocomplete="off"></label>' : '') +
-      '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '"></label>' +
+      '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
       '</div>' +
-      '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div>' + mxHTML(Object.assign({}, sel, { mk: mk })) + auto + '</div>';
+      '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div><div data-z="mx">' + mxHTML(Object.assign({}, sel, { mk: mk })) + '</div>' + autoLine(mk, mu, ctx && ctx.pari) + '</div>';
   }
 
   /**
    * Monte le formulaire. draft = pari (ou brouillon) ; opts :
    *   full       — champs complets (statut, dates, sport…) : édition / saisie
    *   saveLabel, onSave(raw) → true|Promise, onCancel(), cancelLabel
-   *   linkPicker(cb) — ouvre le choix d'un match MatchUp, cb(card, side)
+   *   linkPicker(cb, ligne, {jour}) — ouvre le choix d'un match MatchUp, cb(card, side)
    *   toast(msg, type)
    */
   function mount(hote, draft, opts) {
@@ -426,7 +449,28 @@
       var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
       var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
       return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, joueurs: joueurs, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
-        prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent) };
+        prog: !!opts.progPicker && !(BK.Prog && BK.Prog.state.absent), pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1 } };
+    }
+    /** Match déjà joué : ses deux joueurs sont lus à part, et la ligne se complète sans que rien d'autre ne bouge. */
+    function lireJoueurs() {
+      d.selections.forEach(function (s) {
+        if (!s.mu || s.enLecture || s.sansLire || !BK.Passes.attendus(s.mu)) return;
+        s.enLecture = true;
+        BK.Passes.relever(s.mu).then(function () { s.mu = BK.Passes.complete(s.mu); }, function () { s.sansLire = true; }).then(function () {
+          s.enLecture = false;
+          U.apresAppui(function () {
+            var row = el.querySelector('.leg[data-i="' + d.selections.indexOf(s) + '"]'), z = row && row.querySelector('[data-z=mx]');
+            if (z && s.mu) z.innerHTML = mxHTML(s);
+          });
+        });
+      });
+    }
+    /** Un nouveau pari sur un match déjà joué a été pris ce jour-là, au plus tard. */
+    function dater() {
+      var j = d.id || !opts.full ? null : BK.Passes.jourMax(d.selections);
+      if (!j) return;
+      if (!d.betDate || d.betDate > j) d.betDate = j;
+      if (d.selections.length === 1) d.eventDate = d.selections[0].mu.day;
     }
     function leg(s, i) { return legHTML(s, i, !!opts.linkPicker, ctx()); }
 
@@ -485,6 +529,8 @@
       if (dj) dj.addEventListener('toggle', function () { jouvert = dj.open; try { localStorage.setItem('bk_journal', dj.open ? '1' : '0'); } catch (_) { /* pas gardé */ } });
       fbZone();
       aids();
+      // Hors de la page (saisie express), rien n'est lu tant que le formulaire n'est pas montré.
+      if (el.isConnected) lireJoueurs();
     }
 
     /** Freebet du portefeuille (js/soldes.js) que ce pari utilise : proposé
@@ -517,6 +563,8 @@
       var idBk = F('bk') ? F('bk').value : d.bk, vb = BK.Store.vue(idBk), bk = BK.Stats.currentBankroll(vb), un = BK.Stats.unite(vb), cur = settings.currency;
       var nomBk = BK.Store.multi() ? (BK.Store.bankrolls().find(function (b) { return b.id === BK.Store.bkDe({ bk: idBk }); }) || {}).nom : '';
       var parts = [], fbOn = F('isFreebet') && F('isFreebet').checked;
+      // Match déjà joué : le pari est pris depuis longtemps, il ne met rien en jeu et n'est pas celui du jour.
+      var fini = BK.Passes.finis(d.selections);
       // Freebet : la mise n'est pas prise sur la bankroll (ni %, ni garde-fou).
       if (stake > 0 && fbOn) parts.push('Freebet : rien de ta bankroll en jeu');
       else if (stake > 0 && bk > 0) {
@@ -543,14 +591,14 @@
         warn += '<div class="warnline">⚠️ Au-dessus de ta limite de ' + U.fr(lim, 1) + ' % par pari (Réglages → garde-fous).</div>';
       }
       // « Se refaire » : nouvelle mise ≥ 2 fois l'habituelle, juste après des pertes.
-      var ch = !d.id && stake > 0 && !fbOn && BK.Store.mode !== 'demo' ? BK.Stats.chasing(BK.Store.state, stake) : null;
+      var ch = !d.id && !fini && stake > 0 && !fbOn && BK.Store.mode !== 'demo' ? BK.Stats.chasing(BK.Store.state, stake) : null;
       if (ch) {
         warn += '<div class="warnline chase">✋ Tu as perdu ' + U.money(ch.perte, cur) + ' depuis hier, et cette mise fait ' + U.fr(ch.ratio, 1) +
           ' fois ta mise habituelle (' + U.money(ch.habituelle, cur) + '). Miser plus pour se refaire, c\'est le piège classique : prends le temps d\'y repenser.</div>';
       }
       // Tes règles : black list, stratégies choisies, part de bankroll en jeu, paris du jour (js/regles.js).
       if (R) {
-        warn += R.alertes({ id: d.id, betDate: F('betDate') && F('betDate').value, selections: d.selections, stake: stake, totalOdds: tot, isLive: !!(F('isLive') && F('isLive').checked), isFreebet: !!fbOn, tags: d.tags,
+        warn += R.alertes({ id: d.id, fini: fini, betDate: F('betDate') && F('betDate').value, selections: d.selections, stake: stake, totalOdds: tot, isLive: !!(F('isLive') && F('isLive').checked), isFreebet: !!fbOn, tags: d.tags,
           bankroll: bk, attente: vb.bets.reduce(function (a, b) { return b.status === 'pending' ? a + BK.Stats.realStake(b) : a; }, 0) });
       }
       if (!(bk > 0) && !settings.initialized) warn += '<div class="hintline">Renseigne ta bankroll de départ dans Réglages pour voir le % engagé.</div>';
@@ -564,7 +612,7 @@
           // Vu de l'autre côté quand le joueur change ; sinon rien ne bouge (un appui sur la ligne ne se perd pas).
           var mx = row.querySelector('.mx-d'), cote = String(BK.Stats.side(s));
           if (mx && mx.dataset.c !== cote) { mx.dataset.c = cote; mx.querySelector('summary em').innerHTML = brefHTML(s.mu, BK.Stats.side(s)); mx.querySelector('.mx').outerHTML = ficheMu(s); }
-          if (st) st.outerHTML = autoLine(s.mk);
+          if (st) st.outerHTML = autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1 });
         } else if (s.ev && BK.Prog) {
           if (cx) cx.innerHTML = BK.Prog.chips(s);
           if (st) st.outerHTML = BK.Prog.autoLine(s);
@@ -766,9 +814,11 @@
         opts.linkPicker(function (card, side) {
           var s = d.selections[i] || {};
           var mk = M.parse(s.market, s.pick, card.pa, card.pb) || (side ? { type: 'winner', side: side } : { type: 'other' });
-          d.selections[i] = { mu: BK.MU.snapshot(card), mk: mk, odds: s.odds || at(card.odds, mk.side || side), market: mk.type === 'other' ? s.market : '', result: 'pending' };
+          // Déjà réglée, la ligne le reste : elle gagne son match, elle ne perd pas son résultat.
+          d.selections[i] = { mu: BK.MU.snapshot(card), mk: mk, odds: s.odds || at(card.odds, mk.side || side), market: mk.type === 'other' ? s.market : '', result: s.result || 'pending', settle: s.settle || null };
+          dater();
           render();
-        }, d.selections[i]);
+        }, d.selections[i], { jour: d.eventDate || d.betDate });
       } else if (act === 'leg-prog' && opts.progPicker && BK.Prog) {
         snapshotInputs();
         var j = +row.dataset.i;
@@ -900,6 +950,7 @@
       draft: d,
       render: render,
       envoyer: envoyer,
+      lire: lireJoueurs,
       /** Ce que le formulaire dit de ce pari : % de la bankroll, gain, alertes (HTML) ; et ce qui lui manque. */
       aide: function () { return el.querySelector('[data-z=aid]').innerHTML; },
       manque: function () { snapshotInputs(); return validate(collect()); },
@@ -910,6 +961,7 @@
         var dup = d.selections.find(function (s) { return s.mu && s.mu.id === card.id && s.mu.src === card.src && s.mk && s.mk.type === 'winner'; });
         if (dup) { dup.mk.side = side; dup.odds = at(card.odds, side); }
         else d.selections.push(legFromCard(card, side));
+        dater();
         render();
       },
       addEvent: function (ev, mk) {
@@ -929,7 +981,7 @@
     return api;
   }
 
-  BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, lieuMu: lieuMu, brefHTML: brefHTML, ficheMu: ficheMu, when: when, short: short,
+  BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, lieuMu: lieuMu, brefHTML: brefHTML, ficheMu: ficheMu, finiDit: finiDit, when: when, short: short,
     rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt,
     marcheHTML: marcheHTML, lireJoueur: lireJoueur, autoJoueur: autoJoueur };
 })(window.BK = window.BK || {});

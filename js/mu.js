@@ -57,13 +57,15 @@
     if (/^(final|finale|f)$/.test(t)) return 'Finale';
     return s;
   }
+  /** Tour de l'API (« La Paz 2 - Final », « R16 ») ou libellé déjà traduit (« 8e de finale »). */
   function roundGroup(r, qualif) {
-    var t = String(r || '').toLowerCase();
+    var t = String(r || '').split(' - ').pop().trim().toLowerCase();
     if (qualif || /(^|\s|-)q\d\b|qualif/.test(t)) return 'Qualifications';
     if (/semi|1\/2\b|\bsf\b|demi/.test(t)) return 'Demies';
     if (/quarter|1\/4\b|\bqf\b|quart/.test(t)) return 'Quarts';
-    if (/(^|\s|-)(final|finale|f)$/.test(t.trim())) return 'Finale';
-    if (/\brr\b|round robin|group stage|rubber/.test(t)) return 'Poules';
+    if (/\de de finale/.test(t)) return 'Premiers tours';
+    if (/(^|\s|-)(final|finale|f)$/.test(t)) return 'Finale';
+    if (/\brr\b|round robin|group stage|rubber|poule|^match \d/.test(t)) return 'Poules';
     if (/1\/8|1\/16|1\/32|1\/64|\br(16|32|64|128)\b|round|tour|first|second|third|fourth/.test(t)) return 'Premiers tours';
     return 'Tour inconnu';
   }
@@ -92,7 +94,9 @@
     var start = H ? H.instant(m.commence) : null;
     var circuit = src === 'wta' ? (m.catTier === 'ITF' ? 'ITF' : 'WTA') : (m.level === 'CH' ? 'CH' : 'ATP');
     var tier = src === 'wta' ? (m.catTier || null) : (m.tierCode || null);
-    var qualif = m.qualif === true || /^q\d$/i.test(String(m.round || '').split(' - ').pop().trim()) || QUALIF_RX.test(String(m.tournament || ''));
+    // « La Paz 2 - Qualification » joue aussi son tableau final sous ce nom : le nom ne compte que si le tour manque.
+    var tour = String(m.round || '').split(' - ').pop().trim();
+    var qualif = m.qualif === true || /^q\d$/i.test(tour) || (!tour && m.qualif !== false && QUALIF_RX.test(String(m.tournament || '')));
     var e = num(p.archetypeEdge != null ? p.archetypeEdge : m.archetypeEdge);
     var pA = num(p.eloProbA), dA = m.detailA || {}, dB = m.detailB || {};
     var signal = p.signal === 'STRONG_VALUE' || p.signal === 'MODERATE_VALUE' ? p.signal : null;
@@ -135,23 +139,26 @@
       'valueSide', 'valueEdge', 'arch', 'styleEdge', 'vsStyle', 'rank'].concat(RELEVES).forEach(function (k) { mu[k] = card[k] == null ? null : card[k]; });
     mu.at = new Date().toISOString();
     mu.closing = null;
+    // Match déjà joué quand le pari est noté (js/passes.js) : ses relevés d'avant-match arrivent à part (lu).
+    if (card.passe) { mu.passe = true; if (card.lu) mu.lu = true; }
     return mu;
   }
 
   /* ── Lecture de l'API de MatchUp ──────────────────────────────────────── */
   /** GET d'un fichier de données de MatchUp. opts.auth : envoyer le jeton du
    *  compte connecté (abonné). Lève une erreur parlante, jamais muette. */
+  function getData(file, opts) { return getUrl(function () { return BK.CONF.DATA + file + '?v=' + Date.now(); }, opts); }
   /** Un refus passager (réseau, pare-feu de l'hébergeur, serveur qui démarre) : relu une fois, un instant après. */
   var RELIRE = 900;
-  async function getData(file, opts) {
-    try { return await lireFichier(file, opts); }
+  async function getUrl(adresse, opts) {
+    try { return await lireUrl(adresse(), opts); }
     catch (e) {
       if (e.status && e.status !== 429 && e.status < 500) throw e;
       await new Promise(function (ok) { setTimeout(ok, RELIRE); });
-      return lireFichier(file, opts);
+      return lireUrl(adresse(), opts);
     }
   }
-  async function lireFichier(file, opts) {
+  async function lireUrl(url, opts) {
     var headers = {};
     if (opts && opts.auth && BK.Auth) {
       var t = await BK.Auth.token();
@@ -159,7 +166,7 @@
     }
     var res;
     try {
-      res = await fetch(BK.CONF.DATA + file + '?v=' + Date.now(), { headers: headers, cache: 'no-store', credentials: 'omit' });
+      res = await fetch(url, { headers: headers, cache: 'no-store', credentials: 'omit' });
     } catch (e) {
       var e0 = new Error('MatchUp injoignable (connexion ?)'); e0.status = 0; throw e0;
     }
@@ -350,8 +357,9 @@
   }
 
   BK.MU = {
-    CIRCUIT: CIRCUIT, TIER: TIER, surfaceLabel: surfaceLabel, roundLabel: roundLabel, roundGroup: roundGroup,
-    normalize: normalize, snapshot: snapshot, load: load, invalidate: invalidate, getData: getData, byId: byId, started: started,
+    CIRCUIT: CIRCUIT, TIER: TIER, surfaceLabel: surfaceLabel, roundLabel: roundLabel, roundGroup: roundGroup, tournoi: tournoi,
+    memeTournoi: function (a, b) { return memeTournoi(cleTournoi(a), cleTournoi(b)); },
+    normalize: normalize, snapshot: snapshot, load: load, invalidate: invalidate, getData: getData, getUrl: getUrl, byId: byId, started: started,
     matchText: matchText, refreshFromSlate: refreshFromSlate, state: state,
     vitesses: vitesses, vitesse: vitesse, vitesseNom: vitesseNom, sansVitesse: sansVitesse, completerVitesses: completerVitesses
   };

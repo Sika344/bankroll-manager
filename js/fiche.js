@@ -142,7 +142,7 @@
     UI.fermerFeuille();
     UI.modal('Refaire ce pari', function (body) {
       BK.Form.mount(body, d, { full: true, saveLabel: 'Ajouter ce pari', toast: UI.toast, onCancel: UI.closeModal,
-        onSave: function (raw) { S.addBet(raw); UI.closeModal(); UI.toast('Pari ajouté ✓', 'ok'); } });
+        onSave: function (raw) { var r = BK.Passes.ajouter(raw); UI.closeModal(); UI.toast('Pari ajouté ✓' + r.dit, r.ton); } });
     });
   }
 

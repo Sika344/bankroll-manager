@@ -802,11 +802,11 @@ scenario('programme tous sports : ligne libre reliée au programme ; ancien serv
   await page.selectOption(f + ' [data-f=side]', 'A');
   await page.fill(f + ' [data-f=odds]', '2,35');
   await page.click(f + ' [data-act=leg-prog]');
-  await voir(page, 'Choisir un match du programme', '#bk-modal');
-  assert.equal(await page.inputValue('#bk-modal [data-z=pq]'), 'Lyon');
-  await capture(page, '34-relier-au-programme', '#bk-modal .bk-mbox', true);
-  await page.click('#bk-modal [data-act=tpick][data-id="oa:l1-ol-losc"][data-side=A]');
-  await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fenêtre fermée');
+  await voir(page, 'Choisir un match du programme', '#bk-feuille');
+  assert.equal(await page.inputValue('#bk-feuille [data-z=pq]'), 'Lyon');
+  await capture(page, '34-relier-au-programme', '#bk-feuille .bk-mbox', true);
+  await page.click('#bk-feuille [data-act=tpick][data-id="oa:l1-ol-losc"][data-side=A]');
+  await attendre(page, () => !document.getElementById('bk-feuille'), null, 'fenêtre fermée');
   const leg = f + ' .leg.ev';
   assert.match(await texte(page, leg + ' .leg-title'), /Lyon – Lille/);
   assert.equal(await page.inputValue(leg + ' [data-f=odds]'), '2,35', 'la cote tapée reste');
@@ -816,9 +816,27 @@ scenario('programme tous sports : ligne libre reliée au programme ; ancien serv
   await attendre(page, () => BK.Store.state.bets.length === 1, null, 'pari enregistré');
   const b = await page.evaluate(() => BK.Store.state.bets[0]);
   assert.deepEqual([b.source, b.selections[0].ev.id, b.selections[0].mk, b.selections[0].odds], ['prog', 'oa:l1-ol-losc', { type: 'res', side: 'A' }, 2.35]);
+  // Depuis « Modifier » : le choix du match s'ouvre par-dessus, la saisie en cours reste ; renoncer ne perd rien.
+  await page.evaluate(() => { const y = BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', selections: [{ sport: 'Football', event: 'Arsenal - Chelsea', market: 'Résultat (1N2)', pick: 'Arsenal', odds: 1.9, mk: { type: 'res', side: 'A' } }] }); window.__id = y.id; });
+  await onglet(page, 'hist');
+  await page.locator('#v-hist .bet-c, #v-hist .hrow, #v-hist [data-act=edit]').first().waitFor({ timeout: T });
+  await page.evaluate(() => document.querySelector('#v-hist [data-act=edit][data-id="' + window.__id + '"]').click());
+  const g = '#bk-modal form';
+  await page.fill(g + ' input[name=stake]', '12,50');
+  await page.click(g + ' [data-act=leg-prog]');
+  await voir(page, 'Choisir un match du programme', '#bk-feuille');
+  await page.click('#bk-feuille [data-act=fclose]');
+  assert.equal(await page.inputValue(g + ' input[name=stake]'), '12,50');
+  await page.click(g + ' [data-act=leg-prog]');
+  await page.click('#bk-feuille [data-act=tpick][data-id="oa:pl-ars-che"][data-side=A]');
+  await voir(page, 'Premier League', g + ' .leg.ev');
+  assert.deepEqual([await page.inputValue(g + ' input[name=stake]'), await page.inputValue(g + ' .leg.ev [data-f=odds]')], ['12,50', '1,9'], 'mise et cote tapées');
+  await page.locator(g + ' button[type=submit]').click();
+  await attendre(page, () => { const y = BK.Store.state.bets.find(x => x.id === window.__id); return y.stake === 12.5 && !!y.selections[0].ev; }, null, 'relié depuis « Modifier »');
   // Serveur en panne : la liste reste, un message propose de réessayer.
   monde.programme = () => { throw new Error('panne'); };
   await page.evaluate(() => BK.Prog.load(true));
+  await onglet(page, 'add');
   await page.click('#v-add .modes [data-mode=tous]');
   await page.click('#v-add [data-act=tday][data-day=all]');
   await voir(page, 'Programme pas à jour', '#v-add');
@@ -2644,6 +2662,9 @@ require('./navigateur-express')({ scenario, sim, assert, T, MOBILE, ouvrir, atte
 
 /* ── Option MatchUp : ce qu'un match du programme remplit tout seul ──────── */
 require('./navigateur-matchup')({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousOnglet, seConnecter, abonneProgramme, deborde });
+
+/* ── Matchs déjà joués : un pari oublié, relié et réglé tout de suite ────── */
+require('./navigateur-passes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde });
 
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });

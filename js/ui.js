@@ -980,7 +980,9 @@
     var tous = ST.split(S, d[0]).filter(function (r) { return HORS.indexOf(r.key) === -1 && r.key !== ST.NON_VISIBLE; });
     var rows = tous.filter(function (r) { return r.key !== ST.NON_RELEVE; }), avant = (tous.filter(function (r) { return r.key === ST.NON_RELEVE; })[0] || {}).n;
     return '<h4 class="mu-t">' + esc(d[1]) + '</h4>' + (d[2] ? '<p class="hint">' + esc(d[2]) + '</p>' : '') + (rows.length || !avant ? SPLIT_HEAD + splitRows(rows) : '') +
-      (avant ? '<p class="hint cut-a">' + avant + ' pari' + (avant > 1 ? 's plus anciens n\'ont' : ' plus ancien n\'a') + ' pas ce relevé : il est gardé avec chaque pari depuis le 23 décembre 2026.</p>' : '');
+      (!avant ? '' : '<p class="hint cut-a">' + (S.bets.some(function (b) { return ST.isSettled(b) && b.selections.length === 1 && b.selections[0].mu && b.selections[0].mu.passe; })
+        ? avant + ' pari' + (avant > 1 ? 's n\'ont' : ' n\'a') + ' pas ce relevé : pris avant le 23 décembre 2026, ou noté' + (avant > 1 ? 's' : '') + ' une fois le match joué.'
+        : avant + ' pari' + (avant > 1 ? 's plus anciens n\'ont' : ' plus ancien n\'a') + ' pas ce relevé : il est gardé avec chaque pari depuis le 23 décembre 2026.') + '</p>');
   }
   function setMuTab(t) {
     var d = MU_DIMS.filter(function (x) { return x[0] === t; })[0];

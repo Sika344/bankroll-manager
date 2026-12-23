@@ -66,6 +66,8 @@ function creerMonde() {
     data: [],              // lectures api/data : {fichier, jeton}
     refusData: {},         // {fichier: n} : ses n prochaines lectures arrêtées avant d'arriver (réseau, pare-feu)
     cartes: null,          // (fichier, contenu) → contenu : le programme MatchUp tel qu'il est maintenant
+    paires: [],            // lectures api/h2h-paire : {a, b, femmes, jeton}
+    refusPaire: 0,         // ses n prochaines lectures arrêtées avant d'arriver
     checkouts: [],         // corps des demandes de paiement
     portails: [],          // corps des demandes de portail
     profilsEcrits: [],     // lignes profiles écrites par le navigateur
@@ -154,6 +156,56 @@ function programme(fichier) {
   }
   if (fichier === 'currentEditionSpeed_wta') return {};
   return [];
+}
+
+/* ── Matchs déjà joués ───────────────────────────────────────────────────── */
+/** Jour de Paris, il y a n jours. */
+function jourParis(n) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - (n || 0) * 864e5)); }
+/**
+ * Les résultats des derniers jours : {fichier: contenu}, à poser sur m.cartes. Mêmes formes que MatchUp : un match est
+ * sur la ligne de ses deux joueurs, le score vu de chacun ; d'un abandon, le même texte des deux côtés.
+ */
+function resultats() {
+  const H = {}, F = {}, vu = s => s.split(' ').map(x => { const y = /^(\d+)-(\d+)(.*)$/.exec(x); return y[2] + '-' + y[1] + y[3]; }).join(' ');
+  function note(T, n, g, p, tournoi, surface, score, tour) {
+    const j = +jourParis(n).replace(/-/g, ''), fini = !/[a-z]/i.test(score);
+    (T[g] = T[g] || []).push([String(j), p, tournoi, surface, score, tour, 1]);
+    (T[p] = T[p] || []).push([String(j), g, tournoi, surface, fini ? vu(score) : score, tour, 0]);
+  }
+  note(H, 1, 'Lucas Martin', 'Victor Durand', 'Paris Indoor', 'H', '6-4 7-6(5)', 'R16');
+  note(H, 1, 'Paolo Rossi', 'Emil Larsson', 'Paris Indoor', 'H', '3-6 6-3 6-4', 'R16');
+  note(H, 1, 'Jonas Berg', 'Nicolas Faure', 'Challenger Lyon', 'C', '6-3 4-1 ret.', 'QF');
+  note(H, 1, 'Tomas Novak', 'Bartholomew Featherstonehaugh', 'Challenger Lyon', 'C', '7-5 6-7(3) 7-6(8)', 'QF');
+  note(H, 2, 'Pablo Ruiz', 'Marco Bianchi', 'La Paz 2 (Bolivia)', 'C', '6-4 6-3', 'F');
+  note(H, 3, 'Lucas Martin', 'Emil Larsson', 'Challenger Bogota (Colombia) - Qualification', 'C', '6-1 6-2', 'QF');
+  note(H, 5, 'Hugo Blanc', 'Ivan Petrov', 'Challenger Bogota (Colombia)', 'C', '0-0 W/O', 'R32');
+  // Les deux lignes se contredisent : résultat pas sûr.
+  note(H, 5, 'Paolo Rossi', 'Dmitri Volkov', 'Challenger Bogota (Colombia)', 'C', '6-4 6-4', 'R16');
+  H['Dmitri Volkov'][0][4] = '6-3 6-3'; H['Dmitri Volkov'][0][6] = 1;
+  note(H, 20, 'Lucas Martin', 'Paolo Rossi', 'Challenger Bogota (Colombia)', 'C', '6-4 6-4', 'F');
+  note(F, 1, 'Anna Keller', 'Sofia Bruno', 'WTA Linz', 'H', '6-2 6-3', 'R128');
+  note(F, 4, 'Riya Shah', 'Lena Vogt', 'W35 Pune', 'H', '6-7(3) 6-4 6-1', 'SF');
+  const trie = T => { Object.values(T).forEach(l => l.sort((a, b) => b[0].localeCompare(a[0]))); return T; };
+  return {
+    recentHistory_v2: trie(H), recentHistory_wta: trie(F),
+    tournaments_categories_atp: { libelles: { 'ATP 250': ['ATP 250', 'A'], 'CH 75': ['Challenger 75', 'C'] }, t: { 'Paris Indoor': 'ATP 250', 'Challenger Lyon': 'CH 75', 'Challenger Bogota (Colombia)': 'CH 75', 'La Paz 2 (Bolivia)': 'CH 75' } },
+    tournaments_categories_wta: { libelles: { 'WTA 250': ['WTA 250', 'A'], W35: ['ITF W35', 'I'] }, t: { 'WTA Linz': 'WTA 250', 'W35 Pune': 'W35' } }
+  };
+}
+/** Fiches des joueurs (forme de /api/h2h-paire), avec leurs derniers résultats. */
+const FICHES = { 'Lucas Martin': ['Big Server', 1902, 82], 'Victor Durand': ['Pur Terrien', 1768, 44], 'Paolo Rossi': ['Counter Puncher Offensif', 1816, 47], 'Jonas Berg': ['Pur Terrien', 1655, 31], 'Pablo Ruiz': ['Pur Terrien', 1702, 38], 'Marco Bianchi': ['Big Server', 1688, 71],
+  'Anna Keller': ['Serveuse-Puncheuse', 1955], 'Sofia Bruno': ['Contre-Attaquante', 1890] };
+function paire(a, b, femmes) {
+  const R = resultats()[femmes ? 'recentHistory_wta' : 'recentHistory_v2'], P = {}, RH = {}, ELO = {};
+  [a, b].forEach(n => {
+    const f = FICHES[n] || [null, 1700, 50];
+    P[n] = { arch: f[0], elo: f[1], eloH: f[1], eloC: f[1], eloG: f[1], form: 0.5, idx: { srv: f[2] } };
+    RH[n] = (R[n] || []).slice(0, 10);
+    RH[n].forEach(r => { ELO[r[1]] = (FICHES[r[1]] || [null, 1700])[1]; });
+  });
+  if (femmes) return { circuit: 'wta', maj: jourParis(), P, RH, ELO, H2H: {}, HSF: {}, L: RH[a].filter(r => r[1] === b).map(r => [r[0], r[2], r[5], r[4], r[6], r[3], 1, 'WTA 250', '']) };
+  const n = RH[a].filter(r => r[1] === b), g = n.filter(r => r[6]).length;
+  return { P, RH, ELO, TH: {}, TN: { 'Paris Indoor': { level: '250', surface: 'Hard', indoor: 'I' } }, HSF: {}, H2H: n.length ? { [a + '|' + b]: [g + 1, n.length - g] } : {} };
 }
 
 /* ── Programme tous sports (forme de api/bankroll?programme=1) ───────────── */
@@ -318,6 +370,17 @@ async function apiData(route, m) {
   return route.fulfill({ status: 200, headers: h, body: JSON.stringify(m.cartes ? m.cartes(fichier, contenu) : contenu) });
 }
 
+async function apiPaire(route, m) {
+  const req = route.request(), u = new URL(req.url()), h = cors(req);
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: h, body: '' });
+  const cl = lireJeton(req.headers().authorization), c = cl && m.parId(cl.sub), q = n => u.searchParams.get(n);
+  m.paires.push({ a: q('a'), b: q('b'), femmes: q('circuit') === 'wta', jeton: !!c });
+  if (m.refusPaire > 0) { m.refusPaire--; return route.abort('failed'); }
+  if (m.attentePaire) await m.attentePaire();
+  if (!c || !c.premium) return route.fulfill({ status: c ? 403 : 401, headers: h, body: '{"error":"premium"}' });
+  return route.fulfill({ status: 200, headers: h, body: JSON.stringify(paire(q('a'), q('b'), q('circuit') === 'wta')) });
+}
+
 /* ── Mode potes : la vraie base ──────────────────────────────────────────
    sql/potes.sql tourne sur une vraie base Postgres (tests/base.js), partagée
    par tous les scénarios : les comptes y ont des numéros au hasard, ils ne se
@@ -425,6 +488,7 @@ async function brancher(ctx, m) {
       if (u.pathname === '/drapeaux.js') return route.fulfill({ status: 200, body: DRAPEAUX, headers: { 'content-type': 'application/javascript' } });
       if (u.pathname === '/api/bankroll') return apiBankroll(route, m);
       if (u.pathname.startsWith('/api/data/')) return apiData(route, m);
+      if (u.pathname === '/api/h2h-paire') return apiPaire(route, m);
     }
     if (u.host === SB_HOTE) return supabase(route, m);
     if (u.host === 'checkout.stripe.com' || u.host === 'billing.stripe.com') return pageStripe(route, m);
@@ -445,4 +509,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer };
+module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer };

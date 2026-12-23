@@ -171,6 +171,7 @@
     if (L.prend(new RegExp('\\bhier' + SEM + '\\b'))) return U.addDays(auj, -1);
     if ((m = L.prend(new RegExp('\\b(?:ce |pour )?(' + JOURS.join('|') + ')(?: (prochain|dernier))?' + SEM + '\\b')))) {
       var d = new Date(auj + 'T12:00:00Z').getUTCDay(), n = (JOURS.indexOf(m[1]) - d + 7) % 7;
+      L.semaine = !m[2];
       return U.addDays(auj, m[2] === 'dernier' ? n - 7 : n);
     }
     function date(j, mo, an) {
@@ -237,6 +238,8 @@
         L.vide(/^\d/.test(vu[0]) ? vu.index + vu[0].indexOf(vu[1]) : vu.index, vu.index + vu[0].length);
       }
     }
+    // « samedi, Sinner a battu Ruud » : samedi dernier.
+    if (L.semaine && d.jour > o.auj && ((d.statut && d.statut !== 'cashout') || A_BATTU.test(L.p) || /\ba (?:gagne|perdu)\b/.test(L.p))) d.jour = U.addDays(d.jour, -7);
     return d;
   }
 
@@ -400,7 +403,12 @@
     return k.length === 1 ? noms[k[0]] : capitales(it.t);
   }
 
-  /** Le match du programme où ces noms jouent : {m, A, B} (rangs des noms), ou null. */
+  /** Le jour dit est-il celui du match ? Déjà joué (m.passe) : à un jour près, l'heure du tournoi n'est pas la nôtre et un match finit après minuit. */
+  function bonJour(m, date) { return m.day === date || (!!m.passe && Math.abs(U.dayDiff(m.day, date)) === 1); }
+  function midi(j) { return Date.parse(j + 'T12:00:00Z'); }
+  /** 'joue' : le pari est gagné ou perdu, son match a commencé ; true : remboursé, cash-out ; '' : rien n'est dit. */
+  function finiDe(g) { return g.vu || g.statut === 'won' || g.statut === 'lost' ? 'joue' : g.statut ? true : ''; }
+  /** Le match du programme où ces noms jouent : {m, A, B} (rangs des noms), ou null. fini : finiDe. */
   function matchDe(items, o, sport, date, fini) {
     var best = null, seuls = [];
     function force(it, m, c) {
@@ -413,12 +421,14 @@
     }
     (o.matchs || []).forEach(function (m) {
       if (sport && m.sport !== sport) return;
-      if (date && m.day !== date) return;
+      if (date && !bonJour(m, date)) return;
       if (!date && !fini && m.done) return;
+      if (fini === 'joue' && m.start > o.now) return;
       var a = items.map(function (it) { return force(it, m, 'A'); }), b = items.map(function (it) { return force(it, m, 'B'); });
       var note = -1, A = null, B = null, i, j;
       for (i = 0; i < items.length; i++) for (j = 0; j < items.length; j++) if (i !== j && a[i] && b[j] && a[i] + b[j] > note) { note = a[i] + b[j]; A = i; B = j; }
-      var avenir = m.start > o.now, x = { m: m, A: A, B: B, note: note + (avenir ? 0.5 : 0) + (m.mu ? 0.2 : 0), d: Math.abs((m.start || o.now) - o.now) };
+      // Déjà joué : le plus près du jour dit, sinon le plus récent.
+      var avenir = m.start > o.now, x = { m: m, A: A, B: B, note: note + (avenir ? 0.5 : 0) + (m.mu ? 0.2 : 0), d: Math.abs(m.passe ? midi(m.day) - (date ? midi(date) : o.now) : (m.start || o.now) - o.now) };
       if (note > 0) { if (!best || x.note > best.note || (x.note === best.note && x.d < best.d)) best = x; }
       else if (items.length === 1 && (a[0] || b[0]) && (avenir || date || fini)) seuls.push({ m: m, A: a[0] ? 0 : null, B: a[0] ? null : 0, note: Math.max(a[0], b[0]), nom: U.normName(a[0] ? m.a : m.b), d: x.d, mu: m.mu ? 0 : 1 });
     });
@@ -510,7 +520,7 @@
       var it = p[0], net = p[1];
       if (!it || !net || (!it.inconnu && !it.flou) || net.inconnu || net.flou) return;
       (o.matchs || []).some(function (m) {
-        var c = (sport && m.sport !== sport) || (g.jour ? m.day !== g.jour : m.done && !g.statut && !g.vu) ? null : net.l.filter(function (e) { return e.x.match === m && e.poids > 1; })[0];
+        var c = (sport && m.sport !== sport) || (g.jour ? !bonJour(m, g.jour) : m.done && !g.statut && !g.vu) ? null : net.l.filter(function (e) { return e.x.match === m && e.poids > 1; })[0];
         var face = c && (c.x.camp === 'A' ? m.b : m.a), l = face && N.plausible(it.t, face) ? o.noms.proche(face, m.sport) : null;
         if (l) { it.l = l; it.inconnu = false; it.flou = true; }
         return !!l;
@@ -520,10 +530,10 @@
     [A, B].forEach(function (it) { var l = it && it.inconnu && sport ? o.noms.proche(it.t, sport) : null; if (l) { it.l = l; it.inconnu = false; it.flou = true; } });
 
     // Le match du programme.
-    var camps = [A, B].filter(Boolean), lien = camps.length ? matchDe(camps, o, sport, g.jour, !!(g.statut || g.vu)) : null;
+    var camps = [A, B].filter(Boolean), lien = camps.length ? matchDe(camps, o, sport, g.jour, finiDe(g)) : null;
     // « Rangers » : Glasgow pour la liste, mais seul New York joue ce soir. À vérifier d'un coup d'œil.
     if (!lien && camps.length && !dit && !comp && !joueur && !motif && camps.every(function (it) { return fiches(it).every(function (x) { return x.rang === 2; }); })) {
-      if ((lien = matchDe(camps, o, null, g.jour, !!(g.statut || g.vu)))) s.doute = true;
+      if ((lien = matchDe(camps, o, null, g.jour, finiDe(g)))) s.doute = true;
     }
     if (!lien && !sport && communs.length > 1) sport = communs.indexOf(o.sport) !== -1 ? o.sport : communs[0];
     s.joueur = !!joueur;
@@ -750,7 +760,7 @@
 
   /**
    * Lit un pari. o : {noms (BK.Noms.index), matchs: [{sport, a, b, start, day,
-   * done, comp, mu?, ev?}], comps: [{nom, sport, rx}], livres, tags, unite,
+   * done, passe? (déjà joué, js/passes.js), comp, mu?, ev?}], comps: [{nom, sport, rx}], livres, tags, unite,
    * bankroll, auj, now, sport (celui de la dernière saisie), impose (réponses
    * de l'écran, par bout de phrase : [{avant, ajout, sport, choix}])}.
    * Rend null si la phrase ne dit rien, sinon {lignes: [{sport, nomA, nomB, mk

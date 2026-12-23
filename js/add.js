@@ -5,6 +5,8 @@
    une capture d'écran, la saisie à la main. Toutes aboutissent au même
    formulaire (BK.Form) ; les deux programmes partagent le même ticket (un
    combiné peut mêler un match de tennis MatchUp et un match de football).
+   Tennis MatchUp : les matchs à venir, et ceux des 14 derniers jours (js/passes.js)
+   pour noter un pari après coup ; il est alors réglé dès l'enregistrement.
    Programme tous sports (js/prog.js) : tout compte qui a l'accès (abonné
    Bankroll ou Premium, BK.Prog.ok()). Programme tennis, liaison des
    captures et « ＋ Match MatchUp » : MatchUp Premium seulement (BK.Caps.mu).
@@ -16,7 +18,8 @@
 (function (BK) {
   'use strict';
   var U = BK.U, esc = U.esc;
-  var A = { mode: null, modeAuto: true, day: 'today', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false,
+  // jday : le jour choisi parmi les matchs déjà joués ('' : tous, pendant une recherche).
+  var A = { mode: null, modeAuto: true, day: 'today', jday: '', circ: { ATP: true, CH: true, WTA: true, ITF: true }, q: '', slip: null, manual: null, ocrBusy: false,
     tday: 'today', tsport: '', tq: '' };
   function mu() { return !!(BK.Caps && BK.Caps.mu); }
   /** Icône décorative du jeu de symboles d'index.html. */
@@ -49,12 +52,14 @@
       '<div class="chips" data-z="days">' +
       '<button class="chip-b" data-act="day" data-day="today">Aujourd\'hui</button>' +
       '<button class="chip-b" data-act="day" data-day="tomorrow">Demain</button>' +
-      '<button class="chip-b" data-act="day" data-day="all">Tout</button></div>' +
+      '<button class="chip-b" data-act="day" data-day="all">Tout</button>' +
+      '<button class="chip-b" data-act="day" data-day="past">' + ico('history') + 'Déjà joués</button></div>' +
       '<div class="chips" data-z="circs">' + ['ATP', 'CH', 'WTA', 'ITF'].map(function (c) {
         return '<button class="chip-b" data-act="circ" data-c="' + c + '">' + BK.MU.CIRCUIT[c] + '</button>';
       }).join('') + '</div>' +
       '<input class="fin" data-z="q" placeholder="Joueur ou tournoi…" autocomplete="off">' +
       '<button class="btn btn-ghost btn-sm" data-act="reload" title="Recharger le programme" aria-label="Recharger le programme">' + ico('refresh') + '</button>' +
+      '<div class="jours" data-z="jours" hidden></div>' +
       '</div><div class="pfilters" data-z="pf-tous" hidden>' +
       '<div class="chips" data-z="tdays">' +
       '<button class="chip-b" data-act="tday" data-day="today">Aujourd\'hui</button>' +
@@ -66,13 +71,13 @@
       '</div><div data-z="plist" class="plist"></div><div data-z="tlist" class="plist" hidden></div></div>' +
       '<aside class="slip" id="bk-slip"><div class="card"><div class="card-h"><h3>' + ico('ticket') + 'Ton ticket</h3>' +
       '<button class="lnk muted" data-act="slip-clear">Vider</button></div>' +
-      '<p class="hint" data-z="sliphint">Touche une cote du programme pour l\'ajouter. Plusieurs lignes = combiné.</p>' +
+      '<p class="hint" data-z="sliphint"></p>' +
       '<div data-z="slip"></div></div></aside>' +
       '</div><div class="slipbar" data-z="slipbar" hidden></div></div>' +
       '<div data-pane="ocr" hidden><div class="card">' +
       '<div class="ocr-top"><label class="f"><span>Bookmaker du ticket</span><select data-z="ocrbook"><option value="">Détecter automatiquement</option>' +
       U.books(BK.Store.state.settings).map(function (b) { return '<option>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
-      '<p class="hint">La lecture se fait dans ton navigateur : la capture ne quitte pas ton téléphone.<span data-z="ocrmu"> Les matchs du programme MatchUp sont reconnus et reliés tout seuls.</span></p></div>' +
+      '<p class="hint">La lecture se fait dans ton navigateur : la capture ne quitte pas ton téléphone.<span data-z="ocrmu"> Les matchs MatchUp, à venir ou déjà joués, sont reconnus et reliés tout seuls.</span></p></div>' +
       '<div class="dropzone" data-z="drop" tabindex="0" role="button" aria-label="Choisir une capture">' +
       '<div class="dz-ico">' + ico('camera') + '</div><div class="dz-main">Glisse ta capture ici</div>' +
       '<div class="dz-sub">ou touche pour la choisir · ou colle-la avec Ctrl+V · plusieurs tickets acceptés</div>' +
@@ -102,7 +107,8 @@
       el.querySelector('[data-act=mode][data-mode=' + x[1] + ']').classList.toggle('locked', !x[2]);
     });
     el.querySelector('[data-z=ocrmu]').hidden = !mu();
-    el.querySelector('[data-z=manhint]').textContent = mu() || progOk() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
+    el.querySelector('[data-z=sliphint]').textContent = 'Touche une cote' + (mu() ? ', ou un match déjà joué,' : ' du programme') + ' pour l\'ajouter. Plusieurs lignes = combiné.';
+    el.querySelector('[data-z=manhint]').textContent = mu() ? 'pour un pari hors programme (autre sport, match de plus de ' + BK.Passes.JOURS + ' jours…)' : progOk() ? 'pour un pari hors programme (autre sport, match passé…)' : 'tous sports';
     el.querySelectorAll('[data-act=mode]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === A.mode)); });
     // Plusieurs bankrolls : un pari pas encore rangé à la main suit la bankroll affichée.
     el.querySelectorAll('select[name=bk]:not([data-touche])').forEach(function (s) { s.value = BK.Store.bkParDefaut(); });
@@ -165,7 +171,7 @@
     var C = BK.Caps || {}, L = BK.CONF.LINKS, user = BK.Auth && BK.Auth.user;
     return '<div class="card lockcard"><h3>' + ico('tennis') + 'Le programme tennis du jour, avec MatchUp Premium</h3>' +
       '<p>ATP, Challenger, WTA et ITF : touche un joueur et ton pari est pré-rempli (joueurs, tournoi, horaire, cote), avec l\'analyse MatchUp ' +
-      'au moment du pari, puis réglé tout seul après le match.</p>' +
+      'au moment du pari, puis réglé tout seul après le match. Un pari oublié ? Les matchs des ' + BK.Passes.JOURS + ' derniers jours sont là aussi.</p>' +
       (C.abonne ? '<p class="hint">Ton abonnement Bankroll Manager ne comprend pas les données MatchUp. MatchUp Premium les donne, et inclut le Bankroll Manager.</p>'
         : '<p class="hint">Le Bankroll Manager est inclus dans MatchUp Premium.</p>') +
       '<div class="row-btns"><a class="btn btn-primary" href="' + esc(L.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a>' +
@@ -220,6 +226,8 @@
     var list = el.querySelector('[data-z=plist]'), vu = st.at;
     // Programme périmé (appli laissée ouverte) ou incomplet : relu en douce, la liste se redessine à l'arrivée.
     BK.MU.load().then(function (s2) { if (s2 && s2.at !== vu) U.apresAppui(progArrive); }, function () {});
+    el.querySelector('[data-z=jours]').hidden = A.day !== 'past';
+    if (A.day === 'past') { joues(el, list); return; }
     if (!vu) {
       list.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>';
       return;
@@ -241,7 +249,7 @@
     if (!cards.length) {
       list.innerHTML = muet + '<div class="emptyline">' + (st.errors.length && !st.cards.length ? 'Programme MatchUp indisponible pour le moment (' + esc(st.errors.join(' · ')) + '). <button class="lnk" data-act="reload">Réessayer</button> · <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>' :
         A.day === 'today' && st.cards.some(function (c) { return c.day === tom; }) ? 'Aucun match aujourd\'hui avec ces filtres. <button class="lnk" data-act="day" data-day="tomorrow">Voir demain →</button>' :
-          'Aucun match avec ces filtres.') + '</div>';
+          'Aucun match avec ces filtres.') + (q ? ' <button class="lnk" data-act="day" data-day="past">Chercher dans les matchs déjà joués →</button>' : '') + '</div>';
       return;
     }
     var html = avenir.length ? groupes(avenir, now)
@@ -254,6 +262,53 @@
     list.innerHTML = muet + html;
     var det = list.querySelector('details.started-box');
     if (det) det.addEventListener('toggle', function () { A.startedOpen = det.open; });
+  }
+
+  /* ── Matchs déjà joués (js/passes.js) ─────────────────────────────────── */
+  var LISTE_MAX = 120;
+  /** Les circuits demandés → les fichiers de résultats à lire. */
+  function sources() { return [['atp', ['ATP', 'CH']], ['wta', ['WTA', 'ITF']]].filter(function (x) { return x[1].some(function (c) { return A.circ[c]; }); }).map(function (x) { return x[0]; }); }
+  function qui(q) { return q.length > 1 ? 'du tennis' : q[0] === 'atp' ? 'des hommes' : 'des femmes'; }
+  function cherche(c, mots) { var t = U.normName(c.pa + ' ' + c.pb + ' ' + c.tournament); return mots.every(function (m) { return t.indexOf(m) !== -1; }); }
+  function jourNom(j) { var t = BK.Form.when({ day: j }); return t.charAt(0).toUpperCase() + t.slice(1); }
+  /** Les matchs déjà joués qui répondent à cette recherche ; circ : seulement ces circuits. */
+  function trouver(texte, circ) {
+    var mots = U.normName(texte).split(' ').filter(Boolean);
+    return BK.Passes.liste().filter(function (c) { return (!circ || circ[c.circuit]) && cherche(c, mots); });
+  }
+  function joues(el, list) {
+    var P = BK.Passes, src = sources(), vu = P.gen(), z = el.querySelector('[data-z=jours]'), q = U.normName(A.q);
+    // Chaque circuit se montre dès qu'il arrive.
+    src.forEach(function (x) { P.lire(x).then(function () { if (P.gen() !== vu) U.apresAppui(progArrive); }); });
+    var l = trouver(A.q, A.circ), attend = src.filter(function (x) { return P.enCours(x); }), muets = P.muets().filter(function (x) { return src.indexOf(x) !== -1; });
+    var jours = l.map(function (c) { return c.day; }).filter(function (j, i, a) { return a.indexOf(j) === i; });
+    // Une recherche porte sur les 14 jours ; sinon, un jour à la fois.
+    if (jours.indexOf(A.jday) === -1) A.jday = q ? '' : jours[0] || '';
+    var html = jours.length ? '<div class="tabs2" role="group" aria-label="Jour du match">' + (q ? [''] : []).concat(jours).map(function (j) {
+      return '<button type="button" data-act="jour" data-day="' + j + '" aria-pressed="' + (j === A.jday) + '">' + esc(j ? jourNom(j) : 'Tous les jours') + '</button>';
+    }).join('') + '</div>' : '';
+    if (z._h !== html) { z._h = html; z.innerHTML = html; }
+    var tete = muets.length ? '<p class="hors" role="status">' + ico('refresh') + '<span>Les résultats ' + qui(muets) + ' n\'ont pas répondu.</span><button class="lnk" data-act="reload">Réessayer</button></p>' : '';
+    var pied = attend.length ? '<div class="emptyline"><span class="spin"></span> Lecture des résultats ' + qui(attend) + '…</div>' : '';
+    if (!l.length) {
+      list.innerHTML = tete + (pied || (muets.length ? '' : '<div class="emptyline">' + (q ? 'Aucun match de ce nom sur les ' + P.JOURS + ' derniers jours. <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button>' : 'Aucun match joué avec ces filtres.') + '</div>'));
+      return;
+    }
+    var v = l.filter(function (c) { return !A.jday || c.day === A.jday; }), trop = v.length - LISTE_MAX;
+    list.innerHTML = tete + '<p class="hint joue-h">Touche le joueur que tu avais joué : ton pari est daté du jour du match et réglé tout de suite.</p>' + groupes(v.slice(0, LISTE_MAX), Date.now(), !A.jday) +
+      (trop > 0 ? '<div class="emptyline">Et ' + trop + ' autre' + (trop > 1 ? 's' : '') + ' match' + (trop > 1 ? 's' : '') + ' : écris le nom d\'un joueur ou d\'un tournoi pour ' + (trop > 1 ? 'les' : 'le') + ' trouver.</div>' : '') + pied;
+  }
+  /** Un match fini, comme au tableau d'affichage : les jeux de chacun, set par set, et le vainqueur coché. */
+  function joueRow(m) {
+    var r = m.res, sc = r.sc, net = sc.complete && r.sur, brut = sc.sets.map(function (x) { return x.join('-'); }).join(' ');
+    function camp(c) {
+      var i = c === 'A' ? 0 : 1, g = r.sur && r.winner === c;
+      return '<button class="ob' + (g ? ' gagne' : '') + '" data-act="pick" data-key="' + esc(m.key) + '" data-side="' + c + '"><span class="ob-n">' + esc(i ? m.pb : m.pa) + (g ? '<span class="vh">, vainqueur</span>' : '') + '</span>' +
+        '<span class="ob-o mono">' + (g ? ico('check') : '') + (net ? '<span>' + sc.sets.map(function (x) { return x[i]; }).join('\u00a0') + '</span>' : '') + '</span></button>';
+    }
+    // Abandon : le score est connu, pas qui menait. Il se lit à part, sans être partagé entre les deux.
+    var note = net ? '' : !r.sur ? 'Résultat pas sûr' : sc.wo ? 'Forfait' : sc.ret || sc.def ? (sc.ret ? 'Abandon' : 'Disqualification') + (brut ? ', ' + brut : '') : 'Score incomplet' + (brut ? ', ' + brut : '');
+    return '<div class="mrow joue"><div class="mtime"><small>' + esc(m.round || '') + '</small></div><div class="mbtns">' + camp('A') + camp('B') + (note ? '<p class="mnote">' + esc(note) + '</p>' : '') + '</div></div>';
   }
 
   /* ── Programme tous sports ────────────────────────────────────────────── */
@@ -350,7 +405,8 @@
     BK.UI.toast('Ajouté au ticket : ' + BK.Prog.libelle(e, mk), 'ok');
   }
 
-  function groupes(cards, now) {
+  /** dates : le jour écrit à côté du tournoi (liste de plusieurs jours). */
+  function groupes(cards, now, dates) {
     var groups = [], byKey = {};
     cards.forEach(function (c) {
       var k = c.src + '|' + c.tournament + '|' + c.day;
@@ -360,8 +416,8 @@
     return groups.map(function (g) {
       var c = g.card, flag = window.tFlag ? window.tFlag(c.tournament, c.country) : '🎾';
       return '<div class="tgroup"><div class="thead"><span>' + flag + ' ' + esc(c.tournament) + '</span>' +
-        '<span class="tmeta">' + esc([c.tierLabel || BK.MU.CIRCUIT[c.circuit], BK.MU.surfaceLabel(c.surface, c.indoor)].concat(BK.Form.lieuMu(c), A.day === 'all' ? U.fdate(c.day) : '').filter(Boolean).join(' · ')) + '</span></div>' +
-        g.list.map(function (m) { return matchRow(m, now); }).join('') + '</div>';
+        '<span class="tmeta">' + esc([c.tierLabel || BK.MU.CIRCUIT[c.circuit], BK.MU.surfaceLabel(c.surface, c.indoor)].concat(BK.Form.lieuMu(c), dates || A.day === 'all' ? U.fdate(c.day) : '').filter(Boolean).join(' · ')) + '</span></div>' +
+        g.list.map(function (m) { return m.res ? joueRow(m) : matchRow(m, now); }).join('') + '</div>';
     }).join('');
   }
 
@@ -383,6 +439,13 @@
       '<div class="mbtns">' + oddsBtn(m, 'A') + oddsBtn(m, 'B') + '</div></div>';
   }
 
+  /** Enregistre un pari et le dit. Sur un match déjà joué, il est réglé tout de suite (js/passes.js) ; sinon(bet) : la suite du message. */
+  function noter(raw, sinon) {
+    var r = BK.Passes.ajouter(raw);
+    BK.UI.toast('Pari enregistré ✓' + (r.dit || (sinon ? sinon(r.bet) : '')), r.ton);
+    return r.bet;
+  }
+
   /* ── Ticket ───────────────────────────────────────────────────────────── */
   function slip() {
     var mount = z().querySelector('[data-z=slip]');
@@ -397,11 +460,12 @@
         toast: BK.UI.toast,
         onSave: function (raw) {
           raw.source = raw.selections.some(function (s) { return s.mu; }) ? 'matchup' : raw.selections.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
-          var bet = BK.Store.addBet(raw);
-          var auto = bet.selections.every(function (s) {
-            return (s.mu && BK.Caps && BK.Caps.autoSettle && BK.Markets.valid(s.mk)) || (s.ev && BK.Prog && BK.Prog.regleSeul(s));
+          noter(raw, function (bet) {
+            var auto = bet.selections.every(function (s) {
+              return (s.mu && BK.Caps && BK.Caps.autoSettle && BK.Markets.valid(s.mk)) || (s.ev && BK.Prog && BK.Prog.regleSeul(s));
+            });
+            return auto ? ' — il se règlera tout seul après le match' : '';
           });
-          BK.UI.toast('Pari enregistré ✓' + (auto ? ' — il se règlera tout seul après le match' : ''), 'ok');
           A.slip = null; slip();
         }
       });
@@ -428,7 +492,7 @@
     bar.innerHTML = n ? '<span>' + ico('ticket') + ' Ticket · ' + n + ' sélection' + (n > 1 ? 's' : '') + '</span><button class="btn btn-primary btn-sm" data-act="slip-scroll">Valider' + ico('arrow') + '</button>' : '';
   }
   function pick(key, side) {
-    var c = BK.MU.state.cards.find(function (x) { return x.key === key; });
+    var c = BK.MU.state.cards.find(function (x) { return x.key === key; }) || BK.Passes.parCle(key);
     if (!c || !A.slip) return;
     A.slip.addLeg(c, side);
     slipBar();
@@ -462,7 +526,11 @@
     status.innerHTML = '<span class="spin"></span> <span data-z="ocrmsg">Lecture…</span>';
     try {
       var r = await BK.Ocr.analyze(imgs, function (m) { var x = status.querySelector('[data-z=ocrmsg]'); if (x) x.textContent = m; }, { forcedBook: book });
-      if (mu()) await BK.MU.load();
+      if (mu()) {
+        await BK.MU.load();
+        // Un ticket déjà réglé, ou d'un jour passé : son match est peut-être parmi ceux des derniers jours.
+        if (r.bets.some(function (d) { return passe(d) && (d.selections || []).some(function (s) { return !BK.MU.matchText(s.event, s.pick); }); })) await BK.Passes.load();
+      }
       if (progOk()) { try { await BK.Prog.load(); } catch (_) { /* tickets lus sans le programme */ } }
       status.innerHTML = !r.coupes ? '' : '<div class="hint">' + (r.coupes > 1
         ? r.coupes + ' tickets coupés en haut des captures : leurs matchs ne sont pas visibles, ils n\'ont pas été lus. Fais des captures où ils sont en entier.'
@@ -496,12 +564,15 @@
     }) || null;
   }
 
-  /** Ticket lu → brouillon : chaque ligne est cherchée dans le programme. */
+  function regle(d) { return ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1; }
+  /** Ticket d'un match déjà joué : il est réglé, ou sa date est passée. Seulement du tennis, ou un sport pas reconnu. */
+  function passe(d) { var sp = BK.Sports.canon(d.sport); return (regle(d) || (d.eventDate && d.eventDate < U.today())) && (!sp || sp === 'Tennis' || sp === BK.Sports.MULTI); }
+  /** Ticket lu → brouillon : chaque ligne est cherchée dans le programme, puis, si le ticket est passé, parmi les matchs déjà joués. */
   function detected(root, d, preview, i, n) {
     var linked = 0, linkedP = 0;
-    var fini = ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1;
+    var fini = regle(d);
     var sels = (d.selections && d.selections.length ? d.selections : [{}]).map(function (s) {
-      var hit = mu() ? BK.MU.matchText(s.event, s.pick) : null;
+      var hit = mu() ? BK.MU.matchText(s.event, s.pick) || (passe(d) ? BK.Passes.chercher(s.event, s.pick, d.eventDate) : null) : null;
       if (!hit) {
         var camps = BK.Sports.sides(s.event), mk = null;
         // Programme tous sports : le match reconnu, la ligne se règle au score final.
@@ -535,7 +606,7 @@
       (deja ? ' <span class="badge b-amber">Déjà enregistré ?</span>' : '') +
       '<div class="hint">' +
       (d._partiel ? 'Le bas du ticket n\'est pas sur la capture : complète la mise, ou ignore ce ticket. ' : '') +
-      (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + ' au programme MatchUp. ' : '') +
+      (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + (sels.some(function (s) { return s.mu && s.mu.passe; }) ? ' à un match MatchUp. ' : ' au programme MatchUp. ') : '') +
       (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
       (!linked && !linkedP && (mu() || progOk()) ? 'Aucun match du programme reconnu : tu peux en relier un à la main. ' : '') +
       'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div>';
@@ -545,17 +616,17 @@
       isLive: d.isLive, isFreebet: d.isFreebet, isBoost: d.isBoost, baseOdds: d.baseOdds,
       status: ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1 ? d.status : 'pending',
       cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || (sels[0].ev && sels[0].ev.day) || '',
-      competition: d.competition || '', source: 'ocr'
+      betDate: BK.Passes.jourMax(sels) || '', competition: d.competition || '', source: 'ocr'
     }, {
       full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), progPicker: choix(), toast: BK.UI.toast,
       cancelLabel: 'Ignorer ce ticket', onCancel: function () { box.remove(); },
       onSave: function (raw) {
         raw.source = 'ocr';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
-        var bet = BK.Store.addBet(raw);
+        var bet = noter(raw, function (b) {
+          return b.status === 'pending' && b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul au score final' : '';
+        });
         box.innerHTML = '<div class="saved">✓ Pari enregistré</div>';
-        var auto = bet.status === 'pending' && bet.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); });
-        BK.UI.toast('Pari enregistré ✓' + (auto ? ' — il se règlera tout seul au score final' : ''), 'ok');
         // Match déjà joué : réglé tout de suite si le score est connu.
         if (bet.selections.some(function (s) { return s.ev; }) && BK.App) BK.App.autoSettle(true);
       }
@@ -571,38 +642,52 @@
       onSave: function (raw) {
         raw.source = raw.selections.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
-        BK.Store.addBet(raw);
-        BK.UI.toast('Pari enregistré ✓', 'ok');
+        noter(raw);
         A.manual = null; manual();
       }
     });
   }
 
-  /* ── Choix d'un match du programme (relier une ligne) ─────────────────── */
-  function linkPicker(cb, sel) {
-    var body = BK.UI.modal('Relier à un match MatchUp', '<input class="fin" data-z="lq" placeholder="Nom d\'un joueur…" autocomplete="off">' +
+  /* ── Choix d'un match (relier une ligne) ──────────────────────────────── */
+  /** Les matchs à venir, ou ceux déjà joués : ces derniers d'eux-mêmes si le pari est d'un jour passé
+   *  (o.jour), ou si le joueur cherché n'est pas au programme mais a joué ces derniers jours. */
+  function linkPicker(cb, sel, o) {
+    // En feuille, par-dessus : « Modifier un pari » est lui-même une fenêtre, sa saisie doit rester.
+    var body = BK.UI.feuille('Relier à un match MatchUp', '<input class="fin" data-z="lq" placeholder="Nom d\'un joueur ou tournoi…" autocomplete="off">' +
+      '<div class="tabs2 lm" role="group" aria-label="Quels matchs">' + [['prog', 'Au programme'], ['past', 'Déjà joués']].map(function (x) { return '<button type="button" data-lm="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div data-z="ll" class="plist"></div>');
-    if (!body) return;
-    var inp = body.querySelector('[data-z=lq]'), ll = body.querySelector('[data-z=ll]');
+    var inp = body.querySelector('[data-z=lq]'), ll = body.querySelector('[data-z=ll]'), P = BK.Passes, choisi = o && o.jour && o.jour < U.today() ? 'past' : null;
     inp.value = sel && (sel.event || sel.pick) ? String(sel.pick || sel.event).split(/\s+-\s+/)[0] : '';
+    function lirePasses() { var g = P.gen(); P.load().then(function () { if (P.gen() !== g) U.apresAppui(draw); }); }
     function draw() {
-      var st = BK.MU.state;
+      if (!document.contains(ll)) return;
+      var st = BK.MU.state, q = U.normName(inp.value), mots = q.split(' ').filter(Boolean), vue = choisi || 'prog';
+      var cards = st.cards.filter(function (c) { return cherche(c, mots); }), l = [];
+      // Personne de ce nom au programme : il a peut-être joué ces derniers jours.
+      if (vue === 'past' || (st.at && !cards.length && q.length > 2)) { lirePasses(); l = trouver(inp.value); if (l.length && !choisi) vue = 'past'; }
+      body.querySelectorAll('[data-lm]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lm === vue)); });
+      if (vue === 'past') {
+        var muets = P.muets(), lit = P.enCours('atp') || P.enCours('wta');
+        ll.innerHTML = (muets.length ? '<p class="hors" role="status">' + ico('refresh') + '<span>Les résultats ' + qui(muets) + ' n\'ont pas répondu : réessaie dans un instant.</span></p>' : '') +
+          (l.length ? groupes(l.slice(0, 40), Date.now(), true) + (l.length > 40 ? '<div class="emptyline">Écris un nom pour affiner : ' + l.length + ' matchs.</div>' : '') : lit ? '' : '<div class="emptyline">Aucun match de ce nom sur les ' + P.JOURS + ' derniers jours.</div>') +
+          (lit ? '<div class="emptyline"><span class="spin"></span> Lecture des résultats…</div>' : '');
+        return;
+      }
       if (!st.at) { ll.innerHTML = '<div class="emptyline"><span class="spin"></span> Chargement du programme…</div>'; return; }
-      var q = U.normName(inp.value);
-      var cards = st.cards.filter(function (c) { return !q || q.split(' ').every(function (w) { return U.normName(c.pa + ' ' + c.pb + ' ' + c.tournament).indexOf(w) !== -1; }); }).slice(0, 40);
-      ll.innerHTML = cards.length ? cards.map(function (c) {
+      ll.innerHTML = cards.length ? cards.slice(0, 40).map(function (c) {
         return '<div class="mrow"><div class="mtime mono">' + esc(c.time || '—') + '<small>' + esc(U.fdate(c.day)) + '</small></div><div class="mbtns">' +
-          '<button class="ob" data-pick="' + esc(c.key) + '" data-side="A"><span class="ob-n">' + esc(c.pa) + '</span><span class="ob-o mono">' + U.odds(c.odds && c.odds[0]) + '</span></button>' +
-          '<button class="ob" data-pick="' + esc(c.key) + '" data-side="B"><span class="ob-n">' + esc(c.pb) + '</span><span class="ob-o mono">' + U.odds(c.odds && c.odds[1]) + '</span></button>' +
+          '<button class="ob" data-key="' + esc(c.key) + '" data-side="A"><span class="ob-n">' + esc(c.pa) + '</span><span class="ob-o mono">' + U.odds(c.odds && c.odds[0]) + '</span></button>' +
+          '<button class="ob" data-key="' + esc(c.key) + '" data-side="B"><span class="ob-n">' + esc(c.pb) + '</span><span class="ob-o mono">' + U.odds(c.odds && c.odds[1]) + '</span></button>' +
           '</div><div class="tmeta">' + esc(c.tournament) + '</div></div>';
-      }).join('') : '<div class="emptyline">Aucun match du programme ne correspond. Le programme couvre aujourd\'hui et demain.</div>';
+      }).join('') : '<div class="emptyline">Aucun match du programme ne correspond : il couvre aujourd\'hui et demain. <button type="button" class="lnk" data-lm="past">Voir les matchs déjà joués →</button></div>';
     }
     inp.addEventListener('input', draw);
-    ll.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-pick]');
-      if (!b) return;
-      var c = BK.MU.state.cards.find(function (x) { return x.key === b.dataset.pick; });
-      if (c) { BK.UI.closeModal(); cb(c, b.dataset.side); }
+    body.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-lm]'), b = e.target.closest('[data-key]');
+      if (t) { choisi = t.dataset.lm; draw(); return; }
+      if (!b || !ll.contains(b)) return;
+      var c = BK.MU.state.cards.find(function (x) { return x.key === b.dataset.key; }) || P.parCle(b.dataset.key);
+      if (c) { BK.UI.fermerFeuille(); cb(c, b.dataset.side); }
     });
     BK.MU.load().then(draw);
     draw();
@@ -616,12 +701,16 @@
     var act = b.dataset.act;
     if (act === 'mode') { A.mode = b.dataset.mode; A.modeAuto = false; render(); return true; }
     if (act === 'day') { A.day = b.dataset.day; prog(); return true; }
+    if (act === 'jour') { A.jday = b.dataset.day; prog(); return true; }
     if (act === 'circ') {
       A.circ[b.dataset.c] = !A.circ[b.dataset.c];
       if (!Object.keys(A.circ).some(function (k) { return A.circ[k]; })) A.circ[b.dataset.c] = true;
       prog(); return true;
     }
-    if (act === 'reload') { BK.MU.load(true).then(prog); return true; }
+    if (act === 'reload') {
+      if (A.day === 'past') { sources().forEach(function (q) { BK.Passes.lire(q, true); }); prog(); } else BK.MU.load(true).then(prog);
+      return true;
+    }
     if (act === 'pick') { pick(b.dataset.key, b.dataset.side); return true; }
     if (act === 'tday') { A.tday = b.dataset.day; tous(); return true; }
     if (act === 'tsport') { A.tsport = b.dataset.s || ''; tous(); return true; }
@@ -642,7 +731,7 @@
       // touche un résultat : re-dessiner la liste à ce moment-là remplace le
       // bouton sous le doigt et le clic est perdu. On ne redessine que si la
       // recherche a vraiment changé.
-      if (A.q !== e.target.value) { A.q = e.target.value; prog(); }
+      if (A.q !== e.target.value) { A.q = e.target.value; A.jday = ''; prog(); }
       return true;
     }
     if (e.target && e.target.dataset && e.target.dataset.z === 'tq' && z().contains(e.target)) {
@@ -655,5 +744,5 @@
   /** Une image collée dans la saisie express : l'onglet Capture la lit. */
   function capture(list) { A.mode = 'ocr'; A.modeAuto = false; render(); return files(list); }
 
-  BK.Add = { A: A, render: render, reprendre: reprendre, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, lien: lien, choix: choix, dejaLa: dejaLa, capture: capture, _detected: detected };
+  BK.Add = { A: A, render: render, reprendre: reprendre, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, noter: noter, lien: lien, choix: choix, dejaLa: dejaLa, capture: capture, _detected: detected };
 })(window.BK = window.BK || {});

@@ -266,11 +266,13 @@
       mk.player ? M.cleJoueur(mk.player) : '', U.normName(mk.texte)].join('|');
   }
   function refDe(s) { return s.ev && s.ev.id ? 'ev:' + s.ev.id : s.mu && s.mu.id ? 'mu:' + s.mu.src + ':' + s.mu.id : ''; }
+  /** Un match noté après coup (js/passes.js) n'a pas le numéro qu'il avait au programme : il se compare par ses joueurs et son jour. */
+  function refSure(r) { return /^mu:\w+:p\d{8}-/.test(r || '') ? '' : r || ''; }
   /** Le même pari ? s : une de mes lignes (dans mon pari b) ; l : celle d'un pote, jour : le sien.
    *  Même match (même référence, sinon mêmes camps à un jour près, à l'endroit ou à l'envers), même marché. */
   function memePari(s, b, l, jour) {
-    var ref = refDe(s), meme = ref && l.ref ? ref === l.ref : null;
-    if (meme === false && ref.slice(0, 3) === l.ref.slice(0, 3)) return false;
+    var ref = refSure(refDe(s)), lref = refSure(l.ref), meme = ref && lref ? ref === lref : null;
+    if (meme === false && ref.slice(0, 3) === lref.slice(0, 3)) return false;
     var a = s.mu ? [s.mu.pa, s.mu.pb] : s.ev ? [s.ev.a, s.ev.b] : BK.Sports.sides(s.event), k = BK.Sports.sides(l.event), envers = false;
     if (!meme) {
       var j = s.mu && s.mu.day || s.ev && s.ev.day || b.eventDate;
@@ -814,9 +816,9 @@
           raw.source = raw.selections.some(function (l) { return l.mu; }) ? 'matchup' : raw.selections.some(function (l) { return l.ev; }) ? 'prog' : 'manual';
           // Toujours le même pari : il se lira sur celui du pote, pas en double dans le fil.
           if (memeTicket(raw, c)) raw.copie = c.copie || cleDe(c);
-          S.addBet(raw);
+          var note = BK.Passes.ajouter(raw);
           UI.closeModal();
-          UI.toast('Ajouté à tes paris ✓' + (S.mode === 'cloud' && (groupe(P.g) || {}).partage && !raw.prive ? ' Tes potes le voient.' : ''), 'ok');
+          UI.toast('Ajouté à tes paris ✓' + (note.dit ? note.dit + '.' : '') + (S.mode === 'cloud' && (groupe(P.g) || {}).partage && !raw.prive ? ' Tes potes le voient.' : ''), 'ok');
           apresEcriture();
         }
       });

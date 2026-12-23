@@ -1066,6 +1066,8 @@
     if (raw && raw.bk == null && multi()) raw = Object.assign({}, raw, { bk: bkParDefaut() });
     var bet = normalizeBet(raw);
     while (S.state.bets.some(function (b) { return b.id === bet.id; })) bet.id = U.uid();
+    // Noté après coup, déjà réglé : son résultat compte au jour du match, pas au jour de la saisie.
+    if (bet.status !== 'pending' && !(raw && raw.settledAt) && bet.eventDate < U.today()) bet.settledAt = bet.eventDate + 'T21:00:00.000Z';
     if (bet.bankrollBefore == null) {
       var bk = BK.Stats.currentBankroll(vue(bkDe(bet)));
       bet.bankrollBefore = +bk.toFixed(2);

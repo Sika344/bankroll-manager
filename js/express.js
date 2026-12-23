@@ -8,7 +8,8 @@
      une liste collée, un pari par ligne    → autant de tickets
 
    js/phrase.js lit la phrase, js/noms.js reconnaît les noms ; le match du
-   programme est relié quand le compte y a droit. Rien ne s'enregistre sans un
+   programme est relié quand le compte y a droit, ou celui des derniers jours
+   (js/passes.js) si le pari est déjà joué. Rien ne s'enregistre sans un
    geste : le ticket montre ce qui est compris et ne demande que ce qui manque.
    L'enregistrement passe par le formulaire commun (BK.Form, monté hors de la
    page) : mêmes contrôles, mêmes alertes ; « Modifier » l'affiche.
@@ -46,12 +47,16 @@
     }
     return out;
   }
+  function nomsDes(ms) {
+    var l = [];
+    ms.forEach(function (m) { ['A', 'B'].forEach(function (c) { l.push({ nom: c === 'A' ? m.a : m.b, sport: m.sport, genre: 'camp', rang: 0, match: m, camp: c }); }); });
+    return l;
+  }
   /** Noms, matchs, compétitions, sites… : relus seulement quand les paris ou les programmes ont changé. */
   function contexte() {
     var C = BK.Caps || {}, cle = [S.mode, C.mu, C.acces, enPause(), BK.MU.state.at, BK.MU.state.cards.length, BK.Prog && BK.Prog.state.at, BK.Prog && BK.Prog.state.events.length].join('|');
     if (!cache || cache.cle !== cle) {
       var ms = matchs(), noms = [], vus = Object.create(null), comps = [];
-      ms.forEach(function (m) { ['A', 'B'].forEach(function (c) { noms.push({ nom: c === 'A' ? m.a : m.b, sport: m.sport, genre: 'camp', rang: 0, match: m, camp: c }); }); });
       function note(nom, sport, genre) {
         var k = genre + '|' + sport + '|' + U.normName(nom);
         if (!nom || vus[k]) return;
@@ -67,19 +72,43 @@
         });
       });
       var vue = S.vue(S.bkParDefaut());
-      cache = { cle: cle, lus: Object.create(null), o: {
-        matchs: ms, noms: BK.Noms.index(noms), comps: P.competitions(comps), livres: U.books(S.state.settings),
+      cache = { cle: cle, lus: Object.create(null), noms: noms, o: {
+        matchs: ms, noms: BK.Noms.index(nomsDes(ms).concat(noms)), comps: P.competitions(comps), livres: U.books(S.state.settings),
         tags: BK.Regles.tags().map(function (t) { return t.nom; }), unite: BK.Stats.unite(vue), bankroll: BK.Stats.currentBankroll(vue)
       } };
     }
     cache.o.now = Date.now(); cache.o.auj = U.today(); cache.o.sport = BK.Form.lastSport(); cache.o.impose = null;
     return cache.o;
   }
+  /** Le même, avec les matchs des derniers jours. À part : sans jour ni résultat dit, une affiche d'hier se mêlerait à celles de ce soir. */
+  function contextePasse() {
+    var o = contexte(), g = BK.Passes.gen();
+    if (!cache.p || cache.p.gen !== g) {
+      var vus = Object.create(null), l = BK.Passes.liste().map(function (c) { vus[c.key] = 1; return { sport: 'Tennis', comp: c.tournament, a: c.pa, b: c.pb, start: null, day: c.day, done: true, passe: true, mu: c }; });
+      var ms = o.matchs.filter(function (m) { return !(m.mu && vus[m.mu.key]); }).concat(l);
+      cache.p = { gen: g, matchs: ms, noms: l.length ? BK.Noms.index(nomsDes(ms).concat(cache.noms)) : null };
+    }
+    return cache.p.noms && Object.assign({}, o, { matchs: cache.p.matchs, noms: cache.p.noms });
+  }
+  /** Un pari de tennis déjà joué, dont une ligne n'est reliée à rien : son match est peut-être dans les derniers jours. */
+  function dejaJoue(d) {
+    return !!d && BK.Passes.ouvert() && !!(d.statut || (d.jour && d.jour < U.today())) && d.lignes.some(function (s) { return !s.match && !s.titre && (!s.sur || s.sport === 'Tennis'); });
+  }
+  /** Lit la phrase, avec les réponses de l'écran s'il y en a : {d, passe (relue avec les matchs déjà joués), gen}. */
+  function lirePhrase(t, impose) {
+    var o = Object.assign({}, contexte(), { impose: impose }), d = P.lire(t, o), g = BK.Passes.gen(), q, e;
+    if (!dejaJoue(d)) return { d: d };
+    BK.Passes.load().then(function () { if (BK.Passes.gen() !== g) redessiner(); });
+    q = contextePasse();
+    e = q && P.lire(t, Object.assign(q, { impose: impose }));
+    return { d: e && e.lignes.some(function (s) { return s.match && s.match.passe; }) ? e : d, passe: true, gen: g };
+  }
   /** La phrase seule, sans les réponses de l'écran. Gardée : une liste collée est relue à chaque touche. */
   function lireNu(t) {
-    var o = contexte();
-    if (!(t in cache.lus)) cache.lus[t] = P.lire(t, o);
-    return cache.lus[t];
+    contexte();
+    var k = cache.lus[t];
+    if (!k || (k.passe && k.gen !== BK.Passes.gen())) k = cache.lus[t] = lirePhrase(t, null);
+    return k.d;
   }
 
   /* ── Le texte → un ticket par pari ────────────────────────────────────── */
@@ -113,22 +142,23 @@
 
   /* ── Un ticket : ce qui est lu, ce qui manque, le brouillon du formulaire ─ */
   function calculer(x) {
-    var nu = lireNu(x.t), cle = JSON.stringify([x.t, x.rep, cache.cle, S.state.bets.length, S.bkParDefaut(), E.livre]);
+    var nu = lireNu(x.t), cle = cleDe(x);
     if (x.cle === cle && x.gen === cache) return;
     x.gen = cache;
     x.lu = nu;
     if (!nu) { x.rep = reponses(x.rep); x.cle = cle; x.f = x.d = null; return; }
-    // Un autre match : les réponses données pour le précédent ne valent plus. Une valeur redite dans la phrase l'emporte.
+    // Un autre match : les réponses données pour le précédent ne valent plus (sauf le même texte, relié entre-temps). Une valeur redite dans la phrase l'emporte.
     var qui = nu.lignes.map(function (s) { return [s.nomA, s.nomB, s.seul, s.mk && s.mk.player].join('|'); }).join('/'), dit = [nu.mise, nu.unites, nu.part].join('|'), c = coteDite(nu);
-    if (x.qui != null && x.qui !== qui) x.rep = reponses(x.rep);
+    if (x.qui != null && x.qui !== qui && x.tq !== x.t) x.rep = reponses(x.rep);
     if (x.dit != null && x.dit !== dit && mis(nu)) x.rep.mise = null;
     if (x.cote != null && x.cote !== c && c) x.rep.cote = null;
     if (nu.livre && nu.livre !== x.livre) x.rep.livre = null;
-    x.qui = qui; x.dit = dit; x.cote = c; x.livre = nu.livre;
-    if (Object.keys(x.rep.lignes).length) x.lu = P.lire(x.t, Object.assign({}, contexte(), { impose: x.rep.lignes })) || nu;
+    x.qui = qui; x.tq = x.t; x.dit = dit; x.cote = c; x.livre = nu.livre;
+    if (Object.keys(x.rep.lignes).length) x.lu = lirePhrase(x.t, x.rep.lignes).d || nu;
     preparer(x);
-    x.cle = JSON.stringify([x.t, x.rep, cache.cle, S.state.bets.length, S.bkParDefaut(), E.livre]);
+    x.cle = cleDe(x);
   }
+  function cleDe(x) { return JSON.stringify([x.t, x.rep, cache.cle, (cache.lus[x.t] || {}).gen, S.state.bets.length, S.bkParDefaut(), E.livre]); }
   function coteDite(d) { return d.lignes.length > 1 ? d.cote || 0 : d.lignes[0].odds || 0; }
   /** Le brouillon et son formulaire, hors de la page : il contrôle, conseille et enregistre. */
   function preparer(x) {
@@ -146,7 +176,7 @@
   function selection(s) {
     var m = s.match, now = Date.now(), mk = s.mk || { type: 'other' }, libre = s.mk ? '' : s.texte || '', sel;
     if (m && m.mu) {
-      sel = { mu: BK.MU.snapshot(m.mu), mk: mk, market: libre, result: 'pending' };
+      sel = { mu: BK.Passes.complete(BK.MU.snapshot(m.mu)), mk: mk, market: libre, result: 'pending' };
       sel.odds = mk.type === 'winner' && m.start > now && m.mu.odds ? m.mu.odds[mk.side === 'B' ? 1 : 0] || null : null;
     } else if (m) {
       sel = BK.Prog.legFromEvent(m.ev, mk, now);
@@ -159,20 +189,22 @@
     return sel;
   }
   function brouillon(x) {
-    var d = x.lu, r = x.rep, seule = d.lignes.length === 1, auj = U.today(), jour = d.jour;
+    var d = x.lu, r = x.rep, seule = d.lignes.length === 1, auj = U.today(), jour = d.jour, joue = null;
     x.auto = false;
     var sels = d.lignes.map(function (s) {
       var sel = selection(s), prog = U.num(sel.odds);
       sel.odds = seule && r.cote != null ? U.num(r.cote) : s.odds || null;
       // Aucune cote dite : celle du programme, à vérifier. Pas à côté d'une cote totale : ce serait une moyenne, pas celle du ticket.
       if (sel.odds == null && prog > 1 && !d.cote && (seule ? r.cote == null : true)) { sel.odds = prog; x.auto = true; }
-      if (!jour && s.match) jour = s.match.day;
+      // Déjà joué : le jour du match, même si la phrase le dit à un jour près.
+      if (s.match && (s.match.passe ? !joue : !jour)) jour = s.match.day;
+      if (s.match && s.match.passe) joue = joue || jour;
       return sel;
     });
     return {
       selections: sels, bookmaker: r.livre != null ? r.livre : d.livre || S.state.settings.defaultBook || E.livre || '',
       stake: r.mise != null ? U.num(r.mise) : d.mise, totalOdds: seule ? null : r.cote != null ? U.num(r.cote) : d.cote,
-      isLive: d.live || d.lignes.some(function (s) { return s.match && !d.statut && s.match.start && s.match.start <= Date.now(); }), isFreebet: d.freebet, isBoost: d.boost || !!d.base, baseOdds: d.base,
+      isLive: d.live || d.lignes.some(function (s) { return s.match && !d.statut && s.match.start && s.match.start <= Date.now() && !(s.match.mu && BK.Passes.resultat(s.match.mu)); }), isFreebet: d.freebet, isBoost: d.boost || !!d.base, baseOdds: d.base,
       status: d.statut || 'pending', cashoutAmount: d.cashout, cashback: d.cashback,
       betDate: jour && jour < auj ? jour : auj, eventDate: jour || '',
       tipster: d.source || 'Perso', confidence: d.confiance, estimatedProb: d.proba, tags: d.tags, bk: r.bk != null ? r.bk : undefined, source: 'manual'
@@ -216,6 +248,14 @@
   function question(titre, corps, vide) { return '<div class="xp-q' + (vide ? ' vide' : '') + '"><span>' + titre + '</span><div class="xp-qc">' + corps + '</div></div>'; }
   function saisie(k, i, ex, dit) { return '<input class="xp-i" data-xp-f="' + k + '" data-i="' + i + '" value="' + esc(dit || '') + '" placeholder="' + esc(ex) + '" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">'; }
 
+  /** « Relié au programme » ; d'un match fini, ce que donne le pari. */
+  function relie(x, s, ouvert) {
+    var m = s.match, v = m.mu && BK.Passes.verdict(m.mu, s.mk), f;
+    if (!v) return '<small class="xp-r">' + ico('check') + (m.mu ? 'Relié au programme MatchUp' : 'Relié au programme') + '</small>';
+    if (ouvert) return '<small class="xp-r">' + ico('check') + 'Relié à un match déjà joué</small>';
+    f = BK.Form.finiDit(v, s.mk, { statut: x.lu.statut, combi: x.lu.lignes.length > 1 });
+    return '<small class="' + (f.ton === 'ok' ? 'xp-r' : f.ton === 'warn' ? 'xp-w' : '') + '">' + f.html.replace(/^✓ /, ico('check')) + '</small>';
+  }
   /** Une ligne du ticket : le pari d'abord, comme dans l'historique ; puis le match, et ce qu'il faut encore dire. */
   function ligneHTML(x, s, i) {
     var I = SP.info(s.sport || 'Autre'), m = s.match, r = x.rep.lignes[s.bout] || {}, h = '', multi = x.lu.lignes.length > 1;
@@ -225,7 +265,7 @@
     h += '<div class="xp-l"><span class="flag" aria-hidden="true">' + (s.rien && !s.seul ? '❔' : m && m.mu && window.tFlag ? window.tFlag(m.mu.tournament, m.mu.country) : SP.icon(s.sport || 'Autre')) + '</span>' +
       '<div class="xp-m"><b>' + esc(titre) + '</b>' + (s.incertain && !ouvert ? ' <span class="badge b-amber">à vérifier</span>' : '') +
       (sous.length ? '<small>' + esc(sous.join(' · ')) + '</small>' : '') +
-      (m ? '<small class="xp-r">' + ico('check') + (m.mu ? 'Relié au programme MatchUp' : 'Relié au programme') + '</small>' : '') +
+      (m ? relie(x, s, ouvert) : '') +
       (m && m.mu ? '<small>' + BK.Form.brefHTML(m.mu, ouvert ? null : BK.Stats.side({ mk: s.mk })) + '</small>' : '') +
       (s.corrige && s.corrige.length ? '<small class="xp-x">' + s.corrige.map(function (c) { return 'Compris « ' + esc(c.nom) + ' » pour « ' + esc(c.dit) + ' »'; }).join('<br>') + '</small>' : '') +
       (s.reste && s.reste.length ? '<small class="xp-x">Pas compris : « ' + esc(s.reste.join(' », « ')) + ' »</small>' : '') + '</div>' +
@@ -373,6 +413,7 @@
     return '<p class="hint">Écris comme tu parles : le match, ton choix, la mise, la cote. Touche un exemple pour voir :</p>' +
       exemples().map(function (t) { return '<button type="button" class="xp-ex" data-xp="exemple">' + esc(t) + '</button>'; }).join('') +
       '<p class="hint">Plusieurs paris ? Un par ligne : colle ta liste. Tu peux aussi dire « freebet », « live », « demain », « hier, gagné », « confiance 4 » ou « #ma-stratégie ».' +
+      (BK.Passes.ouvert() ? ' Un pari de tennis « d\'hier » ou « de samedi » retrouve son match MatchUp et se règle tout seul.' : '') +
       (Rec() ? ' Ta voix est transcrite par ton navigateur ou ton téléphone : le site n\'en reçoit que le texte.' : ' Le micro de ton clavier marche aussi.') + '</p>';
   }
   function faitsHTML() {
@@ -432,7 +473,7 @@
     hauteur();
     // Le formulaire complet, à la place du ticket : rien n'y bouge tant qu'il est ouvert.
     zf.hidden = !E.forme;
-    if (E.forme) { if (zf.firstChild !== E.forme.hote) { zf.textContent = ''; zf.appendChild(E.forme.hote); } } else if (zf.firstChild) zf.textContent = '';
+    if (E.forme) { if (zf.firstChild !== E.forme.hote) { zf.textContent = ''; zf.appendChild(E.forme.hote); E.forme.f.lire(); } } else if (zf.firstChild) zf.textContent = '';
     E.l.forEach(function (x) { if (x !== E.forme) calculer(x); });
     var lus = E.l.filter(function (x) { return x.lu; }), multi = E.l.length > 1;
     E.root.classList.toggle('multi', multi);
@@ -480,15 +521,16 @@
     var sels = raw.selections;
     raw.source = sels.some(function (s) { return s.mu; }) ? 'matchup' : sels.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
     if (raw.status && raw.status !== 'pending') raw.manualLock = true;
-    var bet = S.addBet(raw);
+    // Match déjà joué : daté de ce jour-là, et réglé tout de suite par son score (js/passes.js).
+    var note = BK.Passes.ajouter(raw), bet = note.bet;
     if (raw.bookmaker && raw.bookmaker !== 'Autre' && x.rep.livre != null) E.livre = raw.bookmaker;
     E.faits = [{ id: bet.id, t: x.brut }].concat(E.faits).slice(0, 3);
     E.l = E.l.filter(function (y) { return y !== x; });
     E.forme = null;
     ecrire(E.l.map(function (y) { return y.brut; }).join('\n'));
     var seul = bet.status === 'pending' && bet.selections.every(function (s) { return s.mu ? BK.Caps.autoSettle && s.mk && s.mk.type !== 'other' : s.ev && BK.Prog.regleSeul(s); });
-    if (!E.lot) BK.UI.toast('Pari enregistré ✓' + (seul ? ' — il se règlera tout seul au score final' : ''), 'ok');
-    // Match déjà joué : réglé tout de suite si le score est connu.
+    if (!E.lot) BK.UI.toast('Pari enregistré ✓' + (note.dit || (seul ? ' — il se règlera tout seul au score final' : '')), note.ton);
+    // Un autre sport, déjà joué : réglé tout de suite si le score est connu.
     if (bet.selections.some(function (s) { return s.ev; }) && BK.App) BK.App.autoSettle(true);
     if (!E.lot) {
       rendre();
