@@ -109,11 +109,14 @@
     }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
   }
-  /** Réseau revenu, onglet repris ou bouton « Réessayer » : tout de suite, sans attendre le prochain essai. */
+  /** Réseau revenu, onglet repris ou bouton « Réessayer » : tout de suite, sans attendre le prochain essai.
+   *  Ce qui attendait part, puis le compte est relu : un pari ajouté sur un autre appareil arrive ici. */
   function reprendre() {
-    if (S.aRelire()) { app.rates = 0; brancher(); }
-    else if (S.mode === 'cloud') S.flush();
+    if (S.aRelire()) { app.rates = 0; brancher(); return app.connexion; }
+    return S.mode === 'cloud' ? S.flush().then(function () { return S.rafraichir(2 * 60e3); }) : Promise.resolve();
   }
+  /** Les résultats après le compte : un pari déjà réglé à la main sur un autre appareil ne l'est pas une seconde fois ici. */
+  function toutReprendre() { reprendre().then(function () { autoSettle(false); }); }
 
   /* ── Abonnement ───────────────────────────────────────────────────────── */
   /** Message lisible pour une erreur de paiement / portail. */
@@ -616,15 +619,16 @@
     window.addEventListener('hashchange', function () { allerA(location.hash.slice(1)); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') return;
-      reprendre();
+      toutReprendre();
       // Retour sur l'onglet après un abonnement pris sur matchup-tennis.fr.
       if (BK.Auth.user) BK.Auth.refresh(false);
-      autoSettle(false);
       if (app.view === 'add') BK.Add.reprendre();
     });
-    setInterval(function () { if (document.visibilityState === 'visible') autoSettle(false); }, 10 * 60e3);
+    setInterval(function () { if (document.visibilityState === 'visible') toutReprendre(); }, 10 * 60e3);
     // Retour du réseau : ce qui attendait part tout de suite (sans attendre le prochain essai).
     window.addEventListener('online', reprendre);
+    // Ordinateur : la page restée visible à côté d'une autre fenêtre ne « revient » pas, elle reprend la main.
+    window.addEventListener('focus', reprendre);
 
     S.on(function (reason) {
       if (reason === 'sync') { UI.syncBar(); return; }

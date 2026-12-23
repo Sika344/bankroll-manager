@@ -97,6 +97,7 @@
     // réponse reçue depuis la connexion.
     access: noAccess(),
     lecture: false,      // lecture du compte en cours
+    luA: 0,              // début de la dernière lecture réussie (ms)
     notice: null,
     _before: null,
     _listeners: []
@@ -488,6 +489,7 @@
 
   function useDevice(reason, gardeIndice) {
     clearTimeout(flushTimer);
+    recents = [];
     if (!gardeIndice && reason !== 'pending') removeLS('bk_last_cloud_v2');
     S.mode = 'device';
     S.uid = null;
@@ -506,6 +508,9 @@
      temps de l'envoi — jamais une file périmée laissée dans le stockage, qui
      renverrait plus tard d'anciennes versions des paris. */
   var fileMem = {}, sansCopie = {};
+  /* Les dernières écritures, même déjà parties : la réponse à une lecture du
+     compte commencée avant elles ne les connaît pas (applyQueue). */
+  var recents = [];
   function queue(uid) { uid = uid || S.uid; return !uid ? [] : fileMem[uid] || readLS(K.queue(uid), []); }
   function saveQueue(q) {
     var uid = S.uid;
@@ -533,6 +538,7 @@
     var q = queue().filter(function (x) { return x.op === 'set' ? !reglages : !ids.has(x.id); });
     var t = Date.now();
     ops.forEach(function (o) { o.t = t; q.push(o); });
+    recents = recents.filter(function (x) { return x.o.t > t - 3 * 60e3; }).concat(ops.map(function (o) { return { u: S.uid, o: o }; }));
     saveQueue(q);
     scheduleFlush();
   }
@@ -672,9 +678,15 @@
   function drop(pred) { saveQueue(queue().filter(function (x) { return !pred(x); })); }
 
   /* ── Compte ───────────────────────────────────────────────────────────── */
-  function applyQueue(bets, settings, uid) {
-    var map = new Map(bets.map(function (b) { return [b.id, b]; }));
-    queue(uid).forEach(function (x) {
+  /** Les lignes du compte, avec ce qui n'y est pas encore. depuis : l'heure où sa lecture a commencé ;
+   *  ce qui a été écrit pendant, même déjà parti, manque à sa réponse. */
+  function applyQueue(bets, settings, uid, depuis) {
+    var map = new Map(bets.map(function (b) { return [b.id, b]; })), ops = queue(uid);
+    if (depuis) {
+      ops = ops.concat(recents.filter(function (x) { return x.u === uid && x.o.t >= depuis; }).map(function (x) { return x.o; }))
+        .sort(function (a, b) { return a.t - b.t; });
+    }
+    ops.forEach(function (x) {
       if (x.op === 'up' && x.data) map.set(x.id, x.data);
       if (x.op === 'del') map.delete(x.id);
       if (x.op === 'set' && x.data) settings = x.data;
@@ -732,16 +744,36 @@
   var relire = false;
   function aRelire() { return S.mode === 'cloud' ? relire : S.mode === 'device' && S.reason === 'pending'; }
 
-  async function pull() {
-    var uid = S.uid;
+  /** Même contenu, quel que soit l'ordre des champs (la base les range à sa façon). */
+  function empreinte(x) {
+    if (x == null || typeof x !== 'object') return JSON.stringify(x == null ? null : x);
+    if (Array.isArray(x)) return '[' + x.map(empreinte).join() + ']';
+    return '{' + Object.keys(x).filter(function (k) { return x[k] !== undefined; }).sort().map(function (k) { return k + ':' + empreinte(x[k]); }).join() + '}';
+  }
+  function pareil(a, b) { return JSON.stringify(a) === JSON.stringify(b) || empreinte(a) === empreinte(b); }
+  function memesLignes(a, b) {
+    var m = new Map(a.map(function (x) { return [x.id, x]; }));
+    return a.length === b.length && b.every(function (x) { return m.has(x.id) && pareil(x, m.get(x.id)); });
+  }
+
+  /** De retour sur la page : un pari ajouté ou réglé sur un autre appareil arrive ici, sans recharger.
+   *  age (ms) : lu il y a moins longtemps, le compte n'est pas relu. Promesse : du neuf ? */
+  function rafraichir(age) {
+    if (S.mode !== 'cloud' || S.lecture || flushing || queue().length || Date.now() - S.luA < age) return Promise.resolve(false);
+    return pull(true);
+  }
+
+  /** discret (rafraichir) : rien de neuf, ou compte muet, l'écran ne bouge pas. */
+  async function pull(discret) {
+    var uid = S.uid, debut = Date.now();
     if (!uid) return false;
-    if (S.mode === 'cloud') setStatus('loading');
+    if (S.mode === 'cloud' && !discret) setStatus('loading');
     var r;
     S.lecture = true;
     try { r = await api('GET'); S.lecture = relire = false; }
     catch (e) {
       S.lecture = false;
-      if (S.uid !== uid) return false;
+      if (S.uid !== uid || (discret && e.status !== 403)) return false;
       relire = true;
       if (S.mode !== 'cloud') {
         // Jamais synchronisé sur cet appareil et serveur muet : on reste sur
@@ -753,9 +785,10 @@
       }
       erreur(e); emit('pull'); return false;
     }
-    if (S.uid !== uid) return false;
+    if (S.uid !== uid || (discret && S.mode !== 'cloud')) return false;
+    S.luA = debut;
     var avant = S.mode === 'cloud' ? S.state.settings : null;
-    setAccess(r);
+    setAccess(r, discret);
     if (!S.access.acces) {
       // Le serveur ne voit ni abonnement ni Premium : pas de synchro.
       if (S.mode === 'cloud') toDevice('free'); else useDevice('free');
@@ -763,11 +796,12 @@
       return false;
     }
     var serverSettings = r.settings ? r.settings : null;
-    var merged = applyQueue(lignesDe(r), serverSettings, uid);
-    var hadSettings = !!merged.settings, tri = trier(merged.bets);
+    var merged = applyQueue(lignesDe(r), serverSettings, uid, debut);
+    var hadSettings = !!merged.settings, tri = trier(merged.bets), lu = { settings: cleanSettings(merged.settings || avant), bets: tri.bets, mvts: tri.mvts };
+    if (discret && S.mode === 'cloud' && pareil(lu.settings, avant) && memesLignes(lu.bets, S.state.bets) && memesLignes(lu.mvts, S.state.mvts)) return false;
     S.mode = 'cloud';
     S.reason = null;
-    S.state = { settings: cleanSettings(merged.settings || avant), bets: tri.bets, mvts: tri.mvts };
+    S.state = lu;
     // Compte sans réglages (première connexion) : on reprend ceux de l'appareil.
     if (!hadSettings && !(avant && avant.initialized) && S.device.settings.initialized && !queue(uid).some(function (x) { return x.op === 'set'; })) {
       S.state.settings = cleanSettings(S.device.settings);
@@ -782,9 +816,10 @@
   }
 
   /** Réponse du serveur → S.access. Un serveur d'avant l'abonnement (sans
-   *  « acces ») : l'accès est Premium, comme alors. */
-  function setAccess(r) {
+   *  « acces ») : l'accès est Premium, comme alors. discret : inchangé, rien n'est annoncé. */
+  function setAccess(r, discret) {
     r = r || {};
+    var avant = S.access;
     S.access = {
       connu: true,
       premium: !!r.premium,
@@ -794,7 +829,7 @@
       // Formules en vente ; null = serveur d'avant la formule annuelle (mensuel seul).
       formules: Array.isArray(r.formules) ? r.formules.filter(function (f) { return f === 'mensuel' || f === 'annuel'; }) : null
     };
-    emit('access');
+    if (!discret || !pareil(avant, S.access)) emit('access');
   }
 
   function offerCopy(uid, serverRows, serverSettings) {
@@ -1357,7 +1392,7 @@
 
   BK.Store = Object.assign(S, {
     K: K, defaults: defaults, normalizeBet: normalizeBet, normalizeMvt: normalizeMvt, cleanSettings: cleanSettings, on: on, emit: emit,
-    boot: boot, connect: connect, disconnect: disconnect, pull: pull, flush: flush, aRelire: aRelire, pendingWrites: pendingWrites,
+    boot: boot, connect: connect, disconnect: disconnect, pull: pull, flush: flush, aRelire: aRelire, rafraichir: rafraichir, pendingWrites: pendingWrites,
     mergeDevice: mergeDevice, mergeLater: mergeLater, mergeDismissed: mergeDismissed,
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,

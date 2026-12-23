@@ -332,7 +332,7 @@
     var need = M.NEEDS[mk.type] || [];
     var flag = typeof window !== 'undefined' && window.tFlag ? window.tFlag(mu.tournament, mu.country) : '🎾';
     // Déjà joué, le jour d'abord : c'est lui qui dit que c'est le bon match, et la ligne peut être coupée.
-    var meta = [mu.tournament, mu.passe ? when(mu) : '', mu.round, BK.MU.surfaceLabel(mu.surface, mu.indoor), mu.passe ? '' : when(mu)].filter(Boolean).join(' · ');
+    var meta = [mu.passe ? when(mu) : '', mu.tournament, mu.round, BK.MU.surfaceLabel(mu.surface, mu.indoor), mu.passe ? '' : when(mu)].filter(Boolean).join(' · ');
     var types = M.TYPES.map(function (t) { return opt(t[0], t[1], t[0] === mk.type); }).join('');
     var lineVal = mk.line == null ? '' : String(mk.line).replace('.', ',');
     return '<div class="leg linked" data-i="' + i + '">' +

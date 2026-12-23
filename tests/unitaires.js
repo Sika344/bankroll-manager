@@ -1740,6 +1740,91 @@ essai('fiches et compte : envoyées dans la même file que les mouvements, relue
   assert.deepEqual(Object.keys(compte), [t.id]);
 });
 
+/** Un compte partagé par plusieurs appareils. Comme la base, il range les champs à sa façon. */
+function compteCommun(reglages) {
+  const range = x => (Array.isArray(x) ? x.map(range) : x && typeof x === 'object' ? Object.keys(x).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).reduce((o, k) => { o[k] = range(x[k]); return o; }, {}) : x);
+  const c = { lignes: {}, reglages: reglages || { initialBankroll: 500, initialized: true }, lectures: 0, acces: true, refus: 0 };
+  c.repondre = (methode, corps) => {
+    if (c.refus) return { status: c.refus, data: { error: 'refus' } };
+    if (methode === 'GET') {
+      c.lectures++;
+      const l = Object.keys(c.lignes).map(id => ({ id, data: range(c.lignes[id]) }));
+      return { status: 200, data: etat({ acces: c.acces, settings: range(brut(c.reglages)), bets: l.filter(x => x.data.kind !== 'mvt'), mouvements: l.filter(x => x.data.kind === 'mvt') }) };
+    }
+    if (corps.op === 'upsert') corps.bets.forEach(x => { c.lignes[x.id] = x.data; });
+    if (corps.op === 'delete') corps.ids.forEach(id => { delete c.lignes[id]; });
+    if (corps.op === 'settings') c.reglages = corps.settings;
+    return { status: 200, data: { ok: true } };
+  };
+  c.appareil = async () => {
+    const x = site(c.repondre), S = x.BK.Store;
+    S.boot(null); await S.connect('u1');
+    x.dits = []; S.on(r => x.dits.push(r));
+    return Object.assign(x, { S });
+  };
+  return c;
+}
+essai('deux appareils : au retour sur la page, ce que l\'autre a ajouté, réglé, réglé autrement ou supprimé arrive sans recharger', async () => {
+  const c = compteCommun(), a = await c.appareil(), b = await c.appareil(), noms = x => brut(x.S.state.bets.map(y => [y.selections[0].event, y.status])).sort();
+  const un = a.S.addBet(Object.assign(pari(1), { tags: ['Ocre'], journal: { pq: 'value' } }));
+  a.S.addBet(pari(2)); a.S.saveFiche({ type: 'noir', nom: 'Real Madrid', sport: 'Football' });
+  await a.S.flush();
+  assert.equal(await b.S.rafraichir(0), true);
+  eq([noms(b), brut(b.S.state.bets.find(x => x.id === un.id).tags), b.S.fiches('noir').length, b.S.sync.status], [[['Match 1', 'pending'], ['Match 2', 'pending']], ['Ocre'], 1, 'synced']);
+  // Rien de neuf (la base rend les champs dans un autre ordre) : rien n'est redessiné, chez l'un comme chez l'autre.
+  const avant = [a.S.state, b.S.state]; a.dits.length = b.dits.length = 0;
+  eq([await a.S.rafraichir(0), await b.S.rafraichir(0)], [false, false]);
+  assert.ok(a.S.state === avant[0] && b.S.state === avant[1]);
+  eq([brut(a.dits), brut(b.dits)], [[], []]);
+  // Réglé, supprimé, réglages changés.
+  a.S.updateBet(un.id, { status: 'void' }, { manual: true }); a.S.deleteBet(a.S.state.bets.find(x => x.id !== un.id).id); a.S.saveSettings({ unitValue: 12 });
+  await a.S.flush(); await b.S.rafraichir(0);
+  eq([noms(b), b.S.state.bets[0].manualLock, b.S.state.settings.unitValue], [[['Match 1', 'void']], true, 12]);
+  // Lu à l'instant : pas relu. Des écritures attendent : elles partent d'abord.
+  const n = c.lectures;
+  eq([await b.S.rafraichir(120e3), c.lectures - n], [false, 0]);
+  c.refus = 500; b.S.addBet(pari(3)); await b.S.flush();
+  eq([await b.S.rafraichir(0), c.lectures - n, b.S.state.bets.length, b.S.pendingWrites()], [false, 0, 2, 1]);
+  c.refus = 0; await b.S.flush();
+  eq([await b.S.rafraichir(0), noms(b).length], [false, 2]);
+});
+essai('deux appareils : un pari réglé pendant la relecture n\'est pas effacé de l\'écran par une réponse partie avant lui', async () => {
+  const c = compteCommun(), a = await c.appareil(), un = a.S.addBet(pari(1)), deux = a.S.addBet(pari(2));
+  await a.S.flush();
+  // La lecture part, sa réponse tarde ; entre-temps un pari est réglé, un autre supprimé, un troisième ajouté, et tout est déjà envoyé.
+  const vrai = a.ctx.fetch; let lacher;
+  a.ctx.fetch = async (u, i) => { const x = await vrai(u, i); if (!i || i.method === 'GET') await new Promise(ok => { lacher = ok; }); return x; };
+  const p = a.S.rafraichir(0);
+  while (!lacher) await attendre(1);
+  a.S.updateBet(un.id, { status: 'won' }); a.S.deleteBet(deux.id); a.S.addBet(pari(3)); a.S.saveSettings({ unitValue: 7 });
+  await a.S.flush();
+  eq([a.S.sync.pending, Object.keys(c.lignes).length], [0, 2], 'tout est parti');
+  lacher(); await p;
+  eq([brut(a.S.state.bets.map(x => [x.selections[0].event, x.status])).sort(), a.S.state.settings.unitValue], [[['Match 1', 'won'], ['Match 3', 'pending']], 7]);
+  // La même chose à l'ouverture du site : la première lecture tarde, le pari est ajouté sur la copie locale.
+  lacher = null; const q = a.S.connect('u1');
+  while (!lacher) await attendre(1);
+  a.S.addBet(pari(4)); await a.S.flush(); lacher(); await q;
+  eq([a.S.state.bets.length, a.S.sync.status], [3, 'synced']);
+  // Les écritures d'un compte ne passent jamais dans un autre.
+  a.ctx.fetch = vrai; await a.S.disconnect(); Object.keys(c.lignes).forEach(k => { delete c.lignes[k]; });
+  await a.S.connect('u2');
+  eq([a.S.uid, a.S.state.bets.length], ['u2', 0]);
+});
+essai('deux appareils : relecture ratée, l\'écran ne bouge pas ; accès fini, c\'est dit', async () => {
+  const c = compteCommun(), a = await c.appareil(); a.S.addBet(pari(1)); await a.S.flush(); a.dits.length = 0;
+  for (const refus of [500, 401]) { c.refus = refus; assert.equal(await a.S.rafraichir(0), false); }
+  const vrai = a.ctx.fetch; a.ctx.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  assert.equal(await a.S.rafraichir(0), false);
+  eq([a.S.mode, a.S.sync.status, a.S.aRelire(), a.S.state.bets.length, brut(a.dits)], ['cloud', 'synced', false, 1, []]);
+  // Exemple ouvert, ou sans compte : rien n'est lu.
+  a.ctx.fetch = vrai; c.refus = 0; const n = c.lectures;
+  a.S.startDemo({ settings: {}, bets: [] }); await a.S.rafraichir(0); a.S.stopDemo();
+  assert.equal(c.lectures, n);
+  c.acces = false; await a.S.rafraichir(0);
+  eq([a.S.mode, a.S.reason, a.S.state.bets.length, (a.S.notice || {}).type], ['device', 'free', 1, 'warn']);
+});
+
 /* ── Tournois de tennis ──────────────────────────────────────────────────── */
 essai('tournois : surface, niveau et circuit lus dans le nom ; ce qui n\'est pas sûr reste vide', () => {
   const { BK } = site(), T = BK.Tournois, l = n => { const x = T.lire(n); return [x.surface, x.cat, x.circuit]; };

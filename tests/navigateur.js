@@ -586,6 +586,53 @@ scenario('abonnement pris entre-temps sur un autre appareil : pas de second paie
   assert.equal(monde.checkouts.length, 0);
 });
 
+scenario('deux appareils ouverts : un pari ajouté, réglé ou supprimé sur l\'un arrive sur l\'autre au retour, sans recharger ni perdre ce qui est tapé', async ({ page, monde, appareil }) => {
+  const un = sim.pari(1, { selections: [{ event: 'Lens - Lille', pick: 'Lens', sport: 'Football', odds: 2, result: 'pending' }] });
+  monde.compte({ email: 'deux@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true }, paris: [un], reglages: { initialBankroll: 400, currency: 'EUR', initialized: true } });
+  const tel = page, pc = await appareil();
+  for (const p of [tel, pc]) {
+    await ouvrir(p); await seConnecter(p, 'deux@exemple.fr', 'secret12');
+    await attendre(p, () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 1 && BK.Store.sync.status === 'synced', null, 'compte ouvert');
+  }
+  const lectures = () => monde.requetes.filter(x => x.svc === 'bankroll' && x.methode === 'GET' && !x.programme).length;
+  const revenir = (p, tard) => p.evaluate(t => { if (t) BK.Store.luA = 0; document.dispatchEvent(new Event('visibilitychange')); }, tard);
+  const parti = p => attendre(p, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoyé');
+  // Sur l'ordinateur, un pari est en train d'être écrit.
+  await onglet(pc, 'add');
+  await pc.click('#v-add .modes [data-mode=manual]');
+  const F = '#v-add [data-pane=manual] form';
+  await pc.fill(F + ' [data-f=event]', 'Nantes - Brest');
+  await pc.fill(F + ' input[name=stake]', '12');
+  await tel.evaluate(() => { BK.Store.addBet({ stake: 25, bookmaker: 'Betclic', selections: [{ sport: 'Football', event: 'Metz - Reims', pick: 'Metz', odds: 3 }] }); });
+  await parti(tel);
+  await revenir(pc, true);
+  await attendre(pc, () => BK.Store.state.bets.length === 2, null, 'le pari du téléphone est arrivé');
+  await pc.waitForTimeout(150);
+  assert.deepEqual([await pc.inputValue(F + ' [data-f=event]'), await pc.inputValue(F + ' input[name=stake]')], ['Nantes - Brest', '12'], 'la saisie en cours reste');
+  await onglet(pc, 'hist');
+  await voir(pc, 'Metz - Reims', '#v-hist');
+  // Lu à l'instant : pas relu à chaque aller-retour. Rien de neuf : l'écran n'est pas redessiné.
+  let n = lectures();
+  await revenir(pc, false); await pc.waitForTimeout(250);
+  assert.equal(lectures(), n);
+  await pc.evaluate(() => { document.querySelector('#v-hist [data-act=edit]').dataset.marque = 'oui'; });
+  await revenir(pc, true);
+  await attendre(pc, () => BK.Store.luA > 0, null, 'relu');
+  await pc.waitForTimeout(150);
+  assert.equal(lectures(), n + 1);
+  assert.equal(await pc.locator('#v-hist [data-marque=oui]').count(), 1, 'rien n\'a été redessiné');
+  // Réglé et supprimé sur le téléphone, page de l'ordinateur restée visible : elle reprend la main.
+  await tel.evaluate(id => { const S = BK.Store; S.updateBet(id, { status: 'won' }, { manual: true }); S.deleteBet(S.state.bets.find(b => b.id !== id).id); }, un.id);
+  await parti(tel);
+  await pc.evaluate(() => { BK.Store.luA = 0; window.dispatchEvent(new Event('focus')); });
+  await attendre(pc, () => BK.Store.state.bets.length === 1 && BK.Store.state.bets[0].status === 'won', null, 'réglé et supprimé ici aussi');
+  // Le réseau manque au retour : l'écran garde ce qu'il montre, sans alarme.
+  monde.pannes = 1; n = lectures();
+  await revenir(pc, true); await pc.waitForTimeout(300);
+  assert.deepEqual(await pc.evaluate(() => [BK.Store.mode, BK.Store.sync.status, BK.Store.state.bets.length]), ['cloud', 'synced', 1]);
+  assert.equal(await texte(pc, '#bk-sync'), 'Synchronisé avec ton compte');
+});
+
 scenario('« J\'ai payé : actualiser » et paiement pas abouti', async ({ page, monde }) => {
   const c = monde.compte({ email: 'attente@exemple.fr', abonnement: { statut: 'incomplete', fin: null, resilie: false, client: true } });
   await ouvrir(page);

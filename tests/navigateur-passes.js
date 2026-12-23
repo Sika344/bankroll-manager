@@ -75,7 +75,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.match(await lu(page, S + ' .mx-d summary em'), /^Court rapide · Elo \+\d+ · face-à-face 1-0$/);
     await page.click(S + ' .mx-d summary');
     assert.match(await lu(page, S + ' .mx-p'), /^Match noté après coup : l'Elo est recalculé à la date du match/);
-    assert.match(await lu(page, S + ' .leg-h, ' + S), /Paris Indoor · hier · 8e de finale/, 'le jour vient tout de suite après le tournoi');
+    assert.match(await lu(page, S + ' .leg-h, ' + S), /hier · Paris Indoor · 8e de finale/, 'le jour d\'abord : la ligne peut être coupée');
     await large(page, 'ticket');
     assert.deepEqual(monde.paires, [{ a: 'Lucas Martin', b: 'Victor Durand', femmes: false, jeton: true }]);
     await enregistrer(page, '1,85', '20');
@@ -323,5 +323,26 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await p.fill(X + ' textarea', 'hier Martin bat Durand 20€ à 1,85 winamax');
     await attendre(p, () => /Vainqueur du match/.test((document.querySelector('#v-add .xp-t') || {}).innerText || ''), null, 'phrase lue');
     assert.equal(lues(monde, 'recentHistory_v2') + lues(monde, 'recentHistory_wta'), 0, 'aucun résultat lu pendant la pause');
+  });
+
+  scenario('déjà joués : réglé autrement à la main sur un autre appareil, le score ne revient pas dessus', async ({ page, monde, appareil }) => {
+    const mu = { src: 'atp', id: 'M1', key: 'atp:M1', pa: 'Lucas Martin', pb: 'Victor Durand', tournament: 'Paris Indoor', round: '8e de finale', surface: 'Hard', indoor: true, circuit: 'ATP', tier: '250', day: jour(1), start: null };
+    await premium(page, monde, [sim.pari(1, { status: 'pending', manualLock: false, settledAt: null, sport: 'Tennis', competition: null, betDate: jour(1), eventDate: jour(1), createdAt: jour(1) + 'T09:00:00.000Z', selections: [{ event: 'Lucas Martin - Victor Durand', pick: 'Lucas Martin', market: 'Vainqueur du match', sport: 'Tennis', odds: 1.85, result: 'pending', mk: { type: 'winner', side: 'A' }, mu }] })]);
+    // Le score a été lu une première fois : le pari est réglé ici.
+    await attendre(page, () => BK.Store.state.bets[0].status === 'won', null, 'réglé par le score');
+    await envoye(page, 1);
+    // Remis en attente pour l'essai, comme si cette page datait d'avant le match ; l'abonné l'a noté remboursé sur son téléphone.
+    const id = await page.evaluate(() => BK.Store.state.bets[0].id), tel = await appareil();
+    await ouvrir(tel); await seConnecter(tel, 'premium@exemple.fr', 'secret12');
+    await attendre(tel, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'téléphone branché');
+    await tel.evaluate(i => { BK.Store.updateBet(i, { status: 'void' }, { manual: true }); }, id);
+    await envoye(tel, 1);
+    await page.evaluate(() => { const b = BK.Store.state.bets[0]; b.status = 'pending'; b.manualLock = false; b.settledAt = null; b.selections[0].result = 'pending'; BK.Store.luA = 0; BK.App.app.lastSettle = 0; document.dispatchEvent(new Event('visibilitychange')); });
+    await attendre(page, () => BK.Store.state.bets[0].status !== 'pending', null, 'relu');
+    await page.waitForTimeout(600);
+    await envoye(page, 1);
+    assert.deepEqual(await page.evaluate(() => [BK.Store.state.bets[0].status, BK.Store.state.bets[0].manualLock]), ['void', true]);
+    await tel.evaluate(() => { BK.Store.luA = 0; }); await tel.evaluate(() => BK.Store.rafraichir(0));
+    assert.equal(await tel.evaluate(() => BK.Store.state.bets[0].status), 'void', 'le téléphone garde aussi son choix');
   });
 };
