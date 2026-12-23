@@ -6,7 +6,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 
-module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, debordements }) => {
+module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde }) => {
   const V = '#v-potes', F = '#bk-modal', H = 3600e3;
   const REGLES = '2026-12-22';
   const ABO = () => ({ statut: 'active', fin: sim.dans(20), resilie: false, client: true });
@@ -758,8 +758,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     const base = page.viewportSize(), releves = new Map();
     const verifier = async quoi => {
       for (const w of [...new Set([base.width, 760, 360, 320])]) {
-        await page.setViewportSize({ width: w, height: base.height });
-        for (const d of await page.evaluate(debordements)) {
+        for (const d of await deborde(page, w, base.height)) {
           const k = w + ' px : ' + d;
           releves.set(k, (releves.get(k) || []).concat(quoi));
         }

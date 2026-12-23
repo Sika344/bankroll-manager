@@ -95,8 +95,7 @@
     'sport sports star stars martin manuel gabriela hugues lennard junior wild magic heat jazz kings blues young boys real dame blanc rouge verts bleus bleu rose main tete pied but buts set sets jeu jeux point points match cote mise euro euros nul plus moins ' +
     'simple double combine live pari paris victoire vainqueur gagne gagner perd bat contre sur chez pour avec dans').split(' ').forEach(function (m) { FAIBLES[m] = 1; });
 
-  /** Un sport où l'on s'affronte seul : le nom de famille suffit. */
-  function individuel(sport) { var k = BK.Sports.kind(sport); return k === 'tennis' || k === 'duel' || ['Fléchettes', 'Snooker', 'Tennis de table', 'Badminton', 'Golf', 'F1', 'Cyclisme'].indexOf(sport) !== -1; }
+  function individuel(sport) { return BK.Sports.individuel(sport); }
 
   /**
    * Comment un nom se prononce, à peu près : « Ruud » et « roud », « Zverev »
@@ -126,6 +125,32 @@
       av = p; p = c;
     }
     return p[b.length];
+  }
+
+  /** Les façons de dire un nom : en entier, sans le prénom, un de ses mots. */
+  function parties(nom) {
+    var m = U.normName(nom).split(' ');
+    return [m.join('')].concat(m.length > 1 ? [m.slice(1).join('')] : [], m.filter(function (w) { return w.length >= 4 && !FAIBLES[w]; }));
+  }
+  /**
+   * Sans doute possible : ça s'entend pareil (« roud » pour Ruud), ce n'est pas
+   * fini d'écrire (« djok »), ou c'est une faute de frappe (« sinenr »). « Muller »
+   * pour Miller n'en est pas une : ce peut être quelqu'un d'autre.
+   */
+  function pareil(dit, nom) {
+    var d = U.normName(dit).replace(/ /g, ''), k = son(d), echange = d.split('').sort().join('');
+    return !!d && parties(nom).some(function (p) {
+      var q = son(p);
+      return p.indexOf(d) === 0 || (k.length > 1 && q === k) || (ecart(d, p, 1) <= 1 && (d.length > 6 || p.split('').sort().join('') === echange)) || (Math.min(k.length, q.length) > 5 && ecart(k, q, 1) <= 1);
+    });
+  }
+  /** Mal entendu ou mal écrit, mais plausible quand on sait déjà qui on attend : « rosier » pour Rossi. */
+  function plausible(dit, nom) {
+    var d = U.normName(dit).replace(/ /g, ''), k = son(d);
+    return pareil(dit, nom) || parties(nom).some(function (p) {
+      var q = son(p), n = Math.min(k.length, q.length);
+      return n >= 3 && k[0] === q[0] && (ecart(k, q, 2) <= (n >= 5 ? 2 : 1) || ecart(d, p, 2) <= (Math.min(d.length, p.length) >= 6 ? 2 : 1));
+    });
   }
 
   var PUBLICS = null;
@@ -258,5 +283,5 @@
     };
   }
 
-  BK.Noms = { index: index, son: son, ecart: ecart, individuel: individuel, publics: publics };
+  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics };
 })(window.BK = window.BK || {});

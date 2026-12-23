@@ -65,14 +65,11 @@
   /* ── Lecture ──────────────────────────────────────────────────────────── */
   /** Les noms joués en simple (joueur, équipe, buteur…) : [{nom, sport, n, profit, yield}]. */
   function noms(bets) {
-    var m = {};
-    bets.forEach(function (b) {
-      var s = b.selections && b.selections.length === 1 ? b.selections[0] : null, c = s && (s.mk && s.mk.player || ST.campJoue(s));
-      if (!c) return;
-      var sp = BK.Sports.ofSel(s, b), k = sp + '|' + U.normName(c), g = m[k] || (m[k] = Object.assign(ST.groupe(c), { nom: c, sport: sp }));
-      ST.compter(g, b);
+    return ST.parNom(bets, true).map(function (x) {
+      var g = Object.assign(ST.groupe(x.nom), { nom: x.nom, sport: x.sport });
+      x.l.forEach(function (b) { ST.compter(g, b); });
+      return ST.decorate(g);
     });
-    return Object.keys(m).map(function (k) { return ST.decorate(m[k]); });
   }
   function meilleur(l, f) { return l.slice().sort(function (a, b) { return f(b) - f(a) || b.n - a.n; })[0] || null; }
 

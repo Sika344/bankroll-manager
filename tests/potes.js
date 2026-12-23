@@ -203,7 +203,12 @@ essai('fil : ce qui sort d\'un pari, et rien d\'autre (notes, journal, stratégi
   const f = await b.cartes(g.id), texte = JSON.stringify(await b.fil(g.id));
   assert.equal(f.length, 2);
   for (const mot of ['Strategie-secrete', 'Nom-en-liste-noire', 'note-de-liste', 'journal', 'intuition', 'tags', 'cashback', 'sansCashout']) assert.ok(!texte.includes(mot), mot);
-  for (const mot of ['note-secrete', 'Secret-Tipster', '98765', 'MODERATE', '0.5612', '0.0512', 'Serveur', '0.034', 'valueSide', '4.4', '6.9', 'Winamax', 'bankroll', 'estimated', 'confidence']) assert.ok(!JSON.stringify(f).includes(mot), mot);
+  for (const mot of ['note-secrete', 'Secret-Tipster', '98765', 'MODERATE', 'Serveur', 'valueSide', 'Winamax', 'bankroll', 'estimated', 'confidence']) assert.ok(!JSON.stringify(f).includes(mot), mot);
+  // Les nombres un par un : dans le texte entier, l'heure « 16.9 s » d'un pari passerait pour une cote.
+  const nombres = [];
+  JSON.stringify(f, (k, v) => { if (typeof v === 'number') nombres.push(v); return v; });
+  assert.ok(nombres.includes(1.85));
+  for (const n of [0.5612, 0.0512, 0.034, 4.4, 6.9, 98765]) assert.ok(!nombres.includes(n), 'nombre caché : ' + n);
   const [foot, tennis] = f;
   assert.deepEqual([tennis.cote, tennis.mise, tennis.eur, tennis.book], [1.85, 2.5, undefined, undefined]);
   assert.deepEqual(tennis.sel[0], { event: 'Lucas Martin - Paolo Rossi', market: 'Vainqueur', pick: 'Lucas Martin', sport: 'Tennis', comp: 'Paris Indoor', result: 'pending', odds: 1.85, mk: { type: 'winner', side: 'A' }, debut: mu.start, ref: 'mu:atp:A1' });

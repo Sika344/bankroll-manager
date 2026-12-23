@@ -143,6 +143,20 @@ function debordements() {
   }
   return [...new Set(out)];
 }
+/** Ce qui déborde encore une fois la page posée, à cette largeur (celle de l'écran sans w). Un graphique
+ *  se recale un instant après : on remesure, et ce qui déborde toujours au bout de 2,5 s est un vrai défaut. */
+async function deborde(page, w, h) {
+  if (w) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForFunction(x => document.documentElement.clientWidth === x, w, { timeout: 3000 }).catch(() => {});
+  }
+  for (const fin = Date.now() + 2500; ;) {
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const l = await page.evaluate(debordements);
+    if (!l.length || Date.now() > fin) return l;
+    await page.waitForTimeout(80);
+  }
+}
 const PAYWALL = '#bk-modal form[data-form=paywall]';
 const paiements = m => m.requetes.filter(r => r.svc === 'bankroll' && r.corps && r.corps.op === 'checkout');
 
@@ -2233,7 +2247,7 @@ scenario('compte qui ne répond pas : dit clairement (jamais « Aucun pari »), 
   assert.equal(await page.locator('#bk-onboard form').count(), 0, 'pas de bankroll de départ demandée en attendant');
   await capture(page, '62-compte-muet', '#v-dash .attente');
   for (const v of ['hist', 'ana']) { await onglet(page, v); await voir(page, 'Ton compte ne répond pas', '#v-' + v); }
-  assert.deepEqual(await page.evaluate(debordements), [], 'rien ne déborde');
+  assert.deepEqual(await deborde(page), [], 'rien ne déborde');
   // Nouvel essai tout seul (2 s), raté lui aussi ; puis le bouton, sans attendre.
   await attendre(page, () => BK.Store.lecture === false && document.querySelector('#v-ana [data-act=relire]:not([disabled])'), null, 'bouton prêt');
   for (let i = 0; i < 40 && lectures() < 2; i++) await page.waitForTimeout(100);
@@ -2398,12 +2412,7 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   /** Vérifie l'écran tel qu'il est, à chaque largeur ; tout est relevé avant d'échouer. */
   const verifier = async quoi => {
     for (const w of largeurs) {
-      await page.setViewportSize({ width: w, height: base.height });
-      // Les graphiques se recalent au redimensionnement (un instant après) ;
-      // celui qui ne le fait jamais reste relevé.
-      await page.waitForFunction(() => [...document.querySelectorAll('canvas')].every(c =>
-        !c.offsetParent || c.getBoundingClientRect().width <= c.parentElement.getBoundingClientRect().width + 1), null, { timeout: 3000 }).catch(() => {});
-      for (const d of await page.evaluate(debordements)) {
+      for (const d of await deborde(page, w, base.height)) {
         const k = w + ' px : ' + d;
         if (!releves.has(k)) releves.set(k, []);
         releves.get(k).push(quoi);
@@ -2612,10 +2621,13 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
 });
 
 /* ── Calculateur, black list, stratégies, journal, profil ───────────────── */
-require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, debordements });
+require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, deborde });
+
+/* ── Saisie express : une phrase écrite ou dictée ───────────────────────── */
+require('./navigateur-express')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde });
 
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
-require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, debordements });
+require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });
 
 /* ── Lancement ───────────────────────────────────────────────────────────── */
 (async () => {

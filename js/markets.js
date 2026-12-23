@@ -172,6 +172,14 @@
     }
   }
 
+  /** Le pari se dit-il sans connaître l'adversaire ? (« Sinner gagne », « PSG ou nul », « Mbappé buteur » : oui ;
+   *  « Nul ou … », « PSG ou … » : non.) Sans lui, on ne peut pas le régler par le score, mais on peut le noter.
+   *  En F1, en golf et en cyclisme, un nom seul est celui de l'épreuve : le duel demande les deux. */
+  function seul(mk, sport) {
+    if (!valid(mk) || mk.type === 'other') return false;
+    return surJoueur(mk) || (S().info(sport || 'Autre').markets[0] !== 'other' && describe(mk, 'A', '\u0001', sport).pick.indexOf('\u0001') === -1);
+  }
+
   /** [[type, libellé], …] proposés pour un sport, dans l'ordre du menu. */
   function typesFor(sport) {
     return S().info(sport).markets.map(function (t) { return [t, label(t, sport)]; });
@@ -263,10 +271,14 @@
       var x = m[k] || (m[k] = { mots: motsNom(nom), vus: {} });
       x.vus[nom] = (x.vus[nom] || 0) + 1;
     });
-    var cles = Object.keys(m);
+    var cles = Object.keys(m), parMot = Object.create(null);
     function poids(k) { return m[k].mots.join('').length; }
+    // Un nom abrégé partage au moins un mot entier avec le nom complet : inutile de comparer les autres.
+    cles.forEach(function (k) { m[k].mots.forEach(function (w) { if (w.length > 1) (parMot[w] = parMot[w] || []).push(k); }); });
     cles.forEach(function (k) {
-      var longs = cles.filter(function (l) { return l !== k && poids(l) > poids(k) && abrege(m[k].mots, m[l].mots); });
+      var vois = {};
+      m[k].mots.forEach(function (w) { (parMot[w] || []).forEach(function (l) { vois[l] = 1; }); });
+      var longs = Object.keys(vois).filter(function (l) { return l !== k && poids(l) > poids(k) && abrege(m[k].mots, m[l].mots); });
       // « O. Dembélé » et « Ousmane Dembélé » : c'est le plus complet qui compte.
       longs = longs.filter(function (l) { return !longs.some(function (x) { return x !== l && poids(x) > poids(l) && abrege(m[l].mots, m[x].mots); }); });
       var r = longs.length === 1 ? longs[0] : k, vus = m[r].vus;
@@ -677,7 +689,7 @@
 
   BK.Markets = {
     TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES,
-    valid: valid, describe: describe, label: label, typesFor: typesFor, parse: parse, parseTeam: parseTeam,
+    valid: valid, seul: seul, describe: describe, label: label, typesFor: typesFor, parse: parse, parseTeam: parseTeam,
     parseAny: parseAny, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
     JOUEUR: JOUEUR, surJoueur: surJoueur, parsePlayer: parsePlayer, question: question, constat: constat,
     cleJoueur: cleJoueur, nomsJoueurs: nomsJoueurs, plat: plat

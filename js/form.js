@@ -104,10 +104,10 @@
     buts: ['Résultat à la mi-temps', 'Match nul'], points: ['1er quart-temps', 'Plus de 55,5 points'], sets: ['Vainqueur 1er set', 'Vitality'],
     tennis: ['Aces de Sinner', 'Plus de 9,5'], duel: ['Méthode de victoire', 'Jones par KO']
   };
-  /** Camps de la ligne : d'après l'événement saisi, sinon « Équipe 1 / 2 ». */
+  /** Camps de la ligne : d'après l'événement saisi (un seul nom : le premier camp), sinon « Équipe 1 / 2 ». */
   function camps(sel, I) {
-    var c = SP.sides(sel.event);
-    return c || [I.side + ' 1', I.side + ' 2'];
+    var c = SP.sides(sel.event), un = String(sel.event || '').trim();
+    return c || [un || I.side + ' 1', un ? 'L\'adversaire' : I.side + ' 2'];
   }
   /** Marché de départ d'une ligne saisie : le sien, « autre » si elle n'a que du texte. */
   function mkOf(sel, I) {
@@ -200,7 +200,12 @@
   /** Ce qui se passera au règlement d'une ligne saisie. */
   function freeAuto(sel, mk, I) {
     if (mk.type === 'other') return '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
-    if (!SP.sides(sel.event)) return '<div class="leg-auto warn">Écris l\'événement avec ses deux camps (« ' + esc(I.exA + ' - ' + I.exB) + ' »)' + (M.surJoueur(mk) ? '' : ' pour le régler par le score') + '</div>';
+    if (!SP.sides(sel.event)) {
+      var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
+      if (M.surJoueur(mk)) return '<div class="leg-auto">Ajoute le match' + exe + ' pour le retrouver facilement. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
+      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>'
+        : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
+    }
     if (M.surJoueur(mk)) return autoJoueur(mk);
     if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler par le score</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
@@ -734,26 +739,28 @@
       ajouterTag(e.target.value);
       jrMaj('[data-z=tagn]');
     });
-    el.addEventListener('submit', function (e) {
-      e.preventDefault();
+    el.addEventListener('submit', function (e) { e.preventDefault(); envoyer(); });
+    /** Contrôle, puis enregistre (opts.onSave). Rend une promesse : vrai si le pari est enregistré. */
+    function envoyer() {
       // Une étiquette restée dans le champ compte aussi.
       var reste = el.querySelector('[data-z=tagn]');
       if (reste && reste.value.trim()) ajouterTag(reste.value);
       snapshotInputs();
       var raw = collect();
       var err = validate(raw);
-      if (err) { if (opts.toast) opts.toast(err, 'err'); return; }
-      var btn = el.querySelector('button[type=submit]');
+      if (err) { if (opts.toast) opts.toast(err, 'err'); return Promise.resolve(false); }
+      var btn = el.querySelector('button[type=submit]'), bon = false;
       if (btn) btn.disabled = true;
       // Une erreur levée DANS onSave (essai gratuit plein…) passe aussi par ici.
-      Promise.resolve().then(function () { return opts.onSave ? opts.onSave(raw) : true; }).then(function () {
+      return Promise.resolve().then(function () { return opts.onSave ? opts.onSave(raw) : true; }).then(function () {
+        bon = true;
         var libre = raw.selections.filter(function (x) { return !x.mu && x.sport; }).pop();
         if (libre) rememberSport(libre.sport);
       }).catch(function (x) {
         if (x && x.code === 'essai' && BK.UI && BK.UI.paywall) { BK.UI.paywall('essai'); return; }
         if (opts.toast) opts.toast(x && x.message || 'Enregistrement impossible', 'err');
-      }).then(function () { if (btn && btn.isConnected) btn.disabled = false; });
-    });
+      }).then(function () { if (btn) btn.disabled = false; return bon; });
+    }
 
     /** Relit tous les champs dans le brouillon (avant un nouveau rendu). */
     function snapshotInputs() {
@@ -821,10 +828,12 @@
       var bad = raw.selections.find(function (s) { return (s.mu || s.ev) && s.mk && s.mk.type !== 'other' && !M.valid(s.mk); });
       if (bad) return 'Complète le marché « ' + M.label(bad.mk.type, bad.mu ? 'Tennis' : bad.sport) + ' » (ligne ou score manquant)';
       var libre = raw.selections.filter(function (s) { return !s.mu && !s.ev && s.mk; });
-      var sansCamps = libre.find(function (s) { return !SP.sides(s.event); });
+      // Un seul nom suffit si le pari se dit avec lui (« Sinner gagne ») ; un pari sur un joueur se passe du match.
+      var sansCamps = libre.find(function (s) { return !SP.sides(s.event) && !M.surJoueur(s.mk) && (!String(s.event || '').trim() || (M.valid(s.mk) && !M.seul(s.mk, s.sport))); });
       if (sansCamps) {
         var I = SP.info(sansCamps.sport);
-        return 'Écris l\'événement avec ses deux camps, par exemple « ' + I.exA + ' - ' + I.exB + ' » (ou choisis « Autre marché »)';
+        return String(sansCamps.event || '').trim() ? 'Pour ce pari, écris les deux camps, par exemple « ' + I.exA + ' - ' + I.exB + ' »'
+          : 'Écris le match, par exemple « ' + I.exA + ' - ' + I.exB + ' » (ou choisis « Autre marché »)';
       }
       var inc = libre.find(function (s) { return !M.valid(s.mk); });
       if (inc) return 'Complète le marché « ' + M.label(inc.mk.type, inc.sport) + ' » (' + (M.NEEDS[inc.mk.type].indexOf('gscore') !== -1 ? 'score au format 2-1' : 'ligne manquante') + ')';
@@ -834,6 +843,10 @@
     var api = {
       draft: d,
       render: render,
+      envoyer: envoyer,
+      /** Ce que le formulaire dit de ce pari : % de la bankroll, gain, alertes (HTML) ; et ce qui lui manque. */
+      aide: function () { return el.querySelector('[data-z=aid]').innerHTML; },
+      manque: function () { snapshotInputs(); return validate(collect()); },
       addLeg: function (card, side) {
         snapshotInputs();
         // Ligne vide de départ remplacée par la première sélection.
@@ -860,7 +873,7 @@
     return api;
   }
 
-  BK.Form = { mount: mount, legFromCard: legFromCard, contextChips: contextChips, when: when, short: short,
+  BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, when: when, short: short,
     rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt,
     marcheHTML: marcheHTML, lireJoueur: lireJoueur, autoJoueur: autoJoueur };
 })(window.BK = window.BK || {});

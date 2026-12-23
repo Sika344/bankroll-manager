@@ -78,6 +78,18 @@
     Chart.defaults.plugins.tooltip.displayColors = false;
     charts[id] = new Chart(c, cfg);
   }
+  /* L'écran change de largeur (téléphone tourné) pile à la fin d'une animation : Chart.js garde alors
+     l'ancienne taille. Une fois l'écran stable, le graphique qui ne remplit plus son cadre est remis à sa place. */
+  var recale = null;
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () {
+    clearTimeout(recale);
+    recale = setTimeout(function () {
+      Object.keys(charts).forEach(function (id) {
+        var ch = charts[id], c = ch.canvas;
+        if (c && c.offsetParent && c.parentNode && Math.abs(c.offsetWidth - c.parentNode.clientWidth) > 1) { ch.stop(); ch.resize(); }
+      });
+    }, 300);
+  });
   var GRID = { color: 'rgba(255,255,255,.05)', drawTicks: false };
 
   /* ── Bandeaux ─────────────────────────────────────────────────────────── */
@@ -430,8 +442,8 @@
     if (!St.state.bets.length && writable()) {
       var e0 = BK.Store.essai();
       z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
-        '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
-          : 'Ajoute ton premier pari en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
+        '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en une phrase, en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
+          : 'Ajoute ton premier pari en une phrase (« Sinner bat Ruud, 20\u00a0€ à 1,85 »), en photo de ton ticket ou à la main, tous sports.' + (e0 ? ' Tes ' + e0.limite + ' premiers paris sont offerts, sans inscription.' : '')) + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
         '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p></div>' + raccourcis() +

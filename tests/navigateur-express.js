@@ -1,0 +1,363 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Essais de la saisie express dans un vrai navigateur (js/express.js) : une
+   phrase écrite ou dictée devient un ticket, ce qui manque est demandé, le
+   match du programme est relié, une liste collée s'enregistre d'un coup.
+
+     node tests/navigateur.js express      (lancés par tests/navigateur.js)
+
+   La dictée du navigateur est remplacée par une fausse (voix) : elle rend
+   les textes qu'on lui donne.
+   ══════════════════════════════════════════════════════════════════════════ */
+'use strict';
+
+module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde }) => {
+  const X = '#v-add .xp', C = X + ' textarea', K = X + ' .xp-t', nu = s => s.replace(/\s+/g, ' ').trim();
+  const image2 = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  /** Attend qu'une zone dise quelque chose (espaces insécables compris) ; rend son texte. */
+  async function dit(page, sel, re) {
+    const fin = Date.now() + T;
+    for (;;) {
+      const t = await page.locator(sel).first().innerText({ timeout: 400 }).then(nu, () => '');
+      if (re.test(t)) return t;
+      if (Date.now() > fin) throw new Error('Jamais dit dans ' + sel + ' : ' + re + '\n    lu : ' + t.slice(0, 900));
+      await page.waitForTimeout(50);
+    }
+  }
+  /** Une bankroll de 1 000 €, une unité de 10 €, sur l'appareil ; « Ajouter » ouvert. */
+  async function pret(page, reglages) {
+    page.setDefaultTimeout(T);
+    await ouvrir(page);
+    await page.evaluate(r => { BK.Store.saveSettings(Object.assign({ initialBankroll: 1000, unitValue: 10, maxStakePct: 5, initialized: true }, r)); }, reglages || {});
+    await onglet(page, 'add');
+    await page.locator(C).waitFor({ timeout: T });
+  }
+  async function ecrire(page, t) { await page.fill(C, t); await image2(page); }
+  const paris = page => page.evaluate(() => BK.Store.state.bets.map(b => ({ id: b.id, stake: b.stake, odds: BK.Stats.oddsOf(b), book: b.bookmaker, status: b.status, source: b.source, day: b.betDate, sport: b.selections[0].sport, event: b.selections[0].event, pick: b.selections[0].pick.replace(/\u00a0/g, ' '), n: b.selections.length })));
+  const champ = (page, k) => page.locator(K + ' [data-xp-f=' + k + ']').first();
+  /** Le compte est branché, les deux programmes sont lus. */
+  async function programmes(page, mu) {
+    await page.click(C);
+    await attendre(page, m => BK.Prog.state.events.length > 0 && (!m || BK.MU.state.cards.length > 0), mu, 'programmes lus');
+    await image2(page);
+  }
+
+  scenario('express : une phrase devient un ticket pendant qu\'on l\'écrit, enregistré d\'un geste ; Voir ouvre la fiche, Annuler rend la phrase', async ({ page }) => {
+    await pret(page);
+    assert.equal(await page.locator(K).count(), 0, 'rien tant que rien n\'est écrit');
+    await ecrire(page, 'sinner bat ruud 20€ à 1,85 winamax');
+    const t = await dit(page, K, /Jannik Sinner/);
+    assert.match(t, /Jannik Sinner – Casper Ruud · Vainqueur du match/);
+    assert.match(t, /2,00 % de ta bankroll.*gain potentiel 37,00 €/, 'les conseils du formulaire');
+    assert.deepEqual([await champ(page, 'cote').inputValue(), await champ(page, 'mise').inputValue(), await champ(page, 'livre').inputValue()], ['1,85', '20', 'Winamax']);
+    assert.equal((await paris(page)).length, 0, 'rien n\'est enregistré sans un geste');
+    // La valeur tapée dans le ticket l'emporte ; redite dans la phrase, c'est la phrase.
+    await champ(page, 'cote').fill('1,90');
+    await dit(page, K, /gain potentiel 38,00 €/);
+    await ecrire(page, 'sinner bat ruud 20€ à 1,95 winamax');
+    assert.equal(await champ(page, 'cote').inputValue(), '1,95');
+    await champ(page, 'cote').fill('1,90');
+    await page.click(K + ' .xp-f [data-xp=ok]');
+    await voir(page, 'Pari enregistré ✓');
+    const [b] = await paris(page);
+    assert.deepEqual([b.stake, b.odds, b.book, b.status, b.source, b.sport, b.event, b.pick], [20, 1.9, 'Winamax', 'pending', 'manual', 'Tennis', 'Jannik Sinner - Casper Ruud', 'Jannik Sinner']);
+    assert.equal(await page.inputValue(C), '', 'le champ est prêt pour le suivant');
+    assert.match(await dit(page, X, /20,00 € à 1,90/), /Jannik Sinner/);
+    await page.click(X + ' [data-xp=voir]');
+    await dit(page, '#bk-modal', /Jannik Sinner/);
+    await page.keyboard.press('Escape');
+    await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fiche fermée');
+    await page.click(X + ' [data-xp=annuler]');
+    await attendre(page, () => BK.Store.state.bets.length === 0, null, 'pari retiré');
+    assert.equal(await page.inputValue(C), 'sinner bat ruud 20€ à 1,95 winamax');
+    // La phrase reste si on change d'onglet, et après un rechargement.
+    await onglet(page, 'hist'); await onglet(page, 'add');
+    await dit(page, K, /Jannik Sinner/);
+    await page.reload({ waitUntil: 'load' });
+    await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'site rechargé');
+    await onglet(page, 'add');
+    await dit(page, K, /Jannik Sinner/);
+    await page.click(X + ' [data-xp=vider]');
+    assert.deepEqual([await page.inputValue(C), await page.locator(K).count()], ['', 0]);
+  });
+
+  scenario('express : ce qui manque est demandé (cote, mise, choix, adversaire, joueur, sport, pari), rien ne s\'enregistre avant', async ({ page }) => {
+    await pret(page);
+    const manque = re => dit(page, K + ' [data-xp-z=pied]', re), ok = K + ' .xp-f [data-xp=ok]';
+    // La cote et la mise ; le bouton amène au premier manque, sans rien enregistrer.
+    await ecrire(page, 'PSG - OM plus de 2,5 buts');
+    await manque(/Il manque la cote et la mise/);
+    await page.click(ok);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.xpF), 'cote');
+    await page.keyboard.type('1,75');
+    await manque(/^Il manque la mise$/);
+    assert.equal(await champ(page, 'cote').inputValue(), '1,75', 'le champ garde ce qu\'on y tape');
+    await page.click(K + ' .mises [data-v="20"]');
+    assert.equal(await champ(page, 'mise').inputValue(), '20', '2 u');
+    await page.click(ok);
+    await attendre(page, () => BK.Store.state.bets.length === 1, null, 'premier pari');
+    // Deux camps, aucun choix : on demande qui.
+    await ecrire(page, 'om - psg 3,20 10€');
+    await dit(page, K, /Qui gagne \?/);
+    await manque(/Il manque ton choix/);
+    assert.deepEqual(await page.$$eval(K + ' [data-xp=choix]', l => l.map(b => b.textContent + ' ' + b.getAttribute('aria-pressed'))), ['Marseille false', 'Paris Saint-Germain false', 'Match nul false']);
+    await page.click(K + ' [data-xp=choix][data-v=X]');
+    await dit(page, K, /^\W*Match nul Marseille – Paris Saint-Germain · Résultat/);
+    await page.click(ok);
+    // L'adversaire : facultatif, en un lien.
+    await ecrire(page, 'lyon gagne 10€ 1,5');
+    assert.equal(await page.locator(K + '.incomplet').count(), 0, 'l\'adversaire n\'est pas obligatoire');
+    await page.click(K + ' [data-xp=preciser]');
+    await page.keyboard.type('lens');
+    await page.keyboard.press('Enter');
+    await dit(page, K, /Lyon – Lens/);
+    await page.click(ok);
+    // « victoire contre Ruud » : de qui ?
+    await ecrire(page, 'victoire contre ruud 10€ 1,5');
+    await manque(/Il manque le nom de ton joueur/);
+    await page.click(ok);
+    await page.keyboard.type('alcaraz');
+    await page.keyboard.press('Enter');
+    await dit(page, K, /Carlos Alcaraz – Casper Ruud/);
+    await page.click(ok);
+    // Un joueur sans son pari ; deux inconnus : le sport ; foot ou rugby.
+    await ecrire(page, 'mbappé 10€ 2,5');
+    await manque(/Il manque ton pari/);
+    await page.fill(K + ' [data-xp-f=ajout]', 'buteur');
+    await page.keyboard.press('Enter');
+    await dit(page, K, /Kylian Mbappé buteur/);
+    await page.click(ok);
+    await ecrire(page, 'dupont bat durand 10€ 1,5');
+    await page.selectOption(K + ' select[data-xp-f=sport]', 'Padel');
+    await dit(page, K, /Dupont – Durand/);
+    await page.click(ok);
+    await ecrire(page, 'toulouse gagne 10€ 1,5');
+    await page.click(K + ' [data-xp=sport][data-v=Rugby]');
+    assert.equal(await page.getAttribute(K + ' [data-xp=sport][data-v=Rugby]', 'aria-pressed'), 'true');
+    await page.click(ok);
+    await attendre(page, () => BK.Store.state.bets.length === 7, null, 'sept paris');
+    assert.deepEqual((await paris(page)).map(b => [b.sport, b.event, b.pick, b.odds, b.stake].join(' | ')).sort(), [
+      'Football | Lyon - Lens | Lyon | 1.5 | 10', 'Football | Marseille - Paris Saint-Germain | Match nul | 3.2 | 10', 'Football | Paris Saint-Germain - Marseille | Plus de 2,5 buts | 1.75 | 20',
+      'Football |  | Kylian Mbappé buteur | 2.5 | 10', 'Padel | Dupont - Durand | Dupont | 1.5 | 10', 'Rugby | Toulouse | Toulouse | 1.5 | 10', 'Tennis | Carlos Alcaraz - Casper Ruud | Carlos Alcaraz | 1.5 | 10'].sort());
+    // « 2 unités » sans unité réglée : on le dit, rien n'est inventé.
+    await page.evaluate(() => BK.Store.saveSettings({ unitValue: 0, unitPct: 0 }));
+    await page.evaluate(() => { BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id)); });
+    await ecrire(page, 'sinner bat ruud 2 unités 1,85');
+    await dit(page, K, /Tu parles en unités, mais la tienne n'est pas encore réglée/);
+    assert.equal(await champ(page, 'mise').inputValue(), '');
+  });
+
+  scenario('express : une liste collée fait autant de tickets, tout s\'enregistre d\'un coup ; le doublon et l\'incomplet restent, l\'essai s\'arrête à 20 paris', async ({ page }) => {
+    await pret(page);
+    await page.evaluate(() => BK.Store.addBet({ selections: [{ sport: 'Tennis', event: 'Jannik Sinner - Casper Ruud', mk: { type: 'winner', side: 'A' }, odds: 1.85 }], stake: 20, bookmaker: 'Winamax' }));
+    const l = ['sinner bat ruud 20€ à 1,85 winamax', 'psg - om plus de 2,5 buts 1,75 10€', 'bonne chance les gars', 'mbappé buteur 60€ 2,10 betclic', 'alcaraz bat zverev 1,60'];
+    await ecrire(page, l.join('\n'));
+    assert.equal(await page.locator(K).count(), 5);
+    assert.match(await dit(page, X + ' [data-xp-z=tout]', /paris lus/), /^4 paris lus · 2 à compléter Enregistrer les 2 complets$/);
+    const lus = (await page.$$eval(K, e => e.map(x => x.innerText))).map(nu);
+    assert.match(lus[0], /« sinner bat ruud.*Un pari identique/);
+    assert.match(lus[1], /Plus de 2,5 buts.*10,00 € à 1,75 Ajuster$/, 'complet : deux lignes, ses champs repliés');
+    assert.match(lus[2], /^Pas un pari : « bonne chance les gars »$/);
+    assert.match(lus[3], /Au-dessus de ta limite de 5,0 % par pari/, 'l\'alerte reste visible');
+    assert.match(lus[4], /Il manque la mise/);
+    // « Ajuster » rouvre les champs d'un ticket complet.
+    assert.equal(await page.locator(K).nth(1).locator('[data-xp-f=cote]').isVisible(), false);
+    await page.locator(K).nth(1).locator('[data-xp=ajuster]').click();
+    await page.locator(K).nth(1).locator('[data-xp-f=cote]').fill('1,80');
+    await page.click(X + ' [data-xp=tout]');
+    await voir(page, '2 paris enregistrés ✓');
+    assert.deepEqual((await paris(page)).map(b => [b.pick, b.odds, b.stake].join(' | ')).sort(), ['Jannik Sinner | 1.85 | 20', 'Kylian Mbappé buteur | 2.1 | 60', 'Plus de 2,5 buts | 1.8 | 10']);
+    assert.equal(await page.inputValue(C), [l[0], l[2], l[4]].join('\n'), 'le doublon, la ligne ignorée et l\'incomplet restent');
+    // Un doublon voulu s'enregistre quand même, à la main.
+    await page.locator(K).nth(0).getByText('Enregistrer quand même').click();
+    await attendre(page, () => BK.Store.state.bets.length === 4, null, 'doublon voulu');
+    // « Mbappé buteur », déjà noté sans le match : reconnu aussi.
+    await ecrire(page, 'mbappé buteur 60€ 2,10');
+    await dit(page, K, /Un pari identique/);
+    // Un combiné, un match par ligne : un seul ticket.
+    await ecrire(page, 'combiné\nsinner bat ruud\nalcaraz bat zverev\n10€ à 2,50 winamax');
+    assert.equal(await page.locator(K).count(), 1);
+    await dit(page, K, /Jannik Sinner.*Carlos Alcaraz.*Cote totale/);
+    await page.click(K + ' .xp-f [data-xp=ok]');
+    await attendre(page, () => BK.Store.state.bets.some(b => b.selections.length === 2 && b.totalOdds === 2.5), null, 'combiné');
+    // L'essai gratuit : 20 paris. Le reste n'est ni perdu ni enregistré.
+    await page.evaluate(() => { for (let i = 0; i < 13; i++) BK.Store.addBet({ selections: [{ event: 'Match ' + i, pick: 'Équipe ' + i, odds: 1.9 }], stake: 10, bookmaker: 'Winamax' }); });
+    await ecrire(page, ['sinner bat fritz 11€ 1,2', 'rune bat fils 12€ 1,9', 'gauff bat swiatek 13€ 2,1'].join('\n'));
+    await page.click(X + ' [data-xp=tout]');
+    await attendre(page, () => BK.Store.state.bets.length === 20, null, 'vingt paris');
+    await attendre(page, () => !document.getElementById('bk-modal').hidden, null, 'l\'offre s\'ouvre');
+    assert.equal((await paris(page)).length, 20);
+    await page.keyboard.press('Escape');
+    await attendre(page, () => document.querySelector('#v-add [data-z=express]').hidden, null, 'essai terminé : plus de saisie');
+  });
+
+  scenario('express : le match du programme est relié (Premium : MatchUp ; à 5 € : tous sports, jamais MatchUp ; sans compte : aucun), puis réglé tout seul', async ({ page, monde, appareil }) => {
+    // Sans compte : la phrase se lit, sans programme.
+    await pret(page);
+    await ecrire(page, 'martin bat rossi 20€ 1,85');
+    await dit(page, K, /Vainqueur du match/);
+    assert.equal(await page.locator(K + ' .xp-r').count(), 0);
+    await page.click(X + ' [data-xp=vider]');
+    // MatchUp Premium.
+    monde.compte({ email: 'premium@exemple.fr', premium: true, reglages: { initialBankroll: 1000, currency: 'EUR', initialized: true, unitValue: 10 } });
+    const pr = await appareil();
+    await ouvrir(pr);
+    await seConnecter(pr, 'premium@exemple.fr', 'secret12');
+    await attendre(pr, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte branché');
+    await onglet(pr, 'add');
+    await programmes(pr, true);
+    await ecrire(pr, 'martin bat rosier 20€ winamax');
+    const t = await dit(pr, K, /Relié au programme MatchUp/);
+    assert.match(t, /Lucas Martin – Paolo Rossi · Vainqueur du match · Paris Indoor/);
+    assert.match(t, /Compris « Paolo Rossi » pour « rosier »/, 'un nom corrigé se dit');
+    assert.match(t, /Cote du programme : mets celle de ton ticket/);
+    assert.equal(await champ(pr, 'cote').inputValue(), '1,85');
+    await champ(pr, 'cote').fill('1,88');
+    await pr.click(K + ' .xp-f [data-xp=ok]');
+    await voir(pr, 'il se règlera tout seul au score final');
+    const m = await pr.evaluate(() => { const b = BK.Store.state.bets[0], s = b.selections[0]; return [b.source, s.mk, s.odds, !!s.mu, s.mu.surface]; });
+    assert.deepEqual(m.slice(0, 4), ['matchup', { type: 'winner', side: 'A' }, 1.88, true]);
+    // La phrase à l'envers du programme : le bon camp.
+    await ecrire(pr, 'novak - berg 2,30 10€');
+    await dit(pr, K, /Qui gagne \?/);
+    await pr.locator(K + ' [data-xp=choix]', { hasText: 'Tomas Novak' }).click();
+    await dit(pr, K, /^\W*Tomas Novak Jonas Berg – Tomas Novak/);
+    await pr.click(K + ' .xp-f [data-xp=ok]');
+    await attendre(pr, () => BK.Store.state.bets.length === 2, null, 'second pari');
+    assert.deepEqual(await pr.evaluate(() => BK.Store.state.bets.find(b => b.selections[0].odds === 2.3).selections[0].mk), { type: 'winner', side: 'B' });
+    // L'offre à 5 € : tous les sports, mais rien de MatchUp.
+    const ab = await appareil(), c = await abonneProgramme(ab, monde, 'cinq@exemple.fr');
+    await programmes(ab, false);
+    assert.equal(await ab.evaluate(() => BK.MU.state.cards.length), 0, 'aucune donnée MatchUp');
+    await ecrire(ab, 'martin bat rossi 20€ 1,85');
+    await dit(ab, K, /Vainqueur du match/);
+    assert.equal(await ab.locator(K + ' .xp-r').count(), 0);
+    await ecrire(ab, 'psg gagne 15 euros 1,55 winamax');
+    assert.match(await dit(ab, K, /Relié au programme/), /Paris SG – Marseille · Résultat \(1N2\) · Ligue 1/);
+    await ab.click(K + ' .xp-f [data-xp=ok]');
+    await attendre(ab, () => BK.Store.state.bets.length === 1 && BK.Store.sync.status === 'synced', null, 'envoyé');
+    const b = c.paris ? null : await ab.evaluate(() => { const y = BK.Store.state.bets[0]; return [y.source, y.selections[0].ev.id, y.selections[0].odds, !!y.selections[0].mu]; });
+    if (b) assert.deepEqual(b, ['prog', 'oa:l1-psg-om', 1.55, false]);
+  });
+
+  /** Fausse dictée : __dit([alternatives], finale), __souci(code), __fin(). */
+  const voix = () => {
+    const V = function () { window.__v = this; };
+    window.SpeechRecognition = window.webkitSpeechRecognition = V;
+    V.prototype = { start() { this.actif = true; }, stop() { if (this.actif) { this.actif = false; setTimeout(() => this.onend && this.onend(), 5); } }, abort() { this.stop(); } };
+    window.__dit = (l, fin) => { const r = l.map(t => ({ transcript: t, confidence: 0.9 })); r.isFinal = !!fin; window.__v.onresult({ resultIndex: 0, results: [r] }); if (fin) window.__v.stop(); };
+    window.__souci = code => { window.__v.onerror({ error: code }); window.__v.stop(); };
+  };
+  scenario('express : dictée, le texte s\'écrit pendant qu\'on parle, la transcription la plus complète est gardée ; pari suivant à la ligne ; micro refusé : le clavier', async ({ page, ctx }) => {
+    await ctx.addInitScript(voix);
+    await pret(page);
+    const mic = X + ' [data-xp=mic]';
+    await page.click(mic);
+    await dit(page, X, /J'écoute…/);
+    assert.equal(await page.getAttribute(mic, 'aria-pressed'), 'true');
+    assert.deepEqual(await page.evaluate(() => [__v.lang, __v.interimResults, __v.continuous]), ['fr-FR', true, false]);
+    await page.evaluate(() => __dit(['sinner bat']));
+    await attendre(page, () => document.querySelector('#v-add .xp textarea').value === 'sinner bat', null, 'texte en direct');
+    await page.evaluate(() => __dit(['si nerf bat roue de vingt euros à un quatre vingt cinq', 'sinner bat ruud vingt euros à un quatre vingt cinq chez win à max'], true));
+    await dit(page, K, /Jannik Sinner – Casper Ruud/);
+    await attendre(page, () => document.querySelector('#v-add .xp [data-xp=mic]').getAttribute('aria-pressed') === 'false', null, 'dictée finie');
+    assert.deepEqual([await champ(page, 'cote').inputValue(), await champ(page, 'mise').inputValue(), await champ(page, 'livre').inputValue()], ['1,85', '20', 'Winamax']);
+    // Le pari est complet : la dictée suivante est un autre pari, à la ligne.
+    await page.click(mic);
+    await page.evaluate(() => __dit(['psg marseille plus de deux virgule cinq buts'], true));
+    await attendre(page, () => document.querySelectorAll('#v-add .xp-t').length === 2, null, 'deux tickets');
+    // Incomplet : la suivante continue la même phrase.
+    await page.click(mic);
+    await page.evaluate(() => __dit(['dix euros à un soixante quinze'], true));
+    await attendre(page, () => document.querySelector('#v-add .xp [data-xp=tout]') && /Tout enregistrer \(2\)/.test(document.querySelector('#v-add .xp [data-xp=tout]').textContent), null, 'deux paris complets');
+    await page.click(X + ' [data-xp=tout]');
+    await attendre(page, () => BK.Store.state.bets.length === 2, null, 'enregistrés');
+    assert.deepEqual((await paris(page)).map(b => [b.pick, b.odds, b.stake].join(' | ')).sort(), ['Jannik Sinner | 1.85 | 20', 'Plus de 2,5 buts | 1.75 | 10']);
+    // Un téléphone qui redonne toute la phrase à chaque résultat ne la double pas.
+    await page.click(mic);
+    await page.evaluate(() => { const r = ['rune', 'rune bat', 'rune bat fils 10 € à 1,90'].map(t => Object.assign([{ transcript: t, confidence: 0 }], { isFinal: true })); __v.onresult({ resultIndex: 0, results: r }); __v.stop(); });
+    await attendre(page, () => document.querySelector('#v-add .xp textarea').value === 'rune bat fils 10 € à 1,90', null, 'phrase non doublée');
+    await page.click(X + ' [data-xp=vider]');
+    // Un second appui arrête l'écoute ; rien entendu, micro refusé : on dit quoi faire.
+    await page.click(mic); await page.click(mic);
+    await dit(page, X, /Je n'ai rien entendu/);
+    await page.click(mic);
+    await page.evaluate(() => __souci('not-allowed'));
+    await dit(page, X, /Le micro est bloqué pour ce site.*micro de ton clavier/);
+    // Changer d'onglet pendant l'écoute coupe le micro.
+    await page.click(mic);
+    await onglet(page, 'dash');
+    await attendre(page, () => window.__v.actif === false, null, 'micro coupé');
+  });
+
+  scenario('express : sans dictée dans le navigateur, pas de bouton micro ; Modifier ouvre le formulaire complet, freebet et black list compris', async ({ page, ctx }) => {
+    await ctx.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; Object.defineProperty(window, 'SpeechRecognition', { value: undefined }); Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined }); });
+    await pret(page);
+    assert.equal(await page.locator(X + ' [data-xp=mic]').count(), 0);
+    await dit(page, X, /Écris ton pari en une phrase/);
+    await page.evaluate(() => { BK.Store.saveFiche({ type: 'noir', nom: 'Ruud', sport: 'Tennis', min: 2, note: 'Trop solide sur terre' }); });
+    await ecrire(page, 'ruud bat sinner 10€ à 1,50 freebet confiance 4 #value hier, gagné');
+    const t = await dit(page, K, /Casper Ruud/);
+    for (const re of [/Gagné/, /Freebet/, /hier/, /★★★★/, /value/, /black list/i]) assert.match(t, re);
+    await page.click(K + ' [data-xp=modifier]');
+    const F = X + ' [data-xp-z=forme] form';
+    await page.locator(F).waitFor({ timeout: T });
+    assert.equal(await page.isVisible(C), false, 'le formulaire prend la place de la phrase');
+    assert.deepEqual([await page.inputValue(F + ' [data-f=event]'), await page.inputValue(F + ' [data-f=odds]'), await page.inputValue(F + ' input[name=stake]'), await page.isChecked(F + ' input[name=isFreebet]')], ['Casper Ruud - Jannik Sinner', '1,5', '10', true]);
+    await page.click(X + ' [data-xp=retour]');
+    await dit(page, K, /Casper Ruud/);
+    await page.click(K + ' [data-xp=modifier]');
+    await page.fill(F + ' [data-f=odds]', '1,60');
+    await page.click(F + ' button[type=submit]');
+    await attendre(page, () => BK.Store.state.bets.length === 1, null, 'enregistré par le formulaire');
+    const b = await page.evaluate(() => { const y = BK.Store.state.bets[0]; return [y.status, y.isFreebet, y.confidence, y.tags, y.selections[0].odds, y.betDate === BK.U.addDays(BK.U.today(), -1), y.manualLock]; });
+    assert.deepEqual(b, ['won', true, 4, ['value'], 1.6, true, true]);
+    assert.equal(await page.isVisible(C), true);
+  });
+
+  scenario('express : pause, exemple et reprise ; Entrée n\'enregistre jamais à l\'aveugle, le curseur reste en place, un texte piégé reste du texte ; mise en page', async ({ page }) => {
+    await pret(page);
+    // Entrée dans la phrase : le bouton prend la main ; une seconde Entrée enregistre.
+    await ecrire(page, 'sinner bat ruud 20€ à 1,85 winamax');
+    await page.focus(C);
+    await page.keyboard.press('Enter');
+    assert.equal((await paris(page)).length, 0);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.xp), 'ok');
+    await page.keyboard.press('Enter');
+    await attendre(page, () => BK.Store.state.bets.length === 1, null, 'seconde Entrée');
+    // Le curseur ne bouge pas pendant qu'on corrige la mise.
+    await ecrire(page, 'alcaraz bat zverev 1200€ 1,60');
+    await champ(page, 'mise').focus();
+    await page.evaluate(() => document.activeElement.setSelectionRange(1, 1));
+    await page.keyboard.press('Delete');
+    await image2(page);
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.value, document.activeElement.selectionStart]), ['100', 1]);
+    await dit(page, K, /10,00 % de ta bankroll/);
+    // Du HTML dans la phrase reste du texte.
+    await ecrire(page, '<img src=x onerror=window.piege=1> bat ruud 10€ 1,5 #<b>x</b>\n"><script>window.piege=1</script> 10€ 2,5');
+    await image2(page);
+    assert.equal(await page.evaluate(() => window.piege), undefined);
+    assert.equal(await page.locator(X + ' [data-xp-z=tickets] img, ' + X + ' [data-xp-z=tickets] script').count(), 0);
+    // Mise en page : phrase longue, exemples, liste, sur un petit écran.
+    if (MOBILE) await page.setViewportSize({ width: 320, height: 700 });
+    for (const t of ['', 'combiné sinner gagne, alcaraz gagne, borussia mönchengladbach gagne contre wolverhampton wanderers, 10€ à 12,50 parionssport confiance 5 #ma-strategie-tres-longue freebet live', 'om - psg 3,20\nsinner bat ruud 20€ 1,85\ntoulouse gagne 10€ 1,5']) {
+      await ecrire(page, t);
+      if (!t) await page.click(X + ' [data-xp=aide]');
+      await image2(page);
+      assert.deepEqual(await deborde(page), [], 'débordements : « ' + t.slice(0, 30) + ' »');
+    }
+    // Un exemple touché se lit tout de suite.
+    await ecrire(page, '');
+    await page.click(X + ' [data-xp=aide]');
+    await page.locator(X + ' [data-xp=exemple]').nth(1).click();
+    await dit(page, K, /Plus de 2,5 buts/);
+    assert.equal(await page.isVisible(X + ' .xp-aide'), false);
+    // Pause : la phrase disparaît, sauf pour noter un pari déjà placé (sans programme).
+    await page.evaluate(() => { BK.Store.startPause(7); });
+    await attendre(page, () => document.querySelector('#v-add [data-z=express]').hidden, null, 'en pause');
+    await page.click('#v-add [data-act=pause-note]');
+    await attendre(page, () => !document.querySelector('#v-add [data-z=express]').hidden, null, 'noter un pari placé');
+    // L'exemple du site ne s'écrit pas.
+    await page.evaluate(() => BK.Store.startDemo(BK.Demo.build()));
+    await attendre(page, () => document.querySelector('#v-add [data-z=express]').hidden, null, 'exemple : lecture seule');
+  });
+};

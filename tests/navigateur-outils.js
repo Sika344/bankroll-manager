@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs');
 
-module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, debordements }) => {
+module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, deborde }) => {
   const F = '#v-add [data-pane=manual] form', M = '#bk-modal', D = '#bk-feuille';
   const nu = s => s.replace(/\s+/g, ' ').trim();
   /** Attend qu'une zone dise quelque chose (espaces insécables compris) ; rend son texte. */
@@ -360,6 +360,17 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
       const gain = await page.evaluate(j => BK.U.signMoney(BK.Stats.courbeDepuis(BK.Stats.curve(BK.Store.vue()), j).gain, 'EUR', 2), jours);
       assert.ok((await texte(page, '#v-dash .hero-p')).includes(nu(gain)), 'le gain des ' + jours + ' jours est écrit : ' + gain);
     }
+    // L'écran change de largeur pile à la fin d'une animation : Chart.js met la nouvelle taille de côté et ne
+    // redessine pas (ici, forcé). La courbe reprend quand même la largeur de son cadre.
+    await attendre(page, () => { const c = document.querySelector('#v-dash canvas'); return c.offsetWidth === c.parentNode.clientWidth; }, null, 'courbe posée');
+    assert.equal(await page.evaluate(() => {
+      const c = document.querySelector('#v-dash canvas'), l = c.parentNode.clientWidth;
+      Chart.getChart(c)._resize(l + 80, c.offsetHeight);
+      const trop = c.offsetWidth - l;
+      window.dispatchEvent(new Event('resize'));
+      return trop;
+    }), 80, 'courbe trop large');
+    await attendre(page, () => { const c = document.querySelector('#v-dash canvas'); return c.offsetWidth === c.parentNode.clientWidth; }, null, 'courbe recalée');
   });
 
   scenario('outils : unité en % de la bankroll, part maximale en jeu et nombre de paris par jour — réglés, puis rappelés à la saisie', async ({ page }) => {
@@ -512,10 +523,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     const base = page.viewportSize(), largeurs = [...new Set([base.width, 360, 320])], releves = new Map();
     const verifier = async quoi => {
       for (const w of largeurs) {
-        await page.setViewportSize({ width: w, height: base.height });
-        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-        await page.waitForFunction(() => [...document.querySelectorAll('canvas')].every(c => !c.offsetParent || c.getBoundingClientRect().width <= c.parentElement.getBoundingClientRect().width + 1), null, { timeout: 3000 }).catch(() => {});
-        for (const d of await page.evaluate(debordements)) { const k = w + ' px : ' + d; releves.set(k, (releves.get(k) || []).concat(quoi)); }
+        for (const d of await deborde(page, w, base.height)) { const k = w + ' px : ' + d; releves.set(k, (releves.get(k) || []).concat(quoi)); }
       }
       await page.setViewportSize(base);
     };

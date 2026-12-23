@@ -184,6 +184,10 @@
     var lu = null;
     if (L.prend(/\b(?:le |du )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d\/])/, function (x) { return !!(lu = date(+x[1], +x[2], +x[3] || 0)); })) return lu;
     if (L.prend(/\b(?:le |du )?(\d{1,2})(?:er)? (janv|fevr?|mars|avr|mai|juin|juil|aout|sept?|oct|nov|dec)[a-z]*\.?(?: (\d{4}))?\b/, function (x) { return !!(lu = date(+x[1], MOIS[x[2]], +x[3] || 0)); })) return lu;
+    // « le 24 » : celui du mois, ou le plus proche.
+    var j = L.prend(/\ble ([12]?\d|3[01])(?:er)?(?=[ ,;.]*$|[,;]| {2,})/, function (x) { return +x[1] > 0; }), mo = +auj.slice(5, 7), an = +auj.slice(0, 4);
+    if (j) return [-1, 0, 1].map(function (k) { return new Date(Date.UTC(an, mo - 1 + k, +j[1], 12)); }).filter(function (x) { return x.getUTCDate() === +j[1]; })
+      .map(function (x) { return x.toISOString().slice(0, 10); }).sort(function (x, y) { return Math.abs(U.dayDiff(auj, x)) - Math.abs(U.dayDiff(auj, y)); })[0];
     return null;
   }
 
@@ -195,6 +199,8 @@
     (o.tags || []).forEach(function (t) {
       if (L.prend(new RegExp('\\b(?:strategie|strat|tag) :? ?' + rxDe(M.plat(t).trim()) + '(?![a-z0-9])'))) d.tags.push(t);
     });
+    // « mes paris du soir », « paris combinés » : des paris, pas la ville.
+    L.prend(/\b(?:mes|mon|tes|ses|nos|vos|les|ces|des|deux|trois|quatre|cinq|\d+|autres|derniers|prochains) paris?\b(?: (?:du|de la|de|d')? ?(?:soir|jour|matin|journee|semaine|week-?end|hier|foot(?:ball)?|tennis|basket|rugby))?|\bparis (?:du (?:soir|jour|matin|week-?end)|de la (?:journee|semaine|soiree)|d'hier|sportifs?|simples?|combines?|en cours)\b/);
     // Une heure n'est pas une cote.
     L.prend(/\b(?:a |vers |des |de )?(?:[01]?\d|2[0-3]) ?h(?: ?[0-5]\d)?\b/);
     L.prend(/\b(?:a |vers )?(?:[01]?\d|2[0-3]):[0-5]\d\b/);
@@ -222,8 +228,14 @@
     if (L.prend(/\b(?:un |mon |en |pari )*(?:combine[es]?|combi|combo|multiple)\b(?: de \d+(?: (?:lignes?|matchs?|selections?))?)?/)) d.combine = true;
     d.jour = jour(L, o.auj);
     // Déjà réglé : « …, gagné », « pari perdu ». « Sinner gagne » (ou « gagné », dicté après un nom) dit le choix, pas le résultat.
-    if (!d.statut && (m = L.prend(/^ *(?:pari |ticket |combine )?(gagne|passe|perdu|rembourse|annule)e?s? ?[:,;-]/) || L.prend(/(?:\b(?:pari|ticket|c'est|c'etait|deja|resultat) ?:? ?|[,;.!:(-] ?|\d ?| {2,}|^)(gagne|passe|perdu|rembourse|annule)e?s?(?=[ ,;.!)]*$)/, function (x, brut) { return /perdu|é/i.test(brut); }))) {
-      d.statut = { gagne: 'won', passe: 'won', perdu: 'lost', rembourse: 'void', annule: 'void' }[m[1]];
+    if (!d.statut) {
+      // Le mot seul est effacé : « 1,5 gagné » garde sa cote.
+      var fait = '(gagne|passe|perdu|rembourse|annule)e?s?', vu = new RegExp('^ *(?:pari |ticket |combine )?' + fait + ' ?[:,;-]').exec(L.p), devant = !!vu;
+      if (!vu) vu = new RegExp('(?:\\b(?:pari|ticket|c\'est|c\'etait|deja|resultat) ?:? ?|[,;.!:(-] ?|\\d ?| {2,}|^)' + fait + '(?=[ ,;.!)]*$)').exec(L.p);
+      if (vu && (devant || /perdu|é/i.test(L.t.slice(vu.index, vu.index + vu[0].length)))) {
+        d.statut = { gagne: 'won', passe: 'won', perdu: 'lost', rembourse: 'void', annule: 'void' }[vu[1]];
+        L.vide(/^\d/.test(vu[0]) ? vu.index + vu[0].indexOf(vu[1]) : vu.index, vu.index + vu[0].length);
+      }
     }
     return d;
   }
@@ -313,6 +325,7 @@
 
   /** Les sports que disent les mots du marché, le plus probable d'abord. */
   var MOTS_SPORT = [
+    [/\b(?:1[5-9]|[2-9]\d)(?:\.\d)? ?buts?\b/, ['Handball']],                         // « plus de 58,5 buts »
     [/\bjeux?\b|\btie ?-?break\b|\baces?\b|\bdoubles? fautes?\b/, ['Tennis', 'Padel']], [/\bsets?\b/, ['Tennis', 'Volleyball', 'Tennis de table', 'Badminton', 'Padel', 'Fléchettes']],
     [/\btouchdowns?\b|\byards?\b/, ['Football US']], [/\bhome ?runs?\b|\bstrike ?outs?\b/, ['Baseball']], [/\bessais?\b/, ['Rugby']], [/\bframes?\b/, ['Snooker']], [/\bkills?\b|\bmaps?\b/, ['eSport']],
     [/\brebonds?\b|\bpaniers?\b|\b3 (?:points|pts)\b|\bdouble[- ]double\b|\btriple[- ]double\b/, ['Basketball']], [/\bpoints?\b|\bpts\b/, ['Basketball', 'Rugby', 'Football US', 'Baseball', 'Volleyball']],
@@ -440,7 +453,9 @@
     if ((m = Q.prend(SPORTS_DITS))) dit = SP.canon(m[1].replace(/^foot(?:ball)? (?:us|americain)$/, 'football americain'));
     if (x.sport) dit = x.sport;
     var avantMarche = Q.t, motifs = (MOTS_SPORT.filter(function (x) { return x[0].test(Q.p); })[0] || [])[1] || [], motif = motifs.indexOf(o.sport) !== -1 ? o.sport : motifs[0] || null;
-    var joueur = joueurDe(Q, L, items, dit || (comp && comp.sport), motif);
+    // « Dupont bat Durand » : deux adversaires, pas un pari sur le rugbyman du même nom.
+    var duel = [BAT, A_BATTU, PERD].some(function (r) { return r.test(Q.p); }) && !MOT_JOUEUR.test(Q.p);
+    var joueur = duel ? null : joueurDe(Q, L, items, dit || (comp && comp.sport), motif);
     if (joueur) items = items.filter(function (it) { return it !== joueur.it; });
     // Un joueur, mais pas le pari (« Mbappé, 10 € à 2 ») : on demandera lequel.
     if (!joueur) s.seul = items.filter(function (it) { return !it.flou && it.l.every(function (e) { return e.x.genre === 'joueur'; }); }).map(function (it) { return it.l[0].x.nom; })[0] || null;
@@ -448,7 +463,7 @@
     if (!joueur) items = items.filter(function (it) {
       if (it.l.some(function (e) { return e.x.genre === 'camp'; })) return true;
       it.l = []; it.inconnu = true;                                          // « Cannes » n'est pas « Kane » : un nom qu'on ne connaît pas
-      return it.flou;
+      return it.flou || duel;
     });
     var mk = joueur ? [] : marches(Q);
 
@@ -488,8 +503,19 @@
     var communs = cits.length === 2 ? cits[0].filter(function (x) { return cits[1].indexOf(x) !== -1; }) : cits[0] || [];
     // « Scheffler remporte le Masters » : du golf, même si « Masters » fait penser au tennis.
     if (!dit && comp && cits.length && !joueur && cits.every(function (l) { return l.indexOf(comp.sport) === -1; }) && ![A, B].some(function (x) { return x && x.flou; })) sport = null;
-    if (!sport) sport = communs.length === 1 ? communs[0] : communs.length ? motifs.filter(function (x) { return communs.indexOf(x) !== -1; })[0] || null : motif;
+    if (!sport) sport = communs.length === 1 ? communs[0] : communs.length ? (communs.indexOf(motif) !== -1 ? motif : motifs.filter(function (x) { return communs.indexOf(x) !== -1; })[0] || null) : motif;
 
+    // « Martin bat Rosier », alors que Martin joue Rossi ce soir : l'adversaire du programme d'abord.
+    [[A, B], [B, A]].forEach(function (p) {
+      var it = p[0], net = p[1];
+      if (!it || !net || (!it.inconnu && !it.flou) || net.inconnu || net.flou) return;
+      (o.matchs || []).some(function (m) {
+        var c = (sport && m.sport !== sport) || (g.jour ? m.day !== g.jour : m.done && !g.statut && !g.vu) ? null : net.l.filter(function (e) { return e.x.match === m && e.poids > 1; })[0];
+        var face = c && (c.x.camp === 'A' ? m.b : m.a), l = face && N.plausible(it.t, face) ? o.noms.proche(face, m.sport) : null;
+        if (l) { it.l = l; it.inconnu = false; it.flou = true; }
+        return !!l;
+      });
+    });
     // Un nom inconnu en face d'un nom connu : cherché dans ce sport-là (« Sinner bat Rud », « Marseille - Lion »).
     [A, B].forEach(function (it) { var l = it && it.inconnu && sport ? o.noms.proche(it.t, sport) : null; if (l) { it.l = l; it.inconnu = false; it.flou = true; } });
 
@@ -547,6 +573,7 @@
     if (lien) {
       s.match = lien.m; s.sport = lien.m.sport; s.sur = true;
       if (envers && s.mk) s.mk = M.flip(s.mk);
+      s.envers = !!envers;                                                  // la phrase et le programme n'ont pas le même ordre
       s.nomA = envers ? lien.m.b : lien.m.a; s.nomB = envers ? lien.m.a : lien.m.b;
     }
     if (!s.mk) {
@@ -556,6 +583,12 @@
     }
     s.comp = lien && lien.m.comp || (comp ? comp.nom : '');
     if (lien) { s.nomA = lien.m.a; s.nomB = lien.m.b; }
+    // Un nom corrigé d'une ou deux lettres : on dit lequel. Sans le programme pour le confirmer, il est à vérifier.
+    s.corrige = [A, B, joueur && joueur.it].filter(function (it) { return it && it.flou && it.l.length; }).map(function (it) {
+      var nom = joueur && it === joueur.it ? joueur.mk.player : cote(it) === 'B' !== !!envers && s.nomB ? s.nomB : s.nomA;
+      return { dit: it.t, nom: nom };
+    }).filter(function (c) { return c.nom && !N.pareil(c.dit, c.nom); });
+    if (s.corrige.length && !lien) s.incertain = true;
     // « Toulouse » : foot ou rugby ? L'écran propose de changer.
     s.sports = lien || dit || comp ? [] : communs.length > 1 ? communs.slice(0, 4) : [];
     // Un nombre seul, encore sans rôle : la mise (« Sinner bat Ruud 1,85 20 »).
@@ -570,14 +603,16 @@
   /** Pari sur un joueur d'un sport d'équipe : « Mbappé buteur », « Wembanyama plus de 24,5 points ». */
   var FORT = /\bbuteurs?\b|\bmarqueurs?\b|\bpasseurs?\b|\bmarque(?:ra)?\b(?!.*\bbuts?\b)|\brebonds?\b|\bpasses? decisives?\b|\btirs? cadres?\b|\b(?:double|triple)[- ]double\b|\btouchdowns?\b|\bhome ?runs?\b|\bstrike ?outs?\b|\bkills?\b/;
   var MOT_JOUEUR = /\bbuts?\b|\bfautes?\b|\bbuteurs?\b|\bmarque(?:ra|r)?\b|\bpasseurs?\b|\bmarqueurs?\b|\bdouble[- ]double\b|\btriple[- ]double\b|\btirs?\b|\brebonds?\b|\bassists?\b|\bpasses?\b|\bpaniers?\b|\bpoints?\b|\bpts\b|\bkills?\b|\byards?\b|\btouchdowns?\b|\breceptions?\b|\bcartons?\b|\bhome ?runs?\b|\bstrike ?outs?\b|\bhits?\b/;
+  /** « reçoit un carton » : un pari, pas une affiche (« Lyon reçoit Lille »). */
+  function sansCarton(p) { return p.replace(/\brecoit (?:un|le|son|deux) (?:\w+ )?carton/g, function (x) { return x.replace(/./g, '.'); }); }
   function joueurDe(Q, L, items, sport, motif) {
     var purs = items.filter(function (it) { return (!it.flou || MOT_JOUEUR.test(Q.p)) && it.l.some(function (e) { return e.x.genre === 'joueur' && e.poids > 1 && (!sport || e.x.sport === sport); }) && !it.l.some(function (e) { return e.x.genre === 'camp' && e.poids === 3 && !N.individuel(e.x.sport); }); });
     var dits = items.filter(function (it) { return it.l.some(function (e) { return e.x.genre === 'camp' && e.poids === 3 && !N.individuel(e.x.sport); }); });
     var it = purs[0], R = atelier(Q.t), sp;
-    // Mots de liaison ; pas ceux d'un marché (« yards à la course », « coup sûr »).
+    // Mots de liaison ; pas ceux d'un marché (« yards à la course », « coup net »).
     while (R.prend(/\b(?:contre|vs|versus|face a(?:ux?)?|sur|dans|match|gagne|chez|le|la|les|l'|du|des|de la)(?=[ ,]|$)|[,;-]/, function (m) { return !/\b(?:a|coups?) $/.test(R.p.slice(0, m.index)); })) { /* suivant */ }
     if (!it) {
-      // Un joueur qu'on ne connaît pas : les mots inexpliqués à côté du marché, si le sport est sûr.
+      // Un joueur qu'on ne connaît pas : les mots inexpliqués à côté du marché, si le sport est net.
       var inc = FORT.test(Q.p) ? inconnus(R)[0] : null;
       sp = sport || (dits[0] && sportsDe(dits[0]).length === 1 ? sportsDe(dits[0])[0] : motif);
       if (!inc || !sp || !SP.info(sp).joueurs) return null;
@@ -593,7 +628,7 @@
     if (!M.valid(mk)) return null;
     Q.vide(0, Q.t.length);
     // Ce qui n'a rien à voir avec le joueur (« contre l'OM ») reste à lire.
-    var garde = NEUTRE.exec(L.p.replace(/\brecoit (?:un|le|son|deux) (?:\w+ )?carton/g, function (x) { return x.replace(/./g, '.'); }));
+    var garde = NEUTRE.exec(sansCarton(L.p));
     if (garde) { Q.p = Q.p.slice(0, garde.index) + garde[0] + Q.p.slice(garde.index + garde[0].length); Q.t = Q.p; }
     return { it: it, mk: mk, sport: sp };
   }
@@ -671,6 +706,7 @@
       s = s.replace(/^(?:[\s,;.:!\/]+|[+-]+(?!\d)|(?:je|j'ai|joue|mets|mis|mise|parie|pari|sur|le|la|les|l'|un|une|que|qu'|match|contre|vs|et|dans|pour|de|du|des|à|a|au)(?=[\s,;.:!]|$))/i, '')
         .replace(/(?:[\s,;.:!+\/-]+|(?:^|\s)(?:sur|le|la|les|l'|un|une|contre|vs|et|dans|pour|de|du|des|à|a|au|chez|cote|mise|match))$/i, '');
     }
+    if (/^deux (?:[ée]quipes|joueurs|camps)\b/i.test(s)) s = 'les ' + s;
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
   }
 
@@ -701,7 +737,7 @@
       var p = L.p.slice(b.i, b.j), tous = o.noms.reperer(p, arret), noms = tous.filter(function (it) { return it.l.some(function (e) { return e.x.genre === 'camp'; }); });
       var W = atelier(L.t.slice(b.i, b.j));
       noms.forEach(function (it) { W.vide(it.i, it.j); });
-      var sig = SIGNE.test(p) && p.search(SIGNE) > 1, inc = inconnus(W), entier = noms.length > 1 || sig;
+      var sig = sansCarton(p).search(SIGNE) > 1, inc = inconnus(W), entier = noms.length > 1 || sig;
       var der = lignes[lignes.length - 1], deja = der && noms.length && noms.every(function (it) { return der.noms.some(function (x) { return x.l.some(function (e) { return it.l.some(function (h) { return h.x === e.x; }); }); }); });
       // « Dembélé buteur, Paris contre Marseille » : le match du même pari.
       if (der && der.joueur && !der.noms.length && noms.length && matchNu(W)) deja = true;
@@ -716,7 +752,7 @@
    * Lit un pari. o : {noms (BK.Noms.index), matchs: [{sport, a, b, start, day,
    * done, comp, mu?, ev?}], comps: [{nom, sport, rx}], livres, tags, unite,
    * bankroll, auj, now, sport (celui de la dernière saisie), impose (réponses
-   * de l'écran, par bout de phrase : [{ajout, sport, choix}])}.
+   * de l'écran, par bout de phrase : [{avant, ajout, sport, choix}])}.
    * Rend null si la phrase ne dit rien, sinon {lignes: [{sport, nomA, nomB, mk
    * | texte, odds, comp, match?, deduit, incertain}], mise, unites, livre,
    * cote (totale), freebet, live, boost, jour, statut, tags…, manque: [...]}.
@@ -724,9 +760,19 @@
   function lire(texte, o) {
     var t = propre(texte);
     if (!t) return null;
-    var L = atelier(t), d = commun(L, o), bouts = decouper(L, o, d.combine), lignes = [];
+    var L = atelier(t), d = commun(L, o), dite = d.mise != null || d.unites != null || d.part != null;
+    // « Sinner bat Ruud 10 € 4 » : la mise est dite, le nombre entier qui reste est la cote. Seul, « 2 » peut être le signe du 1N2.
+    if (dite && !d.cote && !/\d\.\d/.test(L.p)) {
+      var fin = L.prend(/(?:^|[ ,;:])([1-9]\d?)(?=[ ,;.]*$|[,;]| {2,})/, function (m) {
+        return +m[1] > 1 && +m[1] <= 50 && !/(?:\b(?:le|du|plus|moins|de|en|sets?|jeux?|rounds?|top|maps?|quart|total|over|under|handicap|ligne|numero|journee|j)|[+#-]|\d) ?$/.test(L.p.slice(0, m.index + 1)) &&
+          (+m[1] > 2 || GAGNE.test(L.p) || BAT.test(L.p) || FORT.test(L.p) || /\b(?:plus|moins|over|under|les deux|btts|score|nul)\b/.test(L.p));
+      });
+      if (fin) d.cote = +fin[1];
+    }
+    var bouts = decouper(L, o, d.combine), lignes = [];
     bouts.forEach(function (b, i) {
-      var x = (o.impose || [])[i] || {}, s = ligne(x.ajout ? b + ' ' + propre(x.ajout) : b, o, d, x);
+      // Ce que l'écran a demandé : les mots qui manquaient, le sport, le camp.
+      var x = (o.impose || [])[i] || {}, s = ligne((x.avant ? propre(x.avant) + ' ' : '') + b + (x.ajout ? ' ' + propre(x.ajout) : ''), o, d, x);
       s.bout = i; lignes.push(s);
     });
     // Un bout sans nom ni marché (« …, à 2,10 ») ne fait pas une ligne : sa cote est celle du ticket.
@@ -746,7 +792,7 @@
     if (d.mise == null && d.part != null && o.bankroll > 0) d.mise = +(d.part / 100 * o.bankroll).toFixed(2);
     if (!(d.mise > 0)) d.mise = null;
     var rien = lignes.every(function (s) { return s.rien; });
-    // Ni argent, ni cote, ni site, ni marché, ni nom reconnu à coup sûr : ce n'est pas (encore) un pari.
+    // Ni argent, ni cote, ni site, ni marché, ni nom reconnu à coup net : ce n'est pas (encore) un pari.
     if (d.mise == null && d.unites == null && d.part == null && !d.livre && !d.cote && lignes.every(function (s) { return !s.odds && (s.rien || s.vague); })) return null;
     d.manque = manque(d, rien);
     return d;

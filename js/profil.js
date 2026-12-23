@@ -93,14 +93,7 @@
       Object.keys(par).forEach(function (k) { ajouter(d[0], d[1], k, par[k], MP); });
     });
     // Les camps joués, un par un : « Sinner », « PSG »…
-    var noms = {};
-    regles.forEach(function (b) {
-      var s = b.selections && b.selections.length === 1 ? b.selections[0] : null, c = s && ST.campJoue(s);
-      if (!c) return;
-      var k = BK.Sports.ofSel(s, b) + '|' + U.normName(c);
-      (noms[k] = noms[k] || { nom: c, sport: BK.Sports.ofSel(s, b), l: [] }).l.push(b);
-    });
-    Object.keys(noms).forEach(function (k) { ajouter('camp', BK.Sports.info(noms[k].sport).side, noms[k].nom, noms[k].l, MN, noms[k].sport); });
+    ST.parNom(regles).forEach(function (g) { ajouter('camp', BK.Sports.info(g.sport).side, g.nom, g.l, MN, g.sport); });
     return out;
   }
   /** Les meilleurs (signe 1) ou les pires (signe −1), un seul par famille, les plus sûrs d'abord ; un écart minuscule n'en est pas un. */

@@ -1,6 +1,7 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Bankroll Manager — vue « Ajouter » (BK.Add)
-   Quatre entrées : le programme tous sports, le programme tennis MatchUp,
+   En haut, la saisie express : une phrase écrite ou dictée (js/express.js).
+   Puis quatre entrées : le programme tous sports, le programme tennis MatchUp,
    une capture d'écran, la saisie à la main. Toutes aboutissent au même
    formulaire (BK.Form) ; les deux programmes partagent le même ticket (un
    combiné peut mêler un match de tennis MatchUp et un match de football).
@@ -36,6 +37,7 @@
   function skeleton() {
     var el = z();
     el.innerHTML =
+      '<div data-z="express" hidden></div>' +
       // Quatre façons d'ajouter un pari ; celles qui demandent un abonnement passent après, avec un cadenas.
       '<div class="modes" role="tablist" aria-label="Comment ajouter ton pari">' +
       '<button type="button" data-act="mode" data-mode="tous" role="tab">' + ico('calendar') + '<span class="ml">Tous sports</span><span data-z="tlock"></span></button>' +
@@ -106,6 +108,8 @@
     el.querySelectorAll('select[name=bk]:not([data-touche])').forEach(function (s) { s.value = BK.Store.bkParDefaut(); });
     el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== pane; });
     var ess = BK.Store.mode === 'device' ? BK.Store.essai() : null, ze = el.querySelector('[data-z=essai]');
+    // La phrase : pour qui peut écrire ; pendant une pause, seulement pour noter un pari déjà placé.
+    BK.Express.afficher(el.querySelector('[data-z=express]'), BK.Store.canWrite() && !(ess && ess.plein) && !(enPause() && !A.pauseNote));
     if (ess && ess.plein && BK.Store.canWrite()) {
       el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = true; });
       ze.hidden = false;
@@ -454,17 +458,20 @@
    * Ticket lu déjà dans la liste ? Même mise, même cote, même nombre de
    * lignes, même match (dans un sens ou dans l'autre), même jour s'il est
    * lu : les captures de « Mes paris » se chevauchent d'une fois sur l'autre.
+   * Sans l'affiche (« Sinner gagne », « Mbappé buteur ») : le même nom.
    */
   function dejaLa(d) {
-    var s0 = d.selections && d.selections[0], c = s0 && BK.Sports.sides(s0.event);
-    if (!c || !(d.stake > 0) || !BK.Prog || !BK.Prog.memeCamp) return null;
+    function noms(s) { return BK.Sports.sides(s.event) || [s.mk && s.mk.player || s.event].filter(Boolean); }
+    var s0 = d.selections && d.selections[0], c = s0 ? noms(s0) : [];
+    if (!c.length || !(d.stake > 0) || !BK.Prog || !BK.Prog.memeCamp) return null;
     var m = BK.Prog.memeCamp, cote = d.totalOdds || s0.odds;
     return BK.Store.state.bets.find(function (b) {
       if (Math.abs(b.stake - d.stake) > 0.005 || b.selections.length !== d.selections.length) return false;
       if (cote && b.totalOdds && Math.abs(b.totalOdds - cote) > Math.max(0.011, cote * 0.005)) return false;
       if (d.eventDate && b.eventDate && d.eventDate !== b.eventDate) return false;
-      var x = BK.Sports.sides(b.selections[0].event);
-      return !!x && ((m(c[0], x[0]) && m(c[1], x[1])) || (m(c[0], x[1]) && m(c[1], x[0])));
+      var x = noms(b.selections[0]);
+      if (x.length < 2 || c.length < 2) return c.some(function (p) { return x.some(function (q) { return m(p, q); }); });
+      return (m(c[0], x[0]) && m(c[1], x[1])) || (m(c[0], x[1]) && m(c[1], x[0]));
     }) || null;
   }
 
@@ -624,5 +631,8 @@
     return false;
   }
 
-  BK.Add = { A: A, render: render, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, _detected: detected };
+  /** Une image collée dans la saisie express : l'onglet Capture la lit. */
+  function capture(list) { A.mode = 'ocr'; A.modeAuto = false; render(); return files(list); }
+
+  BK.Add = { A: A, render: render, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, lien: lien, choix: choix, dejaLa: dejaLa, capture: capture, _detected: detected };
 })(window.BK = window.BK || {});

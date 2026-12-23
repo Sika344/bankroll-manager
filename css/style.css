@@ -453,7 +453,7 @@ a{color:var(--em)}
 .htri select{height:34px;max-width:190px;padding:0 24px 0 6px;border:0;border-radius:9px;color:var(--s300);font-weight:700;cursor:pointer;-webkit-appearance:none;appearance:none;
   background:var(--chev) right 6px center/14px no-repeat}
 .htri select:focus-visible{outline:2px solid var(--em)}
-@media(max-width:620px){.htri span{display:none}.htri select{max-width:152px;padding-left:0}}
+@media(max-width:620px){.htri span{display:none}.htri select{max-width:200px;padding-left:0}}
 .hdates{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:600;color:var(--s400)}
 .hdates label{display:inline-flex;align-items:center;gap:7px}
 .hdates input{height:40px;padding:0 10px;border-radius:12px;border:1px solid var(--border2);background:rgba(255,255,255,.04);color:var(--txt);font-size:14px}
@@ -1531,3 +1531,72 @@ button.moi:hover{background:rgba(74,222,128,.17)}
 .rapp>span:first-child .i{color:var(--em);font-size:17px}
 .rapp>span:last-child{gap:18px}
 .lnk.dim{color:var(--s500)}
+
+/* ── Saisie express (js/express.js) : une phrase écrite ou dictée → un ticket ── */
+.xp{padding:18px;background:radial-gradient(120% 110% at 0% 0%,rgba(74,222,128,.12),transparent 52%),var(--card);border-color:rgba(74,222,128,.24)}
+.xp .card-h{margin-bottom:10px;flex-wrap:nowrap}
+.xp-in{display:flex;align-items:flex-end;gap:6px;padding:5px 5px 5px 0;border:1px solid var(--border2);border-radius:18px;background:rgba(0,0,0,.28);transition:border-color .15s,box-shadow .15s}
+.xp-in:focus-within{border-color:rgba(74,222,128,.6);box-shadow:0 0 0 4px rgba(74,222,128,.1)}
+.xp-in textarea{flex:1;min-width:0;min-height:48px;max-height:236px;padding:12px 6px 12px 16px;border:0;background:none;resize:none;overflow:auto;font-size:17px;font-weight:600;line-height:24px;letter-spacing:-.01em}
+.xp-in textarea:focus{outline:none}
+.xp-in textarea::placeholder{color:var(--s500);font-weight:500}
+.xp-b{flex:none;display:grid;place-items:center;width:44px;height:48px;border:0;border-radius:14px;background:none;color:var(--s400);font-size:20px;cursor:pointer}
+.xp-b[hidden]{display:none}
+.xp-b:hover{color:var(--txt)}
+.xp-mic{width:48px;background:var(--em);color:#04170b;font-size:22px}
+.xp-mic:hover{color:#04170b;background:#5ee892}
+.xp-mic.on{background:var(--red2);color:#fff;animation:xpm 1.3s ease-out infinite}
+@keyframes xpm{0%{box-shadow:0 0 0 0 rgba(248,113,113,.55)}100%{box-shadow:0 0 0 14px rgba(248,113,113,0)}}
+.xp-etat{margin-top:9px;font-size:13.5px;color:var(--s400)}
+.xp-aide{margin-top:12px}
+.xp-ex{display:block;width:100%;margin:8px 0;padding:11px 14px;text-align:left;border:1px solid var(--border);border-radius:13px;background:rgba(255,255,255,.03);font-size:14.5px;font-weight:600;cursor:pointer}
+.xp-ex:hover{border-color:var(--emline);background:var(--embg)}
+.xp-t{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.xp-l{display:flex;align-items:flex-start;gap:12px}
+.xp-l+.xp-l,.xp-q+.xp-l,.xp-plus+.xp-l{margin-top:12px}
+.xp-l .flag{flex:none}
+.xp-m{flex:1;min-width:0}
+.xp-m b{font-size:17px;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}
+.xp-m small{display:block;font-size:13px;color:var(--s400);line-height:1.45;overflow-wrap:anywhere}
+.xp-m .xp-r{color:var(--em);font-weight:700;margin-top:1px}
+.xp-m .xp-r .i{font-size:13px;margin-right:4px;vertical-align:-2px}
+.xp-m .xp-x{color:var(--s500)}
+.xp-o{font-weight:800}
+.xp-e{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.xp-q{margin-top:10px}
+.xp-q>span{display:block;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--s400)}
+.xp-q.vide>span{color:var(--amber)}
+.xp-qc{display:flex;flex-wrap:wrap;gap:8px}
+.xp-i{flex:1;width:100%;max-width:420px;min-height:44px;padding:0 13px;border:1px solid var(--border2);border-radius:12px;background:rgba(255,255,255,.04);font-size:16px}
+select.xp-i{-webkit-appearance:none;appearance:none;max-width:260px;padding-right:30px;cursor:pointer;background-image:var(--chev);background-repeat:no-repeat;background-position:right 10px center;background-size:16px}
+.xp-i:focus{outline:none;border-color:rgba(74,222,128,.6);box-shadow:0 0 0 4px rgba(74,222,128,.1)}
+.xp-q.vide .xp-i{border-color:rgba(251,191,36,.5)}
+.xp-g{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:10px;margin-top:14px;max-width:560px}
+.xp-g .f{min-width:0}
+.xp-c.vide>span{color:var(--amber)}
+.xp-c.vide input{border-color:rgba(251,191,36,.55);background-color:var(--amberbg)}
+.xp-t .mises{margin-top:10px}
+.xp-t .aid{margin-top:12px}
+.xp-mq{display:block;margin-top:6px;font-size:13.5px;font-weight:600;color:var(--amber)}
+.xp-mq .i{margin-right:6px;vertical-align:-2px}
+.xp-f{display:flex;gap:10px;margin-top:14px}
+.xp-f .btn-primary{flex:1 1 auto;max-width:300px}
+.xp-plus{display:flex;align-items:center;gap:6px;margin:4px 0 0 31px;font-size:13.5px}
+.xp-res{display:none}
+.xp-t.incomplet .xp-f .btn-primary{background:rgba(74,222,128,.16);color:var(--em);box-shadow:none}
+.xp-ok{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--s300)}
+.xp-ok>.i{flex:none;color:var(--em);font-size:18px}
+.xp-ok span{flex:1;min-width:0;overflow-wrap:anywhere}
+.xp-ok b{color:var(--txt)}
+.xp.ouvert .xp-in{display:none}
+/* Une liste collée : un pari complet tient en deux lignes ; ses alertes restent visibles, ses champs se rouvrent. */
+.xp-t.serre [data-xp-z=champs],.xp-t.serre .xp-f,.xp-t.serre .xp-plus{display:none}
+.xp-t.serre .xp-res{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 0 31px;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.xp-t.serre .aid{margin-top:0;min-height:0}
+.xp [data-xp-z=tout]{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.xp [data-xp-z=tout][hidden]{display:none}
+.xp-brut{margin-bottom:8px;font-size:12.5px;color:var(--s500);overflow-wrap:anywhere}
+.xp.multi .xp-t.rien>:not(.xp-brut){display:none}
+.xp.multi .xp-t.rien .xp-brut{margin:0}
+@media(prefers-reduced-motion:reduce){.xp-mic.on{animation:none;box-shadow:0 0 0 5px rgba(248,113,113,.3)}}
+@media(max-width:620px){.xp{padding:16px 14px}.xp-f .btn{min-width:0;padding-left:14px;padding-right:14px}.xp-f .btn-primary{max-width:none}.xp-g{gap:8px}.xp-g .f input,.xp-g .f select{padding-left:11px;padding-right:8px}}

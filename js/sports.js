@@ -151,6 +151,8 @@
   }
   function icon(name) { return name === MULTI ? '🧩' : def(name)[0]; }
   function kind(name) { return def(name)[1]; }
+  /** Un sport où l'on s'affronte seul : le nom de famille suffit à dire qui joue. */
+  function individuel(name) { var k = kind(name); return k === 'tennis' || k === 'duel' || ['Fléchettes', 'Snooker', 'Tennis de table', 'Badminton', 'Golf', 'F1', 'Cyclisme'].indexOf(name) !== -1; }
   function unit(name, n) { var u = def(name)[3]; return Math.abs(n) >= 2 ? u[1] : u[0]; }
 
   /**
@@ -190,7 +192,7 @@
   }
 
   BK.Sports = {
-    LIST: LIST, MULTI: MULTI, canon: canon, info: info, icon: icon, kind: kind, unit: unit,
+    LIST: LIST, MULTI: MULTI, canon: canon, info: info, icon: icon, kind: kind, individuel: individuel, unit: unit,
     sides: sides, ofSel: ofSel, ofBet: ofBet
   };
 })(window.BK = window.BK || {});

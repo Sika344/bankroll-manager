@@ -233,6 +233,8 @@
     if (camps && (sel.mu || sel.ev)) sel.event = camps[0] + ' - ' + camps[1];
     // « Buteur » / « Dembélé » en texte libre : le même pari que par le menu, il compte dans l'analyse des joueurs.
     if (camps && !sel.mu && (!sel.mk || sel.mk.type === 'other')) sel.mk = BK.Markets.parsePlayer(sel.market, sel.pick, camps[0], camps[1], sel.sport) || sel.mk;
+    // Un seul nom (« Sinner »), ou un pari sur un joueur sans son match : le marché se dit quand même.
+    if (!camps && sel.mk && (sel.event || BK.Markets.surJoueur(sel.mk)) && BK.Markets.seul(sel.mk, sel.sport)) camps = [sel.event, ''];
     // Seulement un marché complet : sinon le texte saisi reste tel quel.
     if (sel.mk && sel.mk.type !== 'other' && camps && BK.Markets.valid(sel.mk)) {
       var d = BK.Markets.describe(sel.mk, camps[0], camps[1], sel.mu ? 'Tennis' : sel.sport || 'Autre');

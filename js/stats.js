@@ -405,7 +405,8 @@
     if (mk && CAMP_TYPES.indexOf(mk.type) !== -1) s = mk.side;
     else if (mk && mk.type === 'dc') s = mk.dc === '1X' ? 'A' : mk.dc === 'X2' ? 'B' : null;
     if (s !== 'A' && s !== 'B') return null;
-    var c = BK.Settle.campsOf(sel);
+    // Sans adversaire (« Sinner ») : le seul nom écrit.
+    var c = BK.Settle.campsOf(sel) || (sel.event && sel.sport && BK.Markets.seul(mk, sel.sport) ? [sel.event] : null);
     return c && c[s === 'A' ? 0 : 1] ? String(c[s === 'A' ? 0 : 1]).trim() : null;
   }
   /* Ce qu'un pari SIMPLE dit sur chaque axe : le camp joué, le joueur (buteur,
@@ -426,16 +427,41 @@
     return String(AXES[axe](b, s) || '').trim();
   }
   /**
-   * Un axe d'un sport : fonction pari → {k: sa clé, nom}, ou null. Les noms se
-   * regroupent sans tenir compte des majuscules ni des accents ; ceux des joueurs,
-   * aussi à l'envers ou abrégés (« Dembélé », js/markets.js nomsJoueurs).
+   * Les écritures d'un même nom réunies : « Sinner » et « J. Sinner » (js/markets.js
+   * nomsJoueurs), « PSG » et « Paris SG » (js/prog.js nomsEquipes). personnes : des
+   * joueurs, pas des équipes. Rend une fonction nom → {k: sa clé, nom}, ou null.
    */
+  function reunir(noms, personnes) {
+    function duo(n) { return /[\/&]/.test(n); }                                       // une paire de double n'est pas un joueur
+    var m = personnes ? BK.Markets.nomsJoueurs(noms.filter(function (n) { return !duo(n); })) : BK.Prog ? BK.Prog.nomsEquipes(noms) : {};
+    return function (nom) {
+      var k = U.normName(nom);
+      return !k ? null : (personnes ? !duo(nom) && m[BK.Markets.cleJoueur(nom)] : m[k]) || { k: k, nom: nom };
+    };
+  }
+  /** Un axe d'un sport : fonction pari → {k: sa clé, nom}, ou null. Majuscules et accents ne comptent pas. */
   function favLire(state, sport, axe) {
-    var joueurs = axe === 'player' && BK.Markets.nomsJoueurs(state.bets.map(function (b) { return favNom(b, axe, sport); }));
+    var unir = axe === 'player' || axe === 'who' ? reunir(state.bets.map(function (b) { return favNom(b, axe, sport); }), axe === 'player' || BK.Sports.individuel(sport)) : null;
     return function (b) {
       var nom = favNom(b, axe, sport), k = U.normName(nom);
-      return !k ? null : joueurs ? joueurs[BK.Markets.cleJoueur(nom)] : { k: k, nom: nom };
+      return !k ? null : unir ? unir(nom) : { k: k, nom: nom };
     };
+  }
+  /** Les paris simples rangés par nom joué (un camp ; un joueur aussi, si joueurs) : [{nom, sport, l: [paris]}]. */
+  function parNom(bets, joueurs) {
+    var g = {}, noms = {}, lus = [];
+    bets.forEach(function (b) {
+      var s = single(b), j = joueurs && s && s.mk && s.mk.player, n = s && (j || campJoue(s)), sp = n && BK.Sports.ofSel(s, b), cle = sp + (j ? '|joueur' : '');
+      if (!n) return;
+      (noms[cle] = noms[cle] || { sport: sp, j: !!j || BK.Sports.individuel(sp), l: [] }).l.push(n);
+      lus.push({ b: b, n: n, cle: cle });
+    });
+    Object.keys(noms).forEach(function (c) { noms[c].f = reunir(noms[c].l, noms[c].j); });
+    lus.forEach(function (x) {
+      var y = noms[x.cle].f(x.n), k = y && x.cle + '|' + y.k;
+      if (y) (g[k] = g[k] || { nom: y.nom, sport: noms[x.cle].sport, l: [] }).l.push(x.b);
+    });
+    return Object.keys(g).map(function (k) { return g[k]; });
   }
   /** Le tri de l'historique : ce pari est-il de ce nom (clé k) ? */
   function favFiltre(state, sport, axe, k) {
@@ -495,7 +521,7 @@
   function favOption(b) {
     var s = single(b), camp = s && s.mk && s.mk.type !== 'team_total' ? campJoue(s) : null;
     if (camp || !s) return camp || '';
-    var c = BK.Settle.campsOf(s) || [];
+    var c = BK.Settle.campsOf(s) || [s.event];
     return String((s.mk && s.mk.type !== 'other' && BK.Markets.describe(s.mk, c[0] || '?', c[1] || '?', BK.Sports.ofSel(s, b)).pick) || s.pick || '').trim();
   }
   // Découpages montrés dans le détail d'un nom, du plus parlant au moins parlant.
@@ -778,7 +804,7 @@
     enOrdre: enOrdre, groupe: groupe, compter: compter, decorate: decorate,
     currentBankroll: currentBankroll, curve: curve, maxDrawdown: maxDrawdown, streaks: streaks, flux: flux, fluxOf: fluxOf,
     follows: follows, side: side, clvOf: clvOf, closeOf: closeOf, legClose: legClose, key: key, split: split, global: global, oddsRange: oddsRange,
-    calMonths: calMonths, calendar: calendar, jourDe: jourDe, recents: recents, campJoue: campJoue,
+    calMonths: calMonths, calendar: calendar, jourDe: jourDe, recents: recents, campJoue: campJoue, parNom: parNom,
     favorites: favorites, favAxe: favAxe, favFiltre: favFiltre, favDetail: favDetail,
     miseHabituelle: miseHabituelle, chasing: chasing, discipline: discipline
   };

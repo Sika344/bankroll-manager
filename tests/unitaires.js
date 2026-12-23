@@ -53,7 +53,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'settle', 'stats', 'prog', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -2046,6 +2046,189 @@ essai('PDF : un vrai fichier (positions exactes, pages, titre), accents et € l
   const u = lire(R.pdf(S.vue(), '', { euros: false }));
   assert.ok(!/\\200/.test(u), 'aucun « € »');
   assert.ok(/\\240u\)/.test(u));
+});
+
+/* ── Saisie express : lire un pari écrit ou dicté (js/noms.js, js/phrase.js) ── */
+const EXP = '2026-12-22';
+/** De quoi lire des phrases : lire(texte, plus) et dire(texte), sa version courte. */
+function lecteur(matchs, notes) {
+  const { BK } = site(), now = Date.parse(EXP + 'T15:00:00Z'), H = 36e5, noms = [];
+  const prog = (matchs || []).map(([sport, comp, a, b, h, o]) => Object.assign({ sport, comp, a, b, start: now + h * H, day: new Date(now + h * H).toISOString().slice(0, 10), done: false }, o));
+  prog.forEach(m => ['A', 'B'].forEach(camp => noms.push({ nom: camp === 'A' ? m.a : m.b, sport: m.sport, genre: 'camp', rang: 0, match: m, camp })));
+  (notes || []).forEach(([nom, sport]) => noms.push({ nom, sport, genre: 'camp', rang: 1 }));
+  const o = { noms: BK.Noms.index(noms), matchs: prog, comps: BK.Phrase.competitions([]), livres: BK.U.BOOKS, tags: ['Underdog terre'], unite: 10, bankroll: 1000, auj: EXP, now, sport: null };
+  const lire = (t, plus) => BK.Phrase.lire(t, Object.assign({}, o, plus));
+  /** « sport | camp A – camp B | choix | cote || mise site… » */
+  const dire = (t, plus) => {
+    const d = lire(t, plus);
+    if (!d) return null;
+    const l = d.lignes.map(s => [s.sport, (s.nomA || '?') + ' – ' + (s.nomB || '?') + (s.match ? ' ✓' : ''), s.mk ? BK.Markets.describe(s.mk, s.nomA, s.nomB, s.sport).pick : s.titre ? 'vainqueur : ' + s.texte : '« ' + s.texte + ' »', s.odds || '-'].join(' | ') + (s.deduit ? ' ?' : ''));
+    return l.join(' + ').replace(/\u00a0/g, ' ') + ' || ' + [d.mise, d.livre, d.cote && 'cote ' + d.cote, d.freebet && 'freebet', d.live && 'live', d.boost && 'boost', d.jour, d.statut, d.cashout, d.confiance && 'confiance ' + d.confiance, d.proba && d.proba + ' %', d.source, d.tags.map(x => '#' + x).join(' ')].filter(Boolean).join(' ');
+  };
+  return { BK, lire, dire, prog };
+}
+/** Compare une liste [phrase, ce qui doit être lu]. */
+function lues(dire, l) {
+  const rates = l.map(([t, voulu, plus]) => [t, voulu, dire(t, plus)]).filter(([, v, eu]) => v !== eu);
+  assert.equal(rates.length, 0, rates.map(([t, v, eu]) => '\n« ' + t + ' »\n   attendu : ' + v + '\n   lu      : ' + eu).join(''));
+}
+
+essai('phrase : chaque marché du site, écrit comme il s\'affiche, est relu à l\'identique (13 sports, le match et ses joueurs)', () => {
+  const { BK, lire } = lecteur(), M = BK.Markets, SP = BK.Sports;
+  const camps = { Tennis: ['Jannik Sinner', 'Casper Ruud'], Football: ['Lyon', 'Lille', 'Ousmane Dembélé'], Basketball: ['Los Angeles Lakers', 'Boston Celtics', 'LeBron James'], Rugby: ['La Rochelle', 'Clermont', 'Antoine Dupont'], Hockey: ['Boston Bruins', 'Edmonton Oilers', 'Connor McDavid'],
+    Handball: ['Montpellier', 'Nantes'], Volleyball: ['Tours', 'Chaumont'], MMA: ['Ciryl Gane', 'Tom Aspinall'], Boxe: ['Oleksandr Usyk', 'Tyson Fury'], 'Football US': ['Kansas City Chiefs', 'Buffalo Bills', 'Patrick Mahomes'], Baseball: ['New York Yankees', 'Boston Red Sox', 'Aaron Judge'], eSport: ['Vitality', 'G2'], Snooker: ['Judd Trump', 'Mark Selby'] };
+  const total = { Basketball: 220.5, Rugby: 45.5, Handball: 58.5, 'Football US': 47.5, Hockey: 5.5, Baseball: 8.5, Snooker: 8.5, Volleyball: 3.5 }, ligne = { games_ou: 22.5, sets_ou: 2.5, games_hcp: 3.5, sets_hcp: 1.5, team_total: 1.5 };
+  let n = 0;
+  for (const sport of Object.keys(camps)) {
+    const I = SP.info(sport), [a, b, joueur] = camps[sport], cas = [];
+    I.markets.filter(t => t !== 'other' && !/^p_/.test(t)).forEach(type => {
+      const x = M.NEEDS[type] || [], line = ligne[type] || (type === 'total' ? total[sport] || 2.5 : 1.5), a2 = o => cas.push(Object.assign({ type }, o));
+      if (x.includes('iline')) ['A', 'B'].forEach(side => a2({ side, line: -1 }));
+      else if (x.includes('side') && x.includes('score')) { a2({ side: 'A', score: '2-0' }); a2({ side: 'B', score: '2-1' }); }
+      else if (x.includes('side') && x.includes('ou')) { a2({ side: 'A', ou: 'over', line }); a2({ side: 'B', ou: 'under', line }); }
+      else if (x.includes('side') && x.includes('line')) { a2({ side: 'A', line: -line }); a2({ side: 'B', line }); }
+      else if (x.includes('side') || x.includes('side3')) ['A', 'B'].concat(type === 'res' ? ['X'] : []).forEach(side => a2({ side }));
+      else if (x.includes('ou')) ['over', 'under'].forEach(ou => a2({ ou, line }));
+      else if (x.includes('yes')) [true, false].forEach(yes => a2({ yes }));
+      else if (x.includes('dc')) ['1X', '12', 'X2'].forEach(dc => a2({ dc }));
+      else if (x.includes('gscore')) a2({ score: '2-1' });
+      else if (x.includes('par')) ['even', 'odd'].forEach(par => a2({ par }));
+      else a2({});
+    });
+    if (joueur) I.joueurs.markets.filter(t => t !== 'p_other').forEach(type => (M.NEEDS[type].includes('ou') ? ['over', 'under'] : [null]).forEach(ou => cas.push(Object.assign({ type, player: joueur }, ou ? { ou, line: 1.5 } : {}))));
+    cas.forEach(mk => {
+      assert.ok(M.valid(mk), sport + ' ' + JSON.stringify(mk));
+      const d = M.describe(mk, a, b, sport), dit = mk.player ? d.pick : d.market + ' ' + d.pick;
+      [`${a} - ${b} ${dit} 10 € à 1,85 winamax`, `${a} contre ${b}, ${dit}, cote 1,85, 10€`].forEach(t => {
+        const r = lire(t, { sport }), s = r && r.lignes[0];
+        assert.ok(r && r.lignes.length === 1 && s.sport === sport && s.nomA === a && s.nomB === b && s.odds === 1.85 && r.mise === 10 && s.mk && Object.keys(mk).every(k => s.mk[k] === mk[k]),
+          '« ' + t + ' »\n    attendu ' + JSON.stringify(mk) + '\n    lu ' + JSON.stringify(r && r.lignes.map(y => [y.sport, y.nomA, y.nomB, y.mk, y.texte, y.odds])));
+        n++;
+      });
+    });
+  }
+  assert.ok(n > 300, n + ' phrases');
+});
+
+essai('phrase : écrite comme on parle, tous sports (surnoms, fautes, unités, nombres dictés, combinés, résultats)', () => {
+  const { dire } = lecteur();
+  lues(dire, [
+    ['Sinner bat Ruud, 20 € à 1,85 chez Winamax', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 1.85 || 20 Winamax'],
+    ['sinner vs ruud vainqueur ruud 1.85 20€ winamax', 'Tennis | Jannik Sinner – Casper Ruud | Casper Ruud | 1.85 || 20 Winamax'],
+    ['victoire de Djokovic contre Zverev cote 2,10 mise 15 euros unibet', 'Tennis | Novak Djokovic – Alexander Zverev | Novak Djokovic | 2.1 || 15 Unibet'],
+    ['PSG - OM plus de 2,5 buts, 2 unités, cote 1,75 Betclic', 'Football | Paris Saint-Germain – Marseille | Plus de 2,5 buts | 1.75 || 20 Betclic'],
+    ['Combiné Alcaraz et Sinner gagnent, 10 € à 2,10', 'Tennis | Carlos Alcaraz – ? | Carlos Alcaraz | - + Tennis | Jannik Sinner – ? | Jannik Sinner | - || 10 cote 2.1'],
+    ['mbappé buteur 10€ à 2,10 betclic', 'Football | ? – ? | Kylian Mbappé buteur | 2.1 || 10 Betclic'],
+    ['Wembanyama plus de 24,5 points, freebet 10 € à 1,90', 'Basketball | ? – ? | Victor Wembanyama : plus de 24,5 points | 1.9 || 10 freebet'],
+    ['Lakers -5,5 contre Celtics 1,91 20€ unibet', 'Basketball | Los Angeles Lakers – Boston Celtics | Los Angeles Lakers −5,5 | 1.91 || 20 Unibet'],
+    ['nul entre Lille et Lens 3,20 10€ winamax', 'Football | Lille – Lens | Match nul | 3.2 || 10 Winamax'],
+    ['Marseille ou nul contre PSG 2,05 10€', 'Football | Marseille – Paris Saint-Germain | Marseille ou nul | 2.05 || 10'],
+    ['Djoko gagne 3-1 contre Zverev, 10€ à 4,5', 'Tennis | Novak Djokovic – Alexander Zverev | Novak Djokovic 3-1 | 4.5 || 10'],
+    ['Gane bat Aspinall 3,10 10€', 'MMA | Ciryl Gane – Tom Aspinall | Ciryl Gane | 3.1 || 10'],
+    // Un nombre entier : la cote, quand la mise est dite. Pas le numéro d'un club, ni un nombre de points.
+    ['ruud bat sinner 10€ 4', 'Tennis | Casper Ruud – Jannik Sinner | Casper Ruud | 4 || 10'],
+    ['wembanyama plus de 25 points 10€ 2', 'Basketball | ? – ? | Victor Wembanyama : plus de 25 points | 2 || 10'],
+    ['om psg 2 10€', 'Football | Marseille – Paris Saint-Germain | Paris Saint-Germain | - || 10'],
+    // Dicté : pas de virgule, des nombres en toutes lettres ou en deux morceaux.
+    ['sinner bat ruud vingt euros à un quatre vingt cinq chez win à max', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 1.85 || 20 Winamax'],
+    ['zverev bat tsitsipas 2 10 dix euros', 'Tennis | Alexander Zverev – Stefanos Tsitsipas | Alexander Zverev | 2.1 || 10'],
+    // Le reste du pari : date, résultat, confiance, stratégie, source.
+    ['hier sinner bat ruud 20€ 1,5 gagné', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 1.5 || 20 2026-12-21 won'],
+    ['psg gagne samedi 10€ 1,3 confiance 4 #favori', 'Football | Paris Saint-Germain – ? | Paris Saint-Germain | 1.3 || 10 2026-12-26 confiance 4 #favori'],
+    ['sinner bat ruud le 24, 10€ 1,5 live', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 1.5 || 10 live 2026-12-24'],
+    ['om bat psg 10 € à 4,5 cash out 22 €', 'Football | Marseille – Paris Saint-Germain | Marseille | 4.5 || 10 cashout 22'],
+    // « X bat Y » : deux adversaires, même si un rugbyman s'appelle Dupont.
+    ['dupont bat durand 10€ 1,5', ' | Dupont – Durand | Dupont | 1.5 || 10'],
+    ['alcaraz remporte wimbledon 10€ 3,5', 'Tennis | Carlos Alcaraz – ? | vainqueur : Carlos Alcaraz | 3.5 || 10'],
+    // Deux paris sous une seule cote : gardés en toutes lettres, le site ne devine pas.
+    ['Lyon - Monaco les deux équipes marquent et plus de 2,5 buts 2,05 10€', 'Football | Lyon – Monaco | « Les deux équipes marquent et plus de 2,5 buts » | 2.05 || 10'],
+    // Ce n'est pas un pari.
+    ['bonjour comment ça va', null], ['mes paris du soir', null], ['', null], ['paris combinés de la semaine', null],
+    ['paris bat lyon 1,5 10€', 'Football | Paris Saint-Germain – Lyon | Paris Saint-Germain | 1.5 || 10']
+  ]);
+});
+
+essai('phrase : ce qui n\'est pas dit se demande, rien ne s\'invente ; les réponses de l\'écran complètent la phrase', () => {
+  const { lire, dire } = lecteur(), manque = t => brut(lire(t).manque);
+  assert.deepEqual(manque('sinner bat ruud'), ['cote', 'mise', 'livre']);
+  assert.deepEqual(manque('sinner - ruud 1,85 20€ winamax'), ['choix'], 'deux camps, aucun choix : on demande');
+  assert.deepEqual(manque('psg gagne 20€ 1,5 winamax'), ['adversaire']);
+  assert.deepEqual(manque('mbappé 20€ 1,5 winamax'), ['pari']);
+  assert.deepEqual(manque('20€ à 1,85 chez winamax'), ['match']);
+  assert.equal(lire('sinner - ruud 1,85 20€').lignes[0].deduit, true);
+  // Le site répond à la place de la phrase : le camp, l'adversaire, le joueur, le sport.
+  const avec = (t, x) => dire(t, { impose: [x] });
+  assert.equal(avec('sinner - ruud 1,85 20€', { choix: 'B' }), 'Tennis | Jannik Sinner – Casper Ruud | Casper Ruud | 1.85 || 20');
+  assert.equal(avec('om - psg 3,2 20€', { choix: 'X' }), 'Football | Marseille – Paris Saint-Germain | Match nul | 3.2 || 20');
+  assert.equal(avec('psg gagne 20€ 1,5', { ajout: 'contre lyon' }), 'Football | Paris Saint-Germain – Lyon | Paris Saint-Germain | 1.5 || 20');
+  assert.equal(avec('victoire contre ruud 20€ 1,5', { avant: 'sinner' }), 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 1.5 || 20');
+  assert.equal(avec('mbappé 20€ 2,5', { ajout: 'buteur' }), 'Football | ? – ? | Kylian Mbappé buteur | 2.5 || 20');
+  assert.deepEqual(brut(lire('toulouse gagne 20€ 1,5').lignes[0].sports.slice(0, 2)), ['Football', 'Rugby'], 'foot ou rugby : on propose');
+  assert.equal(avec('toulouse gagne 20€ 1,5', { sport: 'Rugby' }), 'Rugby | Toulouse – ? | Toulouse | 1.5 || 20');
+  // Sans unité réglée, « 2 u » n'est pas converti.
+  assert.deepEqual([lire('sinner bat ruud 2u 1,5', { unite: 0 }).mise, lire('sinner bat ruud 2u 1,5', { unite: 0 }).unites], [null, 2]);
+});
+
+essai('phrase : le match du programme est retrouvé, même mal entendu ou à l\'envers ; pas un autre jour, pas un match fini', () => {
+  const { dire, lire } = lecteur([['Tennis', 'Paris Indoor', 'Lucas Martin', 'Paolo Rossi', 2, { mu: 1 }], ['Football', 'Ligue 1', 'Paris Saint Germain', 'Marseille', 26], ['Football', 'Ligue 1', 'Lens', 'Nantes', -30, { done: true }], ['Rugby', 'Top 14', 'Toulouse', 'La Rochelle', 3]]);
+  lues(dire, [
+    ['martin bat rossi 20€ 1,85', 'Tennis | Lucas Martin – Paolo Rossi ✓ | Lucas Martin | 1.85 || 20'],
+    ['rossi bat martin 20€ 1,85', 'Tennis | Lucas Martin – Paolo Rossi ✓ | Paolo Rossi | 1.85 || 20'],
+    ['rossi - martin plus de 22,5 jeux 20€ 1,85', 'Tennis | Lucas Martin – Paolo Rossi ✓ | Plus de 22,5 jeux | 1.85 || 20'],
+    ['martin bat rosier 20€ 1,85', 'Tennis | Lucas Martin – Paolo Rossi ✓ | Lucas Martin | 1.85 || 20'],
+    ['psg gagne 20€ 1,5', 'Football | Paris Saint Germain – Marseille ✓ | Paris Saint Germain | 1.5 || 20'],
+    ['toulouse gagne 20€ 1,5', 'Rugby | Toulouse – La Rochelle ✓ | Toulouse | 1.5 || 20'],
+    ['hier psg bat om 20€ 1,5', 'Football | Paris Saint-Germain – Marseille | Paris Saint-Germain | 1.5 || 20 2026-12-21'],
+    ['lens bat nantes 20€ 1,5', 'Football | Lens – Nantes | Lens | 1.5 || 20'],
+    ['lens bat nantes 20€ 1,5 gagné', 'Football | Lens – Nantes ✓ | Lens | 1.5 || 20 won']
+  ]);
+  // Le nom corrigé se dit ; l'ordre de la phrase n'est pas celui du programme.
+  assert.deepEqual(brut(lire('martin bat rosier 20€ 1,85').lignes[0].corrige), [{ dit: 'rosier', nom: 'Paolo Rossi' }]);
+  const s = lire('rossi - martin 20€ 1,85').lignes[0];
+  assert.deepEqual([s.envers, s.deduit, s.nomA], [true, true, 'Lucas Martin']);
+});
+
+essai('noms : une faute de frappe se corrige, un autre nom ne se remplace pas sans le dire ; l\'orthographe de l\'abonné d\'abord', () => {
+  const { BK, lire, dire } = lecteur([], [['PSG', 'Football']]);
+  const N = BK.Noms;
+  assert.ok(['roud', 'rud', 'ruud', 'casper'].every(x => N.pareil(x, 'Casper Ruud')));
+  assert.ok(N.pareil('sinenr', 'Jannik Sinner') && N.pareil('djok', 'Novak Djokovic') && N.pareil('bayer munich', 'Bayern Munich'));
+  assert.ok(!N.pareil('muller', 'Alex Miller') && !N.pareil('rosier', 'Paolo Rossi') && N.plausible('rosier', 'Paolo Rossi') && !N.plausible('ruud', 'Paolo Rossi'));
+  assert.equal(N.ecart('sinenr', 'sinner', 2), 1, 'deux lettres échangées : une faute');
+  const s = lire('tsitsipas bat alcarez 20€ 1,85').lignes[0];
+  assert.deepEqual([s.nomB, s.incertain], ['Carlos Alcaraz', false]);
+  const t = lire('titipas bat alcaraz 20€ 1,85').lignes[0];
+  assert.deepEqual([t.nomA, t.incertain, brut(t.corrige)], ['Stefanos Tsitsipas', true, [{ dit: 'titipas', nom: 'Stefanos Tsitsipas' }]]);
+  assert.match(dire('om bat psg 20€ 1,85'), /Marseille – PSG/, 'écrit comme l\'abonné l\'a déjà noté');
+});
+
+essai('un seul nom suffit pour noter un pari (« Sinner gagne », « Mbappé buteur ») : libellé, statistiques et règlement d\'un geste', async () => {
+  const { BK } = site(), S = BK.Store, ajoute = (sel, o) => S.addBet(Object.assign({ stake: 10, bookmaker: 'Winamax', selections: [Object.assign({ odds: 2 }, sel)] }, o));
+  await S.boot(null);
+  const a = ajoute({ sport: 'Tennis', event: 'Jannik Sinner', mk: { type: 'winner', side: 'A' } }), b = ajoute({ sport: 'Football', event: '', mk: { type: 'p_goal', player: 'Kylian Mbappé' } }), c = ajoute({ sport: 'Football', event: 'Lyon', mk: { type: 'dc', dc: '1X' } });
+  assert.deepEqual([a, b, c].map(x => [x.selections[0].market, x.selections[0].pick.replace(/\u00a0/g, ' ')]), [['Vainqueur du match', 'Jannik Sinner'], ['Buteur', 'Kylian Mbappé buteur'], ['Double chance', 'Lyon ou nul']]);
+  // Un pari qui parle de l'adversaire a besoin de son nom.
+  assert.deepEqual(['winner', 'res', 'p_goal'].map(type => BK.Markets.seul({ type, side: 'A', player: 'Kylian Mbappé' }, 'Football')), [true, true, true]);
+  assert.equal(BK.Markets.seul({ type: 'winner', side: 'B' }, 'Tennis'), false);
+  assert.equal(BK.Markets.seul({ type: 'winner', side: 'A' }, 'F1'), false, '« Grand Prix de Monaco » n\'est pas un camp');
+  S.updateBet(a.id, { status: 'won' });
+  assert.equal(S.state.bets.find(x => x.id === a.id).status, 'won');
+  assert.equal(BK.Stats.campJoue(S.state.bets.find(x => x.id === a.id).selections[0]), 'Jannik Sinner');
+});
+
+essai('analyse : les écritures d\'un même nom ne font qu\'une ligne (« PSG », « Paris SG » ; « Sinner », « J. Sinner »), jamais deux équipes confondues', async () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats;
+  await S.boot(null);
+  const pose = (sport, noms, mk) => noms.forEach(n => S.addBet({ stake: 10, status: 'won', betDate: '2026-12-01', selections: [{ sport, event: n + ' - Autre', mk: mk || { type: 'winner', side: 'A' }, odds: 2 }] }));
+  pose('Football', ['PSG', 'PSG', 'Paris SG', 'Paris Saint-Germain', 'Manchester United', 'Manchester City', 'Manchester', 'France', 'France Espoirs'], { type: 'res', side: 'A' });
+  pose('Tennis', ['Jannik Sinner', 'Jannik Sinner', 'Sinner', 'J. Sinner', 'Cerundolo', 'F. Cerundolo', 'J. Cerundolo', 'Herbert / Mahut', 'Herbert']);
+  const lignes = sport => brut(ST.favAxe(S.state, sport, 'who', 'n').rows.map(r => r.key + ' ' + r.n)).sort();
+  assert.deepEqual(lignes('Football'), ['France 1', 'France Espoirs 1', 'Manchester 1', 'Manchester City 1', 'Manchester United 1', 'PSG 4']);
+  assert.deepEqual(lignes('Tennis'), ['Cerundolo 1', 'F. Cerundolo 1', 'Herbert / Mahut 1', 'Herbert 1', 'J. Cerundolo 1', 'Jannik Sinner 4']);
+  // « Voir dans l'historique » : exactement les paris de la ligne.
+  const psg = ST.favAxe(S.state, 'Football', 'who', 'n').rows.find(r => r.key === 'PSG');
+  assert.equal(S.state.bets.filter(ST.favFiltre(S.state, 'Football', 'who', psg.k)).length, 4);
+  assert.deepEqual(brut(ST.parNom(S.state.bets).filter(g => g.l.length > 1).map(g => [g.nom, g.sport, g.l.length])).sort(), [['Jannik Sinner', 'Tennis', 4], ['PSG', 'Football', 4]]);
 });
 
 (async () => {

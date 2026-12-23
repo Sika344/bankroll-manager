@@ -499,6 +499,29 @@
     if (court.u.length === 1 && long.u.length >= 2 && court.t.some(function (x) { return VIDES[x] && long.t.indexOf(x) === -1; })) return false;
     return court.u.every(function (x) { return long.u.some(function (y) { return memeMot(x, y); }) || initiales(x, long.u); });
   }
+  // « France Espoirs » n'est pas la France, « Barcelone B » n'est pas Barcelone.
+  var A_PART = /\b(?:u ?\d\d|espoirs?|femmes?|feminines?|feminins?|women|ladies|dames|jeunes|reserve|b|ii)\b/;
+  /**
+   * Les écritures d'une même équipe réunies : {nom normalisé: {k, nom}}. « PSG »,
+   * « Paris SG » et « Paris Saint-Germain » ne font qu'une ; « Manchester », qui
+   * peut en être deux, reste à part. nom = l'écriture la plus fréquente.
+   */
+  function nomsEquipes(noms) {
+    var m = {}, chefs = [], out = {};
+    noms.forEach(function (nom) {
+      var n = U.normName(nom); if (!n) return;
+      var x = m[n] || (m[n] = { n: n, vus: {}, p: mots(nom).u.join('').length });
+      x.vus[nom] = (x.vus[nom] || 0) + 1;
+    });
+    Object.keys(m).map(function (n) { return m[n]; }).sort(function (a, b) { return b.p - a.p || (a.n < b.n ? -1 : 1); }).forEach(function (x) {
+      var l = chefs.filter(function (c) { return (A_PART.exec(x.n) || [''])[0] === (A_PART.exec(c.n) || [''])[0] && memeCamp(x.n, c.n); });
+      if (l.length !== 1) { chefs.push(x); x.c = x; return; }
+      x.c = l[0];
+      Object.keys(x.vus).forEach(function (v) { l[0].vus[v] = (l[0].vus[v] || 0) + x.vus[v]; });
+    });
+    Object.keys(m).forEach(function (n) { var c = m[n].c; out[n] = { k: c.n, nom: Object.keys(c.vus).sort(function (a, b) { return c.vus[b] - c.vus[a]; })[0] }; });
+    return out;
+  }
   /**
    * Le match du programme d'une affiche lue sur un ticket (« PSG - OM »).
    * o : {sport, day (jour lu sur le ticket), fini (ticket déjà réglé), now}.
@@ -655,6 +678,6 @@
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,
     autoLine: autoLine, chips: chips, legHTML: legHTML, rowHTML: rowHTML, groupsHTML: groupsHTML, cherche: cherche,
     picker: picker, douteux: douteux, refresh: refresh, attend: attend, attente: attente,
-    matchText: matchText, memeCamp: memeCamp, surnom: surnom
+    matchText: matchText, memeCamp: memeCamp, surnom: surnom, nomsEquipes: nomsEquipes
   };
 })(window.BK = window.BK || {});

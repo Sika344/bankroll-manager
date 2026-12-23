@@ -1,0 +1,662 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Bankroll Manager — saisie express (BK.Express)
+
+   En haut de « Ajouter » : une phrase, écrite ou dictée, devient un ticket
+   pendant qu'on l'écrit.
+
+     « Sinner bat Ruud, 20 € à 1,85 »       → un pari
+     une liste collée, un pari par ligne    → autant de tickets
+
+   js/phrase.js lit la phrase, js/noms.js reconnaît les noms ; le match du
+   programme est relié quand le compte y a droit. Rien ne s'enregistre sans un
+   geste : le ticket montre ce qui est compris et ne demande que ce qui manque.
+   L'enregistrement passe par le formulaire commun (BK.Form, monté hors de la
+   page) : mêmes contrôles, mêmes alertes ; « Modifier » l'affiche.
+
+   Dictée : celle du navigateur ou du téléphone (Google, Apple…). Le site n'en
+   reçoit que le texte. Sans elle, pas de bouton micro : celui du clavier suffit.
+   ══════════════════════════════════════════════════════════════════════════ */
+(function (BK) {
+  'use strict';
+  var U = BK.U, esc = U.esc, P = BK.Phrase, M = BK.Markets, SP = BK.Sports, S = BK.Store;
+  var LIGNES_MAX = 40, GARDE = 'bk_phrase';
+  /** t : le texte ; l : un ticket par pari {brut, t, lu, rep, f…} ; forme : celui ouvert dans le
+   *  formulaire ; faits : enregistrés à l'instant ; aide : exemples montrés ; rec : dictée en cours. */
+  var E = { t: '', l: [], forme: null, faits: [], aide: false, rec: null, msg: '', livre: '', root: null };
+  function ico(n) { return BK.UI.ico(n); }
+  function cur() { return S.state.settings.currency; }
+  function fr(v) { return v == null ? '' : String(v).replace('.', ','); }
+  /** « 2,10 », comme sur un ticket ; une cote à trois décimales reste entière. */
+  function cote2(v) { return v == null ? '' : fr(+(+v).toFixed(2) === +v ? (+v).toFixed(2) : v); }
+  function enPause() { return !!(S.pause && S.pause()); }
+
+  /* ── Ce que la phrase peut citer ──────────────────────────────────────── */
+  var cache = null;
+  S.on(function (raison) { if (raison !== 'sync') cache = null; });
+
+  /** Les matchs des programmes ouverts à ce compte ; aucun pendant une pause. */
+  function matchs() {
+    var out = [], hier = Date.now() - 24 * 3600e3;
+    if (enPause()) return out;
+    if (BK.Caps && BK.Caps.mu) {
+      BK.MU.state.cards.forEach(function (c) { out.push({ sport: 'Tennis', comp: c.tournament, a: c.pa, b: c.pb, start: c.start, day: c.day, done: !!c.start && c.start < hier, mu: c }); });
+    }
+    if (BK.Prog && BK.Prog.ok() && !BK.Prog.state.absent) {
+      BK.Prog.visibles().forEach(function (e) { out.push({ sport: e.sport, comp: e.comp, a: e.a, b: e.b, start: e.start, day: e.day, done: !!e.done, ev: e }); });
+    }
+    return out;
+  }
+  /** Noms, matchs, compétitions, sites… : relus seulement quand les paris ou les programmes ont changé. */
+  function contexte() {
+    var C = BK.Caps || {}, cle = [S.mode, C.mu, C.acces, enPause(), BK.MU.state.at, BK.MU.state.cards.length, BK.Prog && BK.Prog.state.at, BK.Prog && BK.Prog.state.events.length].join('|');
+    if (!cache || cache.cle !== cle) {
+      var ms = matchs(), noms = [], vus = Object.create(null), comps = [];
+      ms.forEach(function (m) { ['A', 'B'].forEach(function (c) { noms.push({ nom: c === 'A' ? m.a : m.b, sport: m.sport, genre: 'camp', rang: 0, match: m, camp: c }); }); });
+      function note(nom, sport, genre) {
+        var k = genre + '|' + sport + '|' + U.normName(nom);
+        if (!nom || vus[k]) return;
+        vus[k] = 1;
+        if (genre === 'comp') comps.push({ nom: nom, sport: sport }); else noms.push({ nom: nom, sport: sport, genre: genre, rang: 1 });
+      }
+      S.state.bets.slice().reverse().forEach(function (b) {
+        (b.selections || []).forEach(function (s) {
+          var sp = SP.ofSel(s, b), c = BK.Settle.campsOf(s) || (s.event && s.mk && !M.surJoueur(s.mk) && M.seul(s.mk, sp) ? [s.event] : []);
+          c.forEach(function (n) { note(n, sp, 'camp'); });
+          if (s.mk && s.mk.player) note(s.mk.player, sp, 'joueur');
+          note(s.comp, sp, 'comp');
+        });
+      });
+      var vue = S.vue(S.bkParDefaut());
+      cache = { cle: cle, lus: Object.create(null), o: {
+        matchs: ms, noms: BK.Noms.index(noms), comps: P.competitions(comps), livres: U.books(S.state.settings),
+        tags: BK.Regles.tags().map(function (t) { return t.nom; }), unite: BK.Stats.unite(vue), bankroll: BK.Stats.currentBankroll(vue)
+      } };
+    }
+    cache.o.now = Date.now(); cache.o.auj = U.today(); cache.o.sport = BK.Form.lastSport(); cache.o.impose = null;
+    return cache.o;
+  }
+  /** La phrase seule, sans les réponses de l'écran. Gardée : une liste collée est relue à chaque touche. */
+  function lireNu(t) {
+    var o = contexte();
+    if (!(t in cache.lus)) cache.lus[t] = P.lire(t, o);
+    return cache.lus[t];
+  }
+
+  /* ── Le texte → un ticket par pari ────────────────────────────────────── */
+  /** Un nom ou un marché, et de l'argent ou une cote : un pari à lui seul. */
+  function plein(d) { return !!d && d.lignes.some(function (s) { return !s.rien; }) && (mis(d) || !!d.cote || d.lignes.some(function (s) { return s.odds; })); }
+  function mis(d) { return !!d && (d.mise != null || d.unites != null || d.part != null); }
+  function grouper(t) {
+    var l = t.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, LIGNES_MAX);
+    if (l.length > 1) {
+      var lus = l.map(lireNu), mises = lus.filter(mis).length;
+      // Un ticket recopié (le match, le pari, la cote et la mise à la ligne), ou un combiné, un match par ligne : un seul pari.
+      if ((!plein(lus[0]) && lus.filter(plein).length < 2) || (/\bcombi|\bmultiple\b/i.test(t) && mises < 2)) return [{ brut: l.join('\n'), t: l.join(', ') }];
+    }
+    return l.map(function (x) { return { brut: x, t: x }; });
+  }
+  /** Texte changé : les lignes intactes gardent leur ticket, celle qu'on écrit garde sa place. */
+  function decouper() {
+    var restes = E.l.slice(), l = grouper(E.t).map(function (g) {
+      for (var k = 0; k < restes.length; k++) if (restes[k].t === g.t) return restes.splice(k, 1)[0];
+      return { brut: g.brut, t: g.t, neuf: true };
+    });
+    E.l = l.map(function (x) {
+      if (!x.neuf) return x;
+      var a = restes.shift() || { rep: reponses() };
+      a.brut = x.brut; a.t = x.t; a.cle = null;
+      return a;
+    });
+  }
+  /** Ce que l'écran a demandé en plus de la phrase. lignes : par bout de phrase. */
+  function reponses(garde) { return { cote: null, mise: null, livre: garde ? garde.livre : null, bk: garde ? garde.bk : null, lignes: {} }; }
+
+  /* ── Un ticket : ce qui est lu, ce qui manque, le brouillon du formulaire ─ */
+  function calculer(x) {
+    var nu = lireNu(x.t), cle = JSON.stringify([x.t, x.rep, cache.cle, S.state.bets.length, S.bkParDefaut(), E.livre]);
+    if (x.cle === cle && x.gen === cache) return;
+    x.gen = cache;
+    x.lu = nu;
+    if (!nu) { x.rep = reponses(x.rep); x.cle = cle; x.f = x.d = null; return; }
+    // Un autre match : les réponses données pour le précédent ne valent plus. Une valeur redite dans la phrase l'emporte.
+    var qui = nu.lignes.map(function (s) { return [s.nomA, s.nomB, s.seul, s.mk && s.mk.player].join('|'); }).join('/'), dit = [nu.mise, nu.unites, nu.part].join('|'), c = coteDite(nu);
+    if (x.qui != null && x.qui !== qui) x.rep = reponses(x.rep);
+    if (x.dit != null && x.dit !== dit && mis(nu)) x.rep.mise = null;
+    if (x.cote != null && x.cote !== c && c) x.rep.cote = null;
+    if (nu.livre && nu.livre !== x.livre) x.rep.livre = null;
+    x.qui = qui; x.dit = dit; x.cote = c; x.livre = nu.livre;
+    if (Object.keys(x.rep.lignes).length) x.lu = P.lire(x.t, Object.assign({}, contexte(), { impose: x.rep.lignes })) || nu;
+    preparer(x);
+    x.cle = JSON.stringify([x.t, x.rep, cache.cle, S.state.bets.length, S.bkParDefaut(), E.livre]);
+  }
+  function coteDite(d) { return d.lignes.length > 1 ? d.cote || 0 : d.lignes[0].odds || 0; }
+  /** Le brouillon et son formulaire, hors de la page : il contrôle, conseille et enregistre. */
+  function preparer(x) {
+    x.d = brouillon(x);
+    x.hote = document.createElement('div');
+    x.f = BK.Form.mount(x.hote, x.d, {
+      full: true, saveLabel: 'Enregistrer le pari', linkPicker: BK.Add.lien(), progPicker: BK.Add.choix(), toast: BK.UI.toast,
+      onSave: function (raw) { return sauver(x, raw); }
+    });
+    x.deja = deja(x);
+    x.trous = trous(x);
+  }
+
+  /** Une ligne lue → une ligne du formulaire. */
+  function selection(s) {
+    var m = s.match, now = Date.now(), mk = s.mk || { type: 'other' }, libre = s.mk ? '' : s.texte || '', sel;
+    if (m && m.mu) {
+      sel = { mu: BK.MU.snapshot(m.mu), mk: mk, market: libre, result: 'pending' };
+      sel.odds = mk.type === 'winner' && m.start > now && m.mu.odds ? m.mu.odds[mk.side === 'B' ? 1 : 0] || null : null;
+    } else if (m) {
+      sel = BK.Prog.legFromEvent(m.ev, mk, now);
+      if (!s.mk) sel.market = libre;
+    } else if (s.titre) {
+      sel = { sport: s.sport, comp: s.comp, event: s.comp, market: 'Vainqueur', pick: s.nomA, mk: mk };
+    } else {
+      sel = { sport: s.sport, comp: s.comp || '', event: s.nomA && s.nomB ? s.nomA + ' - ' + s.nomB : s.nomA || '', market: '', pick: libre, mk: mk };
+    }
+    return sel;
+  }
+  function brouillon(x) {
+    var d = x.lu, r = x.rep, seule = d.lignes.length === 1, auj = U.today(), jour = d.jour;
+    x.auto = false;
+    var sels = d.lignes.map(function (s) {
+      var sel = selection(s), prog = U.num(sel.odds);
+      sel.odds = seule && r.cote != null ? U.num(r.cote) : s.odds || null;
+      // Aucune cote dite : celle du programme, à vérifier. Pas à côté d'une cote totale : ce serait une moyenne, pas celle du ticket.
+      if (sel.odds == null && prog > 1 && !d.cote && (seule ? r.cote == null : true)) { sel.odds = prog; x.auto = true; }
+      if (!jour && s.match) jour = s.match.day;
+      return sel;
+    });
+    return {
+      selections: sels, bookmaker: r.livre != null ? r.livre : d.livre || S.state.settings.defaultBook || E.livre || '',
+      stake: r.mise != null ? U.num(r.mise) : d.mise, totalOdds: seule ? null : r.cote != null ? U.num(r.cote) : d.cote,
+      isLive: d.live || d.lignes.some(function (s) { return s.match && !d.statut && s.match.start && s.match.start <= Date.now(); }), isFreebet: d.freebet, isBoost: d.boost || !!d.base, baseOdds: d.base,
+      status: d.statut || 'pending', cashoutAmount: d.cashout, cashback: d.cashback,
+      betDate: jour && jour < auj ? jour : auj, eventDate: jour || '',
+      tipster: d.source || 'Perso', confidence: d.confiance, estimatedProb: d.proba, tags: d.tags, bk: r.bk != null ? r.bk : undefined, source: 'manual'
+    };
+  }
+  /** La cote du pari : tapée, dite, du programme, ou le produit des lignes d'un combiné. */
+  function coteDe(d) {
+    var t = U.num(d.totalOdds), o = d.selections.map(function (s) { return U.num(s.odds); });
+    return t > 1 ? t : o.every(function (v) { return v > 1; }) ? +o.reduce(function (a, v) { return a * v; }, 1).toFixed(2) : null;
+  }
+  /** Le camp joué n'a pas de nom (« victoire contre Ruud ») : le pari ne se dit pas sans lui. */
+  function sansNom(s) { return !s.match && !s.titre && !!s.mk && !s.nomB && !M.seul(s.mk, s.sport); }
+  /** Ce qui manque pour enregistrer : [{k, i}]. */
+  function trous(x) {
+    var out = [];
+    x.lu.lignes.forEach(function (s, i) {
+      if (!s.rien && !s.sport) out.push({ k: 'sport', i: i });
+      if (s.seul && s.rien) out.push({ k: 'pari', i: i });
+      else if (!s.match && !s.nomA && !s.joueur) out.push({ k: 'match', i: i });
+      else if (!s.mk && !s.texte) out.push({ k: 'pari', i: i });
+      else if (sansNom(s)) out.push({ k: 'qui', i: i });
+      else if (s.deduit) out.push({ k: 'camp', i: i });
+    });
+    if (!(coteDe(x.d) > 1) && x.d.status !== 'void') out.push({ k: 'cote' });
+    if (!(x.d.stake > 0)) out.push({ k: 'mise' });
+    return out;
+  }
+  function deja(x) {
+    var d = x.d, l = x.lu.lignes;
+    if (!(d.stake > 0)) return null;
+    return BK.Add.dejaLa({ stake: d.stake, totalOdds: coteDe(d), eventDate: d.eventDate, selections: l.map(function (s) { return { event: s.nomA && s.nomB ? s.nomA + ' - ' + s.nomB : s.nomA, mk: s.mk, odds: s.odds }; }) });
+  }
+
+  /* ── Affichage ────────────────────────────────────────────────────────── */
+  function quand(m) {
+    var j = m.day ? U.dayDiff(U.today(), m.day) : null, h = m.mu ? m.mu.time || '' : '';
+    if (!h && m.start) try { h = new Date(m.start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }); } catch (_) { h = ''; }
+    return [j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j === -1 ? 'hier' : m.day ? U.fdate(m.day) : '', h].filter(Boolean).join(' ');
+  }
+  function puce(act, v, i, nom, on) { return '<button type="button" class="chip-b" data-xp="' + act + '" data-v="' + esc(v) + '" data-i="' + i + '" aria-pressed="' + !!on + '">' + esc(nom) + '</button>'; }
+  function question(titre, corps, vide) { return '<div class="xp-q' + (vide ? ' vide' : '') + '"><span>' + titre + '</span><div class="xp-qc">' + corps + '</div></div>'; }
+  function saisie(k, i, ex, dit) { return '<input class="xp-i" data-xp-f="' + k + '" data-i="' + i + '" value="' + esc(dit || '') + '" placeholder="' + esc(ex) + '" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">'; }
+
+  /** Une ligne du ticket : le pari d'abord, comme dans l'historique ; puis le match, et ce qu'il faut encore dire. */
+  function ligneHTML(x, s, i) {
+    var I = SP.info(s.sport || 'Autre'), m = s.match, r = x.rep.lignes[s.bout] || {}, h = '', multi = x.lu.lignes.length > 1;
+    var match = s.nomA && s.nomB ? s.nomA + ' – ' + s.nomB : s.titre ? '' : s.nomA, txt = s.mk && !s.rien ? M.describe(s.mk, s.nomA || '?', s.nomB || 'l\'adversaire', s.sport) : { market: s.titre ? 'Vainqueur' : '', pick: s.texte || '' };
+    var ouvert = s.deduit || sansNom(s), titre = s.rien ? s.seul || 'Quel match ?' : ouvert ? match : txt.pick || match || 'Ton pari';
+    var sous = [ouvert || titre === match || (M.surJoueur(s.mk) && !match) ? '' : match, txt.market && !M.surJoueur(s.mk) && !s.rien ? txt.market : '', s.comp || '', m ? quand(m) : ''].filter(Boolean);
+    h += '<div class="xp-l"><span class="flag" aria-hidden="true">' + (s.rien && !s.seul ? '❔' : m && m.mu && window.tFlag ? window.tFlag(m.mu.tournament, m.mu.country) : SP.icon(s.sport || 'Autre')) + '</span>' +
+      '<div class="xp-m"><b>' + esc(titre) + '</b>' + (s.incertain && !ouvert ? ' <span class="badge b-amber">à vérifier</span>' : '') +
+      (sous.length ? '<small>' + esc(sous.join(' · ')) + '</small>' : '') +
+      (m ? '<small class="xp-r">' + ico('check') + (m.mu ? 'Relié au programme MatchUp' : 'Relié au programme') + '</small>' : '') +
+      (s.corrige && s.corrige.length ? '<small class="xp-x">' + s.corrige.map(function (c) { return 'Compris « ' + esc(c.nom) + ' » pour « ' + esc(c.dit) + ' »'; }).join('<br>') + '</small>' : '') +
+      (s.reste && s.reste.length ? '<small class="xp-x">Pas compris : « ' + esc(s.reste.join(' », « ')) + ' »</small>' : '') + '</div>' +
+      (multi && x.d.selections[i] && x.d.selections[i].odds ? '<span class="mono xp-o">' + U.odds(x.d.selections[i].odds) + '</span>' : '') + '</div>';
+    // Foot ou rugby ? (« Toulouse »)
+    if (s.sports.length > 1 || r.parmi) {
+      h += question('Quel sport ?', (s.sports.length > 1 ? s.sports : r.parmi).map(function (n) { return puce('sport', n, s.bout, n, n === s.sport); }).join(''));
+    } else if (!s.rien && (!s.sur || r.sport)) {
+      // Deux noms inconnus : rien ne dit le sport. Le dernier saisi est proposé, on peut en changer.
+      h += question('Quel sport ?', '<select class="xp-i" data-xp-f="sport" data-i="' + s.bout + '">' + (s.sport ? '' : '<option value="">Choisir…</option>') + BK.Form.sportOptions(s.sport || 'Autre').replace(s.sport ? '' : ' selected', '') + '</select>', !s.sport);
+    }
+    if (s.rien) return h + (s.seul ? question('Quel pari sur ' + esc(s.seul) + ' ?', saisie('ajout', s.bout, 'buteur, plus de 24,5 points…', r.dit), true) : question('Quel match ?', saisie('avant', s.bout, I.exA + ' - ' + I.exB, r.dit), true));
+    if (!s.mk && !s.texte) h += question('Quel pari ?', saisie('ajout', s.bout, 'plus de 2,5 buts…', r.dit), true);
+    // Le camp : demandé s'il n'est pas sûr ; après la réponse, on peut encore en changer.
+    if (s.deduit || r.choix) {
+      var gagne = s.mk && ['winner', 'res', 'dnb'].indexOf(s.mk.type) !== -1, dit = s.deduit ? null : r.choix, inv = s.envers;
+      h += question(gagne ? 'Qui gagne ?' : 'Pour qui ?', ['A', 'B'].map(function (c) {
+        var camp = inv ? (c === 'A' ? 'B' : 'A') : c, nom = c === 'A' ? s.nomA : s.nomB;
+        return nom ? puce('choix', camp, s.bout, nom, dit === camp) : '';
+      }).join('') + (gagne && I.draw && s.mk.type === 'res' ? puce('choix', 'X', s.bout, 'Match nul', dit === 'X') : ''), s.deduit);
+    }
+    if (sansNom(s)) return h + question('Qui joues-tu contre ' + esc(s.nomA) + ' ?', saisie('avant', s.bout, I.exA, r.dit), true);
+    // L'adversaire, le match d'un pari sur un joueur : facultatifs. Un lien, puis un champ.
+    var k = r.k === 'match' || r.k === 'contre' ? r.k : !m && !s.titre && (s.joueur ? !match : s.nomA && !s.nomB) ? (s.joueur ? 'match' : 'contre') : '';
+    if (k && (r.k || r.ouvre)) h += question(k === 'match' ? 'Quel match ?' : 'Contre qui ?', saisie(k, s.bout, k === 'match' ? I.exA + ' - ' + I.exB : U.normName(s.nomA).indexOf(U.normName(I.exB)) !== -1 ? I.exA : I.exB, r.dit));
+    else if (k) h += '<button type="button" class="lnk xp-plus" data-xp="preciser" data-i="' + s.bout + '" data-v="' + k + '">' + ico('plus') + (k === 'match' ? 'Quel match ?' : 'Contre qui ?') + '</button>';
+    return h;
+  }
+  /** Ce que la phrase dit d'autre : freebet, live, date, résultat, stratégie… */
+  function etiquettes(x) {
+    var d = x.lu, l = [], ST = U.STATUS;
+    if (d.statut) l.push(BK.UI.badge(d.statut) + (d.cashout ? ' <span class="badge b-gray">' + esc(U.money(d.cashout, cur())) + '</span>' : ''));
+    function b(t) { l.push('<span class="badge b-gray">' + t + '</span>'); }
+    if (d.freebet) b(ico('gift') + 'Freebet');
+    if (x.d.isLive) b('Live');
+    if (x.d.isBoost) b('Cote boostée' + (d.base ? ' (avant : ' + U.odds(d.base) + ')' : ''));
+    if (d.jour && !d.lignes.some(function (s) { return s.match; })) b(ico('calendar') + esc(quand({ day: d.jour })));
+    if (d.cashback) b('Cashback ' + esc(U.money(d.cashback, cur())));
+    if (d.confiance) b('Confiance ' + '★'.repeat(d.confiance));
+    if (d.proba) b('Ta proba : ' + U.fr(d.proba, 0) + ' %');
+    if (d.source) b('Vu chez ' + esc(d.source));
+    d.tags.forEach(function (t) { b(ico('flag') + esc(t)); });
+    return ST && l.length ? '<div class="xp-e">' + l.join('') + '</div>' : '';
+  }
+  function champHTML(k, titre, corps, vide) { return '<label class="f xp-c' + (vide ? ' vide' : '') + '" data-xp-c="' + k + '"><span>' + titre + '</span>' + corps + '</label>'; }
+  function champsHTML(x) {
+    var d = x.d, combi = d.selections.length > 1, c = coteDe(d), u = contexte().unite, manque = {};
+    x.trous.forEach(function (t) { manque[t.k] = 1; });
+    var livres = U.books(S.state.settings), choisi = d.bookmaker;
+    if (choisi && livres.indexOf(choisi) === -1 && choisi !== 'Autre') livres = livres.concat([choisi]);
+    var h = '<div class="xp-g">' +
+      champHTML('cote', combi ? 'Cote totale' : 'Cote', '<input data-xp-f="cote" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="' + esc(x.rep.cote != null ? fr(x.rep.cote) : cote2(c)) + '" placeholder="1,85">', manque.cote) +
+      champHTML('mise', (d.isFreebet ? 'Freebet' : 'Mise') + ' (' + esc(U.money(0, cur(), 0).replace(/[\d\s,.\u00a0]/g, '')) + ')', '<input data-xp-f="mise" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="' + esc(fr(x.rep.mise != null ? x.rep.mise : d.stake)) + '" placeholder="10">', manque.mise) +
+      champHTML('livre', 'Site', '<select data-xp-f="livre"><option value="">Choisir…</option>' + livres.concat(['Autre']).map(function (b) { return BK.Form.opt(b, b, b === choisi); }).join('') + '</select>') +
+      (S.multi() ? champHTML('bk', 'Bankroll', '<select data-xp-f="bk">' + S.bankrolls().map(function (b) { return BK.Form.opt(b.id, b.nom, b.id === S.bkDe({ bk: d.bk != null ? d.bk : S.bkParDefaut() })); }).join('') + '</select>') : '') + '</div>';
+    // La mise manque : une unité d'un geste. « 2 unités » dites sans unité réglée : on le dit.
+    if (manque.mise && u > 0) h += '<div class="mises">' + [0.5, 1, 2, 3].map(function (n) { return '<button type="button" class="chip-b" data-xp="mise" data-v="' + +(n * u).toFixed(2) + '" title="' + esc(U.money(n * u, cur())) + '">' + (n === 0.5 ? '½' : n) + '\u00a0u</button>'; }).join('') + '</div>';
+    else if (manque.mise && x.lu.unites) h += '<p class="warnline">Tu parles en unités, mais la tienne n\'est pas encore réglée. <button type="button" class="lnk" data-act="go" data-view="set">Dire ce que vaut 1 unité</button></p>';
+    return h;
+  }
+  var NOMS = { sport: 'le sport', pari: 'ton pari', match: 'le match', qui: 'le nom de ton joueur', camp: 'ton choix', cote: 'la cote', mise: 'la mise' };
+  function piedHTML(x) {
+    var l = [], t = x.trous;
+    t.forEach(function (y) { var n = NOMS[y.k]; if (l.indexOf(n) === -1) l.push(n); });
+    var dit = l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0];
+    return (dit ? '<span class="xp-mq">' + ico('edit') + 'Il manque ' + dit + '</span>' : '') +
+      (!dit && x.auto ? '<span class="xp-mq">Cote du programme : mets celle de ton ticket si elle est différente</span>' : '') +
+      (x.deja ? '<span class="xp-mq">' + ico('alert') + 'Un pari identique est déjà dans ta liste (même match, même mise, même cote)' +
+        // Dans une liste, le ticket est replié, sans son bouton : le doublon voulu s'enregistre d'ici.
+        (x.el.classList.contains('serre') ? '. <button type="button" class="lnk" data-xp="ok">Enregistrer quand même</button>' : '') + '</span>' : '');
+  }
+  /** serre : dans une liste, seulement ce qui alerte (limite dépassée, black list…). */
+  function aideHTML(x, serre) {
+    if (serre) {
+      var d = document.createElement('div');
+      d.innerHTML = x.f.aide();
+      return Array.from(d.querySelectorAll('.warnline')).map(function (w) { return w.outerHTML; }).join('');
+    }
+    var fb = x.d.isFreebet && x.hote.querySelector('select[name=fbId]'), o = fb && fb.options[fb.selectedIndex];
+    return x.f.aide() + (o && o.value ? '<div class="hintline">' + ico('gift') + ' Pris dans ton portefeuille : ' + esc(o.textContent) + '</div>' : '');
+  }
+
+  /** Le HTML d'une zone n'est remplacé que s'il change ; le champ en cours de frappe garde le doigt et le curseur. */
+  function poser(z, html) {
+    if (z._h === html) return;
+    var a = document.activeElement, dedans = a && a !== z && z.contains(a) ? a : null, f = dedans && dedans.dataset.xpF, i = dedans && dedans.dataset.i, p = dedans && dedans.selectionStart;
+    z._h = html; z.innerHTML = html;
+    if (!f) return;
+    var n = z.querySelector('[data-xp-f="' + f + '"]' + (i != null ? '[data-i="' + i + '"]' : ''));
+    if (n) { n.focus({ preventScroll: true }); try { if (p != null) n.setSelectionRange(p, p); } catch (_) { /* liste */ } }
+  }
+  function zone(el, n) { return el.querySelector('[data-xp-z="' + n + '"]'); }
+  /** Le ticket : ses zones se mettent à jour, ses boutons restent en place (un doigt déjà posé n'est jamais perdu). */
+  function ticket(x) {
+    if (!x.el) {
+      x.el = document.createElement('div');
+      x.el.className = 'xp-t';
+      x.el.innerHTML = '<p class="xp-brut" data-xp-z="brut" hidden></p><div data-xp-z="lignes"></div><div class="xp-res" data-xp-z="resume"></div><div data-xp-z="champs"></div><div class="aid" data-xp-z="aide"></div><p class="xp-mqs" role="status" data-xp-z="pied"></p>' +
+        '<div class="xp-f"><button type="button" class="btn btn-primary" data-xp="ok">' + ico('check') + '<span>Enregistrer</span></button><button type="button" class="btn btn-ghost" data-xp="modifier">' + ico('sliders') + '<span>Modifier</span></button></div>';
+      x.el._x = x;
+    }
+    if (!x.lu) return x.el;
+    x.el.classList.toggle('incomplet', x.trous.length > 0);
+    // Dans une liste, un pari complet tient en deux lignes ; « Ajuster » rouvre ses champs.
+    x.el.classList.toggle('serre', E.l.length > 1 && !x.plus && !x.trous.length);
+    poser(zone(x.el, 'lignes'), x.lu.lignes.map(function (s, i) { return ligneHTML(x, s, i); }).join('') + etiquettes(x));
+    poser(zone(x.el, 'champs'), champsHTML(x));
+    suite(x);
+    return x.el;
+  }
+  /** Ce qui suit une valeur tapée : conseils, manques, étiquettes des champs. */
+  function suite(x) {
+    var manque = {};
+    x.trous.forEach(function (t) { manque[t.k] = 1; });
+    x.el.querySelectorAll('[data-xp-c]').forEach(function (l) { l.classList.toggle('vide', !!manque[l.dataset.xpC]); });
+    poser(zone(x.el, 'resume'), '<span>' + esc(U.money(x.d.stake, cur())) + ' à ' + U.odds(coteDe(x.d)) + (x.d.bookmaker ? ' · ' + esc(x.d.bookmaker) : '') + '</span><button type="button" class="lnk" data-xp="ajuster">Ajuster</button>');
+    poser(zone(x.el, 'aide'), aideHTML(x, x.el.classList.contains('serre')));
+    poser(zone(x.el, 'pied'), piedHTML(x));
+  }
+
+  function exemples() {
+    var u = contexte().unite > 0;
+    return ['Sinner bat Ruud, 20 € à 1,85 chez Winamax', 'PSG - OM plus de 2,5 buts, ' + (u ? '2 u' : '15 €') + ' à 1,75', 'Mbappé buteur, 10 € à 2,10', 'Combiné Sinner et Alcaraz gagnent, 10 € à 2,10'];
+  }
+  function aidePage() {
+    return '<p class="hint">Écris comme tu parles : le match, ton choix, la mise, la cote. Touche un exemple pour voir :</p>' +
+      exemples().map(function (t) { return '<button type="button" class="xp-ex" data-xp="exemple">' + esc(t) + '</button>'; }).join('') +
+      '<p class="hint">Plusieurs paris ? Un par ligne : colle ta liste. Tu peux aussi dire « freebet », « live », « demain », « hier, gagné », « confiance 4 » ou « #ma-stratégie ».' +
+      (Rec() ? ' Ta voix est transcrite par ton navigateur ou ton téléphone : le site n\'en reçoit que le texte.' : ' Le micro de ton clavier marche aussi.') + '</p>';
+  }
+  function faitsHTML() {
+    return E.faits.map(function (f) {
+      var b = S.state.bets.find(function (y) { return y.id === f.id; });
+      if (!b) return '';
+      return '<div class="xp-ok">' + ico('check') + '<span><b>' + esc(BK.UI.title(b)) + '</b> · ' + esc(U.money(b.stake, cur())) + ' à ' + U.odds(BK.Stats.oddsOf(b)) + '</span>' +
+        '<button type="button" class="lnk" data-xp="voir" data-id="' + esc(b.id) + '">Voir</button><button type="button" class="lnk muted" data-xp="annuler" data-id="' + esc(b.id) + '">Annuler</button></div>';
+    }).join('');
+  }
+
+  function champ() { return E.root.querySelector('[data-xp-z=t]'); }
+  /** Le champ suit le texte, sans barre de défilement. */
+  function hauteur() { var t = champ(); t.style.height = 'auto'; if (t.scrollHeight) t.style.height = t.scrollHeight + 'px'; }
+  function monter(hote) {
+    hote.innerHTML = '<section class="card xp" aria-labelledby="xp-h"><div class="card-h"><h3 id="xp-h">' + ico('zap') + (Rec() ? 'Écris ou dicte ton pari' : 'Écris ton pari en une phrase') + '</h3>' +
+      '<button type="button" class="lnk muted" data-xp="aide" aria-expanded="false">Exemples</button><button type="button" class="lnk" data-xp="retour" hidden>Revenir à la phrase</button></div>' +
+      '<div class="xp-in"><textarea data-xp-z="t" rows="1" placeholder="Sinner bat Ruud, 20 € à 1,85" aria-labelledby="xp-h" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="6000"></textarea>' +
+      '<button type="button" class="xp-b" data-xp="vider" aria-label="Effacer la phrase" hidden>' + ico('x') + '</button>' +
+      (Rec() ? '<button type="button" class="xp-b xp-mic" data-xp="mic" aria-label="Dicter ton pari" aria-pressed="false">' + ico('mic') + '</button>' : '') + '</div>' +
+      '<p class="xp-etat" role="status" data-xp-z="etat" hidden></p><div class="xp-aide" data-xp-z="aide-page" hidden></div>' +
+      '<div data-xp-z="tickets"></div><div data-xp-z="tout" hidden></div><div data-xp-z="forme" hidden></div><div data-xp-z="faits"></div></section>';
+    E.root = hote.firstChild;
+    E.root.addEventListener('click', clic);
+    E.root.addEventListener('input', frappe);
+    E.root.addEventListener('change', change);
+    E.root.addEventListener('keydown', touche);
+    E.root.addEventListener('paste', coller);
+    E.root.addEventListener('focusin', function (e) { if (e.target === champ()) programmes(); });
+    try { E.t = sessionStorage.getItem(GARDE) || ''; } catch (_) { /* pas gardé */ }
+    champ().value = E.t;
+    decouper();
+  }
+  /** Une phrase se relie mieux avec les matchs du jour : lus dès qu'on touche au champ. */
+  function programmes() {
+    if (enPause()) return;
+    var l = [];
+    if (BK.Caps && BK.Caps.mu) l.push(BK.MU.load());
+    if (BK.Prog && BK.Prog.ok()) l.push(BK.Prog.load());
+    l.forEach(function (p) { Promise.resolve(p).then(redessiner, function () { /* lu sans le programme */ }); });
+  }
+  var prevu = false;
+  function redessiner() {
+    if (prevu || !E.root) return;
+    prevu = true;
+    requestAnimationFrame(function () { prevu = false; rendre(); });
+  }
+
+  function rendre() {
+    if (!E.root || E.root.closest('[hidden]')) return;
+    var t = champ(), z = zone(E.root, 'tickets'), zf = zone(E.root, 'forme'), za = zone(E.root, 'aide-page');
+    if (t.value !== E.t) t.value = E.t;
+    E.root.classList.toggle('ouvert', !!E.forme);
+    E.root.querySelector('[data-xp=retour]').hidden = !E.forme;
+    E.root.querySelector('[data-xp=aide]').hidden = !!E.forme;
+    E.root.querySelector('[data-xp=vider]').hidden = !E.t || !!E.rec;
+    hauteur();
+    // Le formulaire complet, à la place du ticket : rien n'y bouge tant qu'il est ouvert.
+    zf.hidden = !E.forme;
+    if (E.forme) { if (zf.firstChild !== E.forme.hote) { zf.textContent = ''; zf.appendChild(E.forme.hote); } } else if (zf.firstChild) zf.textContent = '';
+    E.l.forEach(function (x) { if (x !== E.forme) calculer(x); });
+    var lus = E.l.filter(function (x) { return x.lu; }), multi = E.l.length > 1;
+    E.root.classList.toggle('multi', multi);
+    var voulus = E.forme ? [] : E.l.map(function (x) { return x.lu || multi ? ticket(x) : null; }).filter(Boolean);
+    voulus.forEach(function (el, i) { if (z.children[i] !== el) z.insertBefore(el, z.children[i] || null); });
+    while (z.children.length > voulus.length) z.removeChild(z.lastChild);
+    if (multi) E.l.forEach(function (x) { var b = zone(x.el, 'brut'); b.hidden = false; b.textContent = x.lu ? '« ' + x.brut + ' »' : 'Pas un pari : « ' + x.brut + ' »'; x.el.classList.toggle('rien', !x.lu); });
+    else if (E.l[0] && E.l[0].el) { zone(E.l[0].el, 'brut').hidden = true; E.l[0].el.classList.remove('rien'); }
+    // Plusieurs paris : les complets s'enregistrent ensemble.
+    var tout = zone(E.root, 'tout'), prets = lus.filter(pret);
+    tout.hidden = !multi || !!E.forme || !lus.length;
+    poser(tout, '<span class="hint">' + lus.length + ' pari' + (lus.length > 1 ? 's lus' : ' lu') + (prets.length < lus.length ? ' · ' + (lus.length - prets.length) + ' à compléter' : '') + '</span>' +
+      (prets.length ? '<button type="button" class="btn btn-primary" data-xp="tout">' + ico('check') + (prets.length === lus.length ? 'Tout enregistrer (' + prets.length + ')' : prets.length > 1 ? 'Enregistrer les ' + prets.length + ' complets' : 'Enregistrer le complet') + '</button>' : ''));
+    za.hidden = !E.aide || !!E.forme;
+    if (E.aide) poser(za, aidePage());
+    E.root.querySelector('[data-xp=aide]').setAttribute('aria-expanded', String(E.aide));
+    var mic = E.root.querySelector('[data-xp=mic]');
+    if (mic) { mic.classList.toggle('on', !!E.rec); mic.setAttribute('aria-pressed', String(!!E.rec)); mic.setAttribute('aria-label', E.rec ? 'Arrêter la dictée' : 'Dicter ton pari'); }
+    var et = zone(E.root, 'etat'), dit = E.rec ? 'J\'écoute… dis le match, ton choix, la mise et la cote.' : E.msg || (E.t.length > 14 && !lus.length ? 'Continue : le match, ton choix, la mise et la cote.' : '');
+    et.hidden = !dit || !!E.forme;
+    if (et.textContent !== dit) et.textContent = dit;
+    poser(zone(E.root, 'faits'), E.t || E.forme ? '' : faitsHTML());
+  }
+  /** Complet, et pas déjà dans la liste. */
+  function pret(x) { return !!x.lu && !x.trous.length && !x.deja; }
+
+  /** Le texte a changé (frappe, dictée, exemple). */
+  function ecrire(t, garde) {
+    E.t = t;
+    if (!garde) E.msg = '';
+    try { if (t) sessionStorage.setItem(GARDE, t); else sessionStorage.removeItem(GARDE); } catch (_) { /* pas gardé */ }
+    if (t) E.aide = false;
+    decouper();
+  }
+
+  /* ── Enregistrer ──────────────────────────────────────────────────────── */
+  function enregistrer(x) {
+    if (x.envoi) return Promise.resolve(false);
+    if (x.trous.length) { viser(x, x.trous[0]); return Promise.resolve(false); }
+    x.envoi = true;
+    return x.f.envoyer().then(function (ok) { x.envoi = false; return ok; });
+  }
+  /** Appelé par le formulaire, une fois ses contrôles passés. Une erreur (essai terminé…) y remonte. */
+  function sauver(x, raw) {
+    var sels = raw.selections;
+    raw.source = sels.some(function (s) { return s.mu; }) ? 'matchup' : sels.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
+    if (raw.status && raw.status !== 'pending') raw.manualLock = true;
+    var bet = S.addBet(raw);
+    if (raw.bookmaker && raw.bookmaker !== 'Autre' && x.rep.livre != null) E.livre = raw.bookmaker;
+    E.faits = [{ id: bet.id, t: x.brut }].concat(E.faits).slice(0, 3);
+    E.l = E.l.filter(function (y) { return y !== x; });
+    E.forme = null;
+    ecrire(E.l.map(function (y) { return y.brut; }).join('\n'));
+    var seul = bet.status === 'pending' && bet.selections.every(function (s) { return s.mu ? BK.Caps.autoSettle && s.mk && s.mk.type !== 'other' : s.ev && BK.Prog.regleSeul(s); });
+    if (!E.lot) BK.UI.toast('Pari enregistré ✓' + (seul ? ' — il se règlera tout seul au score final' : ''), 'ok');
+    // Match déjà joué : réglé tout de suite si le score est connu.
+    if (bet.selections.some(function (s) { return s.ev; }) && BK.App) BK.App.autoSettle(true);
+    if (!E.lot) {
+      rendre();
+      // Au clavier, le pari suivant s'enchaîne ; au doigt, le clavier ne cache pas la confirmation.
+      if (window.matchMedia && matchMedia('(pointer: fine)').matches) champ().focus();
+    }
+  }
+  /** Les paris complets, l'un après l'autre ; on s'arrête au premier refus (essai terminé). */
+  async function toutEnregistrer() {
+    if (E.lot) return;
+    var l = E.l.filter(pret), n = 0;
+    E.lot = true;
+    try {
+      for (var i = 0; i < l.length; i++) {
+        calculer(l[i]);                                                     // les alertes et le solde suivent ceux qu'on vient d'enregistrer
+        if (!pret(l[i])) continue;
+        if (!(await enregistrer(l[i]))) break;
+        n++;
+      }
+    } finally { E.lot = false; }
+    if (n) BK.UI.toast(n + ' pari' + (n > 1 ? 's enregistrés' : ' enregistré') + ' ✓', 'ok');
+    rendre();
+  }
+  /** Le premier trou : on y amène le doigt. */
+  function viser(x, t) {
+    if (!x.plus) { x.plus = true; rendre(); }
+    var q = t.k === 'cote' || t.k === 'mise' ? '[data-xp-f=' + t.k + ']' : '.xp-q.vide input, .xp-q.vide select, .xp-q.vide button', f = x.el.querySelector(q);
+    if (f) { f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+
+  /* ── Gestes ───────────────────────────────────────────────────────────── */
+  function xDe(n) { var t = n.closest('.xp-t'); return t ? t._x : null; }
+  function repondre(x, i, r) { x.rep.lignes[i] = Object.assign({}, x.rep.lignes[i], r); rendre(); }
+  function clic(e) {
+    var b = e.target.closest('[data-xp]');
+    if (!b) return;
+    var act = b.dataset.xp, x = xDe(b), i = b.dataset.i;
+    if (act === 'mic') { if (E.rec) arreter(); else dicter(); return; }
+    if (act === 'aide') { E.aide = !E.aide; rendre(); return; }
+    if (act === 'exemple') { ecrire(b.textContent); rendre(); champ().focus(); return; }
+    if (act === 'vider') { ecrire(''); E.l = []; rendre(); champ().focus(); return; }
+    if (act === 'tout') { toutEnregistrer(); return; }
+    if (act === 'retour') { E.forme.cle = null; E.forme = null; rendre(); champ().focus(); return; }
+    if (act === 'voir') { BK.Fiche.ouvrir(b.dataset.id); return; }
+    if (act === 'annuler') {
+      var f = E.faits.filter(function (y) { return y.id === b.dataset.id; })[0];
+      E.faits = E.faits.filter(function (y) { return y !== f; });
+      try { S.deleteBet(b.dataset.id); } catch (err) { BK.UI.toast(err.message, 'err'); return; }
+      ecrire(f.t + (E.t ? '\n' + E.t : ''));
+      rendre(); champ().focus();
+      BK.UI.toast('Pari retiré : ta phrase est revenue', 'info');
+      return;
+    }
+    if (!x) return;
+    if (act === 'ok') enregistrer(x);
+    else if (act === 'modifier') { E.forme = x; x.cle = null; rendre(); E.root.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    else if (act === 'choix') repondre(x, i, { choix: b.dataset.v });
+    else if (act === 'sport') { var s = x.lu.lignes.filter(function (y) { return String(y.bout) === i; })[0], r = x.rep.lignes[i] || {}; repondre(x, i, { sport: b.dataset.v, parmi: s && s.sports.length > 1 ? s.sports : r.parmi }); }
+    else if (act === 'mise') { x.rep.mise = b.dataset.v; rendre(); }
+    else if (act === 'ajuster') { x.plus = true; rendre(); }
+    else if (act === 'preciser') {
+      repondre(x, i, { ouvre: true });
+      var c = x.el.querySelector('[data-xp-f="' + b.dataset.v + '"][data-i="' + i + '"]');
+      if (c) c.focus();
+    }
+  }
+  function frappe(e) {
+    var t = e.target, f = t.dataset.xpF;
+    if (t === champ()) { ecrire(t.value, !!E.rec); redessiner(); return; }
+    var x = xDe(t);
+    if (!x || (f !== 'cote' && f !== 'mise')) return;
+    // La valeur tapée : le ticket suit, le champ ne bouge pas sous le doigt.
+    x.rep[f] = t.value;
+    preparer(x);
+    x.cle = null;
+    zone(x.el, 'champs')._h = null;
+    suite(x);
+  }
+  function change(e) {
+    var t = e.target, f = t.dataset.xpF, x = xDe(t), i = t.dataset.i, v = t.value.trim();
+    if (!x || !f) return;
+    if (f === 'livre' || f === 'bk') { x.rep[f] = t.value; if (f === 'livre') E.livre = t.value; x.cle = null; rendre(); return; }
+    if (f === 'sport') { repondre(x, i, { sport: t.value || null }); return; }
+    if (f === 'cote' || f === 'mise') { x.cle = null; redessiner(); return; }
+    // Le match, l'adversaire, le pari : des mots de plus dans la phrase.
+    var r = { dit: v, k: f, avant: null, ajout: null };
+    if (v && f === 'avant') r.avant = v; else if (v) r.ajout = (f === 'contre' && !/^(?:contre|vs|face)\b/i.test(v) ? 'contre ' : f === 'match' ? ', ' : '') + v;
+    if (!v) { x.rep.lignes[i] = Object.assign({}, x.rep.lignes[i], { dit: '', k: null, avant: null, ajout: null, ouvre: true }); rendre(); return; }
+    repondre(x, i, r);
+  }
+  function touche(e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    var t = e.target;
+    if (t === champ()) {
+      e.preventDefault();
+      if (E.rec) arreter();
+      rendre();
+      var l = E.l.filter(function (x) { return x.lu; });
+      if (!l.length) return;
+      var x = l.filter(function (y) { return y.trous.length; })[0];
+      // Complet : le bouton prend la main, une seconde Entrée enregistre. Sinon, ce qui manque.
+      if (x) viser(x, x.trous[0]);
+      else { var b = E.root.querySelector(l.length > 1 ? '[data-xp=tout]' : '.xp-f [data-xp=ok]'); if (!b) return; b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    } else if (t.dataset.xpF && t.tagName === 'INPUT') {
+      e.preventDefault();
+      var y = xDe(t);
+      if (t.dataset.xpF !== 'cote' && t.dataset.xpF !== 'mise') change(e); else { y.cle = null; rendre(); }
+      if (y.trous.length) viser(y, y.trous[0]); else y.el.querySelector('.xp-f [data-xp=ok]').focus();
+    }
+  }
+  /** Une capture collée dans la phrase : elle part à la lecture d'image. */
+  function coller(e) {
+    var f = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(function (x) { return /^image\//.test(x.type); });
+    if (f.length && !(e.clipboardData.getData && e.clipboardData.getData('text'))) { e.preventDefault(); BK.Add.capture(f); }
+  }
+
+  /* ── Dictée ───────────────────────────────────────────────────────────── */
+  function Rec() { return typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition) || null; }
+  var CLAVIER = 'Tu peux aussi toucher le champ et utiliser le micro de ton clavier : ça marche pareil.';
+  var SOUCIS = {
+    'not-allowed': 'Le micro est bloqué pour ce site : autorise-le dans ton navigateur. ' + CLAVIER, 'service-not-allowed': 'La dictée n\'est pas permise ici. ' + CLAVIER,
+    'audio-capture': 'Aucun micro trouvé sur cet appareil.', 'network': 'La dictée a besoin d\'internet. ' + CLAVIER, 'language-not-supported': 'Ton navigateur ne sait pas dicter en français. ' + CLAVIER,
+    'no-speech': 'Je n\'ai rien entendu. Touche le micro et parle tout de suite.'
+  };
+  /** De plusieurs transcriptions, celle qui fait le pari le plus complet. */
+  function meilleure(avant, res) {
+    var best = null;
+    for (var k = 0; k < res.length; k++) {
+      var t = String(res[k].transcript || '').trim(), d = t ? lireNu(avant + t) : null;
+      // Ce qui manque d'abord ; puis un match du programme, des noms sans correction, pas de mot en trop.
+      var note = !d ? 99 : d.manque.filter(function (m) { return m !== 'livre'; }).length * 10 + d.lignes.reduce(function (a, s) {
+        return a + (s.reste || []).length * 3 + (s.corrige || []).length * 2 + (s.vague ? 4 : 0) + (s.incertain ? 2 : 0) + (s.match ? 0 : 1) + (s.nomA && s.nomB ? 0 : 1);
+      }, 0);
+      if (t && (!best || note < best.note)) best = { t: t, note: note };
+    }
+    return best ? best.t : '';
+  }
+  function dicter() {
+    var R = Rec();
+    if (!R) return;
+    var r, lignes = E.t.split('\n'), der = lignes[lignes.length - 1].trim(), silence = null, entendu = '', souci = '';
+    // La phrase en cours est incomplète : on la continue. Sinon, un nouveau pari, à la ligne.
+    var nu = der && lireNu(der), fini = nu && !nu.manque.filter(function (m) { return m !== 'livre' && m !== 'adversaire'; }).length;
+    var tete = (fini ? lignes : lignes.slice(0, -1)).filter(Boolean).join('\n'), avant = der && !fini ? der + ' ' : '';
+    function finir() { clearTimeout(silence); if (E.rec === r) { E.rec = null; if (!E.msg) E.msg = entendu ? '' : souci; rendre(); } }
+    function patience(ms) { clearTimeout(silence); silence = setTimeout(function () { try { r.stop(); } catch (_) { /* déjà arrêtée */ } setTimeout(finir, 1200); }, ms); }
+    try {
+      r = new R();
+      r.lang = 'fr-FR'; r.interimResults = true; r.maxAlternatives = 4; r.continuous = false;
+      r.onresult = function (e) {
+        var bouts = [];
+        for (var i = 0; i < e.results.length; i++) {
+          var avantLui = bouts.join(' '), b = e.results[i].isFinal ? meilleure(avant + (avantLui ? avantLui + ' ' : ''), e.results[i]) : String(e.results[i][0].transcript || '').trim();
+          // Certains téléphones redonnent toute la phrase à chaque fois : elle remplace, elle ne s'ajoute pas.
+          while (bouts.length && b.toLowerCase().indexOf(bouts[bouts.length - 1].toLowerCase()) === 0) bouts.pop();
+          if (b) bouts.push(b);
+        }
+        var dit = bouts.join(' ');
+        if (!dit.trim() || E.rec !== r) return;
+        entendu = dit;
+        ecrire((tete ? tete + '\n' : '') + avant + dit, true);
+        patience(2600);
+        redessiner();
+      };
+      r.onerror = function (e) { if (e.error !== 'aborted') souci = SOUCIS[e.error] || 'La dictée s\'est arrêtée. ' + CLAVIER; };
+      r.onend = function () { if (!entendu && !souci) souci = SOUCIS['no-speech']; finir(); };
+      E.msg = ''; E.aide = false; E.rec = r;
+      programmes();
+      r.start();
+      patience(9000);
+    } catch (_) { E.rec = null; E.msg = SOUCIS['service-not-allowed']; }
+    rendre();
+  }
+  function arreter() {
+    var r = E.rec;
+    if (!r) return;
+    try { r.stop(); } catch (_) { /* déjà arrêtée */ }
+    // Certains navigateurs ne préviennent pas de la fin.
+    setTimeout(function () { if (E.rec === r) { E.rec = null; rendre(); } }, 1500);
+  }
+
+  /** hote : la zone en haut de « Ajouter » ; visible : ce compte peut écrire. */
+  function afficher(hote, visible) {
+    hote.hidden = !visible;
+    if (!visible) { if (E.rec) arreter(); return; }
+    if (!E.root || E.root.parentNode !== hote) monter(hote);
+    rendre();
+  }
+
+  BK.Express = { afficher: afficher, ecrire: function (t) { ecrire(t); rendre(); }, E: E };
+})(window.BK = window.BK || {});
