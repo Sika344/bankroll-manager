@@ -143,9 +143,15 @@
     }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
   }
+  /** Horaires et drapeaux viennent de matchup-tennis.fr : l'outil s'ouvre sans les attendre, les drapeaux se posent à leur arrivée. */
+  function fichiersMU() {
+    BK.MU.fichier('horaire.js');
+    if (!window.tFlag) BK.MU.fichier('drapeaux.js').then(function (la) { if (la && app.view !== 'set' && app.view !== 'potes') renderAll(); });
+  }
   /** Réseau revenu, onglet repris ou bouton « Réessayer » : tout de suite, sans attendre le prochain essai.
    *  Ce qui attendait part, puis le compte est relu : un pari ajouté sur un autre appareil arrive ici. */
   function reprendre() {
+    fichiersMU();
     if (S.aRelire()) { app.rates = 0; brancher(); return app.connexion; }
     return S.mode === 'cloud' ? S.flush().then(function () { return S.rafraichir(2 * 60e3); }) : Promise.resolve();
   }
@@ -736,6 +742,7 @@
     // jamais avant (rien de MatchUp pour les autres).
     BK.Auth.on(onAuth);
     BK.Auth.init();
+    fichiersMU();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

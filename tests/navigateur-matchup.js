@@ -34,6 +34,61 @@ module.exports = ({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, ong
       status: won ? 'won' : 'lost', source: 'matchup', selections: [{ event: mu.pa + ' - ' + mu.pb, market: 'Vainqueur du match', pick: mu.pa, sport: 'Tennis', comp: t[0], odds: 2, result: won ? 'won' : 'lost', mk: { type: 'winner', side: 'A' }, mu, settle: null, review: null }] });
   });
 
+  const DISTANTS = /^https:\/\/matchup-tennis\.fr\/(horaire|drapeaux)\.js$/;
+  const drapeau = (r, d) => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.tFlag = function () { return "' + d + '"; };' });
+  scenario('ouverture : matchup-tennis.fr ne répond pas, l\'outil s\'ouvre et marche ; les heures et les drapeaux se posent à leur arrivée', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    // Les deux fichiers de MatchUp sont demandés, et restent sans réponse.
+    const retenus = [];
+    await page.route(DISTANTS, r => { retenus.push(r); });
+    monde.compte({ email: 'premium@exemple.fr', premium: true, reglages: REGLAGES, paris: saison(6, 0) });
+    await page.goto(sim.APP, { waitUntil: 'commit' });
+    await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'l\'outil ouvert sans ces deux fichiers');
+    assert.deepEqual(retenus.map(r => r.request().url().split('/').pop()).sort(), ['drapeaux.js', 'horaire.js'], 'demandés une fois chacun');
+    // Le jour reste celui de Paris, même sur un appareil réglé ailleurs.
+    assert.equal(await page.evaluate(() => BK.U.today(Date.parse('2026-12-24T23:30:00Z'))), '2026-12-25');
+    await seConnecter(page, 'premium@exemple.fr', 'secret12');
+    await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte branché');
+    const drapeaux = v => page.$$eval(v + ' .flag', l => [...new Set(l.map(x => x.textContent.trim()))]);
+    await attendre(page, () => document.querySelectorAll('#v-dash .flag').length, null, 'les paris du compte');
+    assert.deepEqual(await drapeaux('#v-dash'), ['🎾'], 'l\'icône du sport en attendant');
+    // Le programme, lui, attend les heures : aucun match n'est montré sans la sienne.
+    await onglet(page, 'add');
+    await page.waitForTimeout(700);
+    assert.equal(await page.evaluate(() => BK.MU.state.cards.length), 0, 'pas de match sans son heure');
+    for (const r of retenus) await (/horaire/.test(r.request().url()) ? r.fallback() : drapeau(r, '🇫🇷'));
+    await attendre(page, () => BK.MU.state.cards.length > 3 && BK.MU.state.cards.every(c => c.start && /^\d\d:\d\d$/.test(c.time)), null, 'les matchs, avec leur heure');
+    await attendre(page, () => /🇫🇷/.test(document.querySelector('#v-add').textContent), null, 'les drapeaux du programme');
+    await onglet(page, 'dash');
+    assert.deepEqual(await drapeaux('#v-dash'), ['🇫🇷'], 'les drapeaux des paris');
+  });
+
+  scenario('ouverture : un fichier de MatchUp perdu est redemandé au retour du réseau, sans recharger la page', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    let demandes = 0, panne = true;
+    await page.route(DISTANTS, r => { if (!/drapeaux/.test(r.request().url())) return r.fallback(); demandes++; return panne ? r.abort('connectionreset') : drapeau(r, '🇮🇹'); });
+    await premium(page, monde, saison(3, 0));
+    await attendre(page, () => document.querySelectorAll('#v-dash .flag').length, null, 'les paris du compte');
+    assert.equal(await page.$eval('#v-dash .flag', x => x.textContent.trim()), '🎾');
+    const avant = demandes;
+    panne = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await attendre(page, () => /🇮🇹/.test(document.querySelector('#v-dash').textContent), null, 'les drapeaux, redemandés');
+    assert.equal(demandes, avant + 1, 'une seule demande de plus');
+    // Là, ils ne sont plus demandés.
+    await page.evaluate(() => { window.dispatchEvent(new Event('online')); window.dispatchEvent(new Event('focus')); });
+    await page.waitForTimeout(300);
+    assert.equal(demandes, avant + 1);
+  });
+
+  scenario('ouverture : le mode hors ligne s\'installe même si matchup-tennis.fr n\'en finit pas de répondre', async ({ page }) => {
+    await page.route(DISTANTS, () => { /* jamais de réponse */ });
+    await page.goto(sim.APP, { waitUntil: 'commit' });
+    await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'l\'outil ouvert');
+    assert.equal(await page.evaluate(() => document.readyState), 'interactive', 'la page attend encore');
+    await attendre(page, () => navigator.serviceWorker.controller, null, 'mode hors ligne installé');
+  }, { sw: true });
+
   scenario('matchup : choisir un match suffit — court, altitude, Elo, forme, service et face-à-face partent avec le pari, se lisent au ticket et sur sa fiche', async ({ page, monde }) => {
     const c = await premium(page, monde);
     await onglet(page, 'add');

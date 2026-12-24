@@ -35,6 +35,7 @@ const ECHECS = path.join(os.tmpdir(), 'bankroll-essais');
 const scenarios = [];
 /** o.sw : le travailleur hors ligne (sw.js) peut s'installer ; bloqué
  *  ailleurs, pour que chaque scénario parte d'un navigateur neuf. */
+/** o : sw = avec le mode hors ligne ; base = avec la base du mode potes, démarrée avant. */
 function scenario(nom, fn, o) { scenarios.push({ nom, fn, o: o || {} }); }
 
 /* ── Outils ──────────────────────────────────────────────────────────────── */
@@ -2742,7 +2743,7 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
   let ok = 0;
   const ko = [];
   for (const s of liste) {
-    const monde = sim.creerMonde(), erreurs = [], ouverts = [];
+    const monde = sim.creerMonde(), erreurs = [], ouverts = [], enCours = new Map();
     /** Un navigateur neuf dans le même monde : l'appareil d'une autre personne. */
     const appareil = async () => {
       const c = await browser.newContext(Object.assign({}, reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: s.o.sw ? 'allow' : 'block' }));
@@ -2756,6 +2757,8 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
       }));
       await c.addInitScript(() => { const v = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (o) { return v.call(this, o && o.behavior ? Object.assign({}, o, { behavior: 'instant' }) : o); }; });
       const p = await c.newPage();
+      p.on('request', r => enCours.set(r, Date.now()));
+      ['requestfinished', 'requestfailed'].forEach(e => p.on(e, r => enCours.delete(r)));
       p.on('pageerror', e => erreurs.push('erreur JS : ' + e.message));
       p.on('console', m => {
         // Les réponses 4xx/5xx simulées (401, 403, 422, 503) sont voulues.
@@ -2767,6 +2770,7 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
       p.click = async (sel, x) => { await posee(p); return clic.call(p, sel, Object.assign({ delay: APPUI }, x)); };
       return p;
     };
+    if (s.o.base) await sim.laBase();
     const page = await appareil(), ctx = page.context();
     const t0 = Date.now();
     try {
@@ -2777,10 +2781,11 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
       console.log('✓ ' + s.nom + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
     } catch (e) {
       const img = path.join(ECHECS, 'echec-' + (ko.length + 1) + '.png');
+      const muettes = [...enCours].map(([r, t]) => [(Date.now() - t) / 1000, r.url()]).filter(x => x[0] > 2).map(x => 'sans réponse depuis ' + x[0].toFixed(1) + ' s : ' + x[1]);
       await page.screenshot({ path: img, fullPage: true }).catch(() => {});
       ko.push(s.nom);
       console.log('✗ ' + s.nom + '\n    ' + String(e.message).split('\n').join('\n    ') +
-        (erreurs.length ? '\n    ' + erreurs.join('\n    ') : '') + '\n    capture : ' + img);
+        erreurs.concat(muettes).map(x => '\n    ' + x).join('') + '\n    capture : ' + img);
     }
     for (const c of ouverts) await c.close();
   }

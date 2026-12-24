@@ -14,7 +14,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
   const jour = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 
   /** Un scénario, une fois la base démarrée : la première fois, sur une machine chargée, elle prend plusieurs secondes. */
-  const scenario = (nom, fn) => poser(nom, async o => { await sim.laBase(); await fn(o); });
+  const scenario = (nom, fn) => poser(nom, fn, { base: true });
 
   /* ── Les paris ─────────────────────────────────────────────────────────── */
   const LIGNES = {

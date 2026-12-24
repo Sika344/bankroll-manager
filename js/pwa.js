@@ -96,8 +96,13 @@
   /* Le site marche sans travailleur : s'il ne s'installe pas (navigation
      privée, ancien navigateur), rien ne change. */
   if ('serviceWorker' in navigator && window.isSecureContext && !(BK.CONF && BK.CONF.HORS_LIGNE === false)) {
-    var inscrire = function () { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () { /* rien */ }); };
-    if (document.readyState === 'complete') inscrire(); else window.addEventListener('load', inscrire);
+    var inscrit = false, inscrire = function () {
+      if (inscrit) return;
+      inscrit = true;
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () { /* rien */ });
+    };
+    // Page chargée. Ou quelques secondes plus tard, si un fichier d'un autre site n'en finit pas d'arriver.
+    if (document.readyState === 'complete') inscrire(); else { window.addEventListener('load', inscrire); setTimeout(inscrire, 4000); }
   }
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();

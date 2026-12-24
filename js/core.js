@@ -57,12 +57,18 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function isoLocal(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 
-  /** Jour calendaire de PARIS : c'est celui des cartes MatchUp (horaire.js). */
+  /** Jour calendaire de PARIS : c'est celui des cartes MatchUp (horaire.js). Tant que ce fichier n'est pas là, le même jour, calculé ici. */
+  var PARIS = null;
   function today(ms) {
     var t = ms == null ? Date.now() : ms;
     var H = typeof window !== 'undefined' ? window.MU_HORAIRE : null;
     if (H && H.jourParis) return H.jourParis(t);
-    return isoLocal(new Date(t));
+    try {
+      PARIS = PARIS || new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+      var p = {};
+      PARIS.formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+      return p.year + '-' + p.month + '-' + p.day;
+    } catch (_) { return isoLocal(new Date(t)); }      // navigateur sans fuseaux horaires : le jour de l'appareil
   }
   function addDays(day, n) {
     var d = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10) + n));

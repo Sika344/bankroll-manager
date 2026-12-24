@@ -27,6 +27,31 @@
 
   function horaire() { return (typeof window !== 'undefined' && window.MU_HORAIRE) || null; }
 
+  /* horaire.js et drapeaux.js viennent de matchup-tennis.fr. L'outil ne les attend pas : il s'ouvre tout de suite,
+     même si ce site-là traîne ou ne répond pas. Un fichier perdu est redemandé au prochain appel. */
+  var FICHIERS = {}, PATIENCE = 8000;
+  /** Un de ces fichiers, demandé une seule fois. Promesse : true s'il est là, false s'il s'est perdu. */
+  function fichier(nom) {
+    if (FICHIERS[nom]) return FICHIERS[nom];
+    if (typeof document === 'undefined' || !document.head) return Promise.resolve(false);
+    FICHIERS[nom] = new Promise(function (rendre) {
+      var s = document.createElement('script');
+      s.src = 'https://matchup-tennis.fr/' + nom;
+      s.onload = function () { rendre(true); };
+      s.onerror = function () { FICHIERS[nom] = null; s.remove(); rendre(false); };
+      document.head.appendChild(s);
+    });
+    return FICHIERS[nom];
+  }
+  /** Sans horaire.js, un match n'aurait ni jour ni heure : le programme l'attend, un temps. */
+  function pretHoraire() {
+    if (horaire()) return Promise.resolve();
+    return new Promise(function (ok) {
+      var t = setTimeout(ok, PATIENCE);
+      fichier('horaire.js').then(function () { clearTimeout(t); ok(); });
+    });
+  }
+
   var CIRCUIT = { ATP: 'ATP', CH: 'Challenger', WTA: 'WTA', ITF: 'ITF' };
   var SURFACE = { Hard: 'Dur', Clay: 'Terre', Grass: 'Gazon', Carpet: 'Moquette' };
   var TIER = {
@@ -241,6 +266,7 @@
     try { data = await getData(file, { auth: auth }); }
     catch (e) { throw new Error((src === 'wta' ? 'Programme WTA' : 'Programme ATP') + ' : ' + e.message); }
     var list = Array.isArray(data) ? data : (data && data.matches) || [];
+    if (list.length) await pretHoraire();
     return list.map(function (m) { return normalize(m, src); }).filter(Boolean);
   }
 
@@ -257,7 +283,8 @@
     state.locked = false;
     // Un programme chargé sans jeton ne doit pas servir à un abonné (ni
     // l'inverse) : le statut fait partie de la clé du cache.
-    if (!force && state.at && state.full === p && Date.now() - state.at < (state.muets.length ? TTL_MUET : TTL)) return state;
+    // Lu sans horaire.js, arrivé depuis : relu tout de suite, avec les heures.
+    if (!force && state.at && state.full === p && !(state.sansHeures && horaire()) && Date.now() - state.at < (state.muets.length ? TTL_MUET : TTL)) return state;
     if (state.loading) {
       // Chargement en cours avec l'AUTRE statut (connexion pendant la lecture) :
       // on attend qu'il finisse, puis on relit avec le bon.
@@ -283,7 +310,7 @@
         cards.sort(function (a, b) { return (a.start || 0) - (b.start || 0) || a.tournament.localeCompare(b.tournament); });
         // Panne totale : on garde le dernier programme connu plutôt qu'une liste vide.
         if (cards.length || !state.cards.length) { state.cards = cards; state.full = p; }
-        state.errors = errors; state.muets = muets; state.at = Date.now();
+        state.errors = errors; state.muets = muets; state.at = Date.now(); state.sansHeures = !horaire();
         return state;
       } finally { state.loading = null; }
     })();
@@ -359,7 +386,7 @@
   BK.MU = {
     CIRCUIT: CIRCUIT, TIER: TIER, surfaceLabel: surfaceLabel, roundLabel: roundLabel, roundGroup: roundGroup, tournoi: tournoi,
     memeTournoi: function (a, b) { return memeTournoi(cleTournoi(a), cleTournoi(b)); },
-    normalize: normalize, snapshot: snapshot, load: load, invalidate: invalidate, getData: getData, getUrl: getUrl, byId: byId, started: started,
+    fichier: fichier, normalize: normalize, snapshot: snapshot, load: load, invalidate: invalidate, getData: getData, getUrl: getUrl, byId: byId, started: started,
     matchText: matchText, refreshFromSlate: refreshFromSlate, state: state,
     vitesses: vitesses, vitesse: vitesse, vitesseNom: vitesseNom, sansVitesse: sansVitesse, completerVitesses: completerVitesses
   };

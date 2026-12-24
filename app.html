@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Tous les scripts sont des fichiers (aucun script en ligne) : seuls ce site
      et matchup-tennis.fr (horaire.js, drapeaux.js : sources uniques côté
-     MatchUp) peuvent en fournir. 'wasm-unsafe-eval' : compilation
+     MatchUp) peuvent en fournir. Ces deux-là sont demandés par js/mu.js :
+     l'outil s'ouvre sans les attendre. 'wasm-unsafe-eval' : compilation
      WebAssembly de la lecture de capture (Tesseract), rien d'autre.
      Polices servies par le site (Inter Tight, comme MatchUp v3) : aucune
      requête vers un autre site pour l'affichage. -->
@@ -26,10 +27,12 @@
 <meta name="apple-mobile-web-app-title" content="Bankroll">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://matchup-tennis.fr" crossorigin>
+<link rel="preload" href="https://matchup-tennis.fr/horaire.js" as="script" fetchpriority="low">
+<link rel="preload" href="https://matchup-tennis.fr/drapeaux.js" as="script" fetchpriority="low">
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=20261224a">
+<link rel="stylesheet" href="css/style.css?v=20261224b">
 </head>
 <body>
 <svg class="bk-sprite" aria-hidden="true" focusable="false">
@@ -140,47 +143,45 @@
 <input type="file" data-z="import" hidden accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json,text/csv,text/comma-separated-values,text/tab-separated-values,text/plain,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/json">
 
 <script src="vendor/supabase.min.js"></script>
-<script src="https://matchup-tennis.fr/horaire.js"></script>
-<script src="https://matchup-tennis.fr/drapeaux.js"></script>
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/config.js?v=20261224a"></script>
-<script src="js/core.js?v=20261224a"></script>
-<script src="js/sports.js?v=20261224a"></script>
-<script src="js/markets.js?v=20261224a"></script>
-<script src="js/tournois.js?v=20261224a"></script>
-<script src="js/abandon.js?v=20261224a"></script>
-<script src="js/settle.js?v=20261224a"></script>
-<script src="js/stats.js?v=20261224a"></script>
-<script src="js/mu.js?v=20261224a"></script>
-<script src="js/finaux.js?v=20261224a"></script>
-<script src="js/passes.js?v=20261224a"></script>
-<script src="js/resultats.js?v=20261224a"></script>
-<script src="js/prog.js?v=20261224a"></script>
-<script src="js/auth.js?v=20261224a"></script>
-<script src="js/store.js?v=20261224a"></script>
-<script src="js/liens.js?v=20261224a"></script>
-<script src="js/form.js?v=20261224a"></script>
-<script src="js/ui.js?v=20261224a"></script>
-<script src="js/score.js?v=20261224a"></script>
-<script src="js/bilan.js?v=20261224a"></script>
-<script src="js/soldes.js?v=20261224a"></script>
-<script src="js/regles.js?v=20261224a"></script>
-<script src="js/outils.js?v=20261224a"></script>
-<script src="js/fiche.js?v=20261224a"></script>
-<script src="js/profil.js?v=20261224a"></script>
-<script src="js/pdf.js?v=20261224a"></script>
-<script src="js/rapport.js?v=20261224a"></script>
-<script src="js/noms.js?v=20261224a"></script>
-<script src="js/phrase.js?v=20261224a"></script>
-<script src="js/express.js?v=20261224a"></script>
-<script src="js/add.js?v=20261224a"></script>
-<script src="js/demo.js?v=20261224a"></script>
-<script src="js/ocr.js?v=20261224a"></script>
-<script src="js/import.js?v=20261224a"></script>
-<script src="js/vitrine.js?v=20261224a"></script>
-<script src="js/pwa.js?v=20261224a"></script>
-<script src="js/potes-exemple.js?v=20261224a"></script>
-<script src="js/potes.js?v=20261224a"></script>
-<script src="js/app.js?v=20261224a"></script>
+<script src="js/config.js?v=20261224b"></script>
+<script src="js/core.js?v=20261224b"></script>
+<script src="js/sports.js?v=20261224b"></script>
+<script src="js/markets.js?v=20261224b"></script>
+<script src="js/tournois.js?v=20261224b"></script>
+<script src="js/abandon.js?v=20261224b"></script>
+<script src="js/settle.js?v=20261224b"></script>
+<script src="js/stats.js?v=20261224b"></script>
+<script src="js/mu.js?v=20261224b"></script>
+<script src="js/finaux.js?v=20261224b"></script>
+<script src="js/passes.js?v=20261224b"></script>
+<script src="js/resultats.js?v=20261224b"></script>
+<script src="js/prog.js?v=20261224b"></script>
+<script src="js/auth.js?v=20261224b"></script>
+<script src="js/store.js?v=20261224b"></script>
+<script src="js/liens.js?v=20261224b"></script>
+<script src="js/form.js?v=20261224b"></script>
+<script src="js/ui.js?v=20261224b"></script>
+<script src="js/score.js?v=20261224b"></script>
+<script src="js/bilan.js?v=20261224b"></script>
+<script src="js/soldes.js?v=20261224b"></script>
+<script src="js/regles.js?v=20261224b"></script>
+<script src="js/outils.js?v=20261224b"></script>
+<script src="js/fiche.js?v=20261224b"></script>
+<script src="js/profil.js?v=20261224b"></script>
+<script src="js/pdf.js?v=20261224b"></script>
+<script src="js/rapport.js?v=20261224b"></script>
+<script src="js/noms.js?v=20261224b"></script>
+<script src="js/phrase.js?v=20261224b"></script>
+<script src="js/express.js?v=20261224b"></script>
+<script src="js/add.js?v=20261224b"></script>
+<script src="js/demo.js?v=20261224b"></script>
+<script src="js/ocr.js?v=20261224b"></script>
+<script src="js/import.js?v=20261224b"></script>
+<script src="js/vitrine.js?v=20261224b"></script>
+<script src="js/pwa.js?v=20261224b"></script>
+<script src="js/potes-exemple.js?v=20261224b"></script>
+<script src="js/potes.js?v=20261224b"></script>
+<script src="js/app.js?v=20261224b"></script>
 </body>
 </html>

@@ -303,7 +303,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     const vu2 = await guet(p2);
     await p2.addInitScript(() => { const m = window.matchMedia; window.matchMedia = q => (q === '(display-mode: standalone)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : m.call(window, q)); });
     await va(p2, vu2, '', '');
-  });
+  }, { base: true });
 
   scenario('vente : qui a déjà des paris ou un compte voit « Ouvrir mon suivi », et n\'est jamais renvoyé d\'office', async ({ page, monde }) => {
     await page_(page);

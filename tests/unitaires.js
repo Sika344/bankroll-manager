@@ -1775,6 +1775,14 @@ function compteCommun(reglages) {
   };
   return c;
 }
+essai('le jour est celui de Paris, avec ou sans le fichier horaire.js de MatchUp, été comme hiver', () => {
+  const { BK, ctx } = site(), U = BK.U, H = vm.runInNewContext('var window = {}; ' + sim.HORAIRE + ' window.MU_HORAIRE'), J = s => U.today(Date.parse(s));
+  assert.equal(ctx.MU_HORAIRE, undefined, 'fichier absent');
+  assert.deepEqual([J('2026-12-24T22:59:00Z'), J('2026-12-24T23:00:00Z'), J('2026-07-14T21:59:00Z'), J('2026-07-14T22:00:00Z')], ['2026-12-24', '2026-12-25', '2026-07-14', '2026-07-15']);
+  // Tous les 37 minutes pendant un an, changements d'heure compris : le même jour des deux façons.
+  for (let t = Date.parse('2026-01-01T00:00:00Z'); t < Date.parse('2027-01-01T00:00:00Z'); t += 37 * 60e3) if (U.today(t) !== H.jourParis(t)) assert.fail(new Date(t).toISOString());
+});
+
 essai('deux appareils : au retour sur la page, ce que l\'autre a ajouté, réglé, réglé autrement ou supprimé arrive sans recharger', async () => {
   const c = compteCommun(), a = await c.appareil(), b = await c.appareil(), noms = x => brut(x.S.state.bets.map(y => [y.selections[0].event, y.status])).sort();
   const un = a.S.addBet(Object.assign(pari(1), { tags: ['Ocre'], journal: { pq: 'value' } }));

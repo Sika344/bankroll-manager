@@ -459,7 +459,7 @@ async function apiPaire(route, m) {
 /* ── Mode potes : la vraie base ──────────────────────────────────────────
    sql/potes.sql tourne sur une vraie base Postgres (tests/base.js), partagée
    par tous les scénarios : les comptes y ont des numéros au hasard, ils ne se
-   croisent pas. Démarrée au premier appel. Un compte y entre avec ses paris la
+   croisent pas. Démarrée avant l'essai ({ base: true }). Un compte y entre avec ses paris la
    première fois qu'il s'en sert ; ses écritures suivent (apiBankroll). */
 let BASE = null;
 function laBase() { return BASE || (BASE = require('./base').base()); }
@@ -486,6 +486,8 @@ async function porte(corps, cl, moi, m, rep) {
   if (m.potes === false) return non(404, 'PGRST202', 'Could not find the function public.potes(geste, p) in the schema cache');
   if (cl && cl.exp * 1000 < Date.now()) return non(401, 'PGRST303', 'JWT expired');
   if (corps.geste === 'ouvert' && !BASE) return rep(200, {});     // un visiteur qui passe : la base des essais n'a pas à démarrer pour ça
+  // Démarrer la base fige ce programme, donc tout le faux site, une à dix secondes selon la machine : jamais au milieu d'un essai.
+  if (!BASE) m.bloquees.push('potes/' + corps.geste + ' : cet essai se sert de la base, à déclarer { base: true }');
   await assurer(moi);
   if (m.avantGeste) await m.avantGeste(corps.geste, corps.p, moi);
   const x = await (await laBase()).appeler(moi && moi.id, corps.geste, corps.p);
@@ -584,4 +586,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, APP, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, APP, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
