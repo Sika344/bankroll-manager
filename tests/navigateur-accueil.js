@@ -278,21 +278,23 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
       return vu;
     };
     const vu = await guet(page);
-    const va = async (p, vues, suite, arrive) => { await p.goto(SITE + suite, { waitUntil: 'commit' }); await p.waitForURL(APP + arrive, { timeout: T }); await pret(p); assert.deepEqual(vues, [], 'vue en passant : ' + suite); };
+    const va = async (p, vues, suite, arrive) => { await p.goto(SITE + suite, { waitUntil: 'commit' }); await p.waitForURL(APP + arrive, { timeout: T, waitUntil: 'commit' }); await pret(p); assert.deepEqual(vues, [], 'vue en passant : ' + suite); };
     for (const v of ['dash', 'add', 'hist', 'ana', 'set']) { await page.goto('about:blank'); await va(page, vu, '#' + v, '#' + v); assert.equal(await page.locator('#v-' + v).isVisible(), true, v); }
     await page.goto('about:blank');
     await page.goto(SITE + '?abonnement=annule', { waitUntil: 'commit' });
-    await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
+    await page.waitForURL(u => u.href.startsWith(APP), { timeout: T, waitUntil: 'commit' });
     await voir(page, 'Paiement annulé : rien n\'a été prélevé.');
     await page.goto('about:blank');
     await page.goto(SITE + '#rejoindre-0123456789ab', { waitUntil: 'commit' });
-    await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
+    await page.waitForURL(u => u.href.startsWith(APP), { timeout: T, waitUntil: 'commit' });
     await pret(page);
     assert.equal(await page.locator('#v-potes').isVisible(), true, 'l\'invitation ouvre l\'onglet des potes');
     // De retour du portail de paiement : les réglages, une seule fois.
     await page.evaluate(() => sessionStorage.setItem('bk_retour', 'set'));
     await page.goto(SITE, { waitUntil: 'commit' });
-    await page.waitForURL(APP + '#set', { timeout: T });
+    await page.waitForURL(APP + '#set', { timeout: T, waitUntil: 'commit' });
+    await pret(page);
+    assert.equal(await page.locator('#v-set').isVisible(), true, 'les réglages');
     assert.deepEqual(vu, []);
     await page.goto(SITE, { waitUntil: 'load' });
     await voir(page, 'Sache enfin si tu gagnes', 'h1');
