@@ -157,7 +157,7 @@ h1 span{color:var(--vert)}
 .terrain::after{left:50%;top:var(--rond,54%);width:330px;height:330px;margin:-165px 0 0 -165px;border-radius:50%}
 .terrain-t p{margin-top:14px;color:#d5e6db;max-width:36em}
 .terrain .cadre{padding-inline:30px}
-.tableau{display:grid;grid-template-columns:1fr 1fr;max-width:440px;margin:30px auto 0;background:#050706;border-radius:16px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+.tableau{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:440px;margin:30px auto 0;background:#050706;border-radius:16px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
 .eq{padding:14px 6px 16px;text-align:center}
 .eq+.eq{border-left:2px solid #1b211d}
 .eq>b{font-size:16px;letter-spacing:-.01em}
@@ -354,6 +354,9 @@ h1 span{color:var(--vert)}
 
 /* ── Plus large ─────────────────────────────────────────────────────────── */
 @media (max-width:374px){
+  .eq{padding-inline:2px}
+  .pas button{width:40px;height:40px}
+  .pas output{font-size:48px}
   .haut .cadre{padding-inline:14px}
   .brand{font-size:15px;gap:8px}
   .lien-c{padding:0 6px;font-size:14px}

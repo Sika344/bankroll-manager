@@ -21,14 +21,15 @@ const PARTAGE = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><lin
 
 (async () => {
   fs.mkdirSync(IMG, { recursive: true });
-  const nav = await chromium.launch();
-  const ctx = await nav.newContext({ viewport: { width: 390, height: Math.round(390 * H / L) }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'fr-FR', timezoneId: 'Europe/Paris', reducedMotion: 'reduce' });
+  // Rien ne sort sur le réseau (voir tests/navigateur.js).
+  const nav = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] });
+  const ctx = await nav.newContext({ viewport: { width: 390, height: Math.round(390 * H / L) }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'fr-FR', timezoneId: 'Europe/Paris', reducedMotion: 'reduce', serviceWorkers: 'block' });
   await sim.brancher(ctx, sim.creerMonde());
   const p = await ctx.newPage(), atelier = await ctx.newPage();
   await atelier.goto('about:blank');
   /** L'écran affiché → img/NOM.webp */
   async function garder(nom) {
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(1500);                        // la courbe a fini de se dessiner (1 s)
     const png = (await p.screenshot()).toString('base64');
     const webp = await atelier.evaluate(async ([src, l, h]) => {
       const i = new Image(); i.src = 'data:image/png;base64,' + src; await i.decode();

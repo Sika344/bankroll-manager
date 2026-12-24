@@ -18,6 +18,7 @@
   try { retour = sessionStorage.getItem('bk_retour'); if (retour) sessionStorage.removeItem('bk_retour'); } catch (_) { /* stockage fermé */ }
   try { appli = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (_) { /* vieux navigateur */ }
   if (/^#(?:dash|potes|add|hist|ana|set|rejoindre-.+)$/.test(h) || /[?&]abonnement=/.test(q) || retour || appli) {
+    document.documentElement.style.visibility = 'hidden';      // le temps d'y aller, même lentement
     location.replace('app.html' + q + (h || (retour ? '#' + retour : '')));
     return;
   }

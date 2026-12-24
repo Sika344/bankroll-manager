@@ -21,6 +21,7 @@ const os = require('os');
 const path = require('path');
 const sim = require('./simulation');
 const { SITE, APP } = sim;
+const CGV = /CGV: '([\d-]+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', 'config.js'), 'utf8'))[1];
 
 const T = 10000;
 const MOBILE = !!process.env.MOBILE;
@@ -244,11 +245,6 @@ const APERCU = '#bk-modal form[data-form=import-tableur]';
 scenario('visiteur : essai de 20 paris, programme réservé à Premium, rien lu de MatchUp', async ({ page, monde }) => {
   await ouvrir(page);
   await voir(page, 'Essai gratuit : 0/20 paris', '#bk-sync');
-  // La promesse est écrite en haut de la page : ses nombres sont ceux des réglages (js/config.js).
-  const promesse = await page.evaluate(() => [BK.CONF.ESSAI, BK.CONF.PRIX, BK.CONF.PRIX_AN].map(String).map(x => x.replace(/\s/g, ' ')));
-  const tete = (await texte(page, '.bk-head')).replace(/\s+/g, ' ');
-  assert.ok(tete.includes(promesse[0] + ' paris offerts · sans inscription'), tete);
-  assert.ok(tete.includes('Puis ' + promesse[1] + ' sans engagement, ou ' + promesse[2]), tete);
   await capture(page, '01-accueil-visiteur');
   await bankrollDeDepart(page, 500);
   await onglet(page, 'add');
@@ -341,7 +337,7 @@ scenario('abonnement : inscription, paiement Stripe, retour, activation, paris d
   assert.equal(monde.profilsEcrits[0].is_premium, false);
   assert.equal(monde.profilsEcrits[0].subscription_status, 'free');
   assert.equal(monde.checkouts.length, 1);
-  assert.equal(monde.checkouts[0].cgv, '2026-12-23');
+  assert.equal(monde.checkouts[0].cgv, CGV);
   assert.equal(monde.checkouts[0].formule, 'annuel', 'formule annuelle cochée par défaut');
   assert.equal(monde.checkouts[0].formuleVendue, 'annuel');
   assert.equal(monde.checkouts[0].acces_immediat, true);
@@ -350,7 +346,7 @@ scenario('abonnement : inscription, paiement Stripe, retour, activation, paris d
   // Stripe ne confirme qu'à la deuxième relecture (webhook en retard).
   monde.surVerifier = (compte, n) => { if (n >= 2) compte.abonnement = { statut: 'active', fin: sim.dans(30), resilie: false, client: true }; };
   await page.click('#payer');
-  await page.waitForURL(u => u.href.startsWith(SITE), { timeout: T });
+  await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
   await voir(page, 'Paiement reçu : activation de ton abonnement', '#bk-gate');
   assert.equal(await page.locator('#bk-gate [data-act=subscribe]').count(), 0, 'pas de « S\'abonner » pendant l\'activation');
   assert.doesNotMatch(await texte(page, '#bk-sync'), /Essai gratuit/, 'pas d\'« essai terminé » pendant l\'activation');
@@ -393,9 +389,8 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   await seConnecter(page, 'premium@exemple.fr', 'secret12');
   await voir(page, 'Connecté · MatchUp Premium ✓ (Bankroll inclus)');
   await attendre(page, () => BK.Caps.mu && BK.Store.mode === 'cloud', null, 'compte Premium branché');
-  // Sans aucun pari encore, un compte Premium n'a pas l'accroche « 20 paris offerts ».
-  await attendre(page, () => document.body.classList.contains('bk-compact'), null, 'accroche visiteur masquée');
-  assert.equal(await page.isVisible('.bk-head .badge-top'), false);
+  // Sans aucun pari encore, un compte Premium n'a pas les cartes de découverte du visiteur.
+  await attendre(page, () => !document.querySelector('#v-dash .apr, #v-dash .pont'), null, 'cartes du visiteur parties');
   await onglet(page, 'add');
   assert.equal(await page.getAttribute('#v-add [data-act=mode][data-mode=prog]', 'aria-selected'), 'true');
   assert.doesNotMatch(await texte(page, '#v-add [data-act=mode][data-mode=prog]'), /réservé/);
@@ -501,7 +496,7 @@ scenario('accès coupé pendant la session : rien de perdu, essai rétabli, réa
 scenario('retour de Stripe sans payer : message, adresse nettoyée', async ({ page }) => {
   await ouvrir(page, '?abonnement=annule');
   await voir(page, 'Paiement annulé : rien n\'a été prélevé.');
-  assert.equal(page.url(), SITE);
+  assert.equal(page.url(), APP);
 });
 
 scenario('retour de paiement sans session : connexion demandée, puis activation', async ({ page, monde }) => {
@@ -557,7 +552,7 @@ scenario('paiement pas encore ouvert : message clair, le compte créé reste con
   await page.click(PAYWALL + ' button[type=submit]');
   await voir(page, 'L\'abonnement n\'est pas encore ouvert. Réessaie bientôt.', PAYWALL);
   assert.equal(await page.getAttribute(PAYWALL, 'data-step'), 'checkout', 'le formulaire suit le compte créé');
-  assert.ok(page.url().startsWith(SITE));
+  assert.ok(page.url().startsWith(APP));
   assert.equal(await page.evaluate(() => BK.Store.mode + '/' + !!BK.Auth.user), 'device/true');
 });
 
@@ -2150,7 +2145,7 @@ async function horsLignePret(page) {
     const k = (await (await caches.open('bankroll-manager-1')).keys()).map(r => r.url);
     const fichiers = [...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=manifest]')]
       .map(e => e.src || e.href).filter(u => u.startsWith(location.origin));
-    return k.includes(new URL('./', location.href).href) && fichiers.length > 15 && fichiers.every(u => k.includes(u));
+    return k.includes(new URL('app.html', location.href).href) && fichiers.length > 15 && fichiers.every(u => k.includes(u));
   }, 'site gardé sur l\'appareil');
 }
 async function couper(ctx, monde, coupe) {
@@ -2191,7 +2186,7 @@ scenario('application : manifeste et icônes, installation depuis Réglages, rap
   assert.equal(m.j.short_name, 'Bankroll');
   assert.equal(m.j.display, 'standalone');
   assert.equal(m.j.lang, 'fr');
-  assert.equal(m.depart, sim.SITE);
+  assert.equal(m.depart, APP);
   assert.equal(m.portee, sim.SITE);
   for (const i of m.icones) {
     assert.ok(i.ok, 'icône ' + i.sizes);
@@ -2203,7 +2198,7 @@ scenario('application : manifeste et icônes, installation depuis Réglages, rap
   assert.ok(m.icones.some(i => i.purpose === 'maskable'), 'icône masquable (Android)');
   assert.equal(m.pomme.dim, '180x180', 'icône iPhone');
   assert.equal(m.favicon.type, 'image/svg+xml');
-  assert.deepEqual(m.j.shortcuts.map(r => r.url), ['./#add', './#hist', './#ana']);
+  assert.deepEqual(m.j.shortcuts.map(r => r.url), ['./app.html#add', './app.html#hist', './app.html#ana']);
 
   // Rappel du tableau de bord : téléphone seulement, une fois le site adopté (5 paris).
   await bankrollDeDepart(page, 500);
@@ -2281,9 +2276,9 @@ scenario('hors ligne : le site s\'ouvre sans réseau, avec ses paris, et en ajou
   await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && BK.Store.state.bets.length === 3, null, 'retour du réseau');
   // Nouvelle version mise en ligne : servie tout de suite, gardée pour le
   // hors-ligne, l'ancienne effacée.
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'app.html'), 'utf8');
   const v = /\?v=(\w+)/.exec(html)[1];
-  await ctx.route(u => /^\/bankroll-manager\/(index\.html)?$/.test(u.pathname), route => monde.horsLigne ? route.abort('internetdisconnected')
+  await ctx.route(u => u.pathname === '/bankroll-manager/app.html', route => monde.horsLigne ? route.abort('internetdisconnected')
     : route.fulfill({ status: 200, body: html.split('?v=' + v).join('?v=29990101a'), headers: { 'content-type': 'text/html; charset=utf-8' } }));
   await page.reload({ waitUntil: 'load' });
   await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && [...document.scripts].some(e => /v=29990101a/.test(e.src)), null, 'nouvelle version servie');
@@ -2705,8 +2700,8 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
   }
 });
 
-/* ── Accueil du visiteur : le ticket rapide en exemple ──────────────────── */
-require('./navigateur-accueil')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, seConnecter, deborde });
+/* ── La page de vente, la porte d'entrée, l'outil sans pari ─────────────── */
+require('./navigateur-accueil')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, seConnecter, horsLignePret, couper, deborde });
 
 /* ── Calculateur, black list, stratégies, journal, profil ───────────────── */
 require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, deborde });
@@ -2738,7 +2733,9 @@ require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attend
   const liste = scenarios.filter(s => s.nom.includes(filtre));
   if (CAPTURES) fs.mkdirSync(CAPTURES, { recursive: true });
   fs.mkdirSync(ECHECS, { recursive: true });
-  const browser = await chromium.launch();
+  // Rien ne sort sur le réseau : ce que les routes simulées n'attrapent pas échoue. Sans ça, le navigateur va relire sw.js
+  // sur le vrai site et installe celui qui est en ligne à la place de celui qu'on essaie.
+  const browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] });
   const Loc = Object.getPrototypeOf((await (await browser.newContext()).newPage()).locator('body')), clicLoc = Loc.click;
   Loc.click = async function (x) { await posee(this.page()); return clicLoc.call(this, Object.assign({ delay: APPUI }, x)); };
   const reglage = MOBILE ? Object.assign({}, devices['iPhone 13']) : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURES ? 2 : 1 };

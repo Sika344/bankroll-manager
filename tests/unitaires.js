@@ -3590,7 +3590,7 @@ essai('porte d\'entrée : les anciens liens mènent à l\'outil, le visiteur lit
   /** { vers: l'adresse où js/avant.js envoie (null : la page de vente), connu, reste: ce qui reste de bk_retour }. */
   const entrer = (hash, o) => {
     o = o || {};
-    const de = { className: '' }, r = { vers: null }, session = new Map(o.retour ? [['bk_retour', o.retour]] : []);
+    const de = { className: '', style: {} }, r = { vers: null }, session = new Map(o.retour ? [['bk_retour', o.retour]] : []);
     const boite = m => ({ getItem: k => (m.has(k) ? m.get(k) : null), removeItem: k => m.delete(k) });
     const f = { location: { hash: hash || '', search: o.search || '', replace: u => { r.vers = u; } }, document: { documentElement: de }, navigator: { standalone: !!o.ios },
       matchMedia: q => ({ matches: !!o.appli && q === '(display-mode: standalone)' }), sessionStorage: boite(session) };
@@ -3598,6 +3598,7 @@ essai('porte d\'entrée : les anciens liens mènent à l\'outil, le visiteur lit
     Object.defineProperty(f, 'localStorage', { get() { if (o.ferme) throw new Error('stockage fermé'); return boite(o.ls || new Map()); } });
     if (o.ferme) f.sessionStorage = { getItem() { throw new Error('stockage fermé'); } };
     vm.runInNewContext(code, f);
+    assert.equal(de.style.visibility === 'hidden', !!r.vers, 'la page de vente ne se montre pas en passant : ' + hash);
     return { vers: r.vers, connu: /(^| )connu( |$)/.test(de.className), reste: session.get('bk_retour') || null };
   };
   const vers = (h, o) => entrer(h, o).vers;

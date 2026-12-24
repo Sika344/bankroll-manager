@@ -2,12 +2,12 @@
    Bankroll Manager — la page de vente (index.html)
 
    La page s'affiche et se lit entière sans ce script. Il ajoute :
-   1. le ticket : les exemples s'écrivent tout seuls et le ticket s'imprime ;
+   1. le ticket : les exemples s'écrivent tout seuls, une fois chacun, et le ticket s'imprime ;
       dès que le visiteur touche au champ, c'est SON pari qui est lu, par le
       vrai moteur de l'outil (js/phrase.js), chargé à ce moment-là seulement.
       Rien n'est envoyé : la lecture se fait dans le navigateur ;
    2. le score : chaque ticket du match trouve son résultat
-      (tests/navigateur-accueil.js compare aux vraies règles, js/settle.js) ;
+      (tests/unitaires.js compare aux vraies règles, js/settle.js) ;
    3. « où tu gagnes » : les onglets ;
    4. le bouton qui revient en bas du téléphone.
    ══════════════════════════════════════════════════════════════════════════ */
@@ -27,7 +27,7 @@
   /* ── 1. Le ticket ──────────────────────────────────────────────────────── */
   var champ = un('#phrase'), ecran = un('.imp-x'), texte = un('.imp-x [data-v=t]'), hote = un('.imp-e'), mien = un('#mien'), exemples = tous('.imp-e .tk');
   var LIRE = 2600, SUITE = 3600;        // ms : le temps de lire un ticket fini
-  var ex = { i: 0, n: 0, t: null, vue: false, pris: false };
+  var ex = { i: 0, n: 0, t: null, vue: false, pris: false, tour: false };
 
   /** Une lettre après l'autre, avec les temps d'arrêt d'une vraie main. */
   function delai(t, n) { return 30 + n * 37 % 36 + (/[,:]/.test(t.charAt(n - 1)) ? 190 : 0); }
@@ -40,7 +40,7 @@
   function plusTard(f, ms) { clearTimeout(ex.t); ex.t = setTimeout(f, ms); }
   function taper() {
     var t = phraseDe(ex.i);
-    if (ex.n >= t.length) { ecran.className = 'imp-x lu'; exemples[ex.i].classList.add('fini'); plusTard(changer, SUITE); return; }
+    if (ex.n >= t.length) { ecran.className = 'imp-x lu'; exemples[ex.i].classList.add('fini'); if (ex.i) plusTard(changer, SUITE); else ex.tour = true; return; }
     ecran.className = 'imp-x tape';
     ex.n++;
     imprimer(ex.i, ex.n);
@@ -61,7 +61,7 @@
     }, 330);
   }
   function reprendre() {
-    if (calme || ex.pris || !ex.vue || doc.hidden) { clearTimeout(ex.t); return; }
+    if (calme || ex.tour || ex.pris || !ex.vue || doc.hidden) { clearTimeout(ex.t); return; }
     var fini = !ex.n || ex.n >= phraseDe(ex.i).length;      // au départ, le premier exemple est déjà écrit
     exemples.forEach(function (x, k) { x.className = 'tk' + (k === ex.i ? ' on' + (fini ? ' fini' : '') : ''); });
     plusTard(fini ? changer : taper, fini ? LIRE : 300);

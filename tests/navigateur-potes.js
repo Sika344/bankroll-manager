@@ -113,7 +113,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://sika344.github.io' });
     await page.click(V + ' .appel [data-act=pt-inviter]');
     const lien = await texte(page, F + ' .lienbox span');
-    assert.match(lien, /^https:\/\/sika344\.github\.io\/bankroll-manager\/#rejoindre-[0-9a-f]{12}$/);
+    assert.match(lien, /^https:\/\/sika344\.github\.io\/bankroll-manager\/app\.html#rejoindre-[0-9a-f]{12}$/);
     await page.click(F + ' [data-act=pt-copier]');
     await voir(page, 'Lien copié ✓', '#bk-toasts');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), lien);
