@@ -921,8 +921,9 @@
     var n = S.device ? S.device.bets.length : 0;
     return { limite: lim, utilises: n, restants: Math.max(0, lim - n), plein: n >= lim };
   }
+  /** Où Stripe ramène : l'adresse du site, sans le nom de la page (le serveur n'accepte qu'elle). js/avant.js rouvre l'outil. */
   function retour() {
-    try { return location.origin + location.pathname; } catch (_) { return ''; }
+    try { return location.origin + location.pathname.replace(/[^/]*$/, ''); } catch (_) { return ''; }
   }
   /** La formule annuelle est-elle en vente ? Compte connu : le serveur le
    *  dit (formules) ; sinon (visiteur) : BK.CONF.ANNUEL. */

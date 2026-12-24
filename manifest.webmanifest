@@ -5,7 +5,7 @@
   "description": "Suivi de bankroll paris sportifs, tous sports : tes paris, ton yield, tes vrais chiffres.",
   "lang": "fr",
   "dir": "ltr",
-  "start_url": "./",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#07070a",
@@ -17,8 +17,8 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Ajouter un pari", "short_name": "Ajouter", "url": "./#add" },
-    { "name": "Historique", "url": "./#hist" },
-    { "name": "Analyse", "url": "./#ana" }
+    { "name": "Ajouter un pari", "short_name": "Ajouter", "url": "./app.html#add" },
+    { "name": "Historique", "url": "./app.html#hist" },
+    { "name": "Analyse", "url": "./app.html#ana" }
   ]
 }

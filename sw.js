@@ -11,18 +11,22 @@
    drapeaux.js, API), à Stripe ni aux polices : le navigateur les traite
    comme s'il n'y avait pas de travailleur.
 
-   - La page : le réseau d'abord, donc toujours la dernière version en
+   - Deux pages à garder complètes : l'outil (app.html), dès l'installation,
+     et la page de vente (l'adresse du site), une fois vue. Sans copie de
+     celle-ci, l'adresse du site ouvre l'outil hors connexion.
+   - Une page : le réseau d'abord, donc toujours la dernière version en
      ligne ; la copie gardée sert hors connexion, ou si le réseau traîne.
      Une nouvelle page n'est gardée qu'une fois TOUS les fichiers qu'elle
      cite gardés : la copie hors ligne est toujours complète et cohérente.
    - Les fichiers : la copie gardée tout de suite, rafraîchie en arrière-plan.
-     Les anciennes versions (?v=…) partent quand la page n'en parle plus.
+     Les anciennes versions (?v=…) partent quand plus aucune page n'en parle.
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 var CACHE = 'bankroll-manager-1';
 var DELAI_PAGE = 5000;                                 // réseau qui traîne : copie gardée
 var BASE = new URL('./', self.location.href).href;     // https://…/bankroll-manager/
 var CHEMIN = new URL(BASE).pathname;                   // /bankroll-manager/
+var OUTIL = BASE + 'app.html';
 
 function bonne(r) { return !!r && r.ok && r.type === 'basic'; }
 
@@ -33,14 +37,15 @@ function propre(r) {
   return r.blob().then(function (b) { return new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers }); });
 }
 
-/** Clé d'une page : l'accueil (« / », « index.html », avec ou sans ?…) → BASE. */
+/** Clé d'une page, avec ou sans ?… : la page de vente (« / », « index.html ») → BASE ; l'outil (« app », « app.html ») → OUTIL. */
 function clePage(url) {
   var u = new URL(url);
   u.hash = ''; u.search = '';
   if (u.pathname === CHEMIN || u.pathname === CHEMIN + 'index.html') return BASE;
+  if (u.pathname === CHEMIN + 'app') return OUTIL;
   return u.href;
 }
-function pageGardable(cle) { return cle === BASE || /\.html$/.test(cle); }
+function pageGardable(cle) { return cle === BASE || /\.html$/.test(cle); }   // OUTIL compris
 
 /** Fichiers de ce site cités par la page : scripts, style, icônes, manifeste. */
 function fichiersDe(html) {
@@ -56,13 +61,14 @@ function fichiersDe(html) {
   return liste;
 }
 
-/** Nouvelle page d'accueil : ses fichiers d'abord, la page ensuite, puis le
- *  ménage des versions qu'elle ne cite plus. Un fichier manquant → on
- *  garde l'ancienne copie, complète. */
-function majCoque(reponse) {
+/** Nouvelle version de l'outil ou de la page de vente (cle) : ses fichiers
+ *  d'abord, la page ensuite, puis le ménage des versions qu'aucune des deux
+ *  ne cite plus. Un fichier manquant → on garde l'ancienne copie, complète. */
+function majCoque(cle, reponse) {
   return reponse.clone().text().then(function (html) {
     var liste = fichiersDe(html), cites = {};
-    liste.forEach(function (u) { cites[u] = 1; });
+    function citer(u) { cites[u] = 1; }
+    liste.forEach(citer);
     return caches.open(CACHE).then(function (c) {
       return Promise.all(liste.map(function (u) {
         return c.match(u).then(function (deja) {
@@ -74,8 +80,10 @@ function majCoque(reponse) {
         });
       }))
         .then(function () { return propre(reponse); })
-        .then(function (p) { return c.put(BASE, p); })
-        .then(function () { return c.keys(); })
+        .then(function (p) { return c.put(cle, p); })
+        .then(function () { return c.match(cle === OUTIL ? BASE : OUTIL); })
+        .then(function (autre) { return autre ? autre.text() : ''; })
+        .then(function (h) { fichiersDe(h).forEach(citer); return c.keys(); })
         .then(function (cles) {
           return Promise.all(cles.map(function (q) {
             return new URL(q.url).searchParams.has('v') && !cites[q.url] ? c.delete(q) : null;
@@ -87,8 +95,8 @@ function majCoque(reponse) {
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
-  e.waitUntil(fetch(new Request(BASE, { cache: 'reload' }))
-    .then(function (r) { return bonne(r) ? majCoque(r) : null; })
+  e.waitUntil(fetch(new Request(OUTIL, { cache: 'reload' }))
+    .then(function (r) { return bonne(r) ? majCoque(OUTIL, r) : null; })
     .catch(function () { /* hors connexion : la prochaine visite s'en charge */ }));
 });
 
@@ -109,11 +117,14 @@ function page(e) {
   });
   e.waitUntil(reseau.then(function () {
     if (!copie) return null;
-    if (cle === BASE) return majCoque(copie);
+    if (cle === OUTIL || cle === BASE) return majCoque(cle, copie);
     return Promise.all([caches.open(CACHE), propre(copie)]).then(function (x) { return x[0].put(cle, x[1]); });
   }).catch(function () { /* rien : la copie gardée reste */ }));
 
-  return caches.open(CACHE).then(function (c) { return c.match(cle); }).then(function (garde) {
+  return caches.open(CACHE).then(function (c) {
+    // L'adresse du site jamais vue depuis que l'outil est à part : hors connexion, l'outil.
+    return c.match(cle).then(function (x) { return x || (cle === BASE ? c.match(OUTIL) : x); });
+  }).then(function (garde) {
     if (!garde) return reseau;
     return new Promise(function (rendre) {
       var fini = false;

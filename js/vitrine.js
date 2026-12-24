@@ -1,84 +1,15 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Bankroll Manager — l'accueil du visiteur (BK.Vitrine)
+   Bankroll Manager — l'outil sans aucun pari (BK.Vitrine)
 
-   1. Le ticket rapide, en exemple. La carte est écrite d'avance dans
-      index.html (tests/vitrine.js la fabrique avec le vrai moteur de lecture) :
-      elle s'affiche avant les scripts. Ici, seulement l'animation : une phrase
-      s'écrit, et chaque morceau du ticket arrive à la lettre où le site l'a
-      compris (data-p). Rien n'est calculé, rien n'est envoyé.
-      Elle joue une fois, quand la carte est à l'écran, puis se tait. Un point
-      choisit un exemple. Avec « réduire les animations », aucun mouvement.
-
-   2. Ce que l'outil apprend, avec les vrais calculs du site sur les données
-      d'exemple (js/demo.js, fictives et signalées comme telles) : le profit
-      pari après pari, et les sports où l'on gagne ou perd.
+   Ce que l'outil apprendra à qui n'a encore rien noté, avec les vrais calculs
+   du site sur les données d'exemple (js/demo.js, fictives et signalées comme
+   telles) : le profit pari après pari, et les sports où l'on gagne ou perd.
+   La page qui présente et vend l'outil est à part : index.html, js/accueil.js.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, ST = BK.Stats, esc = U.esc;
 
-  /* ── 1. Le ticket qui se remplit ──────────────────────────────────────── */
-  var LIRE = 2200, SUITE = 3400;               // avant la première phrase ; entre deux phrases
-  /** i : l'exemple affiché ; reste : ceux à jouer ; t : le minuteur ; vue : la carte est à l'écran. */
-  var V = { i: 0, reste: [1, 2, 0], t: 0, vue: false };
-  function racine() { return document.getElementById('bk-vitrine'); }
-  function calme() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
-  function billets(z) { return z.querySelectorAll('.vit-e'); }
-  function phrase(i) { var z = racine(), e = z && billets(z)[i == null ? V.i : i]; return e ? e.dataset.t : ''; }
-
-  /** Montre l'exemple i, écrit jusqu'à la lettre n. */
-  function poser(i, n) {
-    var z = racine(), t = phrase(i);
-    if (i !== V.i || !z.querySelector('.vit-e.on')) {
-      V.i = i;
-      billets(z).forEach(function (e, k) { e.classList.toggle('on', k === i); });
-      z.querySelectorAll('.vit-d button').forEach(function (b, k) { b.setAttribute('aria-pressed', String(k === i)); });
-    }
-    z.classList.toggle('ecrit', n < t.length);
-    z.querySelector('[data-v=t]').textContent = t.slice(0, n);
-    billets(z)[i].querySelectorAll('[data-p]').forEach(function (m) { m.classList.toggle('vu', +m.dataset.p <= n); });
-  }
-  /** Un rythme de frappe : jamais tout à fait régulier, une pause après une virgule. */
-  function delai(t, n) { return 32 + n * 37 % 38 + (/[,:]/.test(t.charAt(n - 1)) ? 190 : 0); }
-  function jouer(i) {
-    var t = phrase(i), n = 0;
-    clearTimeout(V.t);
-    if (calme()) { poser(i, t.length); return; }
-    (function lettre() {
-      poser(i, n);
-      if (n++ < t.length) V.t = setTimeout(lettre, delai(t, n - 1));
-      else suivant(SUITE);
-    })();
-  }
-  function suivant(ms) {
-    clearTimeout(V.t);
-    if (V.vue && V.reste.length && !calme()) V.t = setTimeout(function () { jouer(V.reste.shift()); }, ms);
-  }
-  /** Un exemple choisi d'un geste : il se joue, et le défilé s'arrête là. */
-  function voir(i) {
-    if (!phrase(i)) return;
-    V.reste = [];
-    jouer(i);
-  }
-  /** À l'écran, elle joue ; ailleurs (page descendue, autre onglet), elle s'arrête sur un ticket complet. */
-  function regarde(vue) {
-    if (vue === V.vue) return;
-    V.vue = vue;
-    if (vue) { suivant(LIRE); return; }
-    clearTimeout(V.t);
-    poser(V.i, phrase().length);
-  }
-  function demarrer() {
-    var z = racine(), visible = false;
-    if (!z || !window.IntersectionObserver || calme()) return;
-    new IntersectionObserver(function (l) {
-      visible = l[l.length - 1].intersectionRatio >= 0.5;
-      regarde(visible && !document.hidden);
-    }, { threshold: [0, 0.5] }).observe(z);
-    document.addEventListener('visibilitychange', function () { regarde(visible && !document.hidden); });
-  }
-
-  /* ── 2. Ce que l'outil apprend ────────────────────────────────────────── */
   var appris = null;
   /** Calculé une fois : le profit cumulé, et le résultat des sports joués au moins cinq fois. */
   function exemple() {
@@ -124,6 +55,5 @@
       '<a class="btn btn-ghost btn-sm" href="' + esc(BK.CONF.LINKS.home) + '" target="_blank" rel="noopener">Découvrir MatchUp ↗</a></div>';
   }
 
-  BK.Vitrine = { voir: voir, phrase: function () { return phrase(); }, apprend: apprend, matchup: matchup, exemple: exemple };
-  demarrer();
+  BK.Vitrine = { apprend: apprend, matchup: matchup, exemple: exemple };
 })(window.BK = window.BK || {});

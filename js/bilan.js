@@ -86,7 +86,7 @@
     return s.trim() + '…';
   }
   function site() {
-    try { return (location.host + location.pathname).replace(/index\.html$/, '').replace(/\/$/, ''); } catch (_) { return ''; }
+    try { return (location.host + location.pathname).replace(/[^/]*$/, '').replace(/\/$/, ''); } catch (_) { return ''; }
   }
   function montant(v, cur, dec) { return U.money(Math.abs(v), cur, dec == null ? 2 : dec); }
   /** Police réduite au besoin pour que tout le texte tienne : le message légal ne se coupe pas. */

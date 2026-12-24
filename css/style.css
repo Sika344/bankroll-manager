@@ -99,47 +99,10 @@ a{color:var(--em)}
 @media(max-width:420px){.acct-long,.acct-mail{display:none}.acct-short{display:inline}.acct{padding:0 11px}
   .acct.tagged .acct-short{display:none}}
 
-/* ── Accroche (visiteur) ────────────────────────────────────────────────── */
-.bk-head{margin:8px 0 20px}
-.badge-top{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:7px 13px 7px 11px;border-radius:99px;font-size:12.5px;font-weight:700;color:var(--s300);
-  background:rgba(255,255,255,.04);border:1px solid var(--border);box-shadow:var(--hi);margin-bottom:16px}
-.badge-top .i{color:var(--em);font-size:15px;stroke-width:2.1}
-.badge-top em{font-style:normal;color:var(--s400);font-weight:600}
-.bk-head h1{font-weight:900;font-size:clamp(34px,8.4vw,60px);line-height:1.02;letter-spacing:-.036em;word-spacing:.04em;color:#fff;text-wrap:balance;max-width:820px}
-.grad{background:linear-gradient(115deg,#4ade80 0%,#c8fbd9 48%,#4ade80 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  -webkit-box-decoration-break:clone;box-decoration-break:clone}
-.bk-head .sub{color:var(--s300);font-size:16px;line-height:1.55;margin-top:14px;max-width:620px}
-.head-pts{list-style:none;display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:13.5px;color:var(--s300);font-weight:600}
-.head-pts li{display:inline-flex;align-items:center;gap:7px;min-width:0}
-.head-pts .i{color:var(--em);stroke-width:2.6;font-size:15px}
+/* ── Haut de l'outil : l'état de l'enregistrement ───────────────────────── */
+.bk-head{margin:0 0 14px}
 /* La bankroll de départ se demande sur l'accueil ; ailleurs, l'écran va droit au but. */
 .bk-hors-accueil #bk-onboard{display:none}
-/* Ordinateur : les mots à gauche, le ticket qui se remplit à droite. */
-@media(min-width:980px){
-  .bk-head{display:grid;grid-template-columns:minmax(0,1fr) 436px;grid-template-rows:auto auto auto auto 1fr;column-gap:52px;margin:22px 0 30px}
-  .bk-head>*{grid-column:1}
-  .bk-head>.badge-top{justify-self:start}
-  .bk-head>.vit{grid-column:2;grid-row:1/-1;align-self:center;margin:0}
-  .bk-head h1{font-size:clamp(50px,5.2vw,60px)}
-}
-/* Téléphone : le ticket juste sous le titre, entier au-dessus de la barre d'onglets dès l'ouverture (barres du navigateur comprises) ; le reste suit. */
-@media(max-width:640px){
-  .bk-head{display:flex;flex-direction:column;margin-top:-4px}
-  .bk-head>.badge-top{align-self:flex-start;margin-bottom:10px}
-  .bk-head>.vit{order:1;margin-top:14px}
-  .vit .card-h{margin-bottom:8px}
-  .bk-head>.sub{order:2;margin-top:18px}
-  .bk-head>.head-pts{order:3}
-  .bk-head>#bk-sync{order:4}
-  .vit .vit-l{margin-top:12px;padding-top:12px}
-  .vit .vit-g{padding-top:12px}
-  .vit .vit-f{margin-top:12px}
-}
-@media(max-width:374px){.vit .vit-t{padding-left:13px;padding-right:2px;font-size:15.5px}.vit .card-h h3{font-size:15.5px}}
-@media(max-width:345px){.vit .card-h h3{font-size:15px}.vit .card-h h3 .i{display:none}}
-/* Écran court (iPhone SE) : l'offre passe sous le ticket. */
-@media(max-width:640px) and (max-height:600px){.bk-head>.badge-top{order:2;margin:16px 0 0}.vit .vit-t{padding-top:8px;padding-bottom:8px}}
-#bk-sync{margin-top:16px}
 #bk-sync:empty{display:none}
 .sync{display:inline-flex;align-items:center;gap:8px;max-width:100%;font-size:12.5px;font-weight:700;color:var(--s400);line-height:1.35;
   padding:6px 12px 6px 10px;border-radius:99px;background:rgba(255,255,255,.035);border:1px solid var(--border)}
@@ -147,12 +110,6 @@ a{color:var(--em)}
 .sync.ok{color:var(--em2)}.sync.ok::before{background:var(--em);animation:bkPouls 2.4s infinite}
 .sync.warn{color:var(--amber)}.sync.err{color:var(--red2)}.sync.demo{color:#c4b5fd}
 @keyframes bkPouls{0%{box-shadow:0 0 0 0 rgba(74,222,128,.5)}70%{box-shadow:0 0 0 7px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
-/* Une fois des paris enregistrés (ou un compte avec l'accès) : l'accroche s'efface. */
-.bk-compact .badge-top,.bk-compact .bk-head h1,.bk-compact .bk-head .sub,.bk-compact .head-pts,.bk-compact .vit,
-.bk-hors-accueil .badge-top,.bk-hors-accueil .bk-head h1,.bk-hors-accueil .bk-head .sub,.bk-hors-accueil .head-pts,.bk-hors-accueil .vit,
-.bk-connu .badge-top,.bk-connu .bk-head h1,.bk-connu .bk-head .sub,.bk-connu .head-pts,.bk-connu .vit{display:none}
-.bk-compact .bk-head,.bk-hors-accueil .bk-head,.bk-connu .bk-head{display:block;margin:0 0 14px}
-.bk-compact #bk-sync,.bk-hors-accueil #bk-sync{margin-top:0}
 
 /* ── Bandeaux ───────────────────────────────────────────────────────────── */
 .gate{display:flex;gap:12px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-radius:18px;margin:0 0 14px;
@@ -1650,39 +1607,7 @@ select.xp-i{-webkit-appearance:none;appearance:none;max-width:260px;padding-righ
 .xp.multi .xp-t.rien .xp-brut{margin:0}
 @media(prefers-reduced-motion:reduce){.xp-mic.on{animation:none;box-shadow:0 0 0 5px rgba(248,113,113,.3)}}
 
-/* ── Accueil du visiteur (js/vitrine.js) : le ticket rapide en exemple ──── */
-/* Les phrases et les tickets sont empilés : la carte garde la hauteur du plus grand, rien ne bouge autour. */
-.vit{max-width:600px;margin:20px 0 0;background:radial-gradient(120% 110% at 0% 0%,rgba(74,222,128,.15),transparent 55%),#0e0f13;box-shadow:var(--hi),0 30px 70px -34px rgba(74,222,128,.35)}
-.vit-p{width:100%;align-items:flex-start;text-align:left;cursor:pointer}
-.vit-p:hover{border-color:rgba(74,222,128,.5)}
-.vit-t{flex:1;display:grid;min-width:0;padding:12px 6px 12px 16px;font-size:17px;font-weight:600;line-height:24px;letter-spacing:-.01em}
-.vit-t>span{grid-area:1/1;overflow-wrap:anywhere}
-.vit-z{visibility:hidden}
-.vit.ecrit [data-v=t]::after{content:'';display:inline-block;width:2px;height:20px;margin:0 -2px -4px 1px;border-radius:2px;background:var(--em);animation:vitc 1s steps(1) infinite}
-@keyframes vitc{50%{opacity:0}}
-.vit-l{display:grid;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
-.vit-e{grid-area:1/1;display:flex;flex-direction:column;min-width:0;visibility:hidden}
-.vit-e.on{visibility:visible}
-.vit-m{margin:10px 0 0 31px;padding:8px 11px;border:1px solid var(--emline);border-radius:12px;background:var(--embg);font-size:12.5px;line-height:1.45}
-.vit-m b{display:flex;align-items:center;gap:6px;color:var(--em);font-weight:800}
-.vit-m small{font-size:12.5px;color:var(--s300)}
-.vit-g{display:grid;grid-template-columns:1fr 1fr 1.3fr 1.5fr;gap:8px;margin-top:auto;padding-top:16px}
-.vit-g div{min-width:0}
-.vit-g dt{font-size:12px;font-weight:600;color:var(--s500);white-space:nowrap}
-.vit-g dd{font-size:15.5px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.vit-g div:last-child dd{color:var(--em)}
-.vit [data-p]{transition:opacity .28s var(--ease),transform .28s var(--ease)}
-.vit.ecrit [data-p]:not(.vu){opacity:0;transform:translateY(5px);transition:none}
-.vit-f{display:flex;align-items:center;gap:8px;margin-top:16px}
-.vit-f .btn{flex:1}
-.vit-d{flex:none;display:flex}
-.vit-d button{width:26px;height:44px;border:0;background:none;display:grid;place-items:center;cursor:pointer}
-.vit-d button::before{content:'';width:8px;height:8px;border-radius:8px;background:var(--s600);transition:width .2s var(--ease),background .2s}
-.vit-d button:hover::before{background:var(--s400)}
-.vit-d button[aria-pressed=true]::before{width:18px;background:var(--em)}
-@media(max-width:359px){.vit-g{grid-template-columns:1fr 1fr}}
-@media(prefers-reduced-motion:reduce){.vit [data-p],.vit-d button::before{transition:none}}
-
+/* ── L'outil sans aucun pari (js/vitrine.js) ─────────────────────────────── */
 /* Ce que l'outil apprend : le profit, et les sports qui le font. */
 .apr .card-h{flex-wrap:nowrap;align-items:flex-start}
 .apr .chip{flex:none}

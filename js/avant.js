@@ -1,17 +1,28 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Bankroll Manager — avant l'affichage
+   Bankroll Manager — la porte d'entrée du site
 
-   Seul script lu dans <head>, avant le style : la page s'affiche avant que les
-   autres scripts ne soient lus, donc avec l'accroche du visiteur. Celui qui a
-   déjà des paris, un compte, ou qui arrive sur un autre onglet que l'accueil
-   la verrait clignoter : ici, on la masque d'avance (classe « bk-connu »).
-   js/app.js l'enlève au premier dessin, quand il sait pour de bon.
+   Seul script lu dans <head> de la page de vente (index.html), avant le style.
+
+   1. L'adresse du site était celle de l'outil jusqu'au 24/12/2026 : ses liens
+      restent bons. Un onglet (#add), une invitation (#rejoindre-CODE), un
+      retour de paiement (?abonnement=ok) ou du portail, l'application
+      installée : tout ça va à l'outil (app.html), sans que la page de vente ne
+      s'affiche.
+   2. Celui qui a déjà des paris ou un compte ici voit « Ouvrir mon suivi » à
+      la place de « Commencer gratuitement » (classe « connu »). Il n'est jamais
+      renvoyé d'office : la page reste lisible par tous.
    Mêmes clés que js/store.js et js/config.js (vérifié par les tests).
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
+  var h = location.hash, q = location.search, retour = null, appli = false;
+  try { retour = sessionStorage.getItem('bk_retour'); if (retour) sessionStorage.removeItem('bk_retour'); } catch (_) { /* stockage fermé */ }
+  try { appli = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (_) { /* vieux navigateur */ }
+  if (/^#(?:dash|potes|add|hist|ana|set|rejoindre-.+)$/.test(h) || /[?&]abonnement=/.test(q) || retour || appli) {
+    location.replace('app.html' + q + (h || (retour ? '#' + retour : '')));
+    return;
+  }
   try {
-    var L = window.localStorage, onglet = location.hash.slice(1);
-    if ((onglet && onglet !== 'dash') || /"bets":\[\{/.test(L.getItem('bk_device_v2') || '') ||
-      (L.getItem('bk_last_cloud_v2') && L.getItem('bk-matchup-session'))) document.documentElement.className += ' bk-connu';
-  } catch (_) { /* stockage fermé : l'accroche s'affiche, rien de plus */ }
+    var L = window.localStorage;
+    if (/"bets":\[\{/.test(L.getItem('bk_device_v2') || '') || L.getItem('bk-matchup-session')) document.documentElement.className += ' connu';
+  } catch (_) { /* stockage fermé : la page du visiteur, rien de plus */ }
 })();

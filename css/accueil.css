@@ -1,0 +1,452 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Bankroll Manager — la page de vente (index.html) et resilier.html
+
+   Le motif : le ticket de pari. Du papier clair sur la page noire ; il sort
+   d'une imprimante en haut, reçoit des tampons au milieu, devient l'étiquette
+   des prix en bas. Le reste se tait : pas de cadre autour de chaque idée, pas
+   de lueur, une seule couleur vive (le vert de la marque).
+   L'outil (app.html) a son propre style, css/style.css : rien de commun.
+   ══════════════════════════════════════════════════════════════════════════ */
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/inter-tight-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/inter-tight-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:900;font-display:swap;src:url(../fonts/inter-tight-latin-900-normal.woff2) format('woff2')}
+
+:root{
+  color-scheme:dark;
+  --noir:#07070a;--noir2:#101014;--noir3:#1a1a20;--trait:#2a2a32;--trait2:#45454f;
+  --blanc:#f4f4f1;--gris:#aaaab3;--gris2:#8a8a94;
+  --vert:#4ade80;--vert2:#22c55e;--vert-n:#04170b;
+  --pelouse:#0e4026;--pelouse2:#0c3a22;--craie:rgba(255,255,255,.17);
+  --papier:#f3efe4;--papier2:#e9e4d5;--encre:#14150f;--encre2:#625f55;--pointille:#bdb6a3;
+  --ok:#0b7437;--ko:#bd2b26;--carton:#fbc02d;
+  --f:'Inter Tight',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --m:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,'Roboto Mono','Liberation Mono',monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --dent:8px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--noir)}
+body{margin:0;background:var(--noir);color:var(--blanc);font:500 17px/1.55 var(--f);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:hidden}
+@supports (overflow-x:clip){body{overflow-x:clip}}
+h1,h2,h3,p,ul,dl,dd,figure,blockquote{margin:0;padding:0}
+ul{list-style:none}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px}
+b{font-weight:700}
+img{display:block;max-width:100%;height:auto}
+button,textarea,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+a{-webkit-tap-highlight-color:transparent}
+h1,h2{font-weight:900;letter-spacing:-.035em;line-height:.98;text-wrap:balance}
+h2{font-size:clamp(35px,5.4vw,60px)}
+.cadre{max-width:1180px;margin-inline:auto;padding-inline:20px}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.i{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nw{white-space:nowrap}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.petit{font-size:14px;line-height:1.5;color:var(--gris)}
+:focus-visible{outline:3px solid var(--vert);outline-offset:3px;border-radius:6px}
+.saut{position:absolute;left:12px;top:-80px;z-index:50;background:var(--vert);color:var(--vert-n);padding:12px 18px;border-radius:10px;font-weight:700}
+.saut:focus{top:10px}
+section[id]{scroll-margin-top:58px}
+[hidden]{display:none!important}
+
+/* Déjà des paris ou un compte ici (js/avant.js) : « Ouvrir mon suivi ». */
+.si-connu{display:none!important}
+.connu .si-connu{display:inline-flex!important}
+.connu .non-connu{display:none!important}
+
+/* ── Boutons ────────────────────────────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border:0;border-radius:12px;font-weight:700;font-size:16px;line-height:1.15;text-align:center;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s,transform .15s var(--ease)}
+.btn:active{transform:scale(.975)}
+.btn-l{min-height:56px;font-size:17px;padding:0 24px;border-radius:14px}
+.btn-s{min-height:44px;font-size:15px;padding:0 16px;border-radius:11px}
+.btn-p{background:var(--vert);color:var(--vert-n)}
+.btn-n{background:var(--encre);color:var(--papier)}
+.btn-g{background:none;box-shadow:inset 0 0 0 1.5px var(--trait2);color:var(--blanc)}
+@media (hover:hover){
+  .btn-p:hover{background:#86efac}
+  .btn-n:hover{background:#2e2f26}
+  .btn-g:hover{background:var(--noir3)}
+}
+
+/* ── Barre du haut ──────────────────────────────────────────────────────── */
+.haut{position:sticky;top:0;z-index:20;background:var(--noir);border-bottom:1px solid transparent;transition:border-color .2s;padding-top:env(safe-area-inset-top)}
+.haut.colle-haut{border-color:var(--trait)}
+.haut .cadre{display:flex;align-items:center;gap:6px;height:60px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:17px;letter-spacing:-.02em;text-decoration:none;white-space:nowrap}
+.brand-logo{width:30px;height:30px;flex:none}
+.brand b{color:var(--vert)}
+.haut nav{display:none}
+.lien-c{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;font-size:15px;font-weight:700;color:var(--gris);text-decoration:none;white-space:nowrap;margin-left:auto}
+.haut .btn.non-connu{display:none}
+.connu .haut .btn{margin-left:auto}
+@media (hover:hover){.lien-c:hover,.haut nav a:hover{color:var(--blanc)}}
+
+/* ── L'accroche ─────────────────────────────────────────────────────────── */
+.hero{padding-top:20px;padding-bottom:26px}
+h1{font-size:clamp(45px,12.6vw,92px);line-height:.93}
+h1 span{color:var(--vert)}
+.chapo{margin-top:16px;color:var(--gris);font-size:17px;line-height:1.48;max-width:33em}
+.hero-a{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.hero-a .btn{flex:1 1 auto}
+.hero-a .btn-g{display:none}
+.hero .petit{margin-top:12px}
+
+/* L'imprimante : on écrit dessus, le ticket en sort. */
+.imp{margin-top:26px;max-width:470px;margin-inline:auto}
+.imp .imp-l{display:flex;justify-content:center;margin-top:16px}
+.imp-b{position:relative;z-index:2;background:linear-gradient(#232329,#17171b);border-radius:18px 18px 8px 8px;padding:11px 14px 24px;box-shadow:inset 0 1px 0 #3a3a44,inset 0 -2px 0 #0c0c0f}
+.imp-b label{display:block;font-size:14px;font-weight:700;color:var(--gris);margin-bottom:6px}
+.imp-c{position:relative;background:var(--noir);border-radius:10px;box-shadow:inset 0 0 0 1px #000,0 1px 0 #34343d}
+.imp-c textarea,.imp-x{display:block;width:100%;height:74px;margin:0;padding:12px 14px;border:0;background:none;font:700 18px/25px var(--f);letter-spacing:-.01em;color:var(--blanc);resize:none;overflow:auto;border-radius:10px}
+.imp-c textarea::placeholder{color:var(--gris2);opacity:1;font-weight:500}
+.imp-c textarea:focus-visible{outline-offset:2px;border-radius:10px}
+.imp-x{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.imp-x span::after{content:'';display:inline-block;width:2px;height:21px;margin-left:2px;vertical-align:-4px;background:var(--vert);opacity:0}
+.imp-x.tape span::after{opacity:1}
+.imp-x.lu span::after{animation:curseur 1.1s steps(2,jump-none) infinite}
+@keyframes curseur{0%{opacity:1}100%{opacity:0}}
+.imp-f{position:relative;z-index:3;height:8px;margin:-16px 12px 0;background:#000;border-radius:4px;box-shadow:0 1px 0 #3f3f49}
+.imp-t{position:relative;z-index:4;margin-top:-4px;padding:0 24px;-webkit-clip-path:inset(0 -60px -90px -60px);clip-path:inset(0 -60px -90px -60px)}
+.imp-e{display:grid;grid-template-columns:minmax(0,1fr)}
+.imp-e .tk{grid-area:1/1;display:flex;flex-direction:column;visibility:hidden}
+.imp-e .tk.on,.imp-e .tk.part{visibility:visible}
+
+/* ── Le ticket ──────────────────────────────────────────────────────────── */
+.tk{position:relative;padding:20px 20px 32px;color:var(--encre);background:linear-gradient(#a39d8c,#ddd7c7 5px,var(--papier) 18px);transform-origin:50% 0;transition:transform .4s var(--ease);
+  -webkit-mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--dent) + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x;
+  mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--dent) + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x}
+.tk.fini{transform:translateY(7px) rotate(-1.3deg)}
+.tk.sort{animation:sort .62s steps(11,end) both}
+.tk.part{animation:part .4s ease-in both}
+@keyframes sort{from{transform:translateY(-101%)}to{transform:none}}
+@keyframes part{to{transform:translateY(70px) rotate(5deg);opacity:0}}
+.tk-h{display:flex;justify-content:space-between;gap:12px;font:12px/1.4 var(--m);color:var(--encre2);padding-bottom:10px;border-bottom:1.5px dashed var(--pointille)}
+.tk-h b{color:var(--encre)}
+.tk-l{padding:12px 0;border-bottom:1.5px dashed var(--pointille)}
+.tk-l small{display:block;overflow:hidden;font:12px/1.45 var(--m);color:var(--encre2);white-space:nowrap;text-overflow:ellipsis}
+.tk-l b{display:block;font-weight:900;font-size:22px;line-height:1.15;letter-spacing:-.025em;margin:2px 0 1px}
+.tk-l span{display:block;font-size:14.5px;line-height:1.35;color:var(--encre2)}
+.tk dl{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1.5px dashed var(--pointille)}
+.tk dt{font:12px/1.4 var(--m);color:var(--encre2)}
+.tk dd{font-weight:700;font-size:18px;line-height:1.3;letter-spacing:-.015em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tk-t{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:12px}
+.tk-t span{font:12px/1.4 var(--m);color:var(--encre2)}
+.tk-t b{font-weight:900;font-size:28px;line-height:1.1;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.tk-c{flex:1;min-height:26px;margin-top:14px;opacity:.88;background:repeating-linear-gradient(90deg,var(--encre) 0 2px,transparent 2px 5px,var(--encre) 5px 6px,transparent 6px 9px,var(--encre) 9px 13px,transparent 13px 15px,var(--encre) 15px 16px,transparent 16px 20px,var(--encre) 20px 23px,transparent 23px 24px,var(--encre) 24px 25px,transparent 25px 29px,var(--encre) 29px 31px,transparent 31px 37px)}
+/* Pas encore lu : les pointillés d'un ticket vierge, à la largeur de ce qui va s'imprimer. */
+.tk [data-p],.tk-l *{transition:color .16s}
+.tk-l.vide *,.tk dd.vide,.tk-t b.vide{color:transparent;background:radial-gradient(circle,var(--pointille) 1.1px,transparent 1.5px) 0 72%/6px 6px repeat-x;-webkit-user-select:none;user-select:none}
+.tk-l.vide *{width:-webkit-fit-content;width:fit-content}
+
+/* Le ticket du visiteur : les mêmes lignes, et ce qu'il peut en faire. */
+.tk-m{padding-top:12px;font-size:15px;line-height:1.4;color:var(--encre2)}
+.tk-m b{color:var(--encre)}
+.tk .btn{width:100%;margin-top:14px}
+.tk .lien{display:block;width:100%;min-height:44px;margin-top:4px;padding:0;border:0;background:none;font-size:15px;font-weight:700;color:var(--encre2);text-decoration:underline;text-underline-offset:3px}
+
+/* ── Tous les sports ────────────────────────────────────────────────────── */
+.bande{border-block:1px solid var(--trait);font-size:15px;line-height:1.6;color:var(--gris)}
+.bande .cadre{display:block;padding-block:20px}
+.bande b{display:block;color:var(--blanc);font-size:18px;letter-spacing:-.015em;margin-bottom:2px}
+
+/* ── La pelouse : un score règle tout ───────────────────────────────────── */
+.terrain{position:relative;isolation:isolate;overflow:hidden;padding:64px 0 60px;background:repeating-linear-gradient(90deg,var(--pelouse) 0 12.5%,var(--pelouse2) 12.5% 25%)}
+.terrain::before,.terrain::after{content:'';position:absolute;z-index:-1;border:2px solid var(--craie);pointer-events:none}
+.terrain::before{inset:16px;border-radius:2px}
+.terrain::after{left:50%;top:var(--rond,54%);width:330px;height:330px;margin:-165px 0 0 -165px;border-radius:50%}
+.terrain-t p{margin-top:14px;color:#d5e6db;max-width:36em}
+.terrain .cadre{padding-inline:30px}
+.tableau{display:grid;grid-template-columns:1fr 1fr;max-width:440px;margin:30px auto 0;background:#050706;border-radius:16px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+.eq{padding:14px 6px 16px;text-align:center}
+.eq+.eq{border-left:2px solid #1b211d}
+.eq>b{font-size:16px;letter-spacing:-.01em}
+.pas{display:flex;align-items:center;justify-content:center;gap:2px;margin-top:2px}
+.pas output{min-width:.82em;font-weight:900;font-size:60px;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--carton)}
+.pas button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#1b211d;color:var(--blanc);font-size:17px;transition:background .15s,transform .15s var(--ease)}
+.pas button:active{transform:scale(.9)}
+.pas button:disabled{opacity:.35;cursor:default}
+@media (hover:hover){.pas button:not(:disabled):hover{background:#33403a}}
+.billets{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.billets li{position:relative;display:grid;grid-template-rows:auto auto auto 1fr auto;align-content:start;min-height:172px;padding:13px 13px 18px;color:var(--encre);background:var(--papier);--dent:6px;
+  -webkit-mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--dent) + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x;
+  mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--dent) + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x}
+.billets small,.billets span{font:12px/1.45 var(--m);color:var(--encre2)}
+.billets b{justify-self:start;font-weight:900;font-size:19px;line-height:1.2;letter-spacing:-.025em}
+.billets i{align-self:center;justify-self:center;margin:8px 0;padding:2px 9px 3px;border:3px solid;border-radius:5px;font-style:normal;font-weight:900;font-size:17px;line-height:1.2;letter-spacing:-.01em;transform:rotate(-7deg)}
+.billets em{font-style:normal;font-weight:900;font-size:21px;line-height:1.1;letter-spacing:-.03em;text-align:right;font-variant-numeric:tabular-nums}
+.won i,.won em{color:var(--ok)}
+.lost i,.lost em{color:var(--ko)}
+.void i,.void em{color:var(--encre2)}
+.lost>b{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--ko)}
+.tamp i{animation:tamp .3s var(--ease)}
+@keyframes tamp{0%{transform:rotate(-16deg) scale(2);opacity:0}60%{opacity:1}100%{transform:rotate(-7deg)}}
+.somme{margin-top:18px;text-align:center;font-size:18px}
+.somme b{font-weight:900;font-size:30px;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.somme .ok{color:var(--vert)}
+.somme .ko{color:#ff9d97}
+.tennis{display:flex;gap:12px;max-width:560px;margin:28px auto 0;padding-top:22px;border-top:2px solid var(--craie);font-size:16px;color:#d5e6db}
+.tennis .i{width:24px;height:24px;margin-top:1px;color:#d9f547}
+.tennis b{color:var(--blanc)}
+
+/* ── Où tu gagnes, où tu perds ──────────────────────────────────────────── */
+.ou{padding-block:72px}
+.ou-t p{margin-top:14px;color:var(--gris);max-width:32em}
+.fleche{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:10px;font-weight:700;color:var(--vert);text-decoration:none}
+.fleche .i{transition:transform .2s var(--ease)}
+@media (hover:hover){.fleche:hover{text-decoration:underline}.fleche:hover .i{transform:translateX(4px)}}
+.ou-g{margin-top:26px;min-width:0}
+.ou-c{display:flex;gap:4px;margin-inline:-20px;padding:0 20px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--trait)}
+.ou-c::-webkit-scrollbar{display:none}
+.ou-c button{position:relative;flex:none;min-height:46px;padding:0 11px;border:0;background:none;font-size:16px;font-weight:700;color:var(--gris2);white-space:nowrap}
+.ou-c button:first-child{padding-left:0}
+.ou-c button[aria-pressed=true]{color:var(--blanc)}
+.ou-c button[aria-pressed=true]::after{content:'';position:absolute;left:11px;right:11px;bottom:-1px;height:3px;background:var(--vert)}
+.ou-c button:first-child[aria-pressed=true]::after{left:0}
+@media (hover:hover){.ou-c button:hover{color:var(--blanc)}}
+.ou-z{position:relative;display:grid;grid-template-columns:minmax(0,1fr);margin-top:8px}
+/* L'axe : à droite ce qui rapporte, à gauche ce qui coûte. */
+.ou-z::before{content:'';position:absolute;left:50%;top:6px;bottom:0;width:0;border-left:1.5px dashed var(--trait2)}
+.ou-l{grid-area:1/1;visibility:hidden;min-width:0}
+.ou-l.on{visibility:visible}
+.ou-l li{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 14px;padding:9px 0 10px}
+.ou-l li>span{grid-area:1/1;min-width:0;font-weight:700;line-height:1.25}
+.ou-l li>span,.ou-l b{position:relative;justify-self:start;background:var(--noir);padding-right:8px}
+.ou-l b{grid-area:1/2;justify-self:end;padding:0 0 0 8px}
+.ou-l small{margin-left:8px;font-size:13.5px;font-weight:500;color:var(--gris2);white-space:nowrap}
+.ou-l b{font-weight:900;font-size:19px;letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ou-l i{grid-area:2/1/3/3;display:block;height:12px;margin-top:6px;width:calc(var(--w)/2);margin-left:50%;background:var(--vert2);border-radius:0 3px 3px 0;transform-origin:0 50%}
+.ou-l .ko i{margin-left:calc(50% - var(--w)/2);background:#ef4444;border-radius:3px 0 0 3px;transform-origin:100% 50%}
+.ou-l .ok b{color:var(--vert)}
+.ou-l .ko b{color:#ff8b85}
+.ou-l.trace i{animation:trace .55s var(--ease) both}
+@keyframes trace{from{transform:scaleX(0)}}
+.ou-n{margin-top:12px;font-size:14px;color:var(--gris2)}
+
+/* ── L'outil en images ──────────────────────────────────────────────────── */
+.ecrans{padding:8px 0 72px}
+.tels{display:flex;gap:18px;margin-top:28px;padding:0 20px 6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;scrollbar-width:none}
+.tels::-webkit-scrollbar{display:none}
+.tels li{flex:none;width:min(74vw,290px);scroll-snap-align:start}
+.tel{overflow:hidden;border-radius:38px;border:7px solid #26262c;background:var(--noir);aspect-ratio:640/1240}
+.tel img{width:100%;border-radius:31px}
+.tels figcaption{margin-top:14px;color:var(--gris);font-size:16px;line-height:1.45}
+.tels figcaption b{display:block;color:var(--blanc);font-size:19px;letter-spacing:-.02em}
+.ecrans .petit{margin-top:18px;color:var(--gris2)}
+
+/* ── Ce qu'il fait ──────────────────────────────────────────────────────── */
+.fait{padding-bottom:72px}
+.fait dl{margin-top:26px;display:grid;gap:0 36px}
+.fait dl>div{display:grid;grid-template-columns:36px 1fr;padding:17px 0;border-top:1px solid var(--trait)}
+.fait .i{grid-row:1/3;width:24px;height:24px;margin-top:2px;color:var(--vert);stroke-width:1.9}
+.fait dt{font-weight:700;font-size:19px;line-height:1.3;letter-spacing:-.02em}
+.fait dd{color:var(--gris);font-size:16px;line-height:1.5;margin-top:2px}
+
+/* ── Le carton jaune ────────────────────────────────────────────────────── */
+.stop{padding:70px 0 78px;background:var(--noir2)}
+.stop-d{display:grid;gap:34px;margin-top:34px}
+.stop blockquote{justify-self:center;width:min(100%,264px);aspect-ratio:5/7;display:flex;flex-direction:column;justify-content:flex-end;padding:22px;background:var(--carton);color:#1d1500;border-radius:16px;font-size:18px;line-height:1.36;font-weight:700;letter-spacing:-.012em;transform:rotate(-5deg)}
+.stop blockquote b{display:block;font-weight:900;font-size:34px;line-height:.98;letter-spacing:-.04em;margin-bottom:12px}
+.stop-d p{font-size:18px;line-height:1.55;color:var(--gris)}
+
+/* ── Le tableur ─────────────────────────────────────────────────────────── */
+.tableur{padding-block:76px}
+.tableur-t p{margin-top:14px;color:var(--gris);max-width:32em}
+.feuille{margin-top:26px}
+.feuille table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.35}
+.feuille th,.feuille td{padding:13px 10px;text-align:left;vertical-align:top;border:1px solid var(--trait)}
+.feuille thead th{padding-block:9px;font-weight:700;color:var(--gris2);border-top:0}
+.feuille thead th:last-child{color:var(--blanc);background:var(--noir2)}
+.feuille tbody th{font-weight:500;color:var(--gris)}
+.feuille tr>:first-child{padding-left:0;border-left:0;width:29%}
+.feuille td{color:var(--gris)}
+.feuille td:last-child{color:var(--blanc);font-weight:700;background:var(--noir2)}
+.feuille tr>:last-child{border-right:0}
+.feuille .err{font-family:var(--m);font-size:14px;color:#ff8b85;background:linear-gradient(135deg,#ff6b63 7px,transparent 7.5px) 0 0/12px 12px no-repeat}
+
+/* ── Les prix : trois tickets sur une même souche ───────────────────────── */
+.tarifs{position:relative;padding:70px 0 74px;color:var(--encre);background:var(--papier);--dent:12px;margin-block:12px;
+  -webkit-mask:conic-gradient(from 135deg at top,transparent,#000 1deg 89deg,transparent 90deg) 50% 0/calc(var(--dent)*2) var(--dent) repeat-x,linear-gradient(#000 0 0) 50% 50%/100% calc(100% - var(--dent)*2 + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x;
+  mask:conic-gradient(from 135deg at top,transparent,#000 1deg 89deg,transparent 90deg) 50% 0/calc(var(--dent)*2) var(--dent) repeat-x,linear-gradient(#000 0 0) 50% 50%/100% calc(100% - var(--dent)*2 + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x}
+.tarifs :focus-visible{outline-color:var(--encre)}
+.tarifs .btn-g{color:var(--encre);box-shadow:inset 0 0 0 1.5px var(--encre)}
+@media (hover:hover){.tarifs .btn-g:hover{background:var(--papier2)}}
+.prix{display:grid;margin-top:28px}
+.px{display:flex;flex-direction:column;padding:26px 0}
+.px+.px{border-top:2px dashed var(--pointille)}
+.px h3{font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.px-p{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-top:4px}
+.px-p b{font-weight:900;font-size:64px;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+.px-p span{font-size:15.5px;color:var(--encre2)}
+.px-an{font-size:16px;line-height:1.4;margin-top:4px}
+.px-an b{font-weight:900}
+.px ul{margin:18px 0 22px;display:grid;gap:9px}
+.px li{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:16px;line-height:1.4}
+.px li .i{margin-top:2px;color:var(--ok);stroke-width:2.6}
+.px .btn{margin-top:auto}
+.px-n{min-height:2.9em;margin-top:11px;font-size:14px;line-height:1.45;color:var(--encre2)}
+.px-1{margin-inline:-8px;padding-inline:22px;background:var(--vert);border-radius:18px;color:var(--vert-n)}
+.px-1+.px{border-top:0}
+.px-1.px{border-top:0}
+.px-1 .px-p span,.px-1 .px-n{color:#0b3d20}
+.px-1 li .i{color:var(--vert-n)}
+.tarifs>.cadre>.petit{margin-top:26px;color:var(--encre2);max-width:52em}
+
+/* ── Questions ──────────────────────────────────────────────────────────── */
+.faq{padding-block:70px 76px}
+.faq-l{margin-top:22px;border-bottom:1px solid var(--trait)}
+.faq details{border-top:1px solid var(--trait)}
+.faq summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:62px;padding:12px 0;font-weight:700;font-size:18px;line-height:1.3;letter-spacing:-.015em;cursor:pointer;list-style:none}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary .i{color:var(--gris2);width:22px;height:22px;transition:transform .2s var(--ease)}
+.faq details[open] summary .i{transform:rotate(180deg);color:var(--vert)}
+.faq p{padding:0 34px 20px 0;color:var(--gris);max-width:44em}
+@media (hover:hover){.faq summary:hover .i{color:var(--blanc)}}
+
+/* ── Dernier mot ────────────────────────────────────────────────────────── */
+.fin{background:var(--vert);color:var(--vert-n);padding:62px 0 66px}
+.fin :focus-visible{outline-color:var(--vert-n)}
+.fin h2{font-size:clamp(44px,8.4vw,104px);line-height:.92;letter-spacing:-.045em}
+.fin .btn{margin-top:26px;width:100%}
+.fin p{margin-top:12px;font-size:15.5px}
+
+/* ── Résilier, se rétracter (resilier.html) ─────────────────────────────── */
+.demandes{padding-block:34px 72px}
+.demandes h1{font-size:clamp(42px,8vw,76px)}
+.demandes h2{font-size:clamp(27px,3.4vw,36px);letter-spacing:-.03em;line-height:1.05}
+.demandes-g{display:grid;gap:44px;margin:40px 0 44px}
+.demandes section{padding-top:24px;border-top:2px solid var(--blanc)}
+.demandes section>p{margin:12px 0 18px;color:var(--gris)}
+.demandes section>.btn+.petit{margin:10px 0 0}
+.demandes details{margin-top:18px;border-block:1px solid var(--trait)}
+.demandes summary{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-weight:700;cursor:pointer;list-style:none}
+.demandes summary::-webkit-details-marker{display:none}
+.demandes details[open] summary .i{transform:rotate(180deg)}
+.demandes form{display:grid;gap:14px;padding-bottom:20px}
+.ch span{display:block;font-size:15px;font-weight:700;margin-bottom:6px}
+.ch input{display:block;width:100%;height:50px;padding:0 14px;border:1.5px solid var(--trait2);border-radius:11px;background:var(--noir2);font-size:17px;-webkit-appearance:none;appearance:none}
+.ch input[aria-invalid=true]{border-color:#ff6b63}
+.err-f{color:#ff9d97;font-weight:700;font-size:15.5px}
+.recap{padding-bottom:20px;outline:none}
+.recap pre{margin:12px 0 16px;padding:18px;overflow-wrap:anywhere;white-space:pre-wrap;font:14px/1.6 var(--m);color:var(--encre);background:var(--papier);border-radius:4px}
+.recap .petit{margin-top:12px}
+.recap-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.demandes .btn:not(.btn-s){width:100%}
+@media (min-width:620px){.demandes .btn:not(.btn-s){width:auto}}
+@media (min-width:900px){.demandes{padding-block:64px 104px}.demandes-g{grid-template-columns:1fr 1fr;gap:72px;margin:56px 0}}
+
+/* ── Pied de page ───────────────────────────────────────────────────────── */
+.pied{padding:44px 0 calc(36px + env(safe-area-inset-bottom));font-size:15px;color:var(--gris)}
+.pied-g{display:grid;grid-template-columns:1fr 1fr;gap:28px 20px}
+.pied-g>div{grid-column:1/-1}
+.pied .brand{min-height:0;color:var(--blanc)}
+.pied-g nav>b{display:block;color:var(--blanc);font-size:15px;margin-bottom:4px}
+.pied-g nav a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+@media (hover:hover){.pied-g nav a:hover{color:var(--blanc);text-decoration:underline}}
+.pied-18{display:flex;gap:14px;align-items:flex-start;margin-top:30px;padding-top:24px;border-top:1px solid var(--trait);line-height:1.5}
+.pied-18>b{flex:none;display:grid;place-items:center;width:44px;height:44px;border:2.5px solid var(--blanc);border-radius:50%;font-weight:900;font-size:15px;letter-spacing:-.03em;color:var(--blanc)}
+.pied-18 a{white-space:nowrap;color:var(--blanc);font-weight:700}
+
+/* Sur téléphone, le bouton revient quand celui du haut est passé. */
+.colle{position:fixed;z-index:15;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--noir);border-top:1px solid var(--trait);transform:translateY(110%);visibility:hidden;transition:transform .28s var(--ease),visibility 0s .28s}
+.colle.on{transform:none;visibility:visible;transition:transform .28s var(--ease)}
+.colle .btn{width:100%}
+
+/* ── Plus large ─────────────────────────────────────────────────────────── */
+@media (max-width:374px){
+  .haut .cadre{padding-inline:14px}
+  .brand{font-size:15px;gap:8px}
+  .lien-c{padding:0 6px;font-size:14px}
+  .hero-a .btn{font-size:16px;padding-inline:16px}
+  .imp-t{padding-inline:14px}
+}
+@media (min-width:620px){
+  .billets{grid-template-columns:repeat(4,1fr)}
+  .fait dl{grid-template-columns:1fr 1fr}
+  .stop-d{grid-template-columns:264px 1fr;align-items:center;gap:56px}
+  .fin .btn{width:auto}
+  .haut .btn.non-connu{display:inline-flex}
+  .hero-a .btn{flex:0 0 auto}
+  .hero-a .btn-g{display:inline-flex}
+  .imp .imp-l{display:none}
+  .pied-g{grid-template-columns:1.4fr 1fr 1fr 1fr}
+  .pied-g>div{grid-column:auto}
+}
+@media (min-width:900px){
+  body{font-size:18px}
+  .cadre{padding-inline:32px}
+  section[id]{scroll-margin-top:68px}
+  .haut .cadre{height:70px;gap:8px}
+  .haut nav{display:flex;gap:4px;margin-left:34px}
+  .haut nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:16px;font-weight:700;color:var(--gris);text-decoration:none}
+  .lien-c{font-size:16px;padding-inline:14px}
+  .hero{padding-bottom:84px;display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:64px;align-items:center;padding-top:44px;min-height:min(720px,calc(100vh - 70px))}
+  .chapo{font-size:21px;margin-top:22px}
+  .hero-a{margin-top:28px}
+  .hero .petit{font-size:15px;margin-top:14px}
+  .imp{margin:0 0 0 auto;width:100%}
+  .bande .cadre{display:flex;gap:8px 28px;align-items:baseline;padding-block:22px}
+  .bande b{flex:none;margin:0}
+  .terrain{padding:96px 0 84px;--rond:55%}
+  .terrain::before{inset:26px}
+  .terrain::after{width:470px;height:470px;margin:-235px 0 0 -235px}
+  .terrain .cadre{padding-inline:64px}
+  .terrain-t{display:grid;grid-template-columns:1.25fr 1fr;gap:48px;align-items:end}
+  .terrain-t p{margin:0 0 4px}
+  .tableau{margin-top:46px;max-width:520px}
+  .pas{gap:10px}
+  .pas output{font-size:84px}
+  .billets{gap:20px;margin-top:34px}
+  .billets li{min-height:206px;padding:18px 18px 24px}
+  .billets b{font-size:24px}
+  .billets small,.billets span{font-size:13px}
+  .billets i{font-size:21px}
+  .billets em{font-size:25px}
+  .somme{margin-top:26px;font-size:20px}
+  .somme b{font-size:38px}
+  .ou{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:72px;padding-block:112px}
+  .ou-g{margin-top:0}
+  .ou-c{margin-inline:0;padding:0}
+  .ecrans{padding:0 0 104px}
+  .tels{justify-content:space-between;max-width:1180px;margin:44px auto 0;padding:0 32px;gap:40px;overflow:visible}
+  .tels li{flex:1 1 0;width:auto;max-width:320px}
+  .tels li:nth-child(2){margin-top:56px}
+  .tel{border-width:9px;border-radius:46px}
+  .tel img{border-radius:37px}
+  .fait{padding-bottom:112px}
+  .fait dl{grid-template-columns:repeat(4,1fr);margin-top:44px;gap:0 32px}
+  .fait dl>div{display:block;padding:22px 0 34px}
+  .fait .i{width:28px;height:28px;margin:0 0 14px}
+  .stop{padding:104px 0 112px}
+  .stop .cadre{display:grid;grid-template-columns:1fr 1fr;gap:0 72px}
+  .stop h2{align-self:end}
+  .stop-d{display:contents}
+  .stop blockquote{grid-column:2;grid-row:1/3;width:310px;padding:28px;font-size:21px}
+  .stop blockquote b{font-size:42px}
+  .stop-d p{grid-column:1;margin-top:20px;font-size:19px}
+  .tableur{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:64px;padding-block:112px;align-items:start}
+  .feuille{margin-top:0}
+  .feuille table{font-size:16.5px}
+  .feuille th,.feuille td{padding:16px 16px}
+  .tarifs{padding:108px 0 104px}
+  .prix{grid-template-columns:1fr 1.12fr 1fr;margin-top:48px;align-items:stretch}
+  .px{padding:30px 30px 32px}
+  .px+.px{border-top:0}
+  .px:first-child{padding-left:0}
+  .px:last-child{padding-right:0}
+  .px-1{margin:0;padding:34px 34px 32px;border-radius:22px}
+  .px-1 .px-p b{font-size:92px}
+  .px .btn{width:100%}
+  .faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:64px;padding-block:112px}
+  .faq-l{margin-top:0}
+  .faq summary{font-size:20px;min-height:72px}
+  .fin{padding:92px 0 96px}
+  .fin .cadre{display:grid;grid-template-columns:1.5fr 1fr;gap:48px;align-items:end}
+  .fin .btn{margin-top:0}
+  .colle{display:none}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}

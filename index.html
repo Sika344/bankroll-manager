@@ -3,218 +3,311 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Tous les scripts sont des fichiers (aucun script en ligne) : seuls ce site
-     et matchup-tennis.fr (horaire.js, drapeaux.js : sources uniques côté
-     MatchUp) peuvent en fournir. 'wasm-unsafe-eval' : compilation
-     WebAssembly de la lecture de capture (Tesseract), rien d'autre.
-     Polices servies par le site (Inter Tight, comme MatchUp v3) : aucune
-     requête vers un autre site pour l'affichage. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://matchup-tennis.fr; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://matchup-tennis.fr https://jnthxdjcykkmgjjjivad.supabase.co; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<!-- La page qui présente et vend l'outil. L'outil est app.html. Tout vient de ce site (scripts, style, polices, images) : aucune requête ailleurs. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- À enlever le jour où le site a son adresse définitive : une adresse provisoire dans Google se retrouve ensuite en double. -->
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#07070a">
 <meta name="color-scheme" content="dark">
-<title>Bankroll Manager</title>
-<meta name="description" content="Suivi de bankroll paris sportifs : écris ton pari en une phrase ou prends ton ticket en photo, suis ton yield. 20 paris offerts, puis 5 €/mois sans engagement ou 39 €/an. Inclus dans MatchUp Premium.">
+<title>Bankroll Manager : sache enfin si tu gagnes vraiment</title>
+<meta name="description" content="Écris ton pari en une phrase : le ticket se remplit, ta bankroll se met à jour, et tu vois où tu gagnes et où tu perds. 20 paris offerts, sans inscription. Puis 5 €/mois ou 39 €/an.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Bankroll Manager">
+<meta property="og:title" content="Sache enfin si tu gagnes vraiment.">
+<meta property="og:description" content="Ton suivi de paris sportifs : tu écris ton pari, le ticket se remplit, et tu vois où tu gagnes et où tu perds. 20 paris offerts, sans inscription.">
+<meta property="og:url" content="https://sika344.github.io/bankroll-manager/">
+<meta property="og:image" content="https://sika344.github.io/bankroll-manager/img/partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Un ticket de pari et la phrase « Sache enfin si tu gagnes vraiment. »">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bankroll">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="preconnect" href="https://matchup-tennis.fr" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/inter-tight-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script src="js/avant.js?v=20261223k"></script>
-<link rel="stylesheet" href="css/style.css?v=20261223k">
+<link rel="preload" href="fonts/inter-tight-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script src="js/avant.js?v=20261224a"></script>
+<link rel="stylesheet" href="css/accueil.css?v=20261224a">
 </head>
 <body>
-<svg class="bk-sprite" aria-hidden="true" focusable="false">
-  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9"/></symbol>
-  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/><path d="M12 7.5V12l3 2"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.5 3.5v17h17"/><path d="M8 16.5v-4M12.5 16.5V7M17 16.5v-7"/></symbol>
-  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M20 6h-8M8 6H4M20 12h-4M12 12H4M20 18h-9M7 18H4"/><path d="M10 4v4M14 10v4M9 16v4"/></symbol>
-  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3.5 17 9 11.5l4 4 7.5-7.5"/><path d="M14.5 8h6v6"/></symbol>
-  <symbol id="i-trend-down" viewBox="0 0 24 24"><path d="M3.5 7 9 12.5l4-4 7.5 7.5"/><path d="M14.5 16h6v-6"/></symbol>
+<svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
-  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
-  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M13 20h7.5"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7.5 18.5 3.5 19.5l1-4Z"/></symbol>
-  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16"/><path d="M9 6.5V4.5h6v2"/><path d="M18.5 6.5l-.9 13a1 1 0 0 1-1 .9H7.4a1 1 0 0 1-1-.9l-.9-13"/><path d="M10 11v5.5M14 11v5.5"/></symbol>
-  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5"/><path d="M8 7.5l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V12a1 1 0 0 0-1-1h-1"/></symbol>
-  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
-  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.5 7.5h2.8l1.8-2.5h5.8l1.8 2.5h2.8a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
-  <symbol id="i-tennis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6a8.5 8.5 0 0 1 0 12M18 6a8.5 8.5 0 0 0 0 12"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
-  <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3.5 9.5 12 4.5l8.5 5"/><path d="M6 10.5v7M10 10.5v7M14 10.5v7M18 10.5v7M3.5 20h17"/></symbol>
-  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8Z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/><path d="m3.5 16.5 8.5 4.5 8.5-4.5"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6.2v5.3c0 4.4 3 8 7 9 4-1 7-4.6 7-9V6.2Z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
-  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
-  <symbol id="i-data" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></symbol>
-  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V8.5"/><path d="m7.5 13 4.5-4.5 4.5 4.5"/><path d="M4.5 4h15"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
-  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8.5 20.5h7M12 16.5v4"/><path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0Z"/><path d="M16.5 5.5h3v1.5a3 3 0 0 1-3 3M7.5 5.5h-3v1.5a3 3 0 0 0 3 3"/></symbol>
-  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></symbol>
-  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4.5" rx="1"/><path d="M5.5 12.5V19.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-7M12 8v12.5"/><path d="M12 8c-1.2-3.5-5.4-3.8-5.4-1.6S12 8 12 8Zm0 0c1.2-3.5 5.4-3.8 5.4-1.6S12 8 12 8Z"/></symbol>
-  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4.5 6h15a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1Z"/><path d="M14.5 6.5v1.5M14.5 11.2v1.6M14.5 16v1.5"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.7 4.6 4.6 1.7-4.6 1.7L12 16.1l-1.7-4.6L5.7 9.8l4.6-1.7Z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.9l2.63 5.32 5.87.86-4.25 4.14 1 5.85L12 17.3l-5.25 2.77 1-5.85L3.5 10.08l5.87-.86Z"/></symbol>
-  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0"/><path d="M15.6 5.4a3.3 3.3 0 0 1 0 6.2"/><path d="M17.4 13.9a6 6 0 0 1 3.8 5.6"/></symbol>
-  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 4.5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.5 20l1.3-3.7c-1.4-1.3-2.3-2.9-2.3-4.8 0-3.9 3.8-7 8.5-7Z"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10l7 3.5 3.5 7Z"/><path d="m10.5 13.5 4.5-4.5"/></symbol>
-  <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2a4.3 4.3 0 0 0 7 0"/><path d="M9.3 9.6v.2M14.7 9.6v.2"/></symbol>
-  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
-  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6l-1 7.5 8-10.5h-6Z"/></symbol>
-  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M11 17.5h2"/></symbol>
-  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/></symbol>
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 19.5h18Z"/><path d="M12 10v4.2M12 16.8v.2"/></symbol>
-  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.2"/></symbol>
-  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5v4.5h-4.5"/></symbol>
-  <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.6 12h.1M12 12h.1M15.4 12h.1M8.6 16.5h.1M12 16.5h.1M15.4 16.5h.1"/></symbol>
-  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
-  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4.2"/><path d="M5.5 4.6c4-2 7.5 2 13 0v8.9c-5.5 2-9-2-13 0"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V4.8C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5V20"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
-  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M18.5 7.5V5.5a1 1 0 0 0-1-1H5.5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-13a2 2 0 0 1-2-2V6.5"/><path d="M16 14.2h.2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.5 7.5h2.8l1.8-2.5h5.8l1.8 2.5h2.8a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+  <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.6 12h.1M12 12h.1M15.4 12h.1M8.6 16.5h.1M12 16.5h.1M15.4 16.5h.1"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3.5 9.5 12 4.5l8.5 5"/><path d="M6 10.5v7M10 10.5v7M14 10.5v7M18 10.5v7M3.5 20h17"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4.2"/><path d="M5.5 4.6c4-2 7.5 2 13 0v8.9c-5.5 2-9-2-13 0"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V8.5"/><path d="m7.5 13 4.5-4.5 4.5 4.5"/><path d="M4.5 4h15"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M11 17.5h2"/></symbol>
+  <symbol id="i-tennis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6a8.5 8.5 0 0 1 0 12M18 6a8.5 8.5 0 0 0 0 12"/></symbol>
 </svg>
+<a class="saut" href="#contenu">Aller au contenu</a>
 
-<header class="topbar">
-  <div class="topbar-in">
-    <a class="brand" href="#dash" data-act="go" data-view="dash" aria-label="Bankroll Manager, tableau de bord"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-n">Bankroll<b>Manager</b></span></a>
-    <span class="brand-mu">inclus dans <b>MatchUp Premium</b></span>
-    <button class="acct" id="bk-acct" data-act="account" type="button"><span class="acct-dot"></span>Compte</button>
-    <button class="reglages" id="bk-reglages" data-act="go" data-view="set" type="button" aria-label="Réglages"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+<header class="haut">
+  <div class="cadre">
+    <a class="brand" href="./" aria-label="Bankroll Manager, accueil"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bankroll <b>Manager</b></span></a>
+    <nav aria-label="Dans cette page"><a href="#score">Comment ça marche</a><a href="#fonctions">Ce qu'il fait</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
+    <a class="lien-c non-connu" href="app.html#connexion">Se connecter</a>
+    <a class="btn btn-p btn-s non-connu" href="app.html#add">Essayer</a><a class="btn btn-p btn-s si-connu" href="app.html">Ouvrir mon suivi</a>
   </div>
 </header>
 
-<main class="bk-wrap" id="bk-root">
-  <header class="bk-head">
-    <div class="badge-top"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg>20 paris offerts <em>· sans inscription</em></div>
-    <h1>Tes paris, ta bankroll, <span class="grad">tes vrais chiffres.</span></h1>
-    <p class="sub">Écris ton pari, dicte-le ou prends ton ticket en photo. Ta bankroll, ton yield et ce qui marche vraiment pour toi, d'un coup d'œil.</p>
-    <!-- Bloc fabriqué par « node tests/vitrine.js » avec le vrai moteur de lecture ; animé par js/vitrine.js. -->
-    <section class="card xp vit" id="bk-vitrine" aria-label="Le ticket rapide, en exemple"><!-- vitrine -->
-    <div class="card-h"><h3><svg class="i" aria-hidden="true"><use href="#i-zap"/></svg>Tu écris, le ticket se remplit</h3><span class="chip">Exemple</span></div>
-    <button type="button" class="xp-in vit-p" data-act="vitrine" data-phrase="1"><span class="vh">Ouvrir cet exemple dans le ticket rapide : </span>
-      <span class="vit-t"><span class="vit-z">Sinner bat Ruud, 20 € à 1,85 winamax</span><span class="vit-z">PSG Lyon : Dembélé et Barcola buteurs, 10 € à 6 betclic</span><span class="vit-z">Alcaraz bat Zverev et Lakers bat Boston, 5 € à 2,60 unibet</span><span data-v="t">Sinner bat Ruud, 20 € à 1,85 winamax</span></span><span class="xp-b xp-mic"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></span>
-    </button>
-    <p class="vh">Tu écris « Sinner bat Ruud, 20 € à 1,85 winamax » : le site trouve le match, ton choix, la cote, la mise, le site de paris et le gain potentiel. Pareil pour un buteur ou un combiné.</p>
-    <div class="vit-l" aria-hidden="true">
-      <div class="vit-e on" data-t="Sinner bat Ruud, 20 € à 1,85 winamax">
-        <div class="xp-l" data-p="14"><span class="flag">🎾</span><span class="xp-m"><b>Jannik Sinner</b><small>Jannik Sinner – Casper Ruud</small></span></div>
-        <div class="vit-m" data-p="17"><b><svg class="i" aria-hidden="true"><use href="#i-tennis"/></svg>Avec MatchUp Premium</b><small>Court rapide · Elo +180 · forme 78 % / 64 %</small></div>
-        <dl class="vit-g"><div><dt>Cote</dt><dd data-p="28">1,85</dd></div><div><dt>Mise</dt><dd data-p="19">20 €</dd></div><div><dt>Site</dt><dd data-p="33">Winamax</dd></div><div><dt>Gain potentiel</dt><dd data-p="28">37,00 €</dd></div></dl>
+<main id="contenu">
+
+  <!-- ── L'accroche, et le ticket qui s'imprime ─────────────────────────── -->
+  <section class="hero cadre">
+    <div class="hero-t">
+      <h1>Sache enfin si tu gagnes <span>vraiment.</span></h1>
+      <p class="chapo">Écris ton pari comme tu le dirais à un pote. Le ticket se remplit, ta bankroll se met à jour, et tu vois où tu gagnes et où tu perds.</p>
+      <div class="hero-a" id="hero-a"><a class="btn btn-p btn-l non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-p btn-l si-connu" href="app.html">Ouvrir mon suivi</a><a class="btn btn-g btn-l" href="app.html#exemple">Voir un exemple</a></div>
+      <p class="petit">20 paris offerts, sans inscription ni carte bancaire.</p>
+    </div>
+    <div class="imp" id="imp">
+      <div class="imp-b">
+        <label for="phrase">Essaie : écris un pari</label>
+        <div class="imp-c">
+          <textarea id="phrase" rows="2" maxlength="300" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done"></textarea>
+          <span class="imp-x" aria-hidden="true"><span data-v="t">Sinner bat Ruud, 20 € à 1,85 winamax</span></span>
+        </div>
       </div>
-      <div class="vit-e" data-t="PSG Lyon : Dembélé et Barcola buteurs, 10 € à 6 betclic">
-        <div class="xp-l" data-p="36"><span class="flag">⚽</span><span class="xp-m"><b>Ousmane Dembélé buteur</b><small>Paris Saint-Germain – Lyon</small></span></div>
-        <div class="xp-l" data-p="36"><span class="flag">⚽</span><span class="xp-m"><b>Bradley Barcola buteur</b><small>Paris Saint-Germain – Lyon</small></span></div>
-        <dl class="vit-g"><div><dt>Cote</dt><dd data-p="47">6,00</dd></div><div><dt>Mise</dt><dd data-p="43">10 €</dd></div><div><dt>Site</dt><dd data-p="55">Betclic</dd></div><div><dt>Gain potentiel</dt><dd data-p="47">60,00 €</dd></div></dl>
+      <div class="imp-f" aria-hidden="true"></div>
+      <div class="imp-t">
+        <p class="vh">Exemple : tu écris « Sinner bat Ruud, 20 € à 1,85 winamax », le site trouve le match, ton choix, la cote, la mise, le site de paris et le gain potentiel. Pareil pour un buteur ou un combiné.</p>
+        <div class="imp-e" aria-hidden="true"><!-- ticket -->
+          <div class="tk on" data-t="Sinner bat Ruud, 20 € à 1,85 winamax">
+            <p class="tk-h"><b>Bankroll Manager</b><span>Exemple</span></p>
+            <div class="tk-l" data-p="14"><small>Tennis · Vainqueur du match</small><b>Jannik Sinner</b><span>Jannik Sinner – Casper Ruud</span></div>
+            <dl><div><dt>Cote</dt><dd data-p="28">1,85</dd></div><div><dt>Mise</dt><dd data-p="19">20,00 €</dd></div><div><dt>Site</dt><dd data-p="33">Winamax</dd></div></dl>
+            <p class="tk-t"><span>Gain potentiel</span><b data-p="28">37,00 €</b></p>
+            <p class="tk-c"></p>
+          </div>
+          <div class="tk" data-t="PSG Lyon : Dembélé et Barcola buteurs, 10 € à 6 betclic">
+            <p class="tk-h"><b>Bankroll Manager</b><span>Exemple</span></p>
+            <div class="tk-l" data-p="36"><small>Football · Buteur</small><b>Ousmane Dembélé buteur</b><span>Paris Saint-Germain – Lyon</span></div>
+            <div class="tk-l" data-p="36"><small>Football · Buteur</small><b>Bradley Barcola buteur</b><span>Paris Saint-Germain – Lyon</span></div>
+            <dl><div><dt>Cote</dt><dd data-p="47">6,00</dd></div><div><dt>Mise</dt><dd data-p="43">10,00 €</dd></div><div><dt>Site</dt><dd data-p="55">Betclic</dd></div></dl>
+            <p class="tk-t"><span>Gain potentiel</span><b data-p="47">60,00 €</b></p>
+            <p class="tk-c"></p>
+          </div>
+          <div class="tk" data-t="Alcaraz bat Zverev et Lakers bat Boston, 5 € à 2,60 unibet">
+            <p class="tk-h"><b>Bankroll Manager</b><span>Exemple</span></p>
+            <div class="tk-l" data-p="16"><small>Tennis · Vainqueur du match</small><b>Carlos Alcaraz</b><span>Carlos Alcaraz – Alexander Zverev</span></div>
+            <div class="tk-l" data-p="37"><small>Basketball · Vainqueur (prolongations incluses)</small><b>Los Angeles Lakers</b><span>Los Angeles Lakers – Boston Celtics</span></div>
+            <dl><div><dt>Cote</dt><dd data-p="50">2,60</dd></div><div><dt>Mise</dt><dd data-p="42">5,00 €</dd></div><div><dt>Site</dt><dd data-p="58">Unibet</dd></div></dl>
+            <p class="tk-t"><span>Gain potentiel</span><b data-p="50">13,00 €</b></p>
+            <p class="tk-c"></p>
+          </div>
+          <!-- /ticket --></div>
+        <div class="imp-m" id="mien" hidden></div>
       </div>
-      <div class="vit-e" data-t="Alcaraz bat Zverev et Lakers bat Boston, 5 € à 2,60 unibet">
-        <div class="xp-l" data-p="16"><span class="flag">🎾</span><span class="xp-m"><b>Carlos Alcaraz</b><small>Carlos Alcaraz – Alexander Zverev</small></span></div>
-        <div class="xp-l" data-p="37"><span class="flag">🏀</span><span class="xp-m"><b>Los Angeles Lakers</b><small>Los Angeles Lakers – Boston Celtics</small></span></div>
-        <dl class="vit-g"><div><dt>Cote</dt><dd data-p="50">2,60</dd></div><div><dt>Mise</dt><dd data-p="42">5 €</dd></div><div><dt>Site</dt><dd data-p="58">Unibet</dd></div><div><dt>Gain potentiel</dt><dd data-p="50">13,00 €</dd></div></dl>
+      <a class="fleche imp-l" href="app.html#exemple">Voir l'outil avec un exemple <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+  </section>
+
+  <!-- ── Tous les sports, tous les sites ────────────────────────────────── -->
+  <p class="bande"><span class="cadre"><b>Tous tes sports, tous tes sites de paris, un seul suivi.</b> Football, tennis, basket, rugby, hockey, hand, volley, foot US, baseball, MMA, boxe, fléchettes, snooker, padel, eSport, golf, F1, cyclisme.</span></p>
+
+  <!-- ── Un score règle tout ────────────────────────────────────────────── -->
+  <section class="terrain" id="score" aria-labelledby="score-h">
+    <div class="cadre">
+      <div class="terrain-t">
+        <h2 id="score-h">Un score, et tous tes paris du match sont réglés.</h2>
+        <p>Vainqueur, nombre de buts, handicap, les deux marquent : tu tapes le score final, chaque ticket trouve son résultat. <span class="nw">Change-le</span>, pour voir.</p>
+      </div>
+      <div class="tableau" role="group" aria-label="Score final">
+        <div class="eq"><b>Paris</b><div class="pas"><button type="button" data-but="A-" aria-label="Paris, un but de moins"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button><output data-v="A">2</output><button type="button" data-but="A+" aria-label="Paris, un but de plus"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
+        <div class="eq"><b>Marseille</b><div class="pas"><button type="button" data-but="B-" aria-label="Marseille, un but de moins"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button><output data-v="B">1</output><button type="button" data-but="B+" aria-label="Marseille, un but de plus"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
+      </div>
+      <ul class="billets" id="billets">
+        <li class="won" data-m="res" data-c="1.6"><small>Résultat</small><b>Paris gagne</b><span>10 € à 1,60</span><i>Gagné</i><em>+6,00 €</em></li>
+        <li class="won" data-m="total" data-c="1.75"><small>Nombre de buts</small><b>Plus de 2,5</b><span>10 € à 1,75</span><i>Gagné</i><em>+7,50 €</em></li>
+        <li class="won" data-m="btts" data-c="1.7"><small>Les deux marquent</small><b>Oui</b><span>10 € à 1,70</span><i>Gagné</i><em>+7,00 €</em></li>
+        <li class="void" data-m="ah" data-c="2.2"><small>Handicap asiatique</small><b>Paris −1</b><span>10 € à 2,20</span><i>Remboursé</i><em>0,00 €</em></li>
+      </ul>
+      <p class="somme" role="status">Sur ce match : <b id="somme" class="ok">+20,50 €</b></p>
+      <p class="tennis"><svg class="i" aria-hidden="true"><use href="#i-tennis"/></svg><span><b>Au tennis, tu ne tapes même rien.</b> Avec un compte gratuit, tes paris se règlent tout seuls au score final.</span></p>
+    </div>
+  </section>
+
+  <!-- ── Où tu gagnes, où tu perds ──────────────────────────────────────── -->
+  <section class="ou cadre" id="analyse" aria-labelledby="ou-h">
+    <div class="ou-t">
+      <h2 id="ou-h">Où tu gagnes. Où tu perds.</h2>
+      <p>Il y a peut-être un type de pari qui te coûte cher sans que tu le saches. Ici, il se voit au premier coup d'œil : par sport, compétition, cote, site, équipe, joueur, jour de la semaine.</p>
+      <a class="fleche" href="app.html#exemple">Ouvrir l'exemple complet <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+    <div class="ou-g"><!-- decoupes -->
+        <div class="ou-c" role="group" aria-label="Découper par"><button type="button" data-ou="0" aria-pressed="true">Type de pari</button><button type="button" data-ou="1" aria-pressed="false">Sport</button><button type="button" data-ou="2" aria-pressed="false">Compétition</button><button type="button" data-ou="3" aria-pressed="false">Cote</button></div>
+        <div class="ou-z">
+          <ul class="ou-l on" aria-label="Résultat par type de pari">
+            <li class="ok"><span>Résultat (1N2)<small>8 paris</small></span><i style="--w:100%"></i><b>+38,00 €</b></li>
+            <li class="ok"><span>Vainqueur du match<small>7 paris</small></span><i style="--w:71%"></i><b>+27,15 €</b></li>
+            <li class="ok"><span>Les deux équipes marquent<small>2 paris</small></span><i style="--w:53%"></i><b>+20,25 €</b></li>
+            <li class="ko"><span>Nombre de buts<small>5 paris</small></span><i style="--w:22%"></i><b>−8,25 €</b></li>
+            <li class="ko"><span>Total de jeux<small>2 paris</small></span><i style="--w:26%"></i><b>−10,00 €</b></li>
+            <li class="ko"><span>Handicap<small>3 paris</small></span><i style="--w:79%"></i><b>−30,00 €</b></li>
+          </ul>
+          <ul class="ou-l" aria-label="Résultat par sport">
+            <li class="ok"><span>Rugby<small>5 paris</small></span><i style="--w:100%"></i><b>+28,75 €</b></li>
+            <li class="ok"><span>Football<small>24 paris</small></span><i style="--w:27%"></i><b>+7,69 €</b></li>
+            <li class="ok"><span>Tennis<small>12 paris</small></span><i style="--w:14%"></i><b>+4,15 €</b></li>
+            <li class="ko"><span>Hockey<small>2 paris</small></span><i style="--w:7%"></i><b>−2,00 €</b></li>
+            <li class="ko"><span>MMA<small>2 paris</small></span><i style="--w:26%"></i><b>−7,50 €</b></li>
+            <li class="ko"><span>Basketball<small>8 paris</small></span><i style="--w:34%"></i><b>−9,80 €</b></li>
+          </ul>
+          <ul class="ou-l" aria-label="Résultat par compétition">
+            <li class="ok"><span>Top 14<small>4 paris</small></span><i style="--w:100%"></i><b>+38,75 €</b></li>
+            <li class="ok"><span>Premier League<small>4 paris</small></span><i style="--w:60%"></i><b>+23,25 €</b></li>
+            <li class="ok"><span>Ligue des champions<small>4 paris</small></span><i style="--w:4%"></i><b>+1,50 €</b></li>
+            <li class="ko"><span>NBA<small>6 paris</small></span><i style="--w:21%"></i><b>−8,30 €</b></li>
+            <li class="ko"><span>Ligue 1<small>11 paris</small></span><i style="--w:26%"></i><b>−10,25 €</b></li>
+          </ul>
+          <ul class="ou-l" aria-label="Résultat par cote">
+            <li class="ko"><span>&lt; 1,50<small>2 paris</small></span><i style="--w:34%"></i><b>−11,00 €</b></li>
+            <li class="ok"><span>1,50 – 1,99<small>30 paris</small></span><i style="--w:78%"></i><b>+25,30 €</b></li>
+            <li class="ko"><span>2,00 – 2,99<small>20 paris</small></span><i style="--w:41%"></i><b>−13,31 €</b></li>
+            <li class="ok"><span>3,00 – 4,99<small>2 paris</small></span><i style="--w:100%"></i><b>+32,50 €</b></li>
+          </ul>
+        </div>
+        <p class="ou-n">Exemple : 54 paris fictifs, comptés par l'outil.</p>
+        <!-- /decoupes --></div>
+  </section>
+
+  <!-- ── L'outil en images ──────────────────────────────────────────────── -->
+  <section class="ecrans" aria-labelledby="ecrans-h">
+    <h2 class="cadre" id="ecrans-h">Tout ton suivi, dans ta poche.</h2>
+    <ul class="tels">
+      <li><figure><div class="tel"><img src="img/ecran-bankroll.webp" width="640" height="1240" alt="Tableau de bord : bankroll de 573,49 €, sa courbe, le mois en cours, le yield et le taux de réussite." loading="lazy" decoding="async"></div><figcaption><b>Ta bankroll</b>À l'euro près, avec sa courbe et tes paris en cours.</figcaption></figure></li>
+      <li><figure><div class="tel"><img src="img/ecran-calendrier.webp" width="640" height="1240" alt="Calendrier des gains de décembre : les jours gagnants en vert, les jours perdants en rouge." loading="lazy" decoding="async"></div><figcaption><b>Ton calendrier</b>Tes bons jours, tes mauvais, d'un regard.</figcaption></figure></li>
+      <li><figure><div class="tel"><img src="img/ecran-profil.webp" width="640" height="1240" alt="Profil de parieur « Le métronome » : petites ou grosses cotes, contrôlé ou agressif, spécialiste ou touche-à-tout." loading="lazy" decoding="async"></div><figcaption><b>Ton profil</b>Quel parieur tu es, d'après tes paris.</figcaption></figure></li>
+    </ul>
+    <p class="cadre petit">Écrans de l'outil avec des paris d'exemple.</p>
+  </section>
+
+  <!-- ── Ce qu'il fait ──────────────────────────────────────────────────── -->
+  <section class="fait cadre" id="fonctions" aria-labelledby="fait-h">
+    <h2 id="fait-h">Tu notes. Il s'occupe du reste.</h2>
+    <dl>
+      <div><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg><dt>Une photo de ton ticket</dt><dd>Il lit la capture de ton appli de paris. L'image ne quitte pas ton téléphone.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><dt>Ta voix</dt><dd>« Lakers gagnent de plus de quatre points, dix euros à un quatre-vingt-dix » : c'est noté.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-calc"/></svg><dt>Combien miser</dt><dd>Mise selon ta bankroll, value, Kelly, répartition entre plusieurs cotes.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-bank"/></svg><dt>Tes sites de paris</dt><dd>Solde de chacun, dépôts, retraits, freebets et leur date limite.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg><dt>Tes règles</dt><dd>Stratégies, cote minimale, liste noire : il te prévient quand tu sors des clous.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><dt>Ton mois sur une page</dt><dd>Ce qui a marché, ce qui a coûté. En PDF ou en image à partager.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg><dt>Ton historique</dt><dd>Excel, Google Sheets, CSV : les colonnes sont reconnues, tu repars avec tout.</dd></div>
+      <div><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><dt>Même sans réseau</dt><dd>Il s'installe comme une appli et s'ouvre au fond d'un stade sans 4G.</dd></div>
+    </dl>
+  </section>
+
+  <!-- ── Il sait dire stop ──────────────────────────────────────────────── -->
+  <section class="stop" aria-labelledby="stop-h">
+    <div class="cadre">
+      <h2 id="stop-h">Il sait aussi te dire stop.</h2>
+      <div class="stop-d">
+        <blockquote><b>5 pertes d'affilée.</b> Une série comme ça arrive à tout le monde ; évite d'augmenter tes mises pour « te refaire ».</blockquote>
+        <p>Tu fixes tes limites à froid : perte du mois, paris par jour, part de ta bankroll en jeu. Il te les rappelle à chaud. Et si tu veux souffler, tu mets tout en pause, de 24 heures à 30 jours.</p>
       </div>
     </div>
-    <div class="vit-f"><button type="button" class="btn btn-primary" data-act="vitrine">Essaie avec ton pari</button><span class="vit-d" role="group" aria-label="Exemples"><button type="button" data-act="vit-voir" data-i="0" aria-pressed="true" aria-label="Exemple 1 : tennis"></button><button type="button" data-act="vit-voir" data-i="1" aria-pressed="false" aria-label="Exemple 2 : buteurs"></button><button type="button" data-act="vit-voir" data-i="2" aria-pressed="false" aria-label="Exemple 3 : combiné"></button></span></div>
-  <!-- /vitrine --></section>
-    <ul class="head-pts">
-      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tous les sports, les paris sur les joueurs aussi</li>
-      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tennis réglé tout seul, le reste d'un geste</li>
-      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Puis 5&nbsp;€/mois sans engagement, ou 39&nbsp;€/an</li>
-      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Inclus avec MatchUp Premium</li>
-    </ul>
-    <div id="bk-sync" aria-live="polite"></div>
-  </header>
+  </section>
 
-  <div id="bk-gate"></div>
-  <div id="bk-onboard"></div>
+  <!-- ── Le tableur ─────────────────────────────────────────────────────── -->
+  <section class="tableur cadre" aria-labelledby="tab-h">
+    <div class="tableur-t">
+      <h2 id="tab-h">Ton tableur a bien servi.</h2>
+      <p>Il t'a appris à suivre tes paris. Il ne t'a jamais prévenu de rien.</p>
+    </div>
+    <div class="feuille">
+      <table>
+        <thead><tr><th scope="col"><span class="vh">Pour</span></th><th scope="col">Ton tableur</th><th scope="col">Bankroll Manager</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Noter un pari</th><td>Une ligne, huit colonnes</td><td>Une phrase, ta voix ou une photo</td></tr>
+          <tr><th scope="row">Mettre le résultat</th><td>Tu y reviens, quand tu y penses</td><td>Le score suffit, le tennis se règle seul</td></tr>
+          <tr><th scope="row">Combiné, handicap, remboursé</th><td class="err">#VALEUR!</td><td>Compté juste</td></tr>
+          <tr><th scope="row">Savoir où tu perds</th><td>Un tableau croisé à bricoler</td><td>Déjà fait, à chaque pari</td></tr>
+          <tr><th scope="row">Au stade, sur ton téléphone</th><td>Tu zoomes</td><td>Fait pour</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-  <nav class="bk-tabs" role="tablist" aria-label="Sections">
-    <button role="tab" data-view="dash" aria-selected="true"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span class="tl">Tableau de bord</span><span class="ts">Accueil</span></button>
-    <button role="tab" data-view="potes" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span class="tl">Potes</span><span class="ts">Potes</span><span class="tab-n" id="bk-potes-n" hidden></span></button>
-    <button role="tab" data-view="add" aria-selected="false" class="tab-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="tl">Ajouter un pari</span><span class="ts">Ajouter</span></button>
-    <button role="tab" data-view="hist" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg><span class="tl">Historique</span><span class="ts">Historique</span></button>
-    <button role="tab" data-view="ana" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span class="tl">Analyse</span><span class="ts">Analyse</span></button>
-    <button role="tab" data-view="set" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span class="tl">Réglages</span><span class="ts">Réglages</span></button>
-  </nav>
-  <div id="bk-scope" hidden></div>
+  <!-- ── Tarifs ─────────────────────────────────────────────────────────── -->
+  <section class="tarifs" id="tarifs" aria-labelledby="tarifs-h">
+    <div class="cadre">
+      <h2 id="tarifs-h">Essaie d'abord. Paie si ça te sert.</h2>
+      <div class="prix">
+        <article class="px">
+          <h3>Pour essayer</h3>
+          <p class="px-p"><b>0 €</b><span>sans compte, sans carte</span></p>
+          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>20 paris, tous les sports</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Toutes tes statistiques, tous les outils</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tes paris restent sur ton appareil</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le tennis réglé tout seul, avec un compte gratuit</li></ul>
+          <a class="btn btn-g non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-g si-connu" href="app.html">Ouvrir mon suivi</a>
+          <p class="px-n">Au bout des 20, tes paris restent là : tu peux les consulter, les régler, les exporter.</p>
+        </article>
+        <article class="px px-1">
+          <h3>Bankroll Manager</h3>
+          <p class="px-p"><b>5 €</b><span>par mois, sans engagement</span></p>
+          <p class="px-an">ou <b>39 €</b> par an, soit 3,25 € par mois</p>
+          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Paris illimités</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Sur ton téléphone et ton ordinateur, toujours à jour</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le programme du jour : un pari en deux touches</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>21 € d'économie à l'année</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Résiliable en ligne, à tout moment</li></ul>
+          <a class="btn btn-n non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-n si-connu" href="app.html">Ouvrir mon suivi</a>
+          <p class="px-n non-connu">Tu commences par les 20 paris offerts, tu t'abonnes ensuite dans l'outil.</p>
+        </article>
+        <article class="px">
+          <h3>MatchUp Premium</h3>
+          <p class="px-p"><b>Inclus</b><span>avec ton abonnement tennis</span></p>
+          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tout le Bankroll Manager</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le programme tennis du jour, avec les cotes</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>L'analyse du match gardée avec ton pari : surface, forme, face-à-face</li></ul>
+          <a class="btn btn-g" href="https://matchup-tennis.fr/#pricing" rel="noopener">Découvrir MatchUp</a>
+          <p class="px-n">Déjà abonné ? <a href="app.html#connexion">Connecte-toi</a> avec le même compte.</p>
+        </article>
+      </div>
+      <p class="petit">Prix en euros, TVA non applicable (article 293 B du CGI). Paiement par carte avec Stripe. Tu as 14 jours pour changer d'avis et être remboursé.</p>
+    </div>
+  </section>
 
-  <section class="bk-view" id="v-dash" role="tabpanel"></section>
-  <section class="bk-view potes" id="v-potes" role="tabpanel" hidden></section>
-  <section class="bk-view" id="v-add" role="tabpanel" hidden></section>
-  <section class="bk-view" id="v-hist" role="tabpanel" hidden></section>
-  <section class="bk-view" id="v-ana" role="tabpanel" hidden></section>
-  <section class="bk-view" id="v-set" role="tabpanel" hidden></section>
+  <!-- ── Questions ──────────────────────────────────────────────────────── -->
+  <section class="faq cadre" id="questions" aria-labelledby="faq-h">
+    <h2 id="faq-h">Tes questions</h2>
+    <div class="faq-l">
+      <details open><summary>C'est vraiment gratuit pour essayer ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Oui. Tu notes 20 paris sans compte et sans carte bancaire, avec toutes tes statistiques. Après, tes paris restent là : tu peux les consulter, les régler et les exporter. Tu paies seulement si tu veux en ajouter d'autres.</p></details>
+      <details><summary>Il donne des pronostics ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Non. Le Bankroll Manager ne te dit pas quoi jouer et ne promet aucun gain. Il compte tes paris et te montre ce qu'ils donnent vraiment, bonnes nouvelles ou pas.</p></details>
+      <details><summary>Mes paris se règlent tout seuls ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Au tennis, oui, avec un compte gratuit : le résultat arrive au score final (simples ATP, Challenger et WTA). Pour les autres sports, tu tapes le score une fois et tous tes paris du match se règlent ensemble. Un pari sur un joueur se règle d'un geste.</p></details>
+      <details><summary>Je peux reprendre mes anciens paris ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Oui, depuis un fichier Excel, Google Sheets ou CSV, y compris l'export d'une autre appli de suivi. Les colonnes sont reconnues toutes seules et tu vérifies avant d'enregistrer. Et tu repars quand tu veux : tout s'exporte.</p></details>
+      <details><summary>Qui voit mes paris ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Toi. Pendant l'essai, ils restent sur ton appareil. Avec l'abonnement, ils sont sur ton compte pour te suivre d'un appareil à l'autre. Aucune publicité, aucun outil de mesure d'audience.</p></details>
+      <details><summary>Ça marche sur mon téléphone ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Il est fait pour. Tu l'ouvres dans ton navigateur, sur iPhone comme sur Android, et tu peux l'installer sur ton écran d'accueil. Rien à télécharger sur un store.</p></details>
+      <details><summary>Comment je résilie ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>En ligne, depuis le lien « Résilier » en bas de cette page ou les réglages de l'outil. Tu gardes l'accès jusqu'à la fin de la période payée. Et dans les 14 jours qui suivent l'abonnement, tu peux te rétracter et être remboursé.</p></details>
+    </div>
+  </section>
+
+  <!-- ── Dernier mot ────────────────────────────────────────────────────── -->
+  <section class="fin">
+    <div class="cadre">
+      <h2>Note ton prochain pari ici.</h2>
+      <div><a class="btn btn-n btn-l non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-n btn-l si-connu" href="app.html">Ouvrir mon suivi</a><p>20 paris offerts. Rien à installer, rien à payer.</p></div>
+    </div>
+  </section>
 </main>
 
-<footer class="bk-foot">
-  <p>18+ · Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé, appelez le 09 74 75 13 13 (appel non surtaxé).</p>
-  <p>Tes paris restent sur ton appareil (essai gratuit) ou sur ton compte (abonnés). Toi seul les vois, sauf ce que tu choisis de montrer à tes potes. Aucune publicité, aucun outil de mesure d'audience. Inclus dans <a href="https://matchup-tennis.fr/" target="_blank" rel="noopener">MatchUp Tennis</a> Premium.</p>
-  <p><a href="cgv.html">Conditions générales de vente et mentions légales</a></p>
+<footer class="pied">
+  <div class="cadre">
+    <div class="pied-g">
+      <div><a class="brand" href="./" aria-label="Bankroll Manager, accueil"><span>Bankroll <b>Manager</b></span></a><p>Par l'éditeur de <a href="https://matchup-tennis.fr/" rel="noopener">MatchUp Tennis</a>.</p></div>
+      <nav aria-label="L'outil"><b>L'outil</b><a href="app.html">Ouvrir l'outil</a><a href="app.html#exemple">Voir un exemple</a><a href="app.html#connexion">Se connecter</a><a href="#tarifs">Tarifs</a></nav>
+      <nav aria-label="Ton abonnement"><b>Ton abonnement</b><a href="resilier.html">Résilier</a><a href="resilier.html#retractation">Se rétracter</a><a href="mailto:contact@matchup-tennis.fr">Nous écrire</a></nav>
+      <nav aria-label="Informations légales"><b>Informations légales</b><a href="cgv.html">Conditions de vente</a><a href="cgv.html#editeur">Qui vend</a><a href="cgv.html#donnees">Tes données</a><a href="cgv.html#jeu">Jeu responsable</a></nav>
+    </div>
+    <p class="pied-18"><b>18+</b><span>Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé, appelle le <a href="tel:+33974751313">09 74 75 13 13</a> (appel non surtaxé).</span></p>
+  </div>
 </footer>
 
-<div class="bk-modal" id="bk-modal" hidden>
-  <div class="bk-mbox" role="dialog" aria-modal="true" aria-labelledby="bk-mtitle" tabindex="-1">
-    <div class="bk-mhead"><h3 id="bk-mtitle" data-z="mtitle"></h3><button class="leg-x" data-act="mclose" aria-label="Fermer" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-    <div data-z="mbody"></div>
-  </div>
-</div>
-<div id="bk-toasts" aria-live="polite"></div>
-<input type="file" data-z="import" hidden accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json,text/csv,text/comma-separated-values,text/tab-separated-values,text/plain,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/json">
+<div class="colle" id="colle" hidden><a class="btn btn-p non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-p si-connu" href="app.html">Ouvrir mon suivi</a></div>
 
-<script src="vendor/supabase.min.js"></script>
-<script src="https://matchup-tennis.fr/horaire.js"></script>
-<script src="https://matchup-tennis.fr/drapeaux.js"></script>
-<script src="vendor/chart.umd.min.js"></script>
-<script src="js/config.js?v=20261223k"></script>
-<script src="js/core.js?v=20261223k"></script>
-<script src="js/sports.js?v=20261223k"></script>
-<script src="js/markets.js?v=20261223k"></script>
-<script src="js/tournois.js?v=20261223k"></script>
-<script src="js/abandon.js?v=20261223k"></script>
-<script src="js/settle.js?v=20261223k"></script>
-<script src="js/stats.js?v=20261223k"></script>
-<script src="js/mu.js?v=20261223k"></script>
-<script src="js/finaux.js?v=20261223k"></script>
-<script src="js/passes.js?v=20261223k"></script>
-<script src="js/resultats.js?v=20261223k"></script>
-<script src="js/prog.js?v=20261223k"></script>
-<script src="js/auth.js?v=20261223k"></script>
-<script src="js/store.js?v=20261223k"></script>
-<script src="js/liens.js?v=20261223k"></script>
-<script src="js/form.js?v=20261223k"></script>
-<script src="js/ui.js?v=20261223k"></script>
-<script src="js/score.js?v=20261223k"></script>
-<script src="js/bilan.js?v=20261223k"></script>
-<script src="js/soldes.js?v=20261223k"></script>
-<script src="js/regles.js?v=20261223k"></script>
-<script src="js/outils.js?v=20261223k"></script>
-<script src="js/fiche.js?v=20261223k"></script>
-<script src="js/profil.js?v=20261223k"></script>
-<script src="js/pdf.js?v=20261223k"></script>
-<script src="js/rapport.js?v=20261223k"></script>
-<script src="js/noms.js?v=20261223k"></script>
-<script src="js/phrase.js?v=20261223k"></script>
-<script src="js/express.js?v=20261223k"></script>
-<script src="js/add.js?v=20261223k"></script>
-<script src="js/demo.js?v=20261223k"></script>
-<script src="js/ocr.js?v=20261223k"></script>
-<script src="js/import.js?v=20261223k"></script>
-<script src="js/vitrine.js?v=20261223k"></script>
-<script src="js/pwa.js?v=20261223k"></script>
-<script src="js/potes-exemple.js?v=20261223k"></script>
-<script src="js/potes.js?v=20261223k"></script>
-<script src="js/app.js?v=20261223k"></script>
+<script src="js/accueil.js?v=20261224a" defer></script>
 </body>
 </html>

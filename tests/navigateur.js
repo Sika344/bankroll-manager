@@ -20,7 +20,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const sim = require('./simulation');
-const { SITE } = sim;
+const { SITE, APP } = sim;
 
 const T = 10000;
 const MOBILE = !!process.env.MOBILE;
@@ -38,7 +38,7 @@ function scenario(nom, fn, o) { scenarios.push({ nom, fn, o: o || {} }); }
 
 /* ── Outils ──────────────────────────────────────────────────────────────── */
 async function ouvrir(page, suite) {
-  await page.goto(SITE + (suite || ''), { waitUntil: 'load' });
+  await page.goto(APP + (suite || ''), { waitUntil: 'load' });
   await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'démarrage du site');
 }
 async function attendre(page, fn, arg, quoi) {

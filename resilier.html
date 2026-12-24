@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Résilier et se rétracter, sans compte à retrouver ni appel à passer. Rien n'est envoyé par cette page : la demande part de l'appli e-mail du client. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07070a">
+<meta name="color-scheme" content="dark">
+<title>Résilier ou se rétracter · Bankroll Manager</title>
+<meta name="description" content="Résilier ton abonnement au Bankroll Manager, ou te rétracter dans les 14 jours et être remboursé.">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/accueil.css?v=20261224a">
+</head>
+<body>
+<a class="saut" href="#contenu">Aller au contenu</a>
+<header class="haut">
+  <div class="cadre">
+    <a class="brand" href="./" aria-label="Bankroll Manager, accueil"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bankroll <b>Manager</b></span></a>
+    <a class="lien-c" href="app.html">Ouvrir l'outil</a>
+  </div>
+</header>
+
+<main id="contenu" class="cadre demandes">
+  <h1>Résilier ou te rétracter</h1>
+  <p class="chapo">En ligne, sans appeler personne et sans te justifier.</p>
+  <div class="demandes-g">
+    <section id="resiliation" aria-labelledby="res-h">
+      <h2 id="res-h">Résilier ton abonnement</h2>
+      <p>Quand tu veux, sans frais. Tu gardes l'accès jusqu'à la fin de la période déjà payée, puis plus rien n'est prélevé. Tes paris restent les tiens : tu peux les exporter.</p>
+      <a class="btn btn-p" href="app.html#resilier">Résilier mon abonnement</a>
+      <p class="petit">Tu te connectes si ce n'est pas fait, la page sécurisée de Stripe s'ouvre, tu confirmes. C'est tout.</p>
+      <details>
+        <summary>Résilier sans me connecter<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <form data-demande="resiliation" novalidate>
+          <label class="ch"><span>Ton nom et ton prénom</span><input name="nom" type="text" autocomplete="name" maxlength="120" required></label>
+          <label class="ch"><span>L'adresse e-mail de ton compte</span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="200" required></label>
+          
+          <p class="err-f" role="alert" hidden></p>
+          <button class="btn btn-p" type="submit">Résilier mon contrat</button>
+        </form>
+        <div class="recap" data-recap="resiliation" tabindex="-1" hidden>
+          <p><b>Relis, puis confirme.</b> Voici ce que tu nous envoies :</p>
+          <pre data-z="texte"></pre>
+          <a class="btn btn-p" data-z="envoyer" href="mailto:contact@matchup-tennis.fr">Notifier la résiliation</a>
+          <p class="petit" data-z="suite">Ton appli e-mail s'ouvre avec ce message déjà écrit : il part quand tu appuies sur « Envoyer ». Garde-le, il porte la date et l'heure de ta demande. Tu reçois notre réponse à la même adresse.</p>
+          <p class="petit">Rien ne s'ouvre ? Copie le message et envoie-le à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>.</p>
+          <p class="recap-a"><button type="button" class="btn btn-g btn-s" data-z="copier">Copier le message</button><button type="button" class="btn btn-g btn-s" data-z="corriger">Corriger</button></p>
+        </div>
+      </details>
+    </section>
+    <section id="retractation" aria-labelledby="ret-h">
+      <h2 id="ret-h">Te rétracter dans les 14 jours</h2>
+      <p>Tu t'es abonné il y a moins de 14 jours et tu changes d'avis ? L'abonnement s'arrête et tu es remboursé de la totalité, sur le moyen de paiement utilisé, dans les 14 jours.</p>
+      <form data-demande="retractation" novalidate>
+          <label class="ch"><span>Ton nom et ton prénom</span><input name="nom" type="text" autocomplete="name" maxlength="120" required></label>
+          <label class="ch"><span>L'adresse e-mail de ton compte</span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="200" required></label>
+          <label class="ch"><span>Abonné depuis le (si tu t'en souviens)</span><input name="date" type="date" ></label>
+          <p class="err-f" role="alert" hidden></p>
+          <button class="btn btn-p" type="submit">Renoncer au contrat</button>
+        </form>
+        <div class="recap" data-recap="retractation" tabindex="-1" hidden>
+          <p><b>Relis, puis confirme.</b> Voici ce que tu nous envoies :</p>
+          <pre data-z="texte"></pre>
+          <a class="btn btn-p" data-z="envoyer" href="mailto:contact@matchup-tennis.fr">Confirmer la rétractation</a>
+          <p class="petit" data-z="suite">Ton appli e-mail s'ouvre avec ce message déjà écrit : il part quand tu appuies sur « Envoyer ». Garde-le, il porte la date et l'heure de ta demande. Tu reçois notre réponse à la même adresse.</p>
+          <p class="petit">Rien ne s'ouvre ? Copie le message et envoie-le à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>.</p>
+          <p class="recap-a"><button type="button" class="btn btn-g btn-s" data-z="copier">Copier le message</button><button type="button" class="btn btn-g btn-s" data-z="corriger">Corriger</button></p>
+        </div>
+    </section>
+  </div>
+  <p class="petit">MatchUp Premium se gère sur <a href="https://matchup-tennis.fr/" rel="noopener">matchup-tennis.fr</a>. Le détail est dans les <a href="cgv.html#resiliation">conditions de vente</a> (articles 6 et 7).</p>
+</main>
+
+<footer class="pied">
+  <div class="cadre">
+    <div class="pied-g">
+      <div><a class="brand" href="./" aria-label="Bankroll Manager, accueil"><span>Bankroll <b>Manager</b></span></a><p>Par l'éditeur de <a href="https://matchup-tennis.fr/" rel="noopener">MatchUp Tennis</a>.</p></div>
+      <nav aria-label="L'outil"><b>L'outil</b><a href="app.html">Ouvrir l'outil</a><a href="app.html#exemple">Voir un exemple</a><a href="app.html#connexion">Se connecter</a><a href="./#tarifs">Tarifs</a></nav>
+      <nav aria-label="Ton abonnement"><b>Ton abonnement</b><a href="resilier.html">Résilier</a><a href="resilier.html#retractation">Se rétracter</a><a href="mailto:contact@matchup-tennis.fr">Nous écrire</a></nav>
+      <nav aria-label="Informations légales"><b>Informations légales</b><a href="cgv.html">Conditions de vente</a><a href="cgv.html#editeur">Qui vend</a><a href="cgv.html#donnees">Tes données</a><a href="cgv.html#jeu">Jeu responsable</a></nav>
+    </div>
+    <p class="pied-18"><b>18+</b><span>Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé, appelle le <a href="tel:+33974751313">09 74 75 13 13</a> (appel non surtaxé).</span></p>
+  </div>
+</footer>
+
+<script src="js/resilier.js?v=20261224a" defer></script>
+</body>
+</html>

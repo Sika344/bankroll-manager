@@ -467,14 +467,14 @@
     if (attendCompte()) { z.innerHTML = attente(); return; }
     if (!St.state.bets.length && writable()) {
       var importer = '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p>';
-      // Un visiteur : ce que l'outil lui apprendra. L'accroche, au-dessus, montre déjà comment ajouter un pari.
-      if (!caps().acces) z.innerHTML = alerts(gTous) + BK.Vitrine.apprend() + BK.Vitrine.matchup() + importer + raccourcis();
-      else z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
+      z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
         '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en une phrase, en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
           : 'Ajoute ton premier pari en une phrase (« Sinner bat Ruud, 20\u00a0€ à 1,85 »), en photo de ton ticket ou à la main, tous sports.') + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
-        importer + '</div>' + raccourcis();
+        importer + '</div>' +
+        // Un visiteur : ce que l'outil lui apprendra. (Un abonné le sait déjà.)
+        (caps().acces ? '' : BK.Vitrine.apprend() + BK.Vitrine.matchup()) + raccourcis();
       // Soldes notés avant le premier pari : la carte reste là (pas l'invitation).
       if (BK.Soldes && St.vraisMvts(St.state.mvts).length) z.insertAdjacentHTML('beforeend', BK.Soldes.carte(St.vue('*')));
       return;

@@ -25,7 +25,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const RACINE = path.resolve(__dirname, '..');
-const SITE = 'https://sika344.github.io/bankroll-manager/';
+const SITE = 'https://sika344.github.io/bankroll-manager/', APP = SITE + 'app.html';   // la page de vente, l'outil
 const SB_HOTE = 'jnthxdjcykkmgjjjivad.supabase.co';
 const STATUTS_ACTIFS = ['active', 'trialing', 'past_due'];
 const MARGE_MS = 3 * 24 * 3600e3;
@@ -584,4 +584,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, APP, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

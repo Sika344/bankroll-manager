@@ -283,7 +283,7 @@ essai('paiement : demande conforme (version des CGV, accès immédiat, page de r
   BK.Store.boot(null);
   assert.equal(await BK.Store.checkout(), 'https://checkout.stripe.com/c/pay/cs_test_1');
   const d = envois.find(e => e.corps && e.corps.op === 'checkout');
-  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: '2026-12-23', acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
+  assert.deepEqual(d.corps, { op: 'checkout', formule: 'mensuel', cgv: BK.CONF.CGV, acces_immediat: true, retour: 'https://sika344.github.io/bankroll-manager/' });
   assert.equal(d.methode, 'POST');
 });
 
@@ -3498,44 +3498,141 @@ essai('règlement : un pari modifié pendant que les résultats arrivent garde s
   eq([x.stake, x.selections[0].pick, x.status], [25, 'Victor Durand', 'lost']);
 });
 
-/* ── Accueil du visiteur ─────────────────────────────────────────────────── */
-essai('accueil : le ticket en exemple, écrit dans la page, est bien ce que le site lit', () => {
-  const V = require('./vitrine.js'), { BK } = site();
-  V.EXEMPLES.forEach(x => {
-    const e = V.etapes(BK, x.t);
-    eq(e.manque, [], x.t + ' : rien ne manque');
+/* ── La page de vente (index.html) et resilier.html ─────────────────────── */
+const RACINE = path.resolve(__dirname, '..'), page = f => fs.readFileSync(path.join(RACINE, f), 'utf8');
+/** Le texte d'une page tel qu'il se lit, espaces insécables comprises comme des espaces. */
+const lisible = h => h.replace(/<!--[\s\S]*?-->|<svg[\s\S]*?<\/svg>|<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/[\s\u00a0\u202f]+/g, ' ');
+
+essai('page de vente : les tickets montrés sont ce que le site lit, les gains montrés sont ceux que le site compte', () => {
+  const V = require('./vitrine.js'), { BK, ctx } = site();
+  vm.runInContext(page('js/demo.js'), ctx, { filename: 'demo.js' });
+  V.EXEMPLES.forEach(t => {
+    const e = V.etapes(BK, t);
+    eq(e.manque, [], t + ' : rien ne manque');
     const morceaux = [...Array(e.lignes).keys()].map(i => 'l' + i).concat('cote', 'mise', 'livre', 'gain');
-    morceaux.forEach(k => assert.ok(e.fin[k] && e.des[k] > 0 && e.des[k] <= x.t.length, x.t + ' : ' + k));
+    morceaux.forEach(k => assert.ok(e.fin[k] && e.des[k] > 0 && e.des[k] <= t.length, t + ' : ' + k));
   });
-  assert.equal(V.dansLaPage().bloc, V.html(BK), 'index.html n\'est plus à jour : node tests/vitrine.js');
+  Object.keys(V.BLOCS).forEach(nom => assert.equal(V.dansLaPage(nom).bloc, V.BLOCS[nom](BK), 'index.html, bloc « ' + nom + ' » : plus à jour, lancer node tests/vitrine.js'));
+  // Les écrans montrés viennent du même exemple.
+  const d = V.exemple(BK), g = BK.Stats.global(d);
+  assert.ok(page('index.html').includes('bankroll de ' + BK.U.money(g.bankroll, 'EUR')), 'le solde de la capture : ' + BK.U.money(g.bankroll, 'EUR'));
 });
 
-essai('accueil : l\'accroche est masquée d\'avance pour qui a des paris, un compte, ou arrive sur un autre onglet ; pas pour un visiteur', () => {
-  const code = fs.readFileSync(path.join(JS, 'avant.js'), 'utf8');
-  /** Ce que js/avant.js met sur <html> avec ce stockage et cette adresse. */
-  const masque = (ls, hash) => {
-    const de = { className: '' }, f = { location: { hash: hash || '' }, document: { documentElement: de } };
+essai('page de vente : les quatre billets suivent les vraies règles, pour tous les scores', () => {
+  const { BK } = site(), src = page('js/accueil.js'), regles = vm.runInNewContext('(' + /var REGLES = (\{[\s\S]*?\n {2}\});/.exec(src)[1] + ')');
+  const mk = { res: { type: 'res', side: 'A' }, total: { type: 'total', ou: 'over', line: 2.5 }, btts: { type: 'btts', yes: true }, ah: { type: 'hcp', side: 'A', line: -1 } };
+  const montres = [...page('index.html').matchAll(/<li class="(\w+)" data-m="(\w+)" data-c="([\d.]+)"><small>([^<]*)<\/small><b>([^<]*)<\/b><span>([^<]*)<\/span><i>([^<]*)<\/i><em>([^<]*)<\/em>/g)];
+  eq(montres.map(x => x[2]).sort(), Object.keys(regles).sort());
+  eq(Object.keys(mk).sort(), Object.keys(regles).sort());
+  const mot = { 1: 'won', 0: 'void', '-1': 'lost' };
+  Object.keys(mk).forEach(k => {
+    assert.ok(BK.Markets.valid(mk[k]), k + ' : marché valable');
+    for (let a = 0; a <= 9; a++) for (let b = 0; b <= 9; b++) assert.equal(mot[regles[k](a, b)], BK.Settle.evaluateTeam(mk[k], { a, b }, 'Football'), k + ' ' + a + '-' + b);
+  });
+  // Ce qui est écrit d'avance dans la page est le résultat de 2-1, le score affiché.
+  let total = 0;
+  montres.forEach(([, classe, k, cote, , , libelle, , gain]) => {
+    const r = regles[k](2, 1), p = r > 0 ? 10 * (cote - 1) : 10 * r;
+    total += p;
+    assert.equal(classe, mot[r]);
+    assert.equal(libelle, BK.U.money(10, 'EUR').replace(',00', '') + ' à ' + BK.U.odds(+cote));
+    assert.equal(gain, (p > 0 ? '+' : '') + BK.U.money(p, 'EUR'));
+  });
+  assert.ok(page('index.html').includes('<b id="somme" class="ok">+' + BK.U.money(total, 'EUR') + '</b>'));
+});
+
+essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
+  const { BK } = site(), C = BK.CONF, t = lisible(page('index.html')), sp = x => x.replace(/\u00a0/g, ' ');
+  assert.ok(t.includes(C.ESSAI + ' paris offerts, sans inscription ni carte bancaire'));
+  assert.ok(t.includes(sp(C.PRIX).replace('/mois', '') + ' par mois, sans engagement'));
+  assert.ok(t.includes('ou ' + sp(C.PRIX_AN).replace('/an', '') + ' par an, soit ' + sp(C.PRIX_AN_MOIS).replace('/mois', '') + ' par mois'));
+  assert.ok(t.includes(5 * 12 - 39 + ' € d\'économie à l\'année'));
+  assert.ok(page('index.html').includes('content="Écris ton pari en une phrase') && page('index.html').includes('Puis 5 €/mois ou 39 €/an.'));
+  assert.ok(/DUREES = \[\[1, '24 h'\], \[7, '7 jours'\], \[30, '30 jours'\]\]/.test(page('js/ui.js')) && t.includes('de 24 heures à 30 jours'));
+  // Le carton jaune : la phrase de l'outil, mot pour mot.
+  const alerte = /pertes d\\'affilée\. (Une série[^']*\\'[^']*)'/.exec(page('js/ui.js'))[1].replace(/\\'/g, '\'');
+  assert.ok(t.includes('5 pertes d\'affilée. ' + sp(alerte)), alerte);
+  assert.equal(BK.Store.cleanSettings({}).lossStreakAlert, 5, 'réglage de départ');
+  // Pas de promesse que l'outil ne tient pas : seul le tennis se règle tout seul aujourd'hui.
+  assert.ok(!/n°\s*1|numéro un|garanti|sans risque|gains? assurés?/i.test(t));
+});
+
+essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne manque et rien ne vient d\'ailleurs', () => {
+  const app = page('js/app.js'), portes = /var PORTES = \{([\s\S]*?)\n {2}\};/.exec(app)[1].match(/^ {4}(\w+):/gm).map(x => x.trim().slice(0, -1));
+  const vues = eval(/var VIEWS = (\[[^\]]*\])/.exec(app)[1]), versions = new Set();
+  eq(portes.sort(), ['abonnement', 'compte', 'connexion', 'exemple', 'resilier']);
+  ['index.html', 'app.html', 'resilier.html', 'cgv.html'].forEach(f => {
+    const h = page(f), ids = new Set([...h.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]));
+    assert.equal(ids.size, [...h.matchAll(/\sid="([^"]+)"/g)].length, f + ' : un identifiant en double');
+    assert.ok(/<meta http-equiv="Content-Security-Policy"/.test(h) && !/<script(?![^>]*\ssrc=)/.test(h) && !/\son\w+="/.test(h), f + ' : aucun script dans la page');
+    [...h.matchAll(/\s(?:href|src)="([^"]*)"/g)].forEach(([, u]) => {
+      if (/^(mailto|tel):/.test(u)) return;
+      if (/^https?:/.test(u)) { assert.ok(/^https:\/\/(matchup-tennis\.fr|www\.joueurs-info-service\.fr|anj\.fr|www\.cnil\.fr|policies\.google\.com|sika344\.github\.io|stripe\.com|vercel\.com|supabase\.com)/.test(u), f + ' : ' + u); return; }
+      const [, chemin, v, ancre] = /^([^?#]*)(?:\?v=([^#]*))?(?:#(.*))?$/.exec(u);
+      if (v) versions.add(v);
+      const cible = !chemin ? f : chemin === './' ? 'index.html' : chemin;
+      assert.ok(fs.existsSync(path.join(RACINE, cible)), f + ' : ' + u);
+      if (!ancre) return;
+      if (!chemin) assert.ok(ids.has(ancre) || (f === 'app.html' && vues.includes(ancre)), f + ' : ancre ' + u);
+      else if (cible === 'app.html') assert.ok(portes.includes(ancre) || vues.includes(ancre), f + ' : porte inconnue ' + u);
+      else assert.ok(page(cible).includes(' id="' + ancre + '"'), f + ' : ancre ' + u);
+    });
+  });
+  assert.equal(versions.size, 1, 'une seule version pour toutes les pages : ' + [...versions]);
+  // La page de vente ne charge rien d'autre que ce site.
+  const h = page('index.html');
+  assert.ok(![...h.matchAll(/<(?:script|img|link|source)[^>]*(?:src|href)="(https?:[^"]*)"/g)].length, 'aucune ressource extérieure');
+  assert.ok(/<meta name="robots" content="noindex">/.test(h) && /"start_url": "\.\/app\.html"/.test(page('manifest.webmanifest')));
+});
+
+essai('porte d\'entrée : les anciens liens mènent à l\'outil, le visiteur lit la page, celui qui a déjà des paris est reconnu', () => {
+  const code = page('js/avant.js');
+  /** { vers: l'adresse où js/avant.js envoie (null : la page de vente), connu, reste: ce qui reste de bk_retour }. */
+  const entrer = (hash, o) => {
+    o = o || {};
+    const de = { className: '' }, r = { vers: null }, session = new Map(o.retour ? [['bk_retour', o.retour]] : []);
+    const boite = m => ({ getItem: k => (m.has(k) ? m.get(k) : null), removeItem: k => m.delete(k) });
+    const f = { location: { hash: hash || '', search: o.search || '', replace: u => { r.vers = u; } }, document: { documentElement: de }, navigator: { standalone: !!o.ios },
+      matchMedia: q => ({ matches: !!o.appli && q === '(display-mode: standalone)' }), sessionStorage: boite(session) };
     f.window = f;
-    f.localStorage = ls || { getItem() { throw new Error('stockage fermé'); } };
+    Object.defineProperty(f, 'localStorage', { get() { if (o.ferme) throw new Error('stockage fermé'); return boite(o.ls || new Map()); } });
+    if (o.ferme) f.sessionStorage = { getItem() { throw new Error('stockage fermé'); } };
     vm.runInNewContext(code, f);
-    return de.className.trim() === 'bk-connu';
+    return { vers: r.vers, connu: /(^| )connu( |$)/.test(de.className), reste: session.get('bk_retour') || null };
   };
-  const de = m => ({ getItem: k => (m.has(k) ? m.get(k) : null) }), { BK, ls } = site();
+  const vers = (h, o) => entrer(h, o).vers;
+  ['#dash', '#potes', '#add', '#hist', '#ana', '#set', '#rejoindre-ABC123'].forEach(h => assert.equal(vers(h), 'app.html' + h));
+  assert.equal(vers('', { search: '?abonnement=ok' }), 'app.html?abonnement=ok', 'retour de paiement');
+  assert.equal(vers('', { search: '?abonnement=annule' }), 'app.html?abonnement=annule');
+  eq(entrer('', { retour: 'set' }), { vers: 'app.html#set', connu: false, reste: null }, 'retour du portail : une fois');
+  assert.equal(vers('', { appli: true }), 'app.html', 'application installée');
+  assert.equal(vers('', { ios: true }), 'app.html', 'écran d\'accueil d\'un iPhone');
+  ['', '#tarifs', '#questions', '#score', '#fonctions', '#contenu'].forEach(h => assert.equal(vers(h), null, 'la page de vente reste : ' + h));
+  assert.equal(vers('', { search: '?utm_source=x' }), null);
+  eq(entrer('', { ferme: true }), { vers: null, connu: false, reste: null }, 'stockage fermé : la page s\'affiche');
+  // Ancres de la page et onglets de l'outil : jamais le même nom, sinon un lien de la page partirait dans l'outil.
+  const ids = [...page('index.html').matchAll(/\sid="([^"]+)"/g)].map(x => x[1]);
+  eq(ids.filter(i => vers('#' + i)), []);
+
+  // Reconnu : les vraies clés, écrites par le vrai magasin.
+  const { BK, ls } = site();
   BK.Store.boot(null);
-  eq([masque(de(ls)), masque(de(ls), '#dash'), masque(de(ls), '#ana'), masque(de(ls), '#potes')], [false, false, true, true]);
+  assert.equal(entrer('', { ls }).connu, false);
   BK.Store.saveSettings({ initialBankroll: 500 });
-  assert.equal(masque(de(ls)), false, 'une bankroll de départ, aucun pari : toujours un visiteur');
+  assert.equal(entrer('', { ls }).connu, false, 'une bankroll de départ, aucun pari : toujours un visiteur');
   remplir(BK, 1);
-  assert.equal(masque(de(ls)), true, 'un pari enregistré par le magasin');
+  eq(entrer('', { ls }), { vers: null, connu: true, reste: null }, 'un pari enregistré : reconnu, jamais renvoyé d\'office');
   BK.Store.deleteBet(BK.Store.state.bets[0].id);
-  assert.equal(masque(de(ls)), false, 'plus aucun pari');
-  // Un compte : la dernière copie du compte et la session du site, sous les noms qu'ils ont vraiment.
-  const cles = new Map([['bk_last_cloud_v2', '{"uid":"u1"}']]);
-  assert.equal(masque(de(cles)), false, 'déconnecté');
-  cles.set(BK.CONF.SESSION_KEY, '{}');
-  assert.equal(masque(de(cles)), true, 'connecté');
-  assert.ok(fs.readFileSync(path.join(JS, 'store.js'), 'utf8').includes("writeLS('bk_last_cloud_v2'"));
-  assert.equal(masque(null), false, 'stockage fermé : la page s\'affiche');
+  assert.equal(entrer('', { ls }).connu, false, 'plus aucun pari');
+  assert.equal(entrer('', { ls: new Map([[BK.CONF.SESSION_KEY, '{}']]) }).connu, true, 'connecté');
+});
+
+essai('CGV : la version affichée, celle du paiement et celle gardée sont la même', () => {
+  const { BK } = site(), g = page('cgv.html'), [, a, m, j] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(BK.CONF.CGV);
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  assert.ok(g.includes('Version du texte : ' + BK.CONF.CGV + ' ='));
+  assert.ok(g.includes('version du ' + (j === '01' ? '1er' : +j) + ' ' + MOIS[m - 1] + ' ' + a));
+  assert.ok(g.includes('href="resilier.html"') && g.includes('href="resilier.html#retractation"'));
 });
 
 // Les résultats de tous les sports : leurs essais, dans leur fichier.

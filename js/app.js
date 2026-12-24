@@ -18,7 +18,7 @@
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, esc = U.esc;
   var VIEWS = ['dash', 'potes', 'add', 'hist', 'ana', 'set'];
-  var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, rates: 0, connexion: Promise.resolve(), retour: null };
+  var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, rates: 0, connexion: Promise.resolve(), retour: null, porte: null };
   // Lecture du compte ratée : secondes avant chaque nouvel essai (le dernier délai se répète).
   var ESSAIS = [2, 4, 8, 15, 30, 60];
   BK.Caps = { account: false, premium: false, mu: false, autoSettle: false, acces: false, abonne: false };
@@ -47,16 +47,46 @@
     document.querySelectorAll('.bk-view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
     // Téléphone : la barre du bas tient cinq onglets, Réglages est le bouton du haut.
     $('bk-reglages').setAttribute('aria-pressed', String(v === 'set'));
-    // L'accroche du visiteur ne sert qu'à l'accueil : ailleurs, l'écran va droit au but.
+    // La bankroll de départ ne se demande que sur l'accueil : ailleurs, l'écran va droit au but.
     document.body.classList.toggle('bk-hors-accueil', v !== 'dash');
     document.body.classList.toggle('bk-chez-potes', v === 'potes');
     if (push !== false && location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
     if (v === 'potes') BK.Potes.ouvrir();
     renderView();
   }
-  /** L'adresse : un onglet (#hist), ou une invitation du mode potes (#rejoindre-CODE). */
+  /* Les portes de la page de vente (index.html) et de resilier.html : app.html#connexion ouvre la connexion par-dessus
+     l'accueil de l'outil. Elles attendent de savoir si quelqu'un est connecté (brancher). */
+  var PORTES = {
+    connexion: function () { UI.accountModal(); },
+    compte: function () { UI.compteModal(); },
+    abonnement: function () { UI.paywall(''); },
+    exemple: exemple,
+    // Résilier : le portail de paiement s'il y a un abonnement ; sinon la connexion, ou l'état du compte.
+    resilier: function () {
+      if (BK.Caps.abonne) ouvrirPortail();
+      else if (BK.Auth.user) UI.accountModal();
+      else UI.loginModal('Connecte-toi : la page pour résilier s\'ouvre juste après.', 'resilier');
+    }
+  };
+  function exemple() { if (S.mode !== 'demo') S.startDemo(BK.Demo.build()); go('dash'); window.scrollTo(0, 0); }
+  /** L'adresse : un onglet (#hist), une porte (#connexion), ou une invitation du mode potes (#rejoindre-CODE). */
   function allerA(h) {
-    if (BK.Potes.invitation(h)) { go('potes'); window.scrollTo(0, 0); } else go(h || 'dash', false);
+    if (BK.Potes.invitation(h)) { go('potes'); window.scrollTo(0, 0); return; }
+    if (PORTES.hasOwnProperty(h)) {
+      go('dash');
+      app.porte = h;
+      if (h === 'exemple') exemple();   // montré tout de suite, et remis une fois le compte branché
+      app.connexion.then(ouvrirPorte);
+      return;
+    }
+    go(h || 'dash', false);
+  }
+  /** Une fois, dès que le compte est connu. */
+  function ouvrirPorte() {
+    var p = app.porte;
+    if (!p || !BK.Auth.ready) return;
+    app.porte = null;
+    PORTES[p]();
   }
   function renderView() {
     // Bankroll affichée : la barre sert partout sauf dans Réglages et chez les potes.
@@ -69,11 +99,6 @@
     else if (app.view === 'set') UI.settings();
   }
   function dessiner() {
-    // Une fois des paris enregistrés, l'accroche d'accueil laisse la place
-    // aux chiffres (sur téléphone elle occupait le premier écran).
-    // Un compte qui a l'accès (abonné, Premium) n'a pas besoin de l'accroche non plus.
-    document.body.classList.toggle('bk-compact', S.state.bets.length > 0 || !!BK.Caps.acces || !!UI.attendCompte());
-    document.documentElement.classList.remove('bk-connu');   // js/avant.js : masquée d'avance, le temps de savoir
     UI.acct(); UI.syncBar(); UI.gate(); renderView();
   }
   /** Redessine à la prochaine image, jamais sous un appui en cours. */
@@ -109,7 +134,7 @@
       if (app.rates > 1) return;            // encore raté : la suite a déjà été faite au premier essai
       if (BK.Caps.mu) BK.MU.load().catch(function () { /* affiché dans la vue */ });
       autoSettle(true);
-      if (A && A.ready) apresRetour();
+      if (A && A.ready) { apresRetour(); ouvrirPorte(); }
     }, function (e) { console.warn('[bk] connexion du compte', e); });
     renderAll();
   }
@@ -184,7 +209,11 @@
   }
 
   function ouvrirPortail() {
-    S.portail().then(function (url) { location.assign(url); }, function (err) { UI.toast(messageAbo(err), 'err'); });
+    S.portail().then(function (url) {
+      // Stripe ramène à l'adresse du site, où se trouve la page de vente : js/avant.js y lit ce mot et rouvre l'outil.
+      try { sessionStorage.setItem('bk_retour', 'set'); } catch (_) { /* il restera un bouton à toucher */ }
+      location.assign(url);
+    }, function (err) { UI.toast(messageAbo(err), 'err'); });
   }
 
   /* ── Règlement automatique + horaires / clôtures depuis le programme ──── */
@@ -402,15 +431,8 @@
         case 'copy-later': S.copyLater(); renderAll(); break;
         case 'notice-ok': S.notice = null; renderAll(); break;
         case 'relire': reprendre(); break;
-        case 'demo': S.startDemo(BK.Demo.build()); go('dash'); window.scrollTo({ top: 0 }); break;
+        case 'demo': exemple(); break;
         case 'demo-stop': S.stopDemo(); go('dash'); break;
-        // Le ticket rapide montré sur l'accueil (js/vitrine.js) : son exemple dans le vrai champ, ou le champ vide.
-        case 'vitrine': {
-          var ex = b.dataset.phrase ? BK.Vitrine.phrase() : '';
-          go('add'); window.scrollTo(0, 0); BK.Express.essayer(ex);
-          break;
-        }
-        case 'vit-voir': BK.Vitrine.voir(+b.dataset.i); break;
         case 'depart-non': UI.departPlusTard(); break;
         case 'settle': {
           var st = b.dataset.st;
@@ -509,6 +531,7 @@
           return app.connexion.then(function () {
             var C = majCaps();
             UI.toast(C.premium ? 'Connecté · MatchUp Premium ✓ (Bankroll inclus)' : C.acces ? 'Connecté · abonnement actif ✓' : 'Connecté', 'ok');
+            if (suite === 'resilier') { if (C.abonne) ouvrirPortail(); else UI.accountModal(); }
             if (suite === 'abonnement' && !C.acces) UI.paywall();
           });
         }, function (err) {
