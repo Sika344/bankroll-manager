@@ -3573,6 +3573,8 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
     const h = page(f), ids = new Set([...h.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]));
     assert.equal(ids.size, [...h.matchAll(/\sid="([^"]+)"/g)].length, f + ' : un identifiant en double');
     assert.ok(/<meta http-equiv="Content-Security-Policy"/.test(h) && !/<script(?![^>]*\ssrc=)/.test(h) && !/\son\w+="/.test(h), f + ' : aucun script dans la page');
+    // Partout, avec les mots du Code de la consommation (articles D215-1 et D221-5).
+    assert.ok(h.includes('<a href="resilier.html">Résilier ton contrat</a>') && h.includes('<a href="resilier.html#retractation">Renoncer au contrat ici</a>'), f + ' : résilier et se rétracter, en bas de page');
     [...h.matchAll(/\s(?:href|src)="([^"]*)"/g)].forEach(([, u]) => {
       if (/^(mailto|tel):/.test(u)) return;
       if (/^https?:/.test(u)) { assert.ok(/^https:\/\/(matchup-tennis\.fr|www\.joueurs-info-service\.fr|anj\.fr|www\.cnil\.fr|policies\.google\.com|sika344\.github\.io|stripe\.com|vercel\.com|supabase\.com)/.test(u), f + ' : ' + u); return; }
