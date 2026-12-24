@@ -3589,6 +3589,9 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
     });
   });
   assert.equal(versions.size, 1, 'une seule version pour toutes les pages : ' + [...versions]);
+  // Aucun script ne fait attendre la page (« defer »), sauf la porte d'entrée, qui doit renvoyer vers l'outil avant d'afficher quoi que ce soit.
+  const bloquants = f => [...page(f).matchAll(/<script(?![^>]*\sdefer\b)[^>]*\ssrc="([^"?]+)/g)].map(x => x[1]);
+  eq(['index.html', 'app.html', 'resilier.html', 'cgv.html'].map(bloquants), [['js/avant.js'], [], [], []]);
   // La page de vente ne charge rien d'autre que ce site.
   const h = page('index.html');
   assert.ok(![...h.matchAll(/<(?:script|img|link|source)[^>]*(?:src|href)="(https?:[^"]*)"/g)].length, 'aucune ressource extérieure');

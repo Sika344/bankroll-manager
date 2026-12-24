@@ -81,6 +81,24 @@ module.exports = ({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, ong
     assert.equal(demandes, avant + 1);
   });
 
+  scenario('ouverture : tous les fichiers de l\'outil sont demandés ensemble, jamais l\'un après l\'autre', async ({ page }) => {
+    // Rien n'est rendu tant que tout n'est pas demandé : l'un après l'autre, le premier attendrait pour toujours.
+    const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.html'), 'utf8');
+    const prevus = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map(x => sim.SITE + x[1]), demandes = [];
+    assert.ok(prevus.length > 35, prevus.length + ' fichiers');
+    let rendre;
+    const tous = new Promise(ok => { rendre = ok; });
+    await page.route(u => prevus.includes(u.href), async r => {
+      demandes.push(r.request().url());
+      if (demandes.length === prevus.length) rendre();
+      await tous;
+      return r.fallback();
+    });
+    await page.goto(sim.APP, { waitUntil: 'commit' });
+    await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'l\'outil ouvert');
+    assert.deepEqual(demandes.slice().sort(), prevus.slice().sort(), 'chacun demandé une fois');
+  });
+
   scenario('ouverture : le mode hors ligne s\'installe même si matchup-tennis.fr n\'en finit pas de répondre', async ({ page }) => {
     await page.route(DISTANTS, () => { /* jamais de réponse */ });
     await page.goto(sim.APP, { waitUntil: 'commit' });

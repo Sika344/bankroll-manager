@@ -71,15 +71,14 @@
   var moteur = null, lu = null, dit = null;
   function charger() {
     if (moteur) return moteur;
-    moteur = ['core', 'sports', 'markets', 'tournois', 'noms', 'phrase'].reduce(function (avant, nom) {
-      return avant.then(function () {
-        return new Promise(function (ok, ko) {
-          var s = doc.createElement('script');
-          s.src = 'js/' + nom + '.js' + V; s.onload = ok; s.onerror = ko;
-          doc.head.appendChild(s);
-        });
+    moteur = Promise.all(['core', 'sports', 'markets', 'tournois', 'noms', 'phrase'].map(function (nom) {
+      return new Promise(function (ok, ko) {
+        var s = doc.createElement('script');
+        s.async = false;                                      // demandés ensemble, exécutés dans cet ordre
+        s.src = 'js/' + nom + '.js' + V; s.onload = ok; s.onerror = ko;
+        doc.head.appendChild(s);
       });
-    }, Promise.resolve()).then(function () {
+    })).then(function () {
       var BK = window.BK, d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
       moteur.o = { noms: BK.Noms.index([]), matchs: [], comps: BK.Phrase.competitions([]), livres: BK.U.BOOKS, tags: [], unite: null, bankroll: null,
         auj: d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()), now: +d, sport: null };

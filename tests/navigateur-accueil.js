@@ -145,6 +145,14 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.locator('#phrase').blur();
     await page.locator('.imp-e').waitFor({ state: 'visible', timeout: T });
     assert.equal(await page.locator('#mien').isVisible(), false);
+    // Ce qui lit la phrase est demandé d'un coup : rien n'est rendu avant la sixième demande, l'un après l'autre n'arriverait jamais.
+    let rendre, n = 0;
+    const tous = new Promise(ok => { rendre = ok; }), lecture = /\/js\/(core|sports|markets|tournois|noms|phrase)\.js/;
+    await page.route(lecture, async r => { if (++n === 6) rendre(); await tous; return r.fallback(); });
+    await page.reload(); await page.fill('#phrase', TEXTES[0]);
+    await voir(page, 'Tout y est.', '#mien .tk-m');
+    assert.equal(n, 6);
+    await page.unroute(lecture);
     // La lecture ne vient pas (réseau coupé) : la page tient, et elle reprend à la lettre suivante.
     await page.route('**/js/phrase.js*', r => r.abort(), { times: 1 });
     await page.reload(); await page.fill('#phrase', 'Sinner bat Rud');
