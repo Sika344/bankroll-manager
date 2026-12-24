@@ -341,8 +341,49 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
     await attendre(page, () => BK.Store.mode === 'demo' && BK.Store.state.bets.length > 50, null, 'l\'exemple');
     await voir(page, 'Bankroll actuelle', '#v-dash .hero');
-    await page.evaluate(() => BK.Store.stopDemo());
+    await page.click('#bk-gate [data-act=demo-stop]');
     await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 1, null, 'ses paris');
+  });
+
+  scenario('vente : l\'exemple et un compte lent à répondre : il s\'ouvre une seule fois, et ne revient pas quand on l\'a quitté', async ({ page, monde }) => {
+    monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true }, paris: [sim.pari(1)], reglages: { initialBankroll: 300, currency: 'EUR', initialized: true } });
+    await ouvrir(page);
+    await seConnecter(page, 'abo@exemple.fr', 'secret12');
+    const sesParis = () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 1 && BK.Store.sync.status === 'synced';
+    await attendre(page, sesParis, null, 'connecté');
+    // Le compte ne répond que lorsque l'essai le dit ; ce que chaque image a montré est noté.
+    let repondre = null, reponse = null;
+    await page.route(u => u.href.split('?')[0] === 'https://matchup-tennis.fr/api/bankroll', async r => { if (r.request().method() === 'GET') await reponse; await r.fallback(); });
+    await page.addInitScript(() => {
+      window.__vus = [];
+      (function voir() { const m = window.BK && BK.Auth && BK.App && document.querySelector('#v-dash > *') && BK.Store.mode; if (m && window.__vus[window.__vus.length - 1] !== m) window.__vus.push(m); requestAnimationFrame(voir); })();
+    });
+    const porte = async (oublier) => {
+      reponse = new Promise(ok => { repondre = ok; });
+      if (oublier) await page.evaluate(() => Object.keys(localStorage).filter(k => /^bk_(?:last_)?cloud_v2/.test(k)).forEach(k => localStorage.removeItem(k)));
+      await page.goto('about:blank'); await page.goto(APP + '#exemple', { waitUntil: 'load' });
+      await attendre(page, m => BK.Store.mode === m, oublier ? 'demo' : 'cloud', 'au premier écran');
+    };
+    const vus = () => page.evaluate(() => window.__vus), tranquille = () => page.waitForTimeout(500);
+    // Ses paris sont déjà sur l'appareil : ils restent à l'écran, puis l'exemple s'ouvre. Pas d'aller-retour.
+    await porte(false); await tranquille(); repondre();
+    await attendre(page, () => BK.Store.mode === 'demo', null, 'l\'exemple, le compte lu'); await tranquille();
+    assert.deepEqual(await vus(), ['cloud', 'demo']);
+    await page.click('#bk-gate [data-act=demo-stop]');
+    await attendre(page, sesParis, null, 'ses paris'); await tranquille();
+    assert.deepEqual(await vus(), ['cloud', 'demo', 'cloud'], 'quitté, il ne revient pas');
+    // Il est parti voir autre chose en attendant : l'exemple ne s'impose pas.
+    await porte(false); await onglet(page, 'hist'); repondre();
+    await attendre(page, sesParis, null, 'compte lu'); await tranquille();
+    assert.deepEqual([await vus(), await page.locator('#v-hist').isVisible()], [['cloud'], true]);
+    // Un compte jamais lu sur cet appareil : l'exemple tout de suite. Quitté avant la réponse, il ne revient pas…
+    await porte(true); await page.click('#bk-gate [data-act=demo-stop]'); repondre();
+    await attendre(page, sesParis, null, 'ses paris, une fois lus'); await tranquille();
+    assert.ok(!(await vus()).slice(1).includes('demo'), 'l\'exemple est revenu : ' + await vus());
+    // … et si l'on s'y promène, le compte qui arrive n'interrompt rien.
+    await porte(true); await onglet(page, 'hist'); repondre();
+    await attendre(page, () => BK.Caps.acces, null, 'compte lu'); await tranquille();
+    assert.deepEqual([await vus(), await page.locator('#v-hist').isVisible()], [['demo'], true]);
   });
 
   scenario('vente : sans réseau, la page de vente déjà vue s\'ouvre encore ; jamais vue, son adresse ouvre l\'outil', async ({ page, ctx, monde }) => {

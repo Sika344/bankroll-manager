@@ -42,6 +42,8 @@
     if (VIEWS.indexOf(v) === -1) v = 'dash';
     // Changer d'onglet (bouton « retour » du téléphone compris) referme la fiche ouverte.
     if (v !== app.view) UI.fermerFeuille();
+    // Et on n'attend plus la porte demandée : elle ne s'ouvrira pas par-dessus ce qu'on fait maintenant.
+    if (S.mode !== 'demo') app.porte = null;
     app.view = v;
     document.querySelectorAll('.bk-tabs [data-view]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.view === v)); });
     document.querySelectorAll('.bk-view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
@@ -68,14 +70,17 @@
       else UI.loginModal('Connecte-toi : la page pour résilier s\'ouvre juste après.', 'resilier');
     }
   };
-  function exemple() { if (S.mode !== 'demo') S.startDemo(BK.Demo.build()); go('dash'); window.scrollTo(0, 0); }
+  /** L'exemple, sur l'onglet où l'on est : montré, ou remis quand le compte, une fois lu, vient de passer devant. */
+  function exemple() { if (S.mode !== 'demo') S.startDemo(BK.Demo.build()); }
   /** L'adresse : un onglet (#hist), une porte (#connexion), ou une invitation du mode potes (#rejoindre-CODE). */
   function allerA(h) {
     if (BK.Potes.invitation(h)) { go('potes'); window.scrollTo(0, 0); return; }
     if (PORTES.hasOwnProperty(h)) {
       go('dash');
+      window.scrollTo(0, 0);
+      // L'exemple : tout de suite. Sauf si les paris d'un compte sont déjà à l'écran : une fois le compte relu, sinon ils passeraient devant.
+      if (h === 'exemple' && !indiceCompte()) exemple();
       app.porte = h;
-      if (h === 'exemple') exemple();   // montré tout de suite, et remis une fois le compte branché
       app.connexion.then(ouvrirPorte);
       return;
     }
@@ -431,7 +436,7 @@
         case 'copy-later': S.copyLater(); renderAll(); break;
         case 'notice-ok': S.notice = null; renderAll(); break;
         case 'relire': reprendre(); break;
-        case 'demo': exemple(); break;
+        case 'demo': exemple(); go('dash'); window.scrollTo(0, 0); break;
         case 'demo-stop': S.stopDemo(); go('dash'); break;
         case 'depart-non': UI.departPlusTard(); break;
         case 'settle': {

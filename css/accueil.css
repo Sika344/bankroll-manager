@@ -41,7 +41,7 @@ h2{font-size:clamp(35px,5.4vw,60px)}
 .cadre{max-width:1180px;margin-inline:auto;padding-inline:20px}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
 .i{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.nw{white-space:nowrap}
+.nw{white-space:nowrap} .ens{display:inline-block}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .petit{font-size:14px;line-height:1.5;color:var(--gris)}
 :focus-visible{outline:3px solid var(--vert);outline-offset:3px;border-radius:6px}

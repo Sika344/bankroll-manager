@@ -969,7 +969,7 @@
 
   /* ── Démo ─────────────────────────────────────────────────────────────── */
   function startDemo(data) {
-    if (S.mode !== 'demo') S._before = { mode: S.mode, state: S.state, sync: S.sync, uid: S.uid, reason: S.reason };
+    if (S.mode !== 'demo') S._before = { mode: S.mode, state: S.state, sync: S.sync, reason: S.reason };
     clearTimeout(flushTimer);
     S.mode = 'demo';
     S.state = { settings: cleanSettings(data.settings), bets: (data.bets || []).map(normalizeBet), mvts: (data.mvts || []).map(normalizeMvt) };
@@ -981,7 +981,8 @@
     var b = S._before;
     S._before = null;
     if (!b) { useDevice('anon'); return; }
-    S.mode = b.mode; S.state = b.mode === 'device' ? S.device : b.state; S.sync = b.sync; S.uid = b.uid; S.reason = b.reason;
+    // S.uid reste tel quel : un compte branché pendant l'exemple est peut-être en train d'être lu (pull), sa réponse doit pouvoir arriver.
+    S.mode = b.mode; S.state = b.mode === 'device' ? S.device : b.state; S.sync = b.sync; S.reason = b.reason;
     emit('mode');
   }
 
