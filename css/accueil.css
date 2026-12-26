@@ -19,6 +19,7 @@
   --pelouse:#0e4026;--pelouse2:#0c3a22;--craie:rgba(255,255,255,.17);
   --papier:#f3efe4;--papier2:#e9e4d5;--encre:#14150f;--encre2:#625f55;--pointille:#bdb6a3;
   --ok:#0b7437;--ko:#bd2b26;--carton:#fbc02d;
+  --terre:#7a3519;--terre2:#733117;--rouge:#ff9d97;
   --f:'Inter Tight',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
   --m:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,'Roboto Mono','Liberation Mono',monospace;
   --ease:cubic-bezier(.2,.8,.2,1);
@@ -84,8 +85,9 @@ section[id]{scroll-margin-top:58px}
 
 /* ── L'accroche ─────────────────────────────────────────────────────────── */
 .hero{padding-top:20px;padding-bottom:26px}
-h1{font-size:clamp(45px,12.6vw,92px);line-height:.93}
-h1 span{color:var(--vert)}
+/* L'accroche tient sur deux lignes, du plus petit téléphone au grand écran : sa plus longue ligne fait 7,63 fois sa taille. */
+h1{font-size:clamp(34px,calc((100vw - 40px)/7.75),84px);line-height:.95}
+h1 b{font-weight:inherit;color:var(--vert)}
 .chapo{margin-top:16px;color:var(--gris);font-size:17px;line-height:1.48;max-width:33em}
 .hero-a{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 .hero-a .btn{flex:1 1 auto}
@@ -144,6 +146,46 @@ h1 span{color:var(--vert)}
 .tk-m b{color:var(--encre)}
 .tk .btn{width:100%;margin-top:14px}
 .tk .lien{display:block;width:100%;min-height:44px;margin-top:4px;padding:0;border:0;background:none;font-size:15px;font-weight:700;color:var(--encre2);text-decoration:underline;text-underline-offset:3px}
+
+/* ── Trois gestes : montre-le, écris-le, dis-le. Le ticket en sort ──────── */
+.noter{padding-block:52px 60px}
+.noter-t p{margin-top:14px;color:var(--gris);max-width:32em}
+.gestes{display:grid;grid-template-columns:minmax(0,1fr);gap:38px;margin-top:30px}
+/* Lu : le titre, le texte, puis l'image. Vu : l'image d'abord. */
+.gestes li{display:flex;flex-direction:column}
+.gestes h3{order:3;margin-top:18px;font-size:22px;font-weight:700;letter-spacing:-.025em;line-height:1.2}
+.gestes li>p{order:4;margin-top:4px;color:var(--gris);font-size:16px;line-height:1.5}
+.g-v{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:158px;padding:24px 20px 34px;border-radius:16px 16px 8px 8px;background:linear-gradient(#232329,#17171b);box-shadow:inset 0 1px 0 #3a3a44,inset 0 -2px 0 #0c0c0f}
+.g-v::after{content:'';position:absolute;left:12px;right:12px;bottom:4px;height:7px;background:#000;border-radius:4px;box-shadow:0 1px 0 #3f3f49}
+.g-v u{text-decoration:none;box-shadow:inset 0 -3px 0 var(--vert2);white-space:nowrap}
+/* La capture d'un ticket, cadrée. */
+.g-p{width:min(100%,232px);padding:12px 14px 11px;background:#fff;color:#17181c;border-radius:9px;font-size:13px;line-height:1.35;transform:rotate(-2.2deg)}
+.g-p small{display:block;font-size:11.5px;color:#62656e}
+.g-p>b{display:block;font-size:16px;letter-spacing:-.015em}
+.g-c,.g-m{display:flex;justify-content:space-between;gap:10px}
+.g-c{margin:8px 0 7px;padding:6px 9px;border-radius:6px;background:#eceef2;font-size:14.5px}
+.g-m{font-size:11.5px;color:#62656e}
+.g-v1::before{content:'';position:absolute;left:50%;top:14px;bottom:24px;width:min(90%,284px);transform:translateX(-50%);border-radius:14px;
+  background:linear-gradient(var(--vert),var(--vert)) 0 0/26px 3px,linear-gradient(var(--vert),var(--vert)) 0 0/3px 26px,linear-gradient(var(--vert),var(--vert)) 100% 0/26px 3px,linear-gradient(var(--vert),var(--vert)) 100% 0/3px 26px,
+    linear-gradient(var(--vert),var(--vert)) 0 100%/26px 3px,linear-gradient(var(--vert),var(--vert)) 0 100%/3px 26px,linear-gradient(var(--vert),var(--vert)) 100% 100%/26px 3px,linear-gradient(var(--vert),var(--vert)) 100% 100%/3px 26px;
+  background-repeat:no-repeat}
+.g-t{width:100%;padding:16px;background:var(--noir);border-radius:10px;box-shadow:inset 0 0 0 1px #000,0 1px 0 #34343d;font-weight:700;font-size:20px;line-height:1.5;letter-spacing:-.015em}
+.g-t::after{content:'';display:inline-block;width:2px;height:21px;margin-left:3px;vertical-align:-4px;background:var(--vert)}
+.g-o{display:flex;align-items:center;justify-content:center;gap:3px;height:52px;max-width:100%;overflow:hidden}
+.g-o .i{width:48px;height:48px;padding:12px;margin-right:11px;border-radius:50%;background:var(--vert);color:var(--vert-n)}
+.g-o i{flex:none;width:3px;border-radius:2px;background:#6b6b77}
+.g-o i:nth-of-type(-n+20){background:var(--vert)}
+.g-q{margin-top:14px;font-weight:700;font-size:17px;line-height:1.5;text-align:center;letter-spacing:-.01em}
+.g-lu{position:relative;order:2;display:grid;grid-template-columns:1fr auto auto;gap:18px;margin:-7px 24px 0;padding:19px 16px 20px;color:var(--encre);background:linear-gradient(#a39d8c,#ddd7c7 5px,var(--papier) 16px);--dent:6px;
+  -webkit-mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--dent) + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x;
+  mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--dent) + 1px) no-repeat,conic-gradient(from -45deg at bottom,transparent,#000 1deg 89deg,transparent 90deg) 50% 100%/calc(var(--dent)*2) var(--dent) repeat-x}
+.g-lu dt{font:12px/1.4 var(--m);color:var(--encre2)}
+.g-lu dd{font-weight:900;font-size:20px;line-height:1.2;letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gestes .sort .g-lu{animation:sort .55s steps(9,end) both}
+.gestes .attend .g-lu{visibility:hidden}
+.noter-f{margin-top:44px;padding-top:24px;border-top:1px solid var(--trait);color:var(--gris);font-size:18px;line-height:1.5}
+.noter-f>b{display:block;margin-bottom:4px;color:var(--blanc);font-weight:900;font-size:26px;line-height:1.1;letter-spacing:-.03em}
+.noter-f .fleche{display:flex;margin-top:2px}
 
 /* ── Tous les sports ────────────────────────────────────────────────────── */
 .bande{border-block:1px solid var(--trait);font-size:15px;line-height:1.6;color:var(--gris)}
@@ -242,6 +284,29 @@ h1 span{color:var(--vert)}
 .fait dt{font-weight:700;font-size:19px;line-height:1.3;letter-spacing:-.02em}
 .fait dd{color:var(--gris);font-size:16px;line-height:1.5;margin-top:2px}
 
+/* ── Au tennis : la terre battue, et l'analyse de MatchUp ───────────────── */
+.court{position:relative;isolation:isolate;overflow:hidden;padding:66px 0 70px;background:repeating-linear-gradient(90deg,var(--terre) 0 12.5%,var(--terre2) 12.5% 25%)}
+/* Le court vu de haut : le tour, et la ligne de service entre le tableau et le bouton. Jamais une ligne sous un texte. */
+.court::before,.court-p::before{content:'';position:absolute;z-index:-1;pointer-events:none;border:2px solid rgba(255,255,255,.24)}
+.court::before{inset:16px}
+.court-p{position:relative}
+.court-p::before{top:-22px;left:calc(50% - 50vw + 16px);right:calc(50% - 50vw + 16px);border-width:2px 0 0}
+.court .cadre{padding-inline:30px}
+.court h2{font-size:min(60px,calc((100vw - 60px)/10.15))}
+.court-t p{margin-top:14px;color:#f3ddd2;max-width:34em}
+.court-e{list-style:none;margin:30px 0 0;padding:0;display:grid;gap:18px}
+.court-e li{display:grid;grid-template-columns:58px 1fr;gap:14px;align-items:start}
+.court-e i{display:grid;place-items:center;height:46px;border-radius:9px;background:#050706;color:var(--carton);font-style:normal;font-weight:900;font-size:23px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.court-e h3{font-size:18px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
+.court-e p{margin-top:2px;color:#f3ddd2;font-size:16px;line-height:1.45}
+.court-g{margin-top:32px;padding:20px 18px 16px;background:var(--noir);border-radius:16px;box-shadow:0 0 0 2px rgba(255,255,255,.14)}
+.court-g h3{font-weight:900;font-size:22px;letter-spacing:-.03em;line-height:1.15}
+.court-g .ou-g{margin-top:12px}
+.court-g .ou-c{margin-inline:-18px;padding-inline:18px}
+.court-p{margin-top:42px}
+.court-p p{margin-top:14px;font-size:15.5px;line-height:1.5;color:#f3ddd2;max-width:34em}
+.court-p .btn{width:100%}
+
 /* ── Le carton jaune ────────────────────────────────────────────────────── */
 .stop{padding:70px 0 78px;background:var(--noir2)}
 .stop-d{display:grid;gap:34px;margin-top:34px}
@@ -249,20 +314,24 @@ h1 span{color:var(--vert)}
 .stop blockquote b{display:block;font-weight:900;font-size:34px;line-height:.98;letter-spacing:-.04em;margin-bottom:12px}
 .stop-d p{font-size:18px;line-height:1.55;color:var(--gris)}
 
-/* ── Le tableur ─────────────────────────────────────────────────────────── */
+/* ── Plus qu'un tableur : lui en rouge, nous en vert ─────────────────────── */
 .tableur{padding-block:76px}
 .tableur-t p{margin-top:14px;color:var(--gris);max-width:32em}
-.feuille{margin-top:26px}
-.feuille table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.35}
-.feuille th,.feuille td{padding:13px 10px;text-align:left;vertical-align:top;border:1px solid var(--trait)}
-.feuille thead th{padding-block:9px;font-weight:700;color:var(--gris2);border-top:0}
-.feuille thead th:last-child{color:var(--blanc);background:var(--noir2)}
-.feuille tbody th{font-weight:500;color:var(--gris)}
-.feuille tr>:first-child{padding-left:0;border-left:0;width:29%}
-.feuille td{color:var(--gris)}
-.feuille td:last-child{color:var(--blanc);font-weight:700;background:var(--noir2)}
-.feuille tr>:last-child{border-right:0}
-.feuille .err{font-family:var(--m);font-size:14px;color:#ff8b85;background:linear-gradient(135deg,#ff6b63 7px,transparent 7.5px) 0 0/12px 12px no-repeat}
+.feuille{margin-top:28px}
+.feuille table{width:100%;border-collapse:separate;border-spacing:0;font-size:16px;line-height:1.35}
+.feuille thead th{padding:12px 14px;font-weight:700;text-align:left}
+.feuille thead th:nth-child(2){color:#fff;background:#a32823;border-radius:12px 0 0 0}
+.feuille thead th:last-child{color:var(--vert-n);background:var(--vert);font-weight:900;letter-spacing:-.015em;border-radius:12px 12px 0 0}
+.feuille tbody td{padding:13px 12px 14px;vertical-align:top}
+.feuille td>.i{float:left;width:22px;height:22px;margin:0 8px 0 0;padding:4px;border-radius:50%;stroke-width:3.4}
+.feuille td>span{display:block;overflow:hidden}
+.feuille tbody td:nth-child(2){background:#1c1011;color:#dcb9b6}
+.feuille tbody td:nth-child(2)>.i{background:#ef4444;color:#fff}
+.feuille tbody td:last-child{background:#0c2416;color:#fff;font-weight:700;box-shadow:inset 2px 0 0 var(--vert),inset -2px 0 0 var(--vert)}
+.feuille tbody td:last-child>.i{background:var(--vert);color:var(--vert-n)}
+.feuille tbody tr:last-child td:last-child{border-radius:0 0 12px 12px;box-shadow:inset 2px 0 0 var(--vert),inset -2px 0 0 var(--vert),inset 0 -2px 0 var(--vert)}
+.feuille tbody th{font-weight:700;color:var(--blanc);text-align:left}
+.feuille code{font-family:var(--m);font-size:.92em;color:var(--rouge);white-space:nowrap}
 
 /* ── Les prix : trois tickets sur une même souche ───────────────────────── */
 .tarifs{position:relative;padding:70px 0 74px;color:var(--encre);background:var(--papier);--dent:12px;margin-block:12px;
@@ -306,7 +375,7 @@ h1 span{color:var(--vert)}
 /* ── Dernier mot ────────────────────────────────────────────────────────── */
 .fin{background:var(--vert);color:var(--vert-n);padding:62px 0 66px}
 .fin :focus-visible{outline-color:var(--vert-n)}
-.fin h2{font-size:clamp(44px,8.4vw,104px);line-height:.92;letter-spacing:-.045em}
+.fin h2{font-size:min(72px,calc((100vw - 40px)/6.75));line-height:.92;letter-spacing:-.045em}
 .fin .btn{margin-top:26px;width:100%}
 .fin p{margin-top:12px;font-size:15.5px}
 
@@ -352,6 +421,28 @@ h1 span{color:var(--vert)}
 .colle.on{transform:none;visibility:visible;transition:transform .28s var(--ease)}
 .colle .btn{width:100%}
 
+/* ── Sur une tablette, chaque geste à côté de son texte ─────────────────── */
+@media (min-width:620px) and (max-width:899px){
+  .gestes li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:30px}
+  .g-v{grid-area:1/1/3/2}
+  .g-lu{grid-area:3/1/4/2}
+  .gestes h3{align-self:end;margin:0;font-size:26px}
+  .gestes li>p{align-self:start;margin-top:6px;font-size:17px}
+}
+
+/* ── Au téléphone, le tableau devient une suite de duels ────────────────── */
+@media (max-width:899px){
+  .feuille table,.feuille thead,.feuille tbody{display:block}
+  .feuille tr{display:grid;grid-template-columns:1fr 1fr}
+  .feuille thead{position:sticky;top:60px;z-index:3;padding-top:6px;background:var(--noir)}
+  .feuille thead td{display:none}
+  .feuille thead th:nth-child(2){border-radius:10px 0 0 10px}
+  .feuille thead th:last-child{border-radius:0 10px 10px 0}
+  .feuille tbody th{grid-column:1/-1;padding:18px 0 8px}
+  .feuille tbody td{border-radius:10px 0 0 10px}
+  .feuille tbody td:last-child,.feuille tbody tr:last-child td:last-child{border-radius:0 10px 10px 0;box-shadow:inset 0 0 0 1.5px var(--vert)}
+}
+
 /* ── Plus large ─────────────────────────────────────────────────────────── */
 @media (max-width:374px){
   .eq{padding-inline:2px}
@@ -366,6 +457,12 @@ h1 span{color:var(--vert)}
 @media (min-width:620px){
   .billets{grid-template-columns:repeat(4,1fr)}
   .fait dl{grid-template-columns:1fr 1fr}
+  .court-e{grid-template-columns:1fr 1fr;gap:22px 26px}
+  .court-p{display:flex;align-items:center;gap:26px}
+  .court-p .btn{width:auto;flex:none}
+  .court-p p{margin:0}
+  .court::before{inset:20px}
+  .court-p::before{left:calc(50% - 50vw + 20px);right:calc(50% - 50vw + 20px)}
   .stop-d{grid-template-columns:264px 1fr;align-items:center;gap:56px}
   .fin .btn{width:auto}
   .haut .btn.non-connu{display:inline-flex}
@@ -381,13 +478,22 @@ h1 span{color:var(--vert)}
   section[id]{scroll-margin-top:68px}
   .haut .cadre{height:70px;gap:8px}
   .haut nav{display:flex;gap:4px;margin-left:34px}
-  .haut nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:16px;font-weight:700;color:var(--gris);text-decoration:none}
+  .haut nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:16px;font-weight:700;color:var(--gris);text-decoration:none;white-space:nowrap}
   .lien-c{font-size:16px;padding-inline:14px}
   .hero{padding-bottom:84px;display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:64px;align-items:center;padding-top:44px;min-height:min(720px,calc(100vh - 70px))}
   .chapo{font-size:21px;margin-top:22px}
   .hero-a{margin-top:28px}
   .hero .petit{font-size:15px;margin-top:14px}
+  h1{font-size:min(73px,calc((100vw - 128px)*.0685))}
   .imp{margin:0 0 0 auto;width:100%}
+  .noter{padding-block:88px 84px}
+  .noter-t{display:grid;grid-template-columns:1.35fr 1fr;gap:48px;align-items:end}
+  .noter-t p{margin:0 0 6px}
+  .gestes{grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:46px}
+  .g-v{height:228px}
+  .noter-f{margin-top:52px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+  .noter-f>b{margin:0;font-size:28px}
+  .noter-f .fleche{display:inline-flex;margin:0 0 0 auto}
   .bande .cadre{display:flex;gap:8px 28px;align-items:baseline;padding-block:22px}
   .bande b{flex:none;margin:0}
   .terrain{padding:96px 0 84px;--rond:55%}
@@ -420,6 +526,24 @@ h1 span{color:var(--vert)}
   .fait dl{grid-template-columns:repeat(4,1fr);margin-top:44px;gap:0 32px}
   .fait dl>div{display:block;padding:22px 0 34px}
   .fait .i{width:28px;height:28px;margin:0 0 14px}
+  .court{padding:104px 0 84px}
+  .court::before{inset:26px}
+  .court h2{font-size:min(56px,calc((100vw - 176px)*.0565))}
+  .court .cadre{padding-inline:64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:44px 64px}
+  .court-t{grid-column:1/-1;display:grid;grid-template-columns:1.35fr 1fr;gap:48px;align-items:end}
+  .court-t p{margin:0 0 6px}
+  .court-e{grid-template-columns:1fr;gap:22px;margin-top:6px;align-content:space-between}
+  .court-e li{grid-template-columns:72px 1fr;gap:20px}
+  .court-e i{height:56px;font-size:29px;border-radius:11px}
+  .court-e h3{font-size:21px}
+  .court-e p{font-size:17px}
+  .court-g{margin:0;padding:26px 28px 20px;border-radius:20px}
+  .court-g h3{font-size:27px}
+  .court-g .ou-c{margin-inline:0;padding-inline:0}
+  /* En bas, les deux carrés de service : le bouton dans l'un, ce qu'il coûte dans l'autre. */
+  .court-p{grid-column:1/-1;margin:44px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:64px}
+  .court-p .btn{justify-self:start}
+  .court-p::before{top:-44px;bottom:-58px;left:calc(50% - 50vw + 26px);right:calc(50% - 50vw + 26px);background:linear-gradient(rgba(255,255,255,.24),rgba(255,255,255,.24)) 50% 0/2px 100% no-repeat}
   .stop{padding:104px 0 112px}
   .stop .cadre{display:grid;grid-template-columns:1fr 1fr;gap:0 72px}
   .stop h2{align-self:end}
@@ -427,10 +551,19 @@ h1 span{color:var(--vert)}
   .stop blockquote{grid-column:2;grid-row:1/3;width:310px;padding:28px;font-size:21px}
   .stop blockquote b{font-size:42px}
   .stop-d p{grid-column:1;margin-top:20px;font-size:19px}
-  .tableur{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:64px;padding-block:112px;align-items:start}
-  .feuille{margin-top:0}
-  .feuille table{font-size:16.5px}
-  .feuille th,.feuille td{padding:16px 16px}
+  .tableur{padding-block:112px}
+  .tableur-t{display:grid;grid-template-columns:1.35fr 1fr;gap:48px;align-items:end}
+  .tableur-t p{margin:0 0 6px}
+  .feuille{margin-top:46px}
+  .feuille table{table-layout:fixed;font-size:18px}
+  .feuille thead th{padding:16px 22px;font-size:19px}
+  .feuille thead th:last-child{font-size:21px}
+  .feuille tr>:first-child{width:27%}
+  .feuille tr>:last-child{width:39%}
+  .feuille tbody th{padding:19px 20px 19px 0;border-top:1px solid var(--trait)}
+  .feuille tbody td{padding:19px 22px}
+  .feuille tbody tr+tr td{border-top:1px solid rgba(255,255,255,.09)}
+  .feuille td>.i{width:26px;height:26px;padding:5px;margin:-1px 12px 0 0}
   .tarifs{padding:108px 0 104px}
   .prix{grid-template-columns:1fr 1.12fr 1fr;margin-top:48px;align-items:stretch}
   .px{padding:30px 30px 32px}
@@ -446,7 +579,15 @@ h1 span{color:var(--vert)}
   .fin{padding:92px 0 96px}
   .fin .cadre{display:grid;grid-template-columns:1.5fr 1fr;gap:48px;align-items:end}
   .fin .btn{margin-top:0}
+  .fin h2{font-size:min(92px,7.2vw)}
   .colle{display:none}
+}
+
+@media (min-width:900px) and (max-width:1099px){
+  .haut nav{gap:0;margin-left:14px}
+  .haut nav a{padding:0 9px;font-size:15.5px}
+  .g-lu{margin-inline:10px;padding-inline:14px;gap:12px}
+  .g-o{gap:2px}
 }
 
 @media (prefers-reduced-motion:reduce){

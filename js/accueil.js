@@ -23,6 +23,8 @@
     if (!window.IntersectionObserver) { f(true); return; }
     new IntersectionObserver(function (l) { f(l[l.length - 1].intersectionRatio >= part); }, { threshold: [0, part, 1] }).observe(el);
   }
+  /** f(), la première fois que el se voit d'au moins cette part. */
+  function uneFois(el, part, f) { var fait = false; guetter(el, part, function (v) { if (v && !fait) { fait = true; f(); } }); }
 
   /* ── 1. Le ticket ──────────────────────────────────────────────────────── */
   var champ = un('#phrase'), ecran = un('.imp-x'), texte = un('.imp-x [data-v=t]'), hote = un('.imp-e'), mien = un('#mien'), exemples = tous('.imp-e .tk');
@@ -218,19 +220,25 @@
     });
   });
 
-  /* ── 3. Où tu gagnes ───────────────────────────────────────────────────── */
-  var onglets = tous('[data-ou]'), listes = tous('.ou-l');
-  onglets.forEach(function (b, k) {
-    b.addEventListener('click', function () {
-      onglets.forEach(function (x, i) { x.setAttribute('aria-pressed', String(i === k)); });
-      listes.forEach(function (x, i) { x.className = 'ou-l' + (i === k ? ' on trace' : ''); });
-      if (b.scrollIntoView && b.parentNode.scrollWidth > b.parentNode.clientWidth) b.parentNode.scrollTo({ left: b.offsetLeft - 60, behavior: calme ? 'auto' : 'smooth' });
+  /* ── 3. Où tu gagnes : tous sports, puis au tennis avec MatchUp ────────── */
+  tous('.ou-g').forEach(function (g) {
+    var onglets = tous('[data-ou]', g), listes = tous('.ou-l', g);
+    onglets.forEach(function (b, k) {
+      b.addEventListener('click', function () {
+        onglets.forEach(function (x, i) { x.setAttribute('aria-pressed', String(i === k)); });
+        listes.forEach(function (x, i) { x.className = 'ou-l' + (i === k ? ' on trace' : ''); });
+        if (b.scrollIntoView && b.parentNode.scrollWidth > b.parentNode.clientWidth) b.parentNode.scrollTo({ left: b.offsetLeft - 60, behavior: calme ? 'auto' : 'smooth' });
+      });
     });
+    if (!calme) uneFois(un('.ou-z', g), .35, function () { un('.ou-l.on', g).classList.add('trace'); });
   });
-  if (listes.length && !calme) guetter(un('.ou-z'), .35, (function () {
-    var fait = false;
-    return function (v) { if (v && !fait) { fait = true; un('.ou-l.on').classList.add('trace'); } };
-  })());
+
+  /* ── Trois gestes : le ticket sort quand on arrive dessus ──────────────── */
+  if (!calme && window.IntersectionObserver) tous('.gestes li').forEach(function (li) {
+    if (li.getBoundingClientRect().top < window.innerHeight) return;      // déjà à l'écran : rien ne disparaît
+    li.className = 'attend';
+    uneFois(un('.g-lu', li), .1, function () { li.className = 'sort'; });
+  });
 
   /* ── 4. La barre du haut et le bouton du bas ───────────────────────────── */
   var haut = un('.haut'), colle = un('#colle'), caches = {};

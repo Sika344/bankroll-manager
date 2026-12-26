@@ -6,8 +6,12 @@
    - ticket : les tickets d'exemple, lus par le vrai moteur (js/phrase.js).
      Chaque morceau porte le nombre de lettres (data-p) auquel le site l'a
      compris : js/accueil.js n'a plus qu'à l'animer.
+   - gestes : une photo, une phrase, la voix ; ce que le site en retient, lu par
+     les vrais moteurs (js/ocr.js, js/phrase.js).
    - decoupes : « où tu gagnes, où tu perds », calculé par js/stats.js sur les
      données d'exemple (js/demo.js), fictives et signalées comme telles.
+   - matchup : ce que rapportent les styles, les surfaces et les courts, calculé
+     de la même façon sur une saison de tennis inventée (SAISON, ici).
    Ces blocs sont écrits d'avance : la page s'affiche entière sans script.
    tests/unitaires.js vérifie qu'elle dit bien ce que l'outil lit et calcule.
    ════════════════════════════════════════════════════════════════════════ */
@@ -62,6 +66,42 @@ function tickets(BK) {
   }).join('\n') + '\n          ';
 }
 
+/* ── Trois gestes : une photo, une phrase, la voix ───────────────────────── */
+// Le ticket « photographié » : ligne par ligne, le texte que le téléphone y lit.
+const PHOTO = ['NBA', 'Lakers - Celtics', 'Vainqueur (prolongations incluses)', 'Lakers 1,90', 'Mise 10,00 €', 'Gain potentiel 19,00 €'];
+const GESTES = [
+  { titre: 'Importe une image', dit: 'Elle est lue sur ton appareil et n\'en sort pas.' },
+  { titre: 'Écris ton pari', dit: 'Une phrase suffit, dans n\'importe quel sport.', phrase: 'Arsenal bat Chelsea, 20 € à 1,95 unibet', mots: ['Arsenal', '20 €', '1,95'] },
+  { titre: 'Dicte-le', dit: '« Un quatre-vingt-dix » devient 1,90.', phrase: 'Toulouse gagne contre Toulon, dix euros à un quatre-vingt-dix', mots: ['Toulouse', 'dix euros', 'un quatre-vingt-dix'] }
+];
+/** Ce que le site a compris : [sport, choix, cote, mise]. */
+function compris(BK, x) {
+  const { U, Markets: M } = BK, somme = v => U.money(v, 'EUR').replace(/,00/, '');
+  if (!x.phrase) {
+    const t = BK.Ocr.parseAll(PHOTO.join('\n'))[0], s = t.selections[0];
+    return [t.sport, s.pick, U.odds(s.odds), somme(t.stake)];
+  }
+  const d = BK.Phrase.lire(x.phrase, options(BK)), s = d.lignes[0];
+  return [s.sport, M.describe(s.mk, s.nomA, s.nomB, s.sport).pick, U.odds(s.odds || d.cote), somme(d.mise)];
+}
+/** Le micro : des barres, toujours les mêmes. */
+const ONDE = [3, 7, 12, 8, 15, 22, 13, 26, 18, 9, 20, 28, 16, 24, 11, 6, 14, 23, 17, 27, 12, 19, 8, 13, 21, 10, 5, 9, 4];
+function gestes(BK) {
+  const esc = BK.U.esc, [comp, match, marche, choix, mise, gain] = PHOTO.map(esc);
+  // La phrase, avec ce qu'il y a pris souligné.
+  const dite = x => x.mots.reduce((t, m) => t.replace(esc(m), '<u>' + esc(m).replace(/ /g, '\u00a0') + '</u>'), esc(x.phrase));
+  const vues = [
+    '<div class="g-p"><small>' + comp + '</small><b>' + match + '</b><small>' + marche + '</small><p class="g-c">' + choix.replace(/^(.*) ([\d,]+)$/, '<b>$1</b><b>$2</b>') + '</p><p class="g-m"><span>' + mise + '</span><span>' + gain + '</span></p></div>',
+    '<p class="g-t">' + dite(GESTES[1]) + '</p>',
+    '<p class="g-o"><svg class="i"><use href="#i-mic"/></svg>' + ONDE.map(h => '<i style="height:' + h + 'px"></i>').join('') + '</p><p class="g-q">« ' + dite(GESTES[2]) + ' »</p>'
+  ];
+  return '\n' + GESTES.map((x, i) => {
+    const [sport, pari, cote, somme] = compris(BK, x).map(esc);
+    return '      <li>\n        <h3>' + x.titre + '</h3>\n        <p>' + x.dit + '</p>\n        <div class="g-v' + (i ? '' : ' g-v1') + '" aria-hidden="true">' + vues[i] + '</div>\n' +
+      '        <dl class="g-lu"><div><dt>' + sport + '</dt><dd>' + pari + '</dd></div><div><dt>Cote</dt><dd>' + cote + '</dd></div><div><dt>Mise</dt><dd>' + somme + '</dd></div></dl>\n      </li>';
+  }).join('\n') + '\n      ';
+}
+
 /* ── Où tu gagnes, où tu perds ───────────────────────────────────────────── */
 /** nom de l'onglet, axe de js/stats.js, lignes montrées (les plus parlantes : le haut et le bas), et comment on les range. */
 const AXES = [
@@ -82,28 +122,57 @@ function decoupe(BK, d, x) {
   if (x.max && l.length > x.max) l = l.slice(0, x.max / 2).concat(l.slice(-x.max / 2));
   return l.map(y => [y.key, y.n, +y.profit.toFixed(2)]);
 }
-function decoupes(BK) {
-  const d = exemple(BK), esc = BK.U.esc, n = BK.Stats.global(d).nSettled, t = AXES.map(x => decoupe(BK, d, x));
-  return '\n        <div class="ou-c" role="group" aria-label="Découper par">' + AXES.map((x, i) => '<button type="button" data-ou="' + i + '" aria-pressed="' + !i + '">' + x.nom + '</button>').join('') + '</div>\n' +
+function decoupes(BK) { return graphique(BK, exemple(BK), AXES, 'Exemple : N paris fictifs, comptés par l\'outil.'); }
+function graphique(BK, d, axes, note) {
+  const esc = BK.U.esc, n = BK.Stats.global(d).nSettled, t = axes.map(x => decoupe(BK, d, x));
+  return '\n        <div class="ou-c" role="group" aria-label="Découper par">' + axes.map((x, i) => '<button type="button" data-ou="' + i + '" aria-pressed="' + !i + '">' + x.nom + '</button>').join('') + '</div>\n' +
     '        <div class="ou-z">\n' + t.map((l, i) => {
       const max = Math.max(...l.map(y => Math.abs(y[2])));
-      return '          <ul class="ou-l' + (i ? '' : ' on') + '" aria-label="Résultat par ' + AXES[i].nom.toLowerCase() + '">\n' + l.map(([nom, k, p]) =>
+      return '          <ul class="ou-l' + (i ? '' : ' on') + '" aria-label="Résultat par ' + axes[i].nom.toLowerCase() + '">\n' + l.map(([nom, k, p]) =>
         '            <li class="' + (p < 0 ? 'ko' : 'ok') + '"><span>' + esc(nom) + '<small>' + k + ' paris</small></span><i style="--w:' + Math.max(1, Math.round(100 * Math.abs(p) / max)) + '%"></i><b>' + esc(euros(BK, p)) + '</b></li>\n').join('') + '          </ul>\n';
-    }).join('') + '        </div>\n        <p class="ou-n">Exemple : ' + n + ' paris fictifs, comptés par l\'outil.</p>\n        ';
+    }).join('') + '        </div>\n        <p class="ou-n">' + note.replace('N', n) + '</p>\n        ';
 }
 
-const BLOCS = { ticket: tickets, decoupes: decoupes };
+/* ── Avec MatchUp : ce que rapportent les styles, les surfaces, les courts ── */
+const AXES_MU = [{ nom: 'Style adverse', axe: 'styleAdv' }, { nom: 'Surface', axe: 'surface' }, { nom: 'Vitesse', axe: 'muSpeed' }];
+// Une saison inventée, toujours la même : un parieur à l'aise contre les contreurs et sur les courts lents, moins contre les gros serveurs.
+// [style du joueur d'en face, surface, en salle, vitesse du court, issues des paris de 10 € : gagné, perdu]
+const SAISON = [
+  ['Counter Puncher Offensif', 'Clay', false, 27, 'WWLWWLWW'], ['Counter Puncher Offensif', 'Hard', false, 46, 'WLWWLW'], ['Counter Puncher Offensif', 'Hard', true, 66, 'LWWL'],
+  ['Solide Défensif', 'Clay', false, 24, 'WLWWL'], ['Solide Défensif', 'Hard', false, 52, 'WLWL'],
+  ['Solide Offensif Core', 'Hard', false, 44, 'WWLLW'], ['Solide Offensif Core', 'Grass', false, 71, 'WL'], ['Solide Offensif Core', 'Clay', false, 35, 'WLW'],
+  ['Attaquant de Fond (Power)', 'Hard', true, 63, 'LWLLWL'], ['Attaquant de Fond (Power)', 'Clay', false, 33, 'WLW'], ['Attaquant de Fond (Power)', 'Hard', false, 57, 'WLLW'],
+  ['Big Server', 'Grass', false, 78, 'LLWLL'], ['Big Server', 'Hard', true, 81, 'LWLLL'], ['Big Server', 'Hard', false, 62, 'WLWLL'], ['Big Server', 'Clay', false, 38, 'WL']
+];
+const COTES = [1.85, 1.72, 2.1, 1.95, 1.66, 2.25];
+function saison(BK) {
+  const S = BK.Store;
+  let n = 0;
+  const bets = SAISON.flatMap(([style, surface, indoor, speed, issues]) => [...issues].map(r => {
+    const k = n++, jour = BK.U.addDays('2026-01-05', k * 4), res = r === 'W' ? 'won' : 'lost', odds = COTES[k % COTES.length];
+    return S.normalizeBet({ id: 'saison-' + String(k).padStart(4, '0'), betDate: jour, eventDate: jour, sport: 'Tennis', competition: 'Tournoi', bookmaker: 'Winamax', totalOdds: odds, stake: 10, status: res,
+      selections: [{ sport: 'Tennis', event: 'Joueur A – Joueur B', market: 'Vainqueur du match', pick: 'Joueur A', mk: { type: 'winner', side: 'A' }, odds, result: res,
+        mu: { id: 'saison-' + k, src: 'atp', circuit: 'ATP', tournament: 'Tournoi', surface, indoor, day: jour, start: Date.parse(jour + 'T13:00:00Z'), pa: 'Joueur A', pb: 'Joueur B', arch: ['Solide Polyvalent', style], speed } }] });
+  }));
+  return { settings: S.cleanSettings({ initialBankroll: 500 }), bets, mvts: [] };
+}
+function matchup(BK) {
+  const d = saison(BK), g = BK.Stats.global(d);
+  return graphique(BK, d, AXES_MU, 'Exemple : N paris de tennis fictifs, ' + euros(BK, g.profit) + ' au total, comptés par l\'outil.');
+}
+
+const BLOCS = { ticket: tickets, gestes, decoupes, matchup };
 /** Un bloc tel qu'il est écrit dans la page. */
 function dansLaPage(nom) {
   const s = fs.readFileSync(PAGE, 'utf8'), debut = '<!-- ' + nom + ' -->', a = s.indexOf(debut), b = s.indexOf('<!-- /' + nom + ' -->');
   return a === -1 || b === -1 ? null : { s, a: a + debut.length, b, bloc: s.slice(a + debut.length, b) };
 }
 
-module.exports = { EXEMPLES, AXES, BLOCS, etapes, decoupe, exemple, dansLaPage };
+module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, saison, dansLaPage };
 
 if (require.main === module) {
   global.window = global;
-  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'prog', 'noms', 'phrase', 'store', 'demo'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
+  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
   Object.keys(BLOCS).forEach(nom => {
     const p = dansLaPage(nom), h = BLOCS[nom](global.BK);
     if (!p) throw new Error('index.html : repères « ' + nom + ' » introuvables');

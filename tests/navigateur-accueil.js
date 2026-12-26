@@ -179,20 +179,57 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     assert.equal(await page.locator('.tableau [data-but="A+"]').isDisabled(), true);
   });
 
+  scenario('vente : les trois gestes, le ticket sort quand on arrive dessus ; lui en rouge, nous en vert, ligne par ligne', async ({ page }) => {
+    await page_(page);
+    const sortis = () => page.$$eval('.gestes .g-lu', l => l.map(x => getComputedStyle(x).visibility === 'visible'));
+    assert.equal((await sortis()).length, V.GESTES.length);
+    for (let i = 0; i < V.GESTES.length; i++) {
+      await page.locator('.gestes li').nth(i).scrollIntoViewIfNeeded();
+      await attendre(page, i => { const x = document.querySelectorAll('.gestes .g-lu')[i]; return getComputedStyle(x).visibility === 'visible' && x.getAnimations().every(a => a.playState === 'finished'); }, i, 'ticket ' + i + ' sorti');
+    }
+    // Il sort de la fente, sans la dépasser ni toucher le texte du dessous.
+    assert.deepEqual(await page.$$eval('.gestes li', l => l.map(li => { const r = s => li.querySelector(s).getBoundingClientRect(), v = r('.g-v'), t = r('.g-lu');
+      return [t.top < v.bottom && t.bottom > v.bottom + 40, t.left > v.left && t.right < v.right, li.querySelector('.g-lu').scrollWidth <= li.querySelector('.g-lu').clientWidth]; })), V.GESTES.map(() => [true, true, true]));
+    await page.click('.noter-f a');
+    await attendre(page, () => Math.abs(document.querySelector('#analyse').getBoundingClientRect().top) < 160, null, '« Voir où tu gagnes » y mène');
+    // Le tableau : une croix pour lui, une coche pour nous, côte à côte à chaque ligne ; et il reste un tableau pour qui l'écoute.
+    const lignes = await page.$$eval('.feuille tbody tr', l => l.map(tr => { const [t, a, b] = [...tr.children], r = x => x.getBoundingClientRect();
+      return [a.querySelector('use').getAttribute('href'), b.querySelector('use').getAttribute('href'), Math.abs(r(a).top - r(b).top) < 1 && Math.abs(r(a).right - r(b).left) < 1.5, r(t).bottom <= r(a).top + 1 ? 'au-dessus' : r(t).right <= r(a).left + 1 ? 'à gauche' : 'dessus']; }));
+    assert.ok(lignes.length >= 5);
+    lignes.forEach(l => assert.deepEqual(l, ['#i-non', '#i-check', true, MOBILE ? 'au-dessus' : 'à gauche']));
+    assert.equal(await page.getByRole('table', { name: 'Plus qu\'un simple tableur.' }).getByRole('row').count(), lignes.length + 1);
+    assert.equal(await page.getByRole('columnheader', { name: 'Ton tableur' }).count(), 1);
+    assert.equal(await page.getByRole('cell', { name: 'Compté juste' }).count(), 1);
+    if (MOBILE) {
+      // Au téléphone, on sait toujours quelle colonne est à qui : les deux noms restent sous l'en-tête du site.
+      await page.locator('.feuille tbody tr').nth(3).evaluate(e => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+      await attendre(page, () => { const a = document.querySelector('.feuille thead').getBoundingClientRect().top, h = document.querySelector('.haut').getBoundingClientRect().bottom; return Math.abs(a - h) < 4; }, null, 'les noms des colonnes restent en haut');
+    }
+  });
+
   scenario('vente : « où tu gagnes » change de découpage sans que la page bouge ; les questions s\'ouvrent ; les liens du haut mènent au bon endroit', async ({ page }) => {
     await page_(page);
-    const h = await page.evaluate(() => document.documentElement.scrollHeight), n = await page.locator('[data-ou]').count();
-    assert.equal(n, V.AXES.length);
-    for (let i = n - 1; i >= 0; i--) {
-      await page.click('[data-ou="' + i + '"]');
-      assert.deepEqual(await page.$$eval('[data-ou]', l => l.map(b => b.getAttribute('aria-pressed'))), V.AXES.map((_, k) => String(k === i)));
-      assert.deepEqual(await page.$$eval('.ou-l', l => l.map(x => getComputedStyle(x).visibility !== 'hidden' && getComputedStyle(x).display !== 'none')), V.AXES.map((_, k) => k === i));
-      assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), h, 'même hauteur');
+    const h = await page.evaluate(() => document.documentElement.scrollHeight);
+    // Deux graphiques : tous sports, puis au tennis avec MatchUp. L'un ne touche pas à l'autre.
+    const etat = () => page.$$eval('.ou-g', l => l.map(g => [
+      [].map.call(g.querySelectorAll('[data-ou]'), b => b.getAttribute('aria-pressed') === 'true'),
+      [].map.call(g.querySelectorAll('.ou-l'), x => getComputedStyle(x).visibility !== 'hidden' && getComputedStyle(x).display !== 'none')]));
+    const seul = (n, i) => Array.from({ length: n }, (_, k) => k === i);
+    assert.deepEqual(await etat(), [V.AXES, V.AXES_MU].map(a => [seul(a.length, 0), seul(a.length, 0)]));
+    for (const [ou, axes, autre] of [['#analyse', V.AXES, 1], ['#tennis', V.AXES_MU, 0]]) {
+      for (let i = axes.length - 1; i >= 0; i--) {
+        const avant = (await etat())[autre];
+        await page.click(ou + ' [data-ou="' + i + '"]');
+        const e = await etat();
+        assert.deepEqual(e[1 - autre], [seul(axes.length, i), seul(axes.length, i)], ou + ' ' + i);
+        assert.deepEqual(e[autre], avant, 'l\'autre graphique ne bouge pas');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), h, 'même hauteur');
+      }
     }
     await page.click('.faq summary:has-text("Il donne des pronostics")');
     await voir(page, 'ne promet aucun gain', '.faq');
     if (!MOBILE) {
-      for (const a of ['score', 'fonctions', 'tarifs', 'questions']) {
+      for (const a of ['noter', 'fonctions', 'tarifs', 'questions']) {
         await page.click('.haut nav a[href="#' + a + '"]');
         await page.waitForTimeout(80);
         const y = await page.evaluate(i => document.getElementById(i).getBoundingClientRect().top - document.querySelector('.haut').getBoundingClientRect().bottom, a);
@@ -305,7 +342,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     assert.equal(await page.locator('#v-set').isVisible(), true, 'les réglages');
     assert.deepEqual(vu, []);
     await page.goto(SITE, { waitUntil: 'load' });
-    await voir(page, 'Sache enfin si tu gagnes', 'h1');
+    await voir(page, 'Sais-tu vraiment si tu es', 'h1');
     // L'application installée avant ce changement s'ouvrait sur l'adresse du site.
     const p2 = await appareil();
     const vu2 = await guet(p2);
@@ -405,7 +442,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     assert.equal(await page.locator('#v-dash').isVisible(), true, 'l\'outil, plutôt qu\'une erreur');
     await couper(ctx, monde, false);
     await page_(page);
-    await voir(page, 'Sache enfin si tu gagnes', 'h1');
+    await voir(page, 'Sais-tu vraiment si tu es', 'h1');
     const gardes = () => page.evaluate(async () => (await (await caches.open('bankroll-manager-1')).keys()).map(r => r.url.slice(location.href.length)));
     for (const fin = Date.now() + T; ;) {
       const g = await gardes();
@@ -415,7 +452,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     }
     await couper(ctx, monde, true);
     await page_(page);
-    await voir(page, 'Sache enfin si tu gagnes', 'h1');
+    await voir(page, 'Sais-tu vraiment si tu es', 'h1');
     await page.click('.tableau [data-but="B+"]');
     assert.equal(nu(await page.textContent('#somme')), '−5,50 €', 'ses scripts aussi');
     await page.goto(APP, { waitUntil: 'load' });

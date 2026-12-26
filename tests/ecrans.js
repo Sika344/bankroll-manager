@@ -14,10 +14,10 @@ const L = 640, H = 1240;      // taille gardée : nette sur un téléphone, une 
 const PARTAGE = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><link rel="stylesheet" href="css/accueil.css"><style>
   body{width:1200px;height:630px;overflow:hidden;background:#07070a}
   .p{display:grid;grid-template-columns:1fr 440px;gap:40px;height:630px;padding:0 0 0 64px;align-items:center}
-  h1{font-size:106px;line-height:.93} .brand{font-size:30px;gap:14px;margin-bottom:30px} .brand-logo{width:46px;height:46px}
+  h1{font-size:84px;line-height:.95} .sous{margin-top:26px;font-size:32px;color:var(--gris)} .brand{font-size:30px;gap:14px;margin-bottom:30px} .brand-logo{width:46px;height:46px}
   .tk{width:400px;transform:rotate(4deg) translateY(-22px);padding:44px 28px 46px;--dent:11px}
   .tk-l b{font-size:31px} .tk dd{font-size:23px} .tk-t b{font-size:40px} .tk-h,.tk-l small,.tk dt,.tk-t span{font-size:15px!important} .tk-l span{font-size:18px} .tk-c{min-height:74px}
-</style></head><body><div class="p"><div>LOGO<h1>Sache enfin si tu gagnes <span>vraiment.</span></h1></div>TICKET</div></body></html>`;
+</style></head><body><div class="p"><div>LOGO<h1>Sais-tu vraiment <span class="ens">si tu es <b>rentable ?</b></span></h1><p class="sous">Ton suivi de paris, tous sports.</p></div>TICKET</div></body></html>`;
 
 (async () => {
   fs.mkdirSync(IMG, { recursive: true });

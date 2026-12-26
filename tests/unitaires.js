@@ -3805,6 +3805,9 @@ essai('page de vente : les tickets montrés sont ce que le site lit, les gains m
     morceaux.forEach(k => assert.ok(e.fin[k] && e.des[k] > 0 && e.des[k] <= t.length, t + ' : ' + k));
   });
   Object.keys(V.BLOCS).forEach(nom => assert.equal(V.dansLaPage(nom).bloc, V.BLOCS[nom](BK), 'index.html, bloc « ' + nom + ' » : plus à jour, lancer node tests/vitrine.js'));
+  // Les trois gestes : la capture, la phrase et la dictée montrées donnent bien le ticket montré ; chaque mot souligné est dans la phrase.
+  eq(V.GESTES.map(x => V.compris(BK, x).join(' | ').replace(/\u00a0/g, ' ')), ['Basketball | Lakers | 1,90 | 10 €', 'Football | Arsenal | 1,95 | 20 €', 'Rugby | Toulouse | 1,90 | 10 €']);
+  V.GESTES.forEach(x => (x.mots || []).forEach(m => assert.ok(x.phrase.includes(m), x.titre + ' : ' + m)));
   // Les écrans montrés viennent du même exemple.
   const d = V.exemple(BK), g = BK.Stats.global(d);
   assert.ok(page('index.html').includes('bankroll de ' + BK.U.money(g.bankroll, 'EUR')), 'le solde de la capture : ' + BK.U.money(g.bankroll, 'EUR'));
@@ -3905,7 +3908,7 @@ essai('porte d\'entrée : les anciens liens mènent à l\'outil, le visiteur lit
   eq(entrer('', { retour: 'set' }), { vers: 'app.html#set', connu: false, reste: null }, 'retour du portail : une fois');
   assert.equal(vers('', { appli: true }), 'app.html', 'application installée');
   assert.equal(vers('', { ios: true }), 'app.html', 'écran d\'accueil d\'un iPhone');
-  ['', '#tarifs', '#questions', '#score', '#fonctions', '#contenu'].forEach(h => assert.equal(vers(h), null, 'la page de vente reste : ' + h));
+  ['', '#noter', '#tennis', '#tarifs', '#questions', '#score', '#fonctions', '#contenu'].forEach(h => assert.equal(vers(h), null, 'la page de vente reste : ' + h));
   assert.equal(vers('', { search: '?utm_source=x' }), null);
   eq(entrer('', { ferme: true }), { vers: null, connu: false, reste: null }, 'stockage fermé : la page s\'affiche');
   // Ancres de la page et onglets de l'outil : jamais le même nom, sinon un lien de la page partirait dans l'outil.
