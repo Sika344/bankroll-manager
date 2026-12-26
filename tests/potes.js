@@ -85,7 +85,7 @@ essai('portes fermées : tables et fonctions internes hors d\'atteinte, sans com
     try { await B.sql(sql); return 'permis'; } catch (e) { return e.code; } finally { await B.sql('rollback'); }
   };
   for (const role of ['anon', 'authenticated']) {
-    for (const t of ['profils', 'groupes', 'membres', 'commentaires', 'reactions', 'signalements', 'blocages', 'choix', 'gestes', 'moderateurs']) {
+    for (const t of ['profils', 'groupes', 'membres', 'commentaires', 'reactions', 'signalements', 'blocages', 'choix', 'gestes', 'moderateurs', 'pages']) {
       assert.equal(await direct(role, 'select * from potes.' + t), '42501', role + ' / ' + t);
     }
     assert.equal(await direct(role, "select potes.g_etat('" + a.id + "')"), '42501');
@@ -93,7 +93,7 @@ essai('portes fermées : tables et fonctions internes hors d\'atteinte, sans com
     assert.equal(await direct(role, "select potes.unite('" + a.id + "')"), '42501');
     assert.equal(await direct(role, 'select * from public.bankroll_bets'), '42501');
   }
-  for (const geste of ['etat', 'profil', 'creer', 'rejoindre', 'fil', 'classement', 'membre', 'commenter', 'moderation', 'supprimer']) {
+  for (const geste of ['etat', 'profil', 'creer', 'rejoindre', 'fil', 'classement', 'membre', 'commenter', 'moderation', 'supprimer', 'pages', 'publier']) {
     const x = await B.appeler(null, geste, { groupe: g.id, code: g.code });
     assert.deepEqual([x.ok, x.message], [false, 'connexion'], geste);
   }
@@ -571,7 +571,253 @@ essai('1 unité : celle des réglages, sinon la mise habituelle', async () => {
   assert.equal((await a.fait('etat')).unite, 25);
 });
 
+/* ── Bankroll publique ───────────────────────────────────────────────────── */
+const REGLES = { majeur: true, regles: '2026-12-22' };
+/** Lire une page comme n'importe qui, sans compte. */
+const lirePage = async (code, p) => { const x = await B.appeler(null, 'publique', Object.assign({ code }, p)); assert.ok(x.ok, 'page publique : ' + x.message); return x.r; };
+const introuvable = async (code, dit) => { const x = await B.appeler(null, 'publique', { code }); assert.deepEqual([x.ok, x.message], [false, 'page_introuvable'], dit); };
+const codeDe = (r, bk) => (r.pages.find(x => x.bk === (bk || '')) || {}).code;
+
+essai('bankroll publique : privée tant qu\'on ne l\'ouvre pas, un seul lien, et refermée d\'un geste', async () => {
+  const a = await pote(null);
+  assert.deepEqual(await a.fait('pages'), { profil: null, pages: [] }, 'rien n\'est public sans l\'avoir voulu');
+  assert.deepEqual(await a.fait('publier', { bk: '', on: false, montre: { euros: true } }), { profil: null, pages: [] }, 'fermer ce qui n\'existe pas ne crée rien');
+  await a.pari(regle('won', { eventDate: '2026-11-02' }));
+  // La première fois : 18 ans, les règles, un pseudo.
+  await a.refuse('age_requis', 'publier', { on: true, pseudo: 'Ana', regles: '2026-12-22' });
+  await a.refuse('regles_requises', 'publier', { on: true, pseudo: 'Ana', majeur: true });
+  await a.refuse('pseudo_invalide', 'publier', Object.assign({ on: true }, REGLES));
+  await a.refuse('pseudo_invalide', 'publier', Object.assign({ on: true, pseudo: 'MatchUp' }, REGLES));
+  assert.deepEqual((await a.fait('pages')).pages, [], 'un refus n\'ouvre rien');
+  const r = await a.fait('publier', Object.assign({ on: true, pseudo: 'Ana', couleur: 3 }, REGLES)), code = codeDe(r);
+  assert.match(code, /^[0-9a-f]{12}$/);
+  assert.deepEqual(r, { profil: { pseudo: 'Ana', couleur: 3 }, pages: [{ bk: '', code, ouverte: true, fermee: false, montre: { encours: true, book: false, euros: false } }] });
+  const d = await lirePage(code);
+  assert.deepEqual([d.pseudo, d.couleur, d.n, d.depuis, d.paris.length], ['Ana', 3, 1, '2026-11-02', 1]);
+  assert.equal((await lirePage(code.toUpperCase())).pseudo, 'Ana', 'un lien recopié en majuscules');
+  assert.equal((await (await pote('Lecteur')).fait('publique', { code })).pseudo, 'Ana', 'avec un compte aussi');
+  // Privée : la même réponse qu'un lien inventé.
+  await a.fait('publier', { on: false });
+  await introuvable(code, 'repassée privée');
+  for (const x of ['', 'zzz', 'aaaaaaaaaaaa', null, 12, {}, "' or 1=1 --", '%']) await introuvable(x);
+  assert.deepEqual((await B.appeler(null, 'publique', { code, avant: { k: '9', id: '9' } })).message, 'page_introuvable', 'la suite non plus');
+  assert.equal(codeDe(await a.fait('publier', { on: true })), code, 'rouverte : le même lien, sans rien redemander');
+  await lirePage(code);
+  // Un nouveau lien coupe l'ancien.
+  const neuf = codeDe(await a.fait('publier', { lien: true }));
+  assert.notEqual(neuf, code);
+  await introuvable(code, 'ancien lien');
+  await lirePage(neuf);
+  // Effacée : ni lien, ni réglages, ni pseudo ne restent (il n'est dans aucun groupe).
+  const b = await pote('Bob'), g = await groupe('À deux', b);
+  await b.fait('publier', { on: true, montre: { book: true } });
+  assert.deepEqual(await b.fait('publier', { effacer: true }), { profil: { pseudo: 'Bob', couleur: (await b.fait('etat')).profil.couleur }, pages: [] }, 'dans un groupe : le pseudo sert encore');
+  assert.equal((await b.fil(g.id)).groupe.nom, 'À deux');
+  const c = await pote('Cam'), cc = codeDe(await c.fait('publier', { on: true }));
+  assert.deepEqual(await c.fait('publier', { effacer: true }), { profil: null, pages: [] });
+  await introuvable(cc, 'effacée');
+  // Changer un réglage n'ouvre pas une page fermée.
+  await a.fait('publier', { on: false });
+  assert.equal((await a.fait('publier', { montre: { book: true } })).pages[0].ouverte, false);
+  await introuvable(neuf);
+});
+
+essai('bankroll publique : une page par bankroll, celle d\'une bankroll supprimée n\'existe plus', async () => {
+  const a = await pote('Ana');
+  await a.refuse('bankroll_introuvable', 'publier', { bk: 'live', on: true });
+  const regl = { initialBankroll: 500, unitValue: 10, nomPrincipale: 'Tennis', bankrolls: [{ id: 'live', nom: 'Live', initial: 100 }, { id: 'pub', nom: 'www.gagne-vite.com', initial: 100 }] };
+  await B.reglages(a.id, regl);
+  await a.pari(regle('won', { stake: 10, sel: { pick: 'Principale' } }));
+  await a.pari(regle('lost', { stake: 10, bk: 'live', sel: { pick: 'En direct' } }));
+  await a.pari(regle('lost', { stake: 10, bk: 'effacee', sel: { pick: 'Rangée ailleurs' } }));
+  const un = codeDe(await a.fait('publier', { on: true })), live = codeDe(await a.fait('publier', { bk: 'live', on: true, montre: { euros: true } }), 'live'), lien = codeDe(await a.fait('publier', { bk: 'pub', on: true }), 'pub');
+  const p = await lirePage(un), l = await lirePage(live);
+  assert.deepEqual([p.nom, p.n, p.eur, p.paris.map(x => x.sel[0].pick).sort()], ['Tennis', 2, null, ['Principale', 'Rangée ailleurs']], 'une bankroll effacée : ses paris reviennent dans la principale, comme dans l\'outil');
+  assert.deepEqual([l.nom, l.n, l.u, l.prog, l.eur.depart, l.paris[0].sel[0].pick], ['Live', 1, -1, -10, 100, 'En direct']);
+  assert.equal((await lirePage(lien)).nom, undefined, 'un nom qui fait de la pub n\'est pas repris');
+  assert.deepEqual((await a.fait('pages')).pages.map(x => [x.bk, x.montre.euros]), [['', false], ['live', true], ['pub', false]], 'chacune ses réglages');
+  await B.reglages(a.id, Object.assign({}, regl, { bankrolls: [] }));
+  await introuvable(live, 'sa bankroll n\'existe plus');
+  assert.deepEqual((await a.fait('pages')).pages.map(x => x.bk), ['']);
+  assert.equal((await lirePage(un)).n, 3);
+});
+
+essai('bankroll publique : rien d\'interdit ne sort, un pari caché ne se voit pas mais compte', async () => {
+  const a = await pote('Ana');
+  await B.reglages(a.id, { initialBankroll: 1234, unitValue: 20, currency: 'EUR', defaultBook: 'Betclic' });
+  const mu = { gid: 987654, pa: 'Sinner J.', pb: 'Alcaraz C.', start: Date.now() + 5 * H, elo: 2222, style: 'secret-style' };
+  await a.pari({ sel: { ev: ev(3), pick: 'Visible en cours' } });
+  await a.pari({ sel: { mu, pick: 'Sinner', sport: 'Tennis' }, sport: 'Tennis' });
+  await a.pari({ sel: { pick: 'Cache en cours' }, prive: true });
+  await a.pari(regle('won', { stake: 20, sel: { pick: 'Visible terminé', market: 'Va voir www.pronos-vip.com', event: 'PSG - Lille' }, competition: 'https://pub.example' }));
+  await a.pari(regle('lost', { stake: 40, sel: { pick: 'Cache terminé' }, prive: true }));
+  const code = codeDe(await a.fait('publier', { on: true }));
+  let d = await lirePage(code), t = JSON.stringify(d);
+  for (const x of ['Secret-Tipster', 'note-secrete', 'Strategie-secrete', 'intuition', 'forme', '987654', '2222', 'secret-style', 'oa:m', '6.9', a.id, a.id.slice(0, 8), '1234', 'Winamax', 'Betclic', 'EUR', 'Cache', 'pronos-vip', 'pub.example', '"stake"', '"confidence"']) assert.ok(!t.includes(x), 'la page montre : ' + x);
+  assert.deepEqual([d.n, d.caches, d.cours, d.u, d.eur], [2, 1, 3, -1.2, null], 'caché, mais compté');
+  assert.deepEqual([d.encours.map(x => x.sel[0].pick).sort(), d.paris.map(x => x.sel[0].pick)], [['Sinner', 'Visible en cours'], ['Visible terminé']]);
+  assert.deepEqual([d.paris[0].comp, d.paris[0].sel[0].market, d.paris[0].sel[0].event], [undefined, undefined, 'PSG - Lille']);
+  // Les paris en cours gardés pour soi : seulement leur nombre.
+  await a.fait('publier', { montre: { encours: false } });
+  d = await lirePage(code);
+  assert.deepEqual([d.encours, d.cours, d.montre], [[], 3, { encours: false, book: false, euros: false }]);
+  assert.ok(!JSON.stringify(d).includes('Visible en cours'));
+  // Ce qu'on ouvre, et rien de plus.
+  await a.fait('publier', { montre: { book: true, euros: true, notes: true, tipster: true } });
+  d = await lirePage(code); t = JSON.stringify(d);
+  assert.deepEqual([d.paris[0].book, d.paris[0].eur, d.eur], ['Winamax', { mise: 20, gain: 16, cur: 'EUR' }, { gain: -24, depart: 1234, unite: 20, cur: 'EUR' }]);
+  for (const x of ['Secret-Tipster', 'note-secrete', 'Strategie-secrete', 'intuition', a.id, 'Cache']) assert.ok(!t.includes(x), 'la page montre : ' + x);
+});
+
+essai('bankroll publique : les mêmes chiffres que l\'outil, dans les trois façons de compter une unité', async () => {
+  const MODES = [['mise fixe', { unitValue: 8 }], ['départ', { unitMode: 'depart', unitPct: 1.5, unitValue: 8 }], ['suit la bankroll', { unitMode: 'pct', unitPct: 2 }], ['pas réglée', {}]];
+  const st = ['won', 'lost', 'won', 'lost', 'halfwon', 'halflost', 'void', 'cashout', 'pending', 'pending'], sports = ['Football', 'Tennis', 'Basketball', 'MMA'];
+  const alea = (() => { let x = 77; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
+  const bk = { id: 'deux', nom: 'Deux', initial: 250 };
+  for (const [dit, mode] of MODES) {
+    const a = await pote('Ana'), regl = Object.assign({ initialBankroll: 1000, currency: 'EUR', bankrolls: [bk] }, mode), bets = [], mvts = [];
+    await B.reglages(a.id, regl);
+    for (let i = 0; i < 160; i++) {
+      const s = st[Math.floor(alea() * st.length)], cote = +(1.2 + alea() * 4).toFixed(2), fini = Date.now() - Math.floor(alea() * 400 * J), pose = fini - Math.floor(alea() * 3 * J), sport = sports[Math.floor(alea() * 4)];
+      const debut = alea() < 0.6 ? fini - 2 * H : 0, sel = { odds: cote, sport, pick: 'Pari ' + i, market: 'Résultat', result: s === 'won' ? 'won' : 'pending' };
+      if (debut) sel.ev = { id: 'oa:' + i, start: debut, a: 'A', b: 'B', odds: {} };
+      bets.push(await a.pari({ createdAt: iso(pose), betDate: jour(pose), status: s, settledAt: s === 'pending' ? null : iso(fini), eventDate: jour(debut || fini), stake: +(2 + alea() * 40).toFixed(2), totalOdds: cote, sel, sport,
+        bankrollBefore: alea() < 0.8 ? +(300 + alea() * 900).toFixed(2) : null, settledOdds: alea() < 0.1 ? +(cote * 0.7).toFixed(2) : null, isFreebet: alea() < 0.12, isLive: alea() < 0.1, bk: alea() < 0.25 ? 'deux' : undefined,
+        cashoutAmount: s === 'cashout' ? +(alea() * 60).toFixed(2) : null, cashback: alea() < 0.2 ? +(alea() * 8).toFixed(2) : null, prive: alea() < 0.15, source: alea() < 0.2 ? 'import' : 'manual' }, { cree: iso(pose), maj: iso(Math.max(pose, fini)) }));
+    }
+    for (const [i, m] of [['depot', 200, ''], ['retrait', 90, ''], ['depot', 60, 'deux'], ['placement', 500, '']].entries()) {
+      const x = { v: 2, id: 'mouvement' + i, kind: 'mvt', type: m[0], montant: m[1], date: jour(Date.now()), bk: m[2] || undefined, createdAt: iso(Date.now()) };
+      mvts.push(x); await B.ecrire(a.id, x.id, x);
+    }
+    for (const la of ['', 'deux']) {
+      const de = x => (x.bk || '') === la, vue = { settings: Object.assign({}, regl, { initialBankroll: la ? 250 : 1000, departPrincipale: 1000 }), bets: bets.filter(de), mvts: mvts.filter(m => m.type !== 'placement' && de(m)) };
+      const montre = { encours: true, book: true, euros: true }, r = await lirePage(codeDe(await a.fait('publier', { bk: la, on: true, montre }), la)), o = JSON.parse(JSON.stringify(BK.Publique.resumer(vue, montre)));
+      const ou = dit + (la ? ', deuxième bankroll' : '');
+      assert.ok(r.n > 20 && r.paris.length === BK.Publique.PAR_PAGE && r.encours.length > 3 && r.avant > 0 && r.avant < r.n && r.importes > 0 && r.caches > 0, ou + ' : l\'essai a de quoi comparer');
+      ['pseudo', 'couleur', 'nom'].forEach(k => delete r[k]);
+      const ecarts = [], voir = (x, y, chemin) => {
+        if (x == null && y == null) return;
+        if (typeof x === 'number' && typeof y === 'number') { if (Math.abs(x - y) > 0.0101) ecarts.push(chemin + ' : ' + x + ' / ' + y); return; }
+        if (/\.(le|regle)$/.test(chemin)) { if (Date.parse(x) !== Date.parse(y)) ecarts.push(chemin + ' : ' + x + ' / ' + y); return; }
+        if (x && y && typeof x === 'object' && typeof y === 'object') { new Set(Object.keys(x).concat(Object.keys(y))).forEach(k => voir(x[k], y[k], chemin + '.' + k)); return; }
+        if (x !== y && !(!x && !y)) ecarts.push(chemin + ' : ' + JSON.stringify(x) + ' / ' + JSON.stringify(y));
+      };
+      voir(r, o, '');
+      assert.deepEqual(ecarts.slice(0, 8), [], ou + ' (base / outil), ' + ecarts.length + ' écarts');
+      const G = BK.Stats.global(vue);
+      assert.ok(Math.abs(r.courbe[r.courbe.length - 1] - r.u) < 0.011 && r.courbe.length <= 121, ou + ' : la courbe finit sur le total');
+      assert.ok(Math.abs(r.eur.gain - G.profit) < 0.011 && Math.abs(r.y - G.yield) < 0.011 && Math.abs(r.prog - G.growth) < 0.011, ou);
+      if (G.units != null) assert.ok(Math.abs(r.u - G.units) < 0.011, ou + ' : unités ' + r.u + ' / ' + G.units);
+    }
+  }
+});
+
+essai('bankroll publique : « enregistré avant le match » se lit à l\'heure du serveur', async () => {
+  const a = await pote('Ana'), t = Date.now();
+  const depart = h => ({ ev: Object.assign(ev(1), { id: 'oa:' + h, start: t + h * H }) });
+  // Noté avant : compte. L'appareil dit « hier », le serveur l'a reçu après le début : ne compte pas.
+  await a.pari(regle('won', { sel: Object.assign({ pick: 'Avant' }, depart(-2)) }), { cree: iso(t - 5 * H) });
+  await a.pari(regle('won', { sel: Object.assign({ pick: 'Antidaté' }, depart(-2)), createdAt: iso(t - 30 * H) }), { cree: iso(t - H) });
+  await a.pari(regle('won', { sel: Object.assign({ pick: 'Importé' }, depart(-2)), source: 'import' }), { cree: iso(t - 5 * H) });
+  const change = await a.pari({ sel: Object.assign({ pick: 'Changé après' }, depart(-2)) }, { cree: iso(t - 5 * H) });
+  await a.modifie(change, regle('won', { totalOdds: 9, selections: [Object.assign({}, change.selections[0], { odds: 9 })] }));
+  const d = await lirePage(codeDe(await a.fait('publier', { on: true })));
+  assert.deepEqual([d.n, d.avant, d.importes], [4, 1, 1]);
+  assert.deepEqual(Object.fromEntries(d.paris.map(x => [x.sel[0].pick, x.quand])), { 'Avant': 'avant', 'Antidaté': undefined, 'Importé': 'avant', 'Changé après': 'modifie' }, 'reçu après le début : ni mention, ni reproche (il a pu être noté sans réseau)');
+});
+
+essai('bankroll publique : la suite des paris, sans trou ni doublon', async () => {
+  const a = await pote('Ana'), t = Date.now(), attendus = [];
+  for (let i = 0; i < 40; i++) {
+    const d = await a.pari(regle(i % 2 ? 'won' : 'lost', { settledAt: iso(t - Math.floor(i / 4) * H), prive: i % 10 === 9 }));
+    if (i % 10 !== 9) attendus.push(d.id);
+  }
+  const code = codeDe(await a.fait('publier', { on: true })), vus = (await lirePage(code)).paris;
+  for (let tour = 0; tour < 6; tour++) {
+    const der = vus[vus.length - 1], l = (await lirePage(code, { avant: { k: der.k, id: der.id } }));
+    assert.deepEqual(Object.keys(l), ['paris']);
+    vus.push(...l.paris);
+    if (l.paris.length < BK.Publique.PAR_PAGE) break;
+  }
+  assert.equal(new Set(ids(vus)).size, vus.length, 'aucun doublon');
+  assert.deepEqual(ids(vus).sort(), attendus.sort());
+  assert.ok(vus.every((x, i) => !i || vus[i - 1].k >= x.k), 'du plus récent au plus ancien');
+});
+
+essai('bankroll publique : à jour dès qu\'un pari ou un réglage bouge, et rien à refaire sinon', async () => {
+  const a = await pote('Ana'), d = await a.pari({ stake: 10 });
+  await B.reglages(a.id, { unitValue: 10, initialBankroll: 100 });
+  const code = codeDe(await a.fait('publier', { on: true }));
+  assert.deepEqual([(await lirePage(code)).n, (await lirePage(code)).cours], [0, 1]);
+  await a.modifie(d, regle('won'));
+  assert.deepEqual([(await lirePage(code)).n, (await lirePage(code)).u], [1, 0.8]);
+  await B.reglages(a.id, { unitValue: 5, initialBankroll: 100 });
+  assert.equal((await lirePage(code)).u, 1.6, 'la valeur de l\'unité change');
+  // Rien n'a bougé : la page gardée est resservie telle quelle.
+  await B.sql("update potes.pages set copie = copie || '{\"n\": 77}' where code = $1", [code]);
+  assert.equal((await lirePage(code)).n, 77);
+  await a.pari(regle('lost', { stake: 5 }));
+  assert.equal((await lirePage(code)).n, 2, 'un pari de plus : recomptée');
+  await B.retirer(a.id, [d.id]);
+  assert.deepEqual([(await lirePage(code)).n, (await lirePage(code)).u], [1, -1], 'un pari effacé : recomptée');
+  await a.fait('profil', { pseudo: 'Anna' });
+  assert.equal((await lirePage(code)).pseudo, 'Anna');
+});
+
+essai('bankroll publique : signalée sans compte, relue, fermée pour de bon ; exclu ou parti, plus de page', async () => {
+  const a = await pote('Signalée'), m = await pote('Modo'), code = codeDe(await a.fait('publier', { on: true })), piles = async () => (await m.fait('moderation')).signalements.filter(x => x.type === 'page' && x.pseudo === 'Signalée');
+  await B.sql("select potes.nommer_moderateur($1)", [m.id.slice(0, 8) + '@essai.fr']);
+  assert.equal((await B.appeler(null, 'signaler_page', { code: 'aaaaaaaaaaaa', motif: 'x' })).message, 'page_introuvable');
+  for (let i = 0; i < 14; i++) assert.deepEqual(await B.appeler(null, 'signaler_page', { code, motif: 'Publicité ou arnaque' }), { ok: true, r: { ok: true } });
+  assert.equal((await lirePage(code)).pseudo, 'Signalée', 'en ligne jusqu\'à la décision');
+  let l = await piles();
+  assert.equal(l.length, 10, 'dix suffisent');
+  assert.deepEqual([l[0].motif, l[0].code], ['Publicité ou arnaque', code]);
+  await m.fait('moderation', { id: l[0].id, decision: 'laisser' });
+  assert.equal((await piles()).length, 0, 'une décision vaut pour toute la pile');
+  await B.appeler(null, 'signaler_page', { code, motif: 'Autre' });
+  l = await piles();
+  await m.fait('moderation', { id: l[0].id, decision: 'fermer' });
+  await introuvable(code, 'fermée par la modération');
+  assert.deepEqual((await a.fait('pages')).pages.map(x => [x.ouverte, x.fermee]), [[false, true]]);
+  await a.refuse('page_fermee', 'publier', { on: true });
+  await a.fait('publier', { montre: { book: true }, lien: true });
+  await introuvable(codeDe(await a.fait('pages')), 'un nouveau lien ne la rouvre pas');
+  await a.fait('publier', { effacer: true });
+  await a.refuse('page_fermee', 'publier', { on: true });
+  // Exclu : plus de page. Parti : tout s'efface.
+  const b = await pote('Bob'), cb = codeDe(await b.fait('publier', { on: true }));
+  await B.sql('update potes.profils set exclu_le = now() where user_id = $1', [b.id]);
+  await introuvable(cb, 'exclu');
+  await b.refuse('exclu', 'publier', { on: true });
+  const c = await pote('Cam'), cc = codeDe(await c.fait('publier', { on: true }));
+  await c.fait('supprimer');
+  await introuvable(cc, 'parti');
+  assert.deepEqual(await c.fait('pages'), { profil: null, pages: [] });
+});
+
+essai('bankroll publique : relancer le fichier garde les pages ouvertes', async () => {
+  const a = await pote('Ana'), code = codeDe(await a.fait('publier', { on: true }));
+  assert.ok((await lancer(B.db)).every(x => x.ok === true));
+  assert.equal((await lirePage(code)).pseudo, 'Ana');
+  assert.equal(codeDe(await a.fait('pages')), code);
+});
+
 /* ── Vitesse ─────────────────────────────────────────────────────────────── */
+essai('vitesse : la page publique d\'un compte de 5 000 paris', async () => {
+  const a = await pote('Ana'), d = pari({ sel: { ev: ev(3), mu: null } });
+  await B.reglages(a.id, { unitMode: 'pct', unitPct: 2, initialBankroll: 1000 });
+  await B.sql(`insert into public.bankroll_bets (user_id, id, data, created_at, updated_at)
+    select $1, 'seul' || lpad(i::text, 6, '0'), $2::jsonb || jsonb_build_object('status', case when i % 90 = 0 then 'pending' when i % 2 = 0 then 'won' else 'lost' end,
+      'settledAt', to_char(now() - i * interval '2 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'createdAt', to_char(now() - i * interval '2 hours 5 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      'eventDate', to_char(now() - i * interval '2 hours', 'YYYY-MM-DD')), now() - i * interval '2 hours 5 minutes', now() - i * interval '2 hours' from generate_series(1, 5000) i`, [a.id, JSON.stringify(d)]);
+  await B.sql('analyze');
+  const code = codeDe(await a.fait('publier', { on: true })), temps = [];
+  for (const p of [{}, {}, { avant: { k: iso(Date.now() - 900 * H), id: 'seul000450' } }]) { const t = Date.now(); await lirePage(code, p); temps.push(Date.now() - t); }
+  console.log('    5 000 paris : première lecture ' + temps[0] + ' ms, les suivantes ' + temps[1] + ' ms, la suite des paris ' + temps[2] + ' ms');
+  // Sans compte, l'API de Supabase coupe à 3 s : on veut rester très loin.
+  if (process.env.PG_ESSAIS) assert.ok(temps[0] < 1200 && temps[1] < 150 && temps[2] < 400, JSON.stringify(temps));
+});
 essai('vitesse : un groupe de 30 personnes et 27 000 paris', async () => {
   const a = await pote('Ana'), g = await groupe('Gros', a), gens = [a.id];
   for (let i = 0; i < 29; i++) { const id = crypto.randomUUID(); gens.push(id); await B.compte(id, id + '@gros.fr'); }
@@ -599,7 +845,7 @@ function site() {
   const f = { console, setTimeout, clearTimeout, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { origin: 'https://sika344.github.io', pathname: '/' } };
   f.window = f;
   const ctx = vm.createContext(f);
-  for (const x of ['config', 'core', 'sports', 'markets', 'settle', 'stats']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', x + '.js'), 'utf8'), ctx, { filename: x + '.js' });
+  for (const x of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'cartes', 'publique']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', x + '.js'), 'utf8'), ctx, { filename: x + '.js' });
   return f.BK;
 }
 (async () => {

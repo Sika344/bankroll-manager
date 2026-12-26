@@ -128,6 +128,7 @@
     majCaps();
     BK.MU.invalidate();                     // Premium ↔ rien de MatchUp
     BK.Potes.auth();                        // le groupe d'un compte, ou l'exemple
+    BK.Partage.auth();                      // sa page publique, oubliée avec la session
     app.rates = 0;
     brancher();
   }
@@ -398,7 +399,7 @@
   }
 
   function onClick(e) {
-    if (BK.Potes.onClick(e) || BK.Add.onClick(e)) return;
+    if (BK.Potes.onClick(e) || BK.Partage.onClick(e) || BK.Add.onClick(e)) return;
     var b = e.target.closest('[data-act], [data-view]');
     if (!b) return;
     if (b.matches('.bk-tabs [data-view]')) { remonter(b.dataset.view); go(b.dataset.view); return; }
@@ -540,7 +541,7 @@
     var f = e.target.closest('form[data-form]');
     if (!f) return;
     e.preventDefault();
-    if (BK.Potes.onSubmit(f)) return;
+    if (BK.Potes.onSubmit(f) || BK.Partage.onSubmit(f)) return;
     var val = function (n) { var x = f.querySelector('[name="' + n + '"]'); return x ? x.value : null; };
     try {
       if (BK.Regles.onSubmit(f)) return;
@@ -759,5 +760,5 @@
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  BK.App = { go: go, autoSettle: autoSettle, app: app, exportCSV: exportCSV, majCaps: majCaps, messageAbo: messageAbo };
+  BK.App = { go: go, autoSettle: autoSettle, app: app, exportCSV: exportCSV, majCaps: majCaps, messageAbo: messageAbo, dessiner: renderAll };
 })(window.BK = window.BK || {});

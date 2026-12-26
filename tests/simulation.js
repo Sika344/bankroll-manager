@@ -539,7 +539,7 @@ async function supabase(route, m) {
       return rep(201, null);
     }
   }
-  if (p === '/rest/v1/rpc/potes' && req.method() === 'POST') return porte(corps, cl, moi, m, rep);
+  if (p === '/rest/v1/rpc/potes' && req.method() === 'POST') return m.potesCoupe ? route.abort() : porte(corps, cl, moi, m, rep);     // potesCoupe : le réseau tombe à ce moment-là
   return rep(404, { message: 'route simulée absente : ' + req.method() + ' ' + p });
 }
 

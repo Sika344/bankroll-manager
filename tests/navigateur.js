@@ -2804,6 +2804,9 @@ require('./navigateur-resultats')({ scenario, sim, assert, T, MOBILE, ouvrir, at
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });
 
+/* ── Bankroll privée ou publique : le réglage, et la page de qui a le lien ── */
+require('./navigateur-publique')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, seConnecter, ajouterParis, capture, deborde });
+
 /* ── Lancement ───────────────────────────────────────────────────────────── */
 (async () => {
   const filtre = process.argv[2] || '';

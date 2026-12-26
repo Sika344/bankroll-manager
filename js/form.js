@@ -551,8 +551,8 @@
         '<label><input type="checkbox" name="isLive"' + (d.isLive ? ' checked' : '') + '> Live</label>' +
         '<label><input type="checkbox" name="isFreebet"' + (d.isFreebet ? ' checked' : '') + '> Freebet</label>' +
         '<label><input type="checkbox" name="isBoost"' + (d.isBoost ? ' checked' : '') + '> Cote boostée</label>' +
-        // Seulement pour qui partage ses paris avec un groupe (js/potes.js), ou pour rendre visible un pari caché.
-        (d.prive || (BK.Potes && BK.Potes.partageOuvert()) ? '<label><input type="checkbox" name="prive"' + (d.prive ? ' checked' : '') + '> Caché à mes potes</label>' : '') +
+        // Seulement pour qui montre ses paris, à un groupe ou sur sa page publique, ou pour rendre visible un pari caché.
+        (d.prive || (BK.Potes && BK.Potes.partageOuvert()) || (BK.Partage && BK.Partage.ouverte()) ? '<label><input type="checkbox" name="prive"' + (d.prive ? ' checked' : '') + '> Caché aux autres</label>' : '') +
         '</div>' +
         '<div data-z="fb"></div>' +
         (full ? '<div class="grid3">' +

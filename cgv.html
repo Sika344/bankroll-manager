@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=20261226b">
+<link rel="stylesheet" href="css/style.css?v=20261226c">
 </head>
 <body>
 
@@ -23,14 +23,14 @@
   </div>
 </header>
 
-<!-- Version du texte : 2026-12-24 = BK.CONF.CGV (js/config.js), envoyée au
+<!-- Version du texte : 2026-12-26 = BK.CONF.CGV (js/config.js), envoyée au
      paiement quand la case est cochée et gardée avec l'abonnement. Changer
-     le texte = changer les deux. L'article « Mode potes » (#potes) a sa propre
+     le texte = changer les deux. L'article « Mode potes et page publique » (#potes) a sa propre
      version, BK.CONF.POTES : celle que chacun accepte en choisissant son
      pseudo, gardée dans son profil. -->
 <main class="legal">
   <h1>Conditions générales de vente et mentions légales</h1>
-  <p class="maj">Bankroll Manager · version du 24 décembre 2026</p>
+  <p class="maj">Bankroll Manager · version du 26 décembre 2026</p>
 
   <nav class="sommaire" aria-label="Sommaire">
     <ol>
@@ -43,7 +43,7 @@
       <li><a href="#retractation">Rétractation : 14 jours</a></li>
       <li><a href="#premium">MatchUp Premium</a></li>
       <li><a href="#donnees">Tes données</a></li>
-      <li><a href="#potes">Mode potes : les règles</a></li>
+      <li><a href="#potes">Mode potes et page publique : les règles</a></li>
       <li><a href="#jeu">Jeu responsable</a></li>
       <li><a href="#responsabilite">Responsabilité et disponibilité</a></li>
       <li><a href="#modifications">Modification des conditions</a></li>
@@ -58,7 +58,7 @@
     <li>TVA non applicable, article 293 B du Code général des impôts.</li>
     <li>Hébergement des pages du site : GitHub Pages, GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</li>
     <li>Serveur du compte, de la synchronisation et de l'abonnement : matchup-tennis.fr, hébergé par Vercel Inc., 340 S Lemon Ave #4133, Walnut, CA 91789, États-Unis.</li>
-    <li>Base de données, connexion et mode potes : Supabase (serveurs dans l'Union européenne).</li>
+    <li>Base de données, connexion, mode potes et pages publiques : Supabase (serveurs dans l'Union européenne).</li>
     <li>Paiement : Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Dublin 2, Irlande.</li>
   </ul>
 
@@ -114,26 +114,28 @@
     <li><b>Sans compte</b> : tes paris et réglages restent dans ton navigateur, sur ton appareil. Rien n'est envoyé. Les photos de tickets sont lues sur ton appareil et ne le quittent jamais. Vider les données du navigateur efface ces paris : exporte-les de temps en temps.</li>
     <li><b>Dictée</b> : si tu touches le micro, ta voix est transcrite par ton navigateur ou ton téléphone (Google, Apple… selon l'appareil, avec leurs propres conditions). Le site n'enregistre aucun son : il ne reçoit que le texte, lu sur ton appareil, et ne garde que le pari que tu enregistres.</li>
     <li><b>Avec un compte</b> : ton adresse e-mail et ton mot de passe (gardé chiffré par Supabase) ; les paris et réglages enregistrés sur ton compte (pendant un abonnement ou avec MatchUp Premium) ; l'état de ton abonnement (identifiant client Stripe, statut, date de fin, version des conditions acceptées et date d'acceptation). Pour régler tes paris, le site demande au serveur les résultats des jours concernés et, pour un buteur ou des corners, la fiche du match : il envoie le nom du sport, des dates et des numéros de match, pas tes paris.</li>
-    <li><b>À quoi elles servent</b> : uniquement à faire marcher le service (connexion, synchronisation, abonnement), c'est-à-dire à exécuter le contrat. Tes paris ne sont visibles que de toi, sauf si tu entres dans un groupe du mode potes : ses membres voient alors ce que tu choisis de montrer (article 10). Rien n'est vendu ni partagé à des fins publicitaires.</li>
-    <li><b>Prestataires</b> : Supabase (base de données, connexion et mode potes, Union européenne), Vercel (serveur de matchup-tennis.fr), Stripe (paiement), GitHub (pages du site). Les matchs et résultats des autres sports que le tennis viennent d'API-Sports, les cotes de The Odds API ; c'est le serveur qui les interroge : elles ne reçoivent aucune donnée te concernant.</li>
+    <li><b>À quoi elles servent</b> : uniquement à faire marcher le service (connexion, synchronisation, abonnement), c'est-à-dire à exécuter le contrat. Tes paris ne sont visibles que de toi, sauf dans deux cas que tu décides : si tu entres dans un groupe du mode potes, ses membres voient ce que tu choisis de leur montrer ; si tu rends une bankroll publique, toute personne qui a le lien de sa page voit ce que tu choisis d'y mettre (article 10). Rien n'est vendu ni partagé à des fins publicitaires.</li>
+    <li><b>Prestataires</b> : Supabase (base de données, connexion, mode potes et pages publiques, Union européenne), Vercel (serveur de matchup-tennis.fr), Stripe (paiement), GitHub (pages du site). Les matchs et résultats des autres sports que le tennis viennent d'API-Sports, les cotes de The Odds API ; c'est le serveur qui les interroge : elles ne reçoivent aucune donnée te concernant.</li>
     <li><b>Durée</b> : tant que ton compte existe. Pour le supprimer avec tous tes paris, écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a> : ton abonnement est résilié en même temps.</li>
     <li><b>Tes droits</b> : accès, rectification, effacement, portabilité (l'export JSON te donne déjà tous tes paris), opposition. Écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>. Tu peux aussi saisir la CNIL (<a href="https://www.cnil.fr/" target="_blank" rel="noopener">cnil.fr ↗</a>).</li>
-    <li><b>Cookies</b> : aucun cookie publicitaire, aucune mesure d'audience. Ton navigateur garde seulement ce qui fait marcher le site : ta session de connexion, tes paris et, avec le mode potes, le dernier fil lu de ton groupe (effacé quand tu te déconnectes).</li>
+    <li><b>Cookies</b> : aucun cookie publicitaire, aucune mesure d'audience. Ton navigateur garde seulement ce qui fait marcher le site : ta session de connexion, tes paris et, si tu t'en sers, le dernier fil lu de ton groupe et l'état de ta page publique (effacés quand tu te déconnectes).</li>
   </ul>
 
-  <h2 id="potes">10. Mode potes&nbsp;: les règles</h2>
+  <h2 id="potes">10. Mode potes et page publique&nbsp;: les règles</h2>
   <p>Le mode potes sert à suivre ses paris entre amis, dans des groupes privés de 30 personnes au plus. On n'y entre qu'avec le lien envoyé par un membre&nbsp;: rien n'y est public. Lire, réagir et commenter est gratuit avec un compte. Tes propres paris n'arrivent dans le fil que s'ils sont enregistrés sur ton compte (abonnement ou MatchUp Premium).</p>
+  <p>Tu peux aussi rendre une bankroll <b>publique</b>. Elle est privée tant que tu n'y touches pas, et il faut qu'elle soit enregistrée sur ton compte. Publique, elle a une page que toute personne qui a son lien peut lire, sans compte. Le site ne la propose dans aucune liste et demande aux moteurs de recherche de l'ignorer, mais une personne qui a le lien peut l'envoyer à d'autres.</p>
   <ul>
     <li><b>18 ans ou plus</b>, pour tout le monde. N'envoie pas ton lien à un mineur.</li>
     <li><b>Ce que tes potes voient</b>&nbsp;: ton pseudo, ta couleur, tes paris en cours et ceux ajoutés ou réglés depuis ton arrivée (match, ce qui est joué, résultat, moment de l'ajout)&nbsp;; et, tant que tu le laisses ouvert, tes cotes, tes mises en unités, ton yield et ta réussite du mois. Tes bookmakers et tes montants en euros, seulement si tu les ouvres.</li>
-    <li><b>Ce qu'ils ne voient jamais</b>&nbsp;: ton adresse e-mail, tes notes, tes sources, ton indice de confiance, tes soldes, ni l'analyse MatchUp.</li>
-    <li><b>Tu gardes la main</b>&nbsp;: cacher un pari, couper ton partage avec un groupe, bloquer quelqu'un, quitter un groupe ou tout effacer se fait dans l'onglet Potes, à tout moment. Un pari caché n'est pas dans le fil, mais il compte dans ton yield&nbsp;: on ne trie pas ses résultats.</li>
+    <li><b>Ce que montre une page publique</b>&nbsp;: ton pseudo, ta couleur, le nom de la bankroll et depuis quand tu paries&nbsp;; tes résultats (gain et mises en unités, yield, réussite, cote moyenne, progression de la bankroll en pourcentage), mois par mois et sport par sport&nbsp;; tes paris terminés un par un (match, ce qui est joué, cote, mise en unités, résultat, moment de l'ajout). Tes paris en cours aussi, sauf si tu les coupes&nbsp;: la page dit alors seulement combien tu en as. Tes bookmakers et tes montants en euros, seulement si tu les ouvres.</li>
+    <li><b>Ce que personne ne voit jamais</b>&nbsp;: ton adresse e-mail, tes notes, tes sources, ton indice de confiance, tes soldes, ni l'analyse MatchUp.</li>
+    <li><b>Tu gardes la main</b>&nbsp;: cacher un pari, couper ton partage avec un groupe, bloquer quelqu'un, quitter un groupe ou tout effacer se fait dans l'onglet Potes, à tout moment. Pour la page publique, c'est le bouton «&nbsp;Privée&nbsp;/&nbsp;Publique&nbsp;» à côté de ta bankroll&nbsp;: repasser en privé éteint la page tout de suite, changer le lien coupe l'ancien. Un pari caché n'est montré nulle part, mais il compte dans tes résultats, et la page publique dit combien il y en a&nbsp;: on ne trie pas ses résultats.</li>
     <li><b>Du respect</b>&nbsp;: pas d'insulte, de menace, de harcèlement ni de propos haineux&nbsp;; rien d'illégal&nbsp;; rien sur la vie privée de quelqu'un.</li>
     <li><b>Pas de commerce</b>&nbsp;: pas de publicité, de lien, de code de parrainage, de pronostics vendus ni de groupe payant. Personne ne parie pour le compte d'un autre.</li>
-    <li><b>Aucun conseil</b>&nbsp;: le pari d'un pote est le sien, pas une recommandation du site. «&nbsp;Je l'ai aussi&nbsp;» le note dans ton suivi, sans placer aucun pari chez un bookmaker. Le classement compare des yields, jamais de l'argent gagné&nbsp;: ne mise pas plus pour y monter.</li>
-    <li><b>Signaler</b>&nbsp;: dans le menu «&nbsp;…&nbsp;» de chaque commentaire, et sur le profil de chaque personne («&nbsp;Bloquer ou signaler&nbsp;»). Un commentaire signalé disparaît tout de suite pour toi, et pour tout le groupe dès que deux personnes le signalent, ou celle qui a créé le groupe. On le relit ensuite, et on décide&nbsp;: le remettre, le supprimer, ou couper l'accès de son auteur au mode potes. Tu peux aussi signaler un contenu illégal à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>, avec ou sans compte.</li>
-    <li><b>Pas d'accord avec une décision</b>&nbsp;: écris à la même adresse. On te dit pourquoi elle a été prise et on la réexamine. Couper l'accès au mode potes ne touche ni à ton compte, ni à tes paris, ni à ton abonnement.</li>
-    <li><b>Données et durée</b>&nbsp;: pseudo, couleur, réglages de partage, groupes, commentaires, réactions et personnes bloquées sont gardés tant que tu utilises le mode potes. Quitter un groupe efface tout de suite ce que tu y as écrit&nbsp;; «&nbsp;Quitter le mode potes&nbsp;» efface tout le reste. Seuls les signalements sont gardés un an, avec le texte signalé, pour pouvoir les traiter.</li>
+    <li><b>Aucun conseil</b>&nbsp;: le pari d'un pote, ou celui d'une page publique, est le sien, pas une recommandation du site. «&nbsp;Je l'ai aussi&nbsp;» le note dans ton suivi, sans placer aucun pari chez un bookmaker. Le classement compare des yields, jamais de l'argent gagné&nbsp;: ne mise pas plus pour y monter.</li>
+    <li><b>Signaler</b>&nbsp;: dans le menu «&nbsp;…&nbsp;» de chaque commentaire, et sur le profil de chaque personne («&nbsp;Bloquer ou signaler&nbsp;»). Un commentaire signalé disparaît tout de suite pour toi, et pour tout le groupe dès que deux personnes le signalent, ou celle qui a créé le groupe. On le relit ensuite, et on décide&nbsp;: le remettre, le supprimer, ou couper l'accès de son auteur au mode potes. Une page publique se signale en bas de la page, même sans compte&nbsp;: on la relit, et on peut la laisser, la fermer, ou couper l'accès de son auteur au mode potes et aux pages publiques. Tu peux aussi signaler un contenu illégal à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>, avec ou sans compte.</li>
+    <li><b>Pas d'accord avec une décision</b>&nbsp;: écris à la même adresse. On te dit pourquoi elle a été prise et on la réexamine. Fermer une page ou couper l'accès au mode potes ne touche ni à ton compte, ni à tes paris, ni à ton abonnement.</li>
+    <li><b>Données et durée</b>&nbsp;: pseudo, couleur, réglages de partage, groupes, commentaires, réactions, personnes bloquées, lien et réglages de tes pages publiques sont gardés tant que tu t'en sers. Quitter un groupe efface tout de suite ce que tu y as écrit&nbsp;; «&nbsp;Effacer la page&nbsp;» supprime son lien et ses réglages (et ton pseudo, si tu n'es dans aucun groupe)&nbsp;; «&nbsp;Quitter le mode potes&nbsp;» efface tout le reste, pages publiques comprises. Seuls les signalements sont gardés un an, avec le texte signalé, pour pouvoir les traiter.</li>
   </ul>
 
   <h2 id="jeu">11. Jeu responsable</h2>

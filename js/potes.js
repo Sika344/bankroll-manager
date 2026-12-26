@@ -22,12 +22,13 @@
 (function (BK) {
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, ST = BK.Stats, M = BK.Markets, esc = U.esc, ico = UI.ico;
+  // La carte d'un pari, la pastille d'une personne : js/cartes.js, le même dessin que sur une page publique.
+  var C = BK.Cartes, COUL = C.COUL, av = C.av, un = C.un, ilya = C.ilya, semaine = C.semaine, nomMois = C.nomMois, moment = C.moment, corpsPari = C.corps, courbe = C.courbe;
   var NB = '\u00a0';
+  var ligneOp = UI.ligneOp, interrupteur = UI.interrupteur;
   var MIN = 10;                       // paris réglés dans le mois pour être classé
   var CLE = 'bk_potes_v1', CLE_INVIT = 'bk_invit_v1', CLE_ECARTS = 'bk_potes_ecarts_v1', CLE_ESSAI = 'bk_potes_essai_v1';
   var FRAIS = 60e3;                   // au-delà, ce qui est affiché est relu
-  // Une couleur par personne (rouge, vert, bleu), jamais le vert ni le rouge des gains et des pertes. Le numéro est gardé dans la base.
-  var COUL = [['124,176,255', 'Bleu'], ['240,166,251', 'Rose'], ['251,191,36', 'Jaune'], ['103,232,249', 'Turquoise'], ['196,181,253', 'Violet'], ['253,186,116', 'Orange'], ['226,207,174', 'Sable'], ['185,196,214', 'Gris']];
   var SIGNES = { feu: ['🔥', 'Chaud'], bravo: ['👏', 'Bravo'], rire: ['😂', 'Drôle'], dur: ['😭', 'Dur'], oeil: ['👀', 'Je regarde'] };
   var DIT = {
     reseau: 'Pas de connexion\u00a0: réessaie quand le réseau revient.',
@@ -106,19 +107,25 @@
   }
   /** Les gestes qui lisent ; tous les autres changent quelque chose : une lecture partie avant date d'avant eux. */
   var LIT = /^(ouvert|invitation|etat|fil|classement|membre|commentaires)$/;
-  async function appeler(geste, p) {
+  /** L'appel nu : la réponse, ou une erreur dont « code » dit pourquoi, celui de la base ou reseau, connexion, bientot, panne.
+      La page publique s'en sert aussi (js/partage.js). */
+  async function porte(geste, p) {
     var sb = BK.Auth && BK.Auth.client, r;
-    if (!sb) throw erreur('panne', 'client absent');
-    if (!LIT.test(geste)) P.tour++;
-    try { r = await sb.rpc('potes', { geste: geste, p: p || {} }); } catch (e) { throw erreur('reseau', e); }
-    if (!LIT.test(geste)) P.tour++;
+    var non = function (code, e) { var x = new Error(code); x.code = code; x.cause = e; return x; };
+    if (!sb) throw non('panne', 'client absent');
+    try { r = await sb.rpc('potes', { geste: geste, p: p || {} }); } catch (e) { throw non('reseau', e); }
     var e = r.error;
     if (!e) return r.data;
     // Fonction absente (404 PGRST202) : sql/potes.sql pas encore lancé.
-    if (e.code === 'PGRST202') { PORTE = { bientot: true, at: Date.now() }; throw erreur('bientot'); }
-    if (e.code === 'P0001') throw erreur(String(e.message), e);
-    if (r.status === 401 || /^PGRST30/.test(String(e.code))) throw erreur('connexion', e);
-    throw erreur(!r.status ? 'reseau' : 'panne', e);
+    if (e.code === 'PGRST202') { PORTE = { bientot: true, at: Date.now() }; throw non('bientot'); }
+    if (e.code === 'P0001') throw non(String(e.message), e);
+    if (r.status === 401 || /^PGRST30/.test(String(e.code))) throw non('connexion', e);
+    throw non(!r.status ? 'reseau' : 'panne', e);
+  }
+  async function appeler(geste, p) {
+    var la = P, ecrit = !LIT.test(geste);
+    if (ecrit) la.tour++;
+    try { return await porte(geste, p); } catch (e) { throw erreur(e.code, e.cause); } finally { if (ecrit) la.tour++; }
   }
   /** La base est-elle prête ? Un visiteur le demande en ouvrant l'onglet : pas de compte à créer pour rien.
       Tant que c'est « bientôt », on redemande en revenant : ça s'ouvre sans recharger la page. */
@@ -221,40 +228,9 @@
     var x = ((fiche() || {}).membres || []).find(function (m) { return m.u === u; });
     return x || { u: u, pseudo: 'Ancien membre', couleur: 7 };
   }
-  function av(x, taille) {
-    var c = COUL[x.couleur] || COUL[7];
-    return '<span class="av' + (taille ? ' ' + taille : '') + '" style="--c:' + c[0] + '" aria-hidden="true">' + esc((Array.from(x.ini || x.pseudo || '?')[0] || '?').toUpperCase()) + '</span>';
-  }
   function liste(noms) { return noms.length < 2 ? noms.join('') : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1]; }
   function pl(n, un, des) { return n + NB + (n > 1 ? des || un + 's' : un); }
-  /** 1,5 → « 1,5 u » ; signe : « +0,85 u ». Deux décimales seulement s'il le faut. */
-  function un(v, signe) {
-    var r = Math.round((+v || 0) * 100) / 100, a = Math.abs(r);
-    var t = a.toFixed(a % 1 === 0 ? 0 : Math.round(a * 100) % 10 ? 2 : 1).replace('.', ',') + NB + 'u';
-    return (signe ? (r > 0 ? '+' : r < 0 ? '−' : '') : '') + t;
-  }
-  var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-  var MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-  function nomMois(ym) { return MOIS[+String(ym || '').slice(5, 7) - 1] || ''; }
   function moisAvant(ym) { return +ym.slice(5) === 1 ? (+ym.slice(0, 4) - 1) + '-12' : ym.slice(0, 5) + String(+ym.slice(5) - 1).padStart(2, '0'); }
-  function semaine(jour) { return JOURS[new Date(jour + 'T12:00:00Z').getUTCDay()]; }
-  function ilya(iso) {
-    var t = Date.parse(iso || ''), s = (Date.now() - t) / 1000;
-    if (!isFinite(t)) return '';
-    if (s < 60) return 'à l\'instant';
-    if (s < 3600) return 'il y a ' + Math.floor(s / 60) + NB + 'min';
-    var j = U.dayDiff(U.today(t), U.today());
-    if (j < 1 || s < 6 * 3600) return 'il y a ' + Math.floor(s / 3600) + NB + 'h';
-    return j === 1 ? 'hier' : j < 7 ? semaine(U.today(t)) : U.fdate(U.today(t));
-  }
-  /** Quand se joue ce pari : « demain 21:00 », « samedi », « 12 déc. ». */
-  function coup(c) {
-    var d = c.sel.map(function (s) { return s.debut; }).filter(function (x) { return x > 0; }), jour = c.jour, h = '';
-    if (d.length) { var q = BK.Prog.paris(Math.min.apply(null, d)); jour = q.jour; h = ' ' + q.heure; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(jour || ''))) return '';
-    var n = U.dayDiff(U.today(), jour);
-    return (n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : n === -1 ? 'hier' : n > 1 && n < 7 ? semaine(jour) : U.fdate(jour)) + h;
-  }
   function cleDe(c) { return c.u + '/' + c.id; }
   function bouton(act, txt, cls, plus) { return '<button type="button" class="' + (cls || 'btn btn-ghost') + '" data-act="' + act + '"' + (plus || '') + '>' + txt + '</button>'; }
 
@@ -347,41 +323,6 @@
   }
 
   /* ── Une carte du fil ─────────────────────────────────────────────────── */
-  function moment(c) {
-    if (c.live) return '<span class="avant ap" title="Pari pris pendant le match">En direct</span>';
-    if (c.quand === 'avant') return '<span class="avant" title="Enregistré avant le début, et pas modifié depuis">' + ico('check') + 'Avant match</span>';
-    if (c.quand === 'relie') return '<span class="avant ap" title="Enregistré avant le début, écrit à la main ; son match a été ajouté au pari ensuite">Match ajouté après le début</span>';
-    if (c.quand === 'modifie') return '<span class="avant ap" title="Le pari a changé après le début du match">Modifié après le début</span>';
-    if (c.quand === 'apres') return '<span class="avant ap" title="Enregistré une fois le match commencé">Noté après le début</span>';
-    return '';
-  }
-  function cote(v) { return v > 1 ? '@' + U.odds(v) : ''; }
-  function euros(v, c, signe) { return signe ? U.signMoney(v, c.eur.cur) : U.money(v, c.eur.cur, v % 1 ? 2 : 0); }
-  /** À droite du pari : cote et mise en attente ; ensuite, ce qu'il a rapporté. */
-  function droite(c) {
-    var e = c.eur || {};
-    if (c.st === 'pending') {
-      return (c.cote > 1 ? '<span>' + cote(c.cote) + '</span>' : '') + (c.mise > 0 ? '<small>' + un(c.mise) + (c.fb ? ' offerte' : '') + '</small>' : '') + (e.mise > 0 ? '<small>' + euros(e.mise, c) + '</small>' : '');
-    }
-    return (c.gain != null ? '<span class="' + U.cls(c.gain) + '">' + un(c.gain, true) + '</span>' : '') +
-      (e.gain != null ? (c.gain != null ? '<small>' + euros(e.gain, c, true) + '</small>' : '<span class="' + U.cls(e.gain) + '">' + euros(e.gain, c, true) + '</span>') : '') + UI.badge(c.st);
-  }
-  function lignes(c) {
-    if (c.sel.length < 2) return '';
-    var n = c.sel.length > 5 ? 4 : c.sel.length;
-    return '<ul class="pt-l">' + c.sel.slice(0, n).map(function (s) {
-      var r = { won: ['✓', 'pos', 'gagné'], lost: ['✗', 'neg', 'perdu'], void: ['↩', 'flat', 'remboursé'] }[s.result];
-      return '<li><span aria-hidden="true">' + BK.Sports.icon(BK.Sports.canon(s.sport) || 'Autre') + '</span><span><b>' + esc(s.pick || s.event || 'Pari') + '</b>' + (s.event && s.event !== s.pick ? ' <small>' + esc(s.event) + '</small>' : '') + '</span>' +
-        (r ? '<i class="' + r[1] + '" role="img" aria-label="' + r[2] + '">' + r[0] + '</i>' : s.odds > 1 ? '<em>' + U.odds(s.odds) + '</em>' : '') + '</li>';
-    }).join('') + (n < c.sel.length ? '<li class="dim">et ' + (c.sel.length - n) + ' autres lignes</li>' : '') + '</ul>';
-  }
-  function titreDe(c) { return UI.title({ selections: c.sel }); }
-  function corpsPari(c) {
-    var combi = c.sel.length > 1, regle = c.st !== 'pending';
-    var bas = [combi ? c.comp : UI.sub({ selections: c.sel, competition: c.comp }), coup(c), regle ? [cote(c.cote), c.mise > 0 ? un(c.mise) : ''].filter(Boolean).join(', ') : '', c.book || ''].filter(Boolean);
-    return '<div class="pt-b"><span class="flag" aria-hidden="true">' + (combi && c.sport === BK.Sports.MULTI ? '🧩' : BK.Sports.icon(BK.Sports.canon(c.sport) || 'Autre')) + '</span>' +
-      '<div><b>' + esc(titreDe(c)) + '</b><small>' + esc(bas.join(' · ')) + '</small></div><div class="pt-r">' + droite(c) + '</div>' + lignes(c) + '</div>';
-  }
   /** « Inès l'a aussi », « Inès et toi l'avez aussi ». */
   function avecQui(c, mien) {
     var l = (c.avec || []).filter(function (u) { return u !== moi(); }).map(function (u) { return pote(u).pseudo; });
@@ -496,16 +437,6 @@
   }
 
   /* ── Le profil d'une personne ─────────────────────────────────────────── */
-  function courbe(pts) {
-    pts = [0].concat(pts);
-    var W = 320, H = 120, g = 4, d = 58, h = 10, b = 12, mn = Math.min.apply(null, pts), mx = Math.max.apply(null, pts);
-    var X = function (i) { return g + i / (pts.length - 1) * (W - g - d); }, Y = function (v) { return h + (mx - v) / (mx - mn || 1) * (H - h - b); };
-    var l = pts.map(function (v, i) { return X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join(' L'), f = pts[pts.length - 1], c = f < 0 ? '#f87171' : '#4ade80', y0 = Y(0).toFixed(1), xf = X(pts.length - 1);
-    return '<svg class="courbe" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gains du mois en unités, pari après pari\u00a0: ' + un(f, true) + '"><defs><linearGradient id="ptc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".26"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient></defs>' +
-      '<path d="M' + X(0) + ' ' + y0 + 'H' + (W - d) + '" stroke="rgba(255,255,255,.16)" stroke-width="1"/><path d="M' + l + ' L' + xf.toFixed(1) + ' ' + y0 + ' L' + X(0) + ' ' + y0 + 'Z" fill="url(#ptc)"/>' +
-      '<path d="M' + l + '" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="' + xf.toFixed(1) + '" cy="' + Y(f).toFixed(1) + '" r="4.5" fill="' + c + '" stroke="#121217" stroke-width="2"/>' +
-      '<text x="' + (W - d + 9) + '" y="' + (Y(f) + 4).toFixed(1) + '" fill="#f2f2f4" font-size="12.5" font-weight="800">' + un(f, true) + '</text></svg>';
-  }
   function depuis(m) {
     if (m.chef) return m.moi ? 'tu as créé le groupe' : 'a créé le groupe';
     var d = U.today(Date.parse(m.depuis)), j = U.dayDiff(d, U.today());
@@ -523,7 +454,7 @@
       if (r.stats) {
         h += moisHTML() + '<div class="kpis"><div class="kpi"><div class="kpi-l">Yield</div><div class="kpi-v ' + (peu ? 'flat' : U.pcls(r.y)) + '">' + (peu ? '—' : U.pct(r.y)) + '</div><div class="kpi-s">' + (peu ? 'à partir de ' + MIN + ' paris réglés' : pl(r.n, 'pari réglé', 'paris réglés')) + '</div></div>' +
           '<div class="kpi"><div class="kpi-l">Réussite</div><div class="kpi-v">' + (!r.d ? '—' : peu ? r.g + '/' + r.d : U.fr(r.g / r.d * 100, 0) + NB + '%') + '</div><div class="kpi-s">' + reussite(r) + '</div></div></div>';
-        if (r.courbe && r.courbe.length > 1) h += '<section class="card"><div class="card-h"><h3>' + ico('trend') + nomMois(r.mois) + ' en unités</h3></div>' + courbe(r.courbe) + '</section>';
+        if (r.courbe && r.courbe.length > 1) h += '<section class="card"><div class="card-h"><h3>' + ico('trend') + nomMois(r.mois) + ' en unités</h3></div>' + courbe(r.courbe, 'Gains du mois en unités, pari après pari') + '</section>';
         if (r.sports && r.sports.length) {
           h += '<section class="card"><div class="card-h"><h3>' + ico('target') + (self ? 'Tes' : 'Ses') + ' sports</h3></div><div class="tiers sp">' + r.sports.slice(0, 3).map(function (s) {
             return '<div><span>' + BK.Sports.icon(BK.Sports.canon(s.s) || 'Autre') + ' ' + esc(s.s) + '</span><b>' + s.n + '<small> ' + (s.n > 1 ? 'paris' : 'pari') + '</small></b></div>';
@@ -580,7 +511,7 @@
         return '<label style="--c:' + c[0] + '"><input type="radio" name="couleur" value="' + i + '"' + (i === p.couleur ? ' checked' : '') + ' aria-label="' + c[1] + '"><i></i></label>';
       }).join('') + '</fieldset>' +
       (neufProfil ? '<label class="cgv"><input type="checkbox" name="majeur"> <span>J\'ai 18 ans ou plus.</span></label>' +
-        '<label class="cgv"><input type="checkbox" name="regles"> <span>J\'accepte les <a href="cgv.html#potes" target="_blank" rel="noopener">règles du mode potes</a>\u00a0: du respect, pas de pub, pas de pronos vendus.</span></label>' : '') +
+        '<label class="cgv"><input type="checkbox" name="regles"> <span>J\'accepte les <a href="cgv.html#potes" target="_blank" rel="noopener">règles</a>\u00a0: du respect, pas de pub, pas de pronos vendus.</span></label>' : '') +
       '<div data-z="msg" class="loginmsg" role="alert"></div>';
   }
   function sansProfilHTML() {
@@ -866,13 +797,7 @@
   function copier() {
     var f = fiche(), t = f && f.code && lienDe(f.code);
     if (!t) return;
-    var ok = function () { UI.toast('Lien copié ✓ Colle-le dans votre conversation.', 'ok'); };
-    var main = function () {
-      var z = document.querySelector('#bk-modal .lienbox span'), s = window.getSelection(), r = document.createRange();
-      try { r.selectNodeContents(z); s.removeAllRanges(); s.addRange(r); if (document.execCommand('copy')) { ok(); return; } } catch (_) { /* rien */ }
-      UI.toast('Copie impossible ici\u00a0: garde le doigt sur le lien pour le copier.', 'info');
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, main); else main();
+    UI.copier(t, document.querySelector('#bk-modal .lienbox span'), 'Lien copié ✓ Colle-le dans votre conversation.');
   }
   function partager() {
     var f = fiche();
@@ -892,10 +817,6 @@
           (m.bloque ? bouton('pt-bloquer', 'Débloquer', 'lnk', ' data-u="' + esc(m.u) + '" data-on="0"') : '') + (chef ? bouton('pt-retirer', 'Retirer', 'lnk muted', ' data-u="' + esc(m.u) + '"') : '') + '</div>';
       }).join('') + '</div>' : '') +
       '<div class="row-btns">' + bouton('pt-quitter', 'Quitter le groupe', 'btn btn-danger btn-sm') + (chef && gens.length ? bouton('pt-dissoudre', 'Supprimer le groupe', 'btn btn-danger btn-sm') : '') + '</div>');
-  }
-  function ligneOp(act, t, s) { return '<button type="button" class="op" data-act="' + act + '"><span>' + t + '<small>' + s + '</small></span>' + ico('arrow') + '</button>'; }
-  function interrupteur(act, v, on, t, s) {
-    return '<button type="button" class="op" role="switch" aria-checked="' + !!on + '" data-act="' + act + '" data-v="' + v + '" data-on="' + (on ? 0 : 1) + '"><span>' + t + (s ? '<small>' + s + '</small>' : '') + '</span><i></i></button>';
   }
   /** Un geste qui rend l'état ; apres : ce qu'on montre ensuite. */
   function changer(nom, p, apres) {
@@ -920,7 +841,7 @@
     }).join('') + interrupteur('pt-montre', 'unites', m.unites, 'Mes cotes et mes mises en unités', u ? '1' + NB + 'u = ' + esc(U.money(u, S.state.settings.currency, u % 1 ? 2 : 0)) + ', ' + (S.state.settings.unitValue > 0 ? 'ta valeur d\'une unité (Réglages)' : 'ta mise habituelle') + '. Ce montant, toi seul le vois.' : '1' + NB + 'u = ta mise habituelle.') +
       interrupteur('pt-montre', 'stats', m.stats, 'Mon yield et ma réussite', 'Si tu coupes\u00a0: tu sors du classement.') + interrupteur('pt-montre', 'book', m.book, 'Mes bookmakers', '') +
       interrupteur('pt-montre', 'euros', m.euros, 'Mes montants en euros', 'Caché par défaut\u00a0: on compare des paris, pas des portefeuilles.') + '</div>' +
-      '<p class="hint">Un seul pari à garder pour toi\u00a0? «\u00a0Cacher\u00a0» sous le pari dans le fil, ou la case «\u00a0Caché à mes potes\u00a0» quand tu l\'enregistres. Il compte quand même dans ton yield. Tes notes, tes sources et tes soldes ne sont jamais montrés.</p>' +
+      '<p class="hint">Un seul pari à garder pour toi\u00a0? «\u00a0Cacher\u00a0» sous le pari dans le fil, ou la case «\u00a0Caché aux autres\u00a0» quand tu l\'enregistres. Il compte quand même dans ton yield. Tes notes, tes sources et tes soldes ne sont jamais montrés.</p>' +
       (P.etat.bloques.length ? '<h4 class="st">Bloqués</h4><div class="mbr">' + P.etat.bloques.map(function (b) { return '<div>' + av(b, 'p') + '<span>' + esc(b.pseudo) + '</span>' + bouton('pt-bloquer', 'Débloquer', 'lnk', ' data-u="' + esc(b.u) + '" data-on="0"') + '</div>'; }).join('') + '</div>' : '') +
       '<div class="row-btns">' + bouton('pt-profil', 'Modifier mon profil', 'btn btn-ghost btn-sm') + '</div>');
   }
@@ -930,7 +851,7 @@
     if (!pr) return;
     UI.modal('Mon profil', '<form class="bk-form" data-form="pt-profil" novalidate autocomplete="off">' + champsProfil(pr, false) +
       '<div class="form-end"><button type="submit" class="btn btn-primary">Enregistrer</button></div></form>' +
-      '<div class="ops">' + ligneOp('pt-suppr', 'Quitter le mode potes', 'Ton profil, tes commentaires et tes réactions sont effacés. Tes paris ne bougent pas.') + '</div>');
+      '<div class="ops">' + ligneOp('pt-suppr', 'Quitter le mode potes', 'Ton profil, tes commentaires, tes réactions et ta page publique sont effacés. Tes paris ne bougent pas.') + '</div>');
   }
   function nouveau() { UI.modal('Un autre groupe', formsGroupe().replace(/class="card bk-form"/g, 'class="bk-form bloc"')); }
 
@@ -957,8 +878,8 @@
       if (!r.signalements.length) { if (p) UI.toast('Tout est traité ✓', 'ok'); UI.closeModal(); return; }
       UI.modal('Signalements', r.signalements.map(function (s) {
         var d = function (v, t, c) { return bouton('pt-dec', t, 'btn btn-sm ' + c, ' data-c="' + s.id + '" data-v="' + v + '"'); };
-        return '<div class="sig"><p><b>' + esc(s.pseudo || 'Compte supprimé') + '</b> dans «\u00a0' + esc(s.groupe || 'groupe supprimé') + '\u00a0» · ' + ilya(s.le) + ' · ' + esc(s.motif) + '</p>' + (s.t ? '<blockquote>' + esc(s.t) + '</blockquote>' : '') +
-          '<div class="row-btns">' + d('laisser', s.type === 'commentaire' ? 'Laisser' : 'Classer', 'btn-ghost') + (s.type === 'commentaire' && s.encore ? d('supprimer', 'Supprimer', 'btn-ghost') : '') + d('exclure', 'Couper l\'accès', 'btn-danger') + '</div></div>';
+        return '<div class="sig"><p><b>' + esc(s.pseudo || 'Compte supprimé') + '</b> ' + (s.type === 'page' ? '· ' + (s.code ? '<a href="publique.html#' + esc(s.code) + '" target="_blank" rel="noopener">sa page publique</a>' : 'sa page publique, fermée depuis') : 'dans «\u00a0' + esc(s.groupe || 'groupe supprimé') + '\u00a0»') + ' · ' + ilya(s.le) + ' · ' + esc(s.motif) + '</p>' + (s.t ? '<blockquote>' + esc(s.t) + '</blockquote>' : '') +
+          '<div class="row-btns">' + d('laisser', s.type === 'commentaire' ? 'Laisser' : 'Classer', 'btn-ghost') + (s.type === 'commentaire' && s.encore ? d('supprimer', 'Supprimer', 'btn-ghost') : '') + (s.type === 'page' && s.code ? d('fermer', 'Fermer la page', 'btn-ghost') : '') + d('exclure', 'Couper l\'accès', 'btn-danger') + '</div></div>';
       }).join(''));
     }).catch(dire);
   }
@@ -1066,7 +987,7 @@
         if (confirm('Supprimer «\u00a0' + (groupe(P.g) || {}).nom + '\u00a0» pour tout le monde\u00a0? Le fil et les commentaires disparaissent. Les paris de chacun ne bougent pas.')) changer('groupe', { op: 'supprimer' }, function () { UI.closeModal(); UI.toast('Groupe supprimé.', 'info'); });
         break;
       case 'suppr':
-        if (confirm('Quitter le mode potes\u00a0? Ton profil, tes commentaires et tes réactions sont effacés pour de bon.')) changer('supprimer', {}, function () { P.fils = {}; ecrireLS(CLE, null); UI.closeModal(); UI.toast('C\'est effacé.', 'info'); });
+        if (confirm('Quitter le mode potes\u00a0? Ton profil, tes commentaires, tes réactions et ta page publique sont effacés pour de bon.')) changer('supprimer', {}, function () { P.fils = {}; ecrireLS(CLE, null); BK.Partage.relire(); UI.closeModal(); UI.toast('C\'est effacé.', 'info'); });
         break;
       case 'avec': changer('partage', { groupe: d.v, on: d.on === '1' }, function () { P.at = {}; partage(); completer(); }); break;
       case 'montre': { var m = {}; m[d.v] = d.on === '1'; changer('profil', { montre: m }, function () { P.at = {}; P.gens = {}; partage(); completer(); }); break; }
@@ -1176,7 +1097,9 @@
     if (affiche()) { sousLesYeux(); completer(); if (fenOuverte()) lireCom(); }
     if (P.etat.groupes.length && Date.now() - (P.at.etat || 0) > 3 * FRAIS) lireEtat();
   }
-  /** Je partage mes paris avec au moins un groupe (case « Caché à mes potes » du formulaire). */
+  /** Mon profil a pu changer ailleurs (js/partage.js) : relu à la prochaine ouverture. */
+  function perime() { P.at.etat = 0; }
+  /** Je partage mes paris avec au moins un groupe (case « Caché aux autres » du formulaire). */
   function partageOuvert() { return !P.ex && S.mode === 'cloud' && ((P.etat || {}).groupes || []).some(function (g) { return g.partage; }); }
   /** Carte de Réglages, pour qui a un profil. */
   function carteReglages() {
@@ -1197,5 +1120,6 @@
   });
 
   BK.Potes = { render: render, ouvrir: ouvrir, onClick: onClick, onSubmit: onSubmit, auth: auth, paris: paris, invitation: invitation, partageOuvert: partageOuvert, carteReglages: carteReglages,
+    porte: porte, champsProfil: champsProfil, perime: perime,
     SIGNES: SIGNES, MIN: MIN, _memePari: memePari, _un: un, _ilya: ilya, _etat: function () { return P; }, _porte: function () { return PORTE; } };
 })(window.BK = window.BK || {});

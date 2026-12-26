@@ -14,8 +14,8 @@
   function writable() { return BK.Store.canWrite(); }
 
   /* ── Petits éléments ──────────────────────────────────────────────────── */
-  /** Icône décorative du jeu de symboles d'index.html (#i-…). */
-  function ico(n) { return '<svg class="i" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
+  // Icône, pastille de résultat, titre et sous-titre d'un pari : les mêmes que chez les potes et sur une page publique.
+  var ico = BK.Cartes.ico, badge = BK.Cartes.badge, title = BK.Cartes.title, sub = BK.Cartes.sub;
 
   function toast(msg, type) {
     var z = $('bk-toasts'); if (!z) return;
@@ -27,36 +27,10 @@
     setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 300); }, 3600);
   }
 
-  function badge(status) {
-    var s = U.STATUS[status] || [status, 'b-gray', ''];
-    return '<span class="badge ' + s[1] + '">' + s[2] + ' ' + esc(s[0]) + '</span>';
-  }
-
   function flagOf(b) {
     var mu = (b.selections || [])[0] && b.selections[0].mu;
     if (mu && window.tFlag && b.sport === 'Tennis') return window.tFlag(mu.tournament, mu.country);
     return BK.Sports.icon(BK.Sports.canon(b.sport) || 'Autre');
-  }
-
-  function title(b) {
-    var sels = b.selections || [];
-    if (sels.length > 1) return 'Combiné · ' + sels.length + ' lignes';
-    var s = sels[0] || {};
-    if (s.mu && s.mk && s.mk.type === 'winner') return s.pick || s.event || 'Pari';
-    return s.pick || s.event || 'Pari';
-  }
-  function sub(b) {
-    var sels = b.selections || [], parts = [];
-    if (sels.length > 1) parts.push(sels.map(function (s) { return s.pick || s.event; }).filter(Boolean).join(' + '));
-    else {
-      var s = sels[0] || {};
-      if (s.mu) parts.push(s.mu.pa + ' – ' + s.mu.pb);
-      else if (s.event && s.event !== s.pick) parts.push(s.event);
-      // « Dembélé buteur », « Sinner » : le pari dit déjà son marché.
-      if (s.market && !(s.mk && (s.mk.type === 'winner' || BK.Markets.surJoueur(s.mk)))) parts.push(s.market);
-    }
-    if (b.competition) parts.push(b.competition);
-    return parts.join(' · ');
   }
 
   function chart(id, cfg) {
@@ -420,7 +394,7 @@
       '<div class="brow-main"><div class="brow-t"><button type="button" class="brow-o" data-act="fiche" data-id="' + esc(b.id) + '" aria-haspopup="dialog">' + esc(title(b)) + '</button>' + bkTag(b) +
       (b.tags || []).slice(0, 2).map(function (t) { return ' <span class="tagc">' + esc(t) + '</span>'; }).join('') +
       (b.autoSettled ? ' <span class="badge b-auto" title="Réglé automatiquement à partir du score final">Auto</span>' : '') +
-      (b.prive ? ' <span class="cache" role="img" aria-label="Caché à tes potes" title="Caché à tes potes">' + ico('lock') + '</span>' : '') +
+      (b.prive ? ' <span class="cache" role="img" aria-label="Caché aux autres" title="Caché aux autres">' + ico('lock') + '</span>' : '') +
       '</div><div class="brow-s">' + esc((opts && opts.date ? U.fdate(ST.jourDe(b)) + ' · ' : '') + sub(b)) + '</div>' + (!settled ? pendingLine(b) : '') + '</div>' +
       '<div class="brow-n"><span class="mono">@' + U.odds(ST.oddsOf(b)) + '</span><span class="mono dim">' + money(U.num(b.stake), 2) + (b.isFreebet ? ' FB' : '') + '</span></div>' +
       '<div class="brow-r">' + (settled ? '<span class="mono ' + U.cls(p) + '">' + smoney(p) + '</span>' + badge(b.status) : (q ? quick(b, opts.noEdit) : badge('pending'))) + '</div>' +
@@ -510,7 +484,7 @@
     z.innerHTML = alerts(gTous) + (BK.PWA && writable() ? BK.PWA.rappel(St.state.bets.length) : '') + (BK.Rapport ? BK.Rapport.rappel(S) : '') +
       // Ordre du texte : nom, montant, « Départ … » (lu tel quel par les lecteurs d'écran) ; le bouton Partager, placé en haut à droite, vient en dernier.
       '<section class="hero' + (partage ? ' sh' : '') + '" aria-label="Ta bankroll">' +
-      '<div class="hero-main"><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div>' +
+      '<div class="hero-main"><div class="hero-t"><div class="hero-l">' + (!multi ? 'Bankroll actuelle' : sc === '*' ? 'Toutes tes bankrolls' : 'Bankroll · ' + esc(nomBk(sc))) + '</div>' + (BK.Partage ? BK.Partage.etiquette(sc) : '') + '</div>' +
       '<div class="hero-v ' + bkCls + '">' + money(g.bankroll) + '</div>' +
       '<div class="hero-s"><span>' + (sansDepart() && plusTard() && writable() ? '<button type="button" class="lnk" data-act="go" data-view="set">Indique ta bankroll de départ</button>' : 'Départ ' + money(g.initial, 0)) + (Math.abs(g.flux) >= 0.005 ? ' · ' + (g.flux > 0 ? 'apports' : 'retraits') + ' ' + smoney(g.flux, 0) : '') + '</span>' +
       '<span class="hero-d ' + U.cls(g.profit) + '">' + ico(g.profit < -0.004 ? 'trend-down' : 'trend') + smoney(g.profit) + (g.growth != null ? ' · ' + U.pct(g.growth) : '') + '</span></div></div>' +
@@ -1576,7 +1550,7 @@
     var S = BK.Store, s = S.state.settings, w = writable(), dis = w ? '' : ' disabled';
     var v = function (x) { return x == null || x === 0 && !s.initialized ? '' : esc(String(x).replace('.', ',')); };
     var donnees = S.mode === 'cloud'
-      ? 'Tes paris sont enregistrés sur ton compte : tu les retrouves sur tous tes appareils. Toi seul les vois, sauf ce que tu choisis de montrer dans le mode potes.'
+      ? 'Tes paris sont enregistrés sur ton compte : tu les retrouves sur tous tes appareils. Toi seul les vois, sauf ce que tu choisis de montrer.'
       : S.mode === 'demo' ? 'Exemple : rien n\'est enregistré.'
         : 'Tes paris sont enregistrés dans ce navigateur, sur cet appareil. Exporte-les de temps en temps : vider les données du navigateur les efface.';
     z.innerHTML =
@@ -1591,6 +1565,7 @@
       '<label class="f wide2"><span>Tes bookmakers en plus (séparés par des virgules)</span><input name="customBooks" value="' + esc((s.customBooks || []).join(', ')) + '" placeholder="Ex. : Bet777, Feelingbet"' + dis + '></label>' +
       '</div>' + (BK.Soldes && (w || S.vraisMvts(S.state.mvts).length) ? '<p class="hint">' + ico('bank') + ' Ton argent site par site (soldes, dépôts, retraits) et tes freebets\u00a0: <button type="button" class="lnk" data-act="soldes">Mes bookmakers →</button></p>' : '') + (w ? '<div class="form-end"><button class="btn btn-primary btn-sm" type="submit">Enregistrer</button></div>' : '') + '</form>' +
       bankrollsCard(w) +
+      (BK.Partage ? BK.Partage.carteReglages() : '') +
       '<form class="card" data-form="guard"><div class="card-h"><h3>' + ico('shield') + 'Garde-fous</h3><span class="hint">des alertes ; une pause si tu la choisis</span></div><div class="grid3">' +
       '<label class="f"><span>Mise max par pari (% de la bankroll)</span><input name="maxStakePct" inputmode="decimal" value="' + v(s.maxStakePct) + '"' + dis + '></label>' +
       '<label class="f"><span>Limite de perte par mois</span><input name="monthlyLossLimit" inputmode="decimal" value="' + v(s.monthlyLossLimit) + '" placeholder="aucune"' + dis + '></label>' +
@@ -1668,6 +1643,21 @@
     retourF = null;
     return true;
   }
+  /** Une ligne qui ouvre autre chose, un interrupteur (classe .op) : fenêtres du mode potes et de la page publique. */
+  function ligneOp(act, t, s, plus) { return '<button type="button" class="op" data-act="' + act + '"' + (plus || '') + '><span>' + t + '<small>' + s + '</small></span>' + ico('arrow') + '</button>'; }
+  function interrupteur(act, v, on, t, s) {
+    return '<button type="button" class="op" role="switch" aria-checked="' + !!on + '" data-act="' + act + '" data-v="' + v + '" data-on="' + (on ? 0 : 1) + '"><span>' + t + (s ? '<small>' + s + '</small>' : '') + '</span><i></i></button>';
+  }
+  /** Copie un lien. zone : là où il est écrit, pour les vieux navigateurs et pour le doigt. */
+  function copier(t, zone, dit) {
+    var ok = function () { toast(dit, 'ok'); };
+    var main = function () {
+      var s = window.getSelection(), r = document.createRange();
+      try { r.selectNodeContents(zone); s.removeAllRanges(); s.addRange(r); if (document.execCommand('copy')) { ok(); return; } } catch (_) { /* rien */ }
+      toast('Copie impossible ici\u00a0: garde le doigt sur le lien pour le copier.', 'info');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, main); else main();
+  }
   /** Un tableau de découpage complet, titres compris. */
   function splitTable(rows) { return SPLIT_HEAD + splitRows(rows); }
   /** Courbe du gain cumulé, pari après pari. */
@@ -1682,7 +1672,7 @@
   }
 
   BK.UI = {
-    feuille: feuille, fermerFeuille: fermerFeuille, splitTable: splitTable, courbeGain: courbeGain, kpi: kpi, discCard: discCard, setCourbe: setCourbe,
+    feuille: feuille, fermerFeuille: fermerFeuille, ligneOp: ligneOp, interrupteur: interrupteur, copier: copier, splitTable: splitTable, courbeGain: courbeGain, kpi: kpi, discCard: discCard, setCourbe: setCourbe,
     choixAna: choixAna, setAnaFiltre: setAnaFiltre, anaReset: anaReset, vueAna: vueAna, histTag: histTag, listeFiltree: function () { return dernier; }, histExport: histExport,
     uniteMaj: uniteMaj, departMaj: departMaj, toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow, pendingLine: pendingLine,
     syncBar: syncBar, attendCompte: attendCompte, gate: gate, departPlusTard: departPlusTard, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,

@@ -62,21 +62,7 @@
   function deResultats(id) { return /^as:/.test(String(id || '')); }
 
   /* ── Heure de Paris (celle du programme tennis aussi) ─────────────────── */
-  var FMT = null;
-  try {
-    FMT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  } catch (_) { FMT = null; }
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function paris(t) {
-    if (FMT && FMT.formatToParts) {
-      var p = {};
-      FMT.formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
-      if (p.year && p.month && p.day && p.hour && p.minute) return { jour: p.year + '-' + p.month + '-' + p.day, heure: (p.hour === '24' ? '00' : p.hour) + ':' + p.minute };
-    }
-    var d = new Date(t);
-    return { jour: U.isoLocal(d), heure: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
-  }
+  var paris = U.paris;
 
   /* ── Lecture de la réponse du serveur ─────────────────────────────────── */
   function cote(x) { return typeof x === 'number' && isFinite(x) && x > 1 && x < 1000 ? x : null; }

@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'liens', 'store', 'styles', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'store', 'styles', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -3853,10 +3853,10 @@ essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
 });
 
 essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne manque et rien ne vient d\'ailleurs', () => {
-  const app = page('js/app.js'), portes = /var PORTES = \{([\s\S]*?)\n {2}\};/.exec(app)[1].match(/^ {4}(\w+):/gm).map(x => x.trim().slice(0, -1));
+  const C = site().BK.CONF, app = page('js/app.js'), portes = /var PORTES = \{([\s\S]*?)\n {2}\};/.exec(app)[1].match(/^ {4}(\w+):/gm).map(x => x.trim().slice(0, -1));
   const vues = eval(/var VIEWS = (\[[^\]]*\])/.exec(app)[1]), versions = new Set();
   eq(portes.sort(), ['abonnement', 'compte', 'connexion', 'exemple', 'resilier']);
-  ['index.html', 'app.html', 'resilier.html', 'cgv.html'].forEach(f => {
+  ['index.html', 'app.html', 'resilier.html', 'cgv.html', 'publique.html'].forEach(f => {
     const h = page(f), ids = new Set([...h.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]));
     assert.equal(ids.size, [...h.matchAll(/\sid="([^"]+)"/g)].length, f + ' : un identifiant en double');
     assert.ok(/<meta http-equiv="Content-Security-Policy"/.test(h) && !/<script(?![^>]*\ssrc=)/.test(h) && !/\son\w+="/.test(h), f + ' : aucun script dans la page');
@@ -3864,6 +3864,7 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
     assert.ok(h.includes('<a href="resilier.html">Résilier ton contrat</a>') && h.includes('<a href="resilier.html#retractation">Renoncer au contrat ici</a>'), f + ' : résilier et se rétracter, en bas de page');
     [...h.matchAll(/\s(?:href|src)="([^"]*)"/g)].forEach(([, u]) => {
       if (/^(mailto|tel):/.test(u)) return;
+      if (f === 'publique.html' && u === C.SB_URL) return;          // la base, prévenue d'avance : la seule adresse que cette page demande
       if (/^https?:/.test(u)) { assert.ok(/^https:\/\/(matchup-tennis\.fr|www\.joueurs-info-service\.fr|anj\.fr|www\.cnil\.fr|policies\.google\.com|sika344\.github\.io|stripe\.com|vercel\.com|supabase\.com)/.test(u), f + ' : ' + u); return; }
       const [, chemin, v, ancre] = /^([^?#]*)(?:\?v=([^#]*))?(?:#(.*))?$/.exec(u);
       if (v) versions.add(v);
@@ -3878,11 +3879,69 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
   assert.equal(versions.size, 1, 'une seule version pour toutes les pages : ' + [...versions]);
   // Aucun script ne fait attendre la page (« defer »), sauf la porte d'entrée, qui doit renvoyer vers l'outil avant d'afficher quoi que ce soit.
   const bloquants = f => [...page(f).matchAll(/<script(?![^>]*\sdefer\b)[^>]*\ssrc="([^"?]+)/g)].map(x => x[1]);
-  eq(['index.html', 'app.html', 'resilier.html', 'cgv.html'].map(bloquants), [['js/avant.js'], [], [], []]);
+  eq(['index.html', 'app.html', 'resilier.html', 'cgv.html', 'publique.html'].map(bloquants), [['js/avant.js'], [], [], [], []]);
   // La page de vente ne charge rien d'autre que ce site.
   const h = page('index.html');
   assert.ok(![...h.matchAll(/<(?:script|img|link|source)[^>]*(?:src|href)="(https?:[^"]*)"/g)].length, 'aucune ressource extérieure');
   assert.ok(/<meta name="robots" content="noindex">/.test(h) && /"start_url": "\.\/app\.html"/.test(page('manifest.webmanifest')));
+});
+
+/** Les scripts qu'une page charge, dans l'ordre. */
+const scriptsDe = f => [...page(f).matchAll(/<script[^>]*\ssrc="(js\/[^"?]+)/g)].map(x => x[1]);
+
+essai('icônes : chaque page porte celles que ses scripts dessinent', () => {
+  ['app.html', 'publique.html'].forEach(f => {
+    const la = new Set([...page(f).matchAll(/<symbol[^>]*\sid="i-([a-z-]+)"/g)].map(x => x[1])), dites = new Set();
+    // ico('check'), ico(d.avant ? 'check' : 'clock'), et les <use href="#i-…"> écrits en toutes lettres.
+    scriptsDe(f).forEach(js => { [...page(js).matchAll(/\bico\(([^()]*)\)|#i-([a-z][a-z-]*)/g)].forEach(x => (x[2] ? [x[2]] : [...x[1].matchAll(/[?:]\s*'([a-z-]+)'|^'([a-z-]+)'/g)].map(y => y[1] || y[2])).forEach(y => dites.add(y))); });
+    if (f === 'publique.html') ['clock', 'lock', 'alert'].forEach(x => dites.add(x));          // données à message()
+    assert.ok(la.size > 8 && dites.size > 6, f);
+    eq([...dites].filter(x => !la.has(x) && x !== 'x'), [], f + ' : icône absente de la page');
+  });
+});
+
+essai('page publique : une page légère, qui ne parle qu\'à la base et ne touche pas à l\'appareil', () => {
+  const h = page('publique.html'), csp = /Content-Security-Policy" content="([^"]+)"/.exec(h)[1], { BK } = site();
+  eq(scriptsDe('publique.html'), ['config', 'core', 'sports', 'cartes', 'publique', 'page-publique'].map(x => 'js/' + x + '.js'));
+  assert.ok(csp.startsWith("default-src 'none'; script-src 'self'; ") && csp.includes('connect-src ' + BK.CONF.SB_URL + ';') && !/unsafe-eval|script-src[^;]*unsafe-inline|\*/.test(csp), csp);
+  assert.ok(/<meta name="robots" content="noindex">/.test(h), 'jamais dans un moteur de recherche');
+  const js = page('js/page-publique.js') + page('js/publique.js') + page('js/cartes.js');
+  assert.ok(!/localStorage|sessionStorage|document\.cookie|indexedDB|BK\.Auth/.test(js), 'rien de lu ni de gardé sur l\'appareil de qui lit');
+  // Le code est après le « # » : il ne part ni dans une adresse demandée, ni dans un journal.
+  assert.ok(/location\.hash/.test(js) && !/location\.search|\?code=/.test(js));
+});
+
+essai('page publique : l\'aperçu ne montre ni note, ni source, ni journal, ni analyse, ni pari caché ; euros et bookmaker sur demande', () => {
+  const { BK } = site(), P = BK.Publique;
+  let n = 0;
+  const b = (st, o) => Object.assign({ v: 2, id: 'pub' + String(++n).padStart(5, '0'), createdAt: '2026-05-' + String(n).padStart(2, '0') + 'T08:00:00.000Z', betDate: '2026-05-' + String(n).padStart(2, '0'), eventDate: '2026-05-' + String(n + 1).padStart(2, '0'),
+    sport: 'Tennis', competition: 'Rome', bookmaker: 'Winamax', betType: 'simple', totalOdds: 2, stake: 10, status: st, settledAt: st === 'pending' ? null : '2026-05-' + String(n + 1).padStart(2, '0') + 'T20:00:00.000Z', source: 'manual',
+    notes: 'NOTE-SECRETE', tipster: 'SOURCE-SECRETE', tags: ['TAG-SECRET'], confidence: 5, estimatedProb: 77.7, journal: { pq: 'JOURNAL-SECRET', autre: 'JOURNAL-SECRET', base: ['stats'] },
+    selections: [{ event: 'Match ' + n, market: 'Vainqueur', pick: 'Joueur ' + n, sport: 'Tennis', comp: 'Rome', odds: 2, result: st, mk: { type: 'winner', side: 'A' }, styles: { A: 'STYLE-SECRET' }, mu: { start: Date.parse('2026-05-' + String(n + 1).padStart(2, '0') + 'T12:00:00Z'), confiance: 'MU-SECRET', facteurs: ['MU-SECRET'] } }] }, o);
+  const etat = l => ({ settings: { currency: 'EUR', unitValue: 10, initialBankroll: 100 }, bets: l, mvts: [], fiches: [] });
+  const cache = b('won', { prive: true }); cache.selections[0].pick = 'PARI-CACHE';
+  const paris = [b('won'), b('lost'), b('won'), b('won'), b('lost'), cache, b('pending'), b('pending', { prive: true, competition: 'PARI-CACHE' })];
+  const d = P.resumer(etat(paris)), h = P.rendu(d), a = P.rendu(d, { apercu: true });
+  [JSON.stringify(d), h, a].forEach(t => { assert.ok(!/SECRE|PARI-CACHE|77[.,]7|Winamax/.test(t), (/.{40}(SECRE|PARI-CACHE|77[.,]7|Winamax).{20}/.exec(t) || [t])[0]); });
+  assert.ok(!/€|EUR/.test(h + a), 'pas d\'euros sans le vouloir');
+  // Comptés quand même, et c'est dit.
+  eq([d.n, d.g, d.d, d.u, d.y, d.cours, d.caches, d.paris.length, d.encours.length, d.avant], [6, 4, 6, 2, 33.33, 2, 1, 5, 1, 6]);
+  assert.ok(h.includes('1 pari caché') && h.includes('1 autre'));
+  const e = P.rendu(P.resumer(etat(paris), { euros: true, book: true, encours: false }));
+  assert.ok(e.includes('Winamax') && e.includes('+20,00') && e.includes('garde ses paris en cours pour soi') && !/SECRE|PARI-CACHE/.test(e));
+  // Sous cinq paris : aucun pourcentage. Aucun pari : une phrase, pas des zéros.
+  const peu = P.rendu(P.resumer(etat(paris.slice(0, 4))));
+  assert.ok(peu.includes('à partir de 5 paris') && peu.includes('3/4') && !/yield [+−]/.test(peu));
+  assert.ok(P.rendu(P.resumer(etat([]))).includes('Aucun pari pour l\'instant.'));
+  // « Voir la suite » : seulement s'il y a une suite, paris cachés déduits ; jamais dans l'aperçu.
+  const serie = (nb, c) => P.resumer(etat(Array.from({ length: nb }, (_, i) => b(i % 2 ? 'won' : 'lost', { id: 'ser' + String(i).padStart(5, '0'), prive: i < c, createdAt: '2026-05-01T08:00:00.000Z', betDate: '2026-05-01', eventDate: '2026-05-02', settledAt: '2026-05-02T20:00:00.000Z' }))));
+  const bouton = (nb, c, o) => P.rendu(serie(nb, c), o).includes('data-act="suite"');
+  eq([bouton(10, 0), bouton(11, 0), bouton(11, 1), bouton(12, 1), bouton(12, 1, { apercu: true })], [false, true, false, true, false]);
+  // Tout texte vient d'un parieur : jamais une balise.
+  const X = '<img src=x onerror=alert(1)>', mal = b('won', { competition: X, bookmaker: X, sport: X });
+  Object.assign(mal.selections[0], { event: X, pick: X, comp: X, market: X, mk: null });
+  const p = P.rendu(Object.assign(P.resumer(etat([mal]), { book: true, euros: true }), { pseudo: X, nom: X }));
+  assert.ok(!/<img/i.test(p) && p.includes('&lt;img'));
 });
 
 essai('porte d\'entrée : les anciens liens mènent à l\'outil, le visiteur lit la page, celui qui a déjà des paris est reconnu', () => {

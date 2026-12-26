@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- Bankroll Manager — MODE POTES : groupes privés, fil des paris, commentaires,
--- réactions, classement du mois.
+-- Bankroll Manager — MODE POTES (groupes privés, fil des paris, commentaires,
+-- réactions, classement du mois) et BANKROLL PUBLIQUE (une page à montrer).
 --
 -- À exécuter UNE FOIS dans Supabase → SQL Editor (copier tout, coller, Run).
 -- La dernière requête doit afficher « true » partout. Le relancer ne casse
@@ -26,6 +26,13 @@
 --   estimée, solde, ni l'analyse MatchUp photographiée dans le pari (données
 --   réservées aux abonnés Premium). Un pari caché n'est pas dans le fil.
 --
+-- BANKROLL PUBLIQUE : privée tant que son auteur ne l'ouvre pas. Ouverte, sa
+--   page se lit avec son lien, sans compte : résultats en unités, courbe,
+--   sports, paris terminés ; les paris en cours, les bookmakers et les euros
+--   selon ce qu'il a choisi. Jamais ce qui est interdit au fil. Privée, fermée
+--   ou inconnue : la même réponse, « page_introuvable ». Les comptes d'une page
+--   sont gardés tant que rien n'a bougé : un lien très vu ne coûte rien.
+--
 -- « AVANT MATCH » : heure du SERVEUR (created_at) contre heure du match. Un
 --   pari dont le contenu a changé après coup (équipe, marché, cote, mise) perd
 --   la mention : le déclencheur potes_choix note l'heure du changement. Écrit à
@@ -34,11 +41,12 @@
 --
 -- MODÉRATION : un commentaire signalé disparaît tout de suite pour la personne
 --   qui le signale, et pour tout le groupe dès 2 signalements (ou un seul du
---   créateur du groupe). Pour voir et trancher les signalements DANS LE SITE,
+--   créateur du groupe). Une page publique se signale sans compte ; elle reste
+--   en ligne jusqu'à la décision. Pour voir et trancher les signalements DANS LE SITE,
 --   nommer un modérateur (à lancer à part, avec l'e-mail de son compte) :
 --       select potes.nommer_moderateur('adresse@du-compte');
 --
--- RETOUR ARRIÈRE (efface groupes et commentaires, jamais les paris) :
+-- RETOUR ARRIÈRE (efface groupes, commentaires et pages publiques, jamais les paris) :
 --       drop function if exists public.potes(text, jsonb);
 --       drop schema if exists potes cascade;
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -137,19 +145,23 @@ create index if not exists commentaires_auteur on potes.commentaires (groupe, us
 -- effacé. Gardés un an (ménage à chaque geste qui écrit : potes.frein).
 create table if not exists potes.signalements (
   id          bigint      generated always as identity primary key,
-  type        text        not null check (type in ('commentaire', 'personne')),
+  type        text        not null check (type in ('commentaire', 'personne', 'page')),
   commentaire bigint      references potes.commentaires(id) on delete set null,
   auteur      uuid        references auth.users(id) on delete set null,   -- la personne signalée
   pseudo      text,
   groupe      uuid        references potes.groupes(id) on delete set null,
   groupe_nom  text,
   texte       text,
+  page        text,                                                       -- page publique signalée : sa bankroll
   motif       text        not null,
-  par         uuid        references auth.users(id) on delete set null,   -- qui signale
+  par         uuid        references auth.users(id) on delete set null,   -- qui signale (page publique : personne, sans compte)
   cree_le     timestamptz not null default now(),
   traite_le   timestamptz,
   decision    text
 );
+alter table potes.signalements add column if not exists page text;
+alter table potes.signalements drop constraint if exists signalements_type_check;
+alter table potes.signalements add constraint signalements_type_check check (type in ('commentaire', 'personne', 'page'));
 create unique index if not exists signalements_une_fois on potes.signalements (par, commentaire) where commentaire is not null;
 create index if not exists signalements_commentaire on potes.signalements (commentaire);
 create index if not exists signalements_a_traiter on potes.signalements (cree_le) where traite_le is null;
@@ -174,6 +186,21 @@ create index if not exists gestes_vieux on potes.gestes (le);
 
 create table if not exists potes.moderateurs (
   user_id uuid primary key references auth.users(id) on delete cascade
+);
+
+-- La page publique d'une bankroll. Pas de ligne, ou « ouverte » à faux : privée.
+-- Repassée privée puis publique, elle retrouve le même lien.
+create table if not exists potes.pages (
+  user_id   uuid        not null references potes.profils(user_id) on delete cascade,
+  bk        text        not null default '' check (char_length(bk) <= 40),   -- '' : la bankroll principale
+  code      text        not null unique,               -- dans le lien
+  montre    jsonb       not null default '{}'::jsonb,  -- {"encours","book","euros"}
+  ouverte   boolean     not null default true,
+  fermee_le timestamptz,                               -- fermée par la modération : ne rouvre plus
+  cree_le   timestamptz not null default now(),
+  cle       text,                                      -- la page déjà calculée (copie), et ce dont elle
+  copie     jsonb,                                     -- dépend (cle) : tant que rien n'a bougé, on la ressert
+  primary key (user_id, bk)
 );
 
 -- Le fil lit les paris récents de chaque membre.
@@ -238,7 +265,7 @@ create or replace function potes.nom_ok(t text, mini int, maxi int) returns bool
 $$;
 
 create or replace function potes.montre(j jsonb, cle text) returns boolean language sql immutable as $$
-  select case when jsonb_typeof(j -> cle) = 'boolean' then (j ->> cle)::boolean else cle in ('unites', 'stats') end
+  select case when jsonb_typeof(j -> cle) = 'boolean' then (j ->> cle)::boolean else cle in ('unites', 'stats', 'encours') end
 $$;
 
 /* Bloqués : aucun des deux ne voit plus l'autre. */
@@ -272,16 +299,19 @@ $$;
 create or replace function potes.mise(d jsonb) returns numeric language sql immutable as $$
   select case when potes.vrai(d -> 'isFreebet') then 0 else greatest(coalesce(potes.num(d -> 'stake'), 0), 0) end
 $$;
+/* La cote qui compte : celle du règlement, sinon celle du pari. */
+create or replace function potes.cote(d jsonb) returns numeric language sql immutable as $$
+  select coalesce(nullif(potes.num(d -> 'settledOdds'), 0), nullif(potes.num(d -> 'totalOdds'), 0), 0)
+$$;
 create or replace function potes.gain(d jsonb) returns numeric language sql immutable as $$
+  -- Une seule expression, sans « from » : Postgres la recopie dans la requête au lieu d'appeler la fonction à chaque pari.
   select case d ->> 'status'
-    when 'won'      then x.s * (x.o - 1)
-    when 'lost'     then -x.r
-    when 'halfwon'  then x.s * (x.o - 1) / 2
-    when 'halflost' then -x.r / 2
-    when 'cashout'  then coalesce(potes.num(d -> 'cashoutAmount'), 0) - x.r
-    else 0 end + case when potes.regle(d ->> 'status') then greatest(coalesce(potes.num(d -> 'cashback'), 0), 0) else 0 end
-  from (select greatest(coalesce(potes.num(d -> 'stake'), 0), 0) as s, potes.mise(d) as r,
-               coalesce(nullif(potes.num(d -> 'settledOdds'), 0), nullif(potes.num(d -> 'totalOdds'), 0), 0) as o) x
+    when 'won'      then greatest(coalesce(potes.num(d -> 'stake'), 0), 0) * (potes.cote(d) - 1)
+    when 'lost'     then -potes.mise(d)
+    when 'halfwon'  then greatest(coalesce(potes.num(d -> 'stake'), 0), 0) * (potes.cote(d) - 1) / 2
+    when 'halflost' then -potes.mise(d) / 2
+    when 'cashout'  then coalesce(potes.num(d -> 'cashoutAmount'), 0) - potes.mise(d)
+    else 0 end + case when potes.regle(d ->> 'status') and d -> 'cashback' is not null then greatest(coalesce(potes.num(d -> 'cashback'), 0), 0) else 0 end
 $$;
 
 /* 1 unité : celle des réglages, sinon la mise habituelle (médiane des 30 dernières). */
@@ -367,24 +397,27 @@ $$;
    son match n'a été ajouté qu'après le début. « modifie » : changé après le début.
    « apres » : noté après, d'après l'appareil de son auteur lui-même.
    Sinon null : on ne sait pas, on ne dit rien. */
-create or replace function potes.moment(d jsonb, pose timestamptz, fixe timestamptz, relie timestamptz) returns text language sql stable as $$
-  select case
-    when x.debut is not null then case
-      when greatest(fixe, relie) < x.debut then 'avant'
-      when fixe < x.debut then 'relie'
-      when pose < x.debut then 'modifie'
-      when x.note >= x.debut then 'apres' end
-    when x.n = 1 and x.jour ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then case
-      when x.jour > potes.jour_paris(greatest(fixe, relie)) then 'avant'
-      when x.jour > potes.jour_paris(fixe) then 'relie'
-      when x.jour > potes.jour_paris(pose) then 'modifie'
-      when x.jour < potes.jour_paris(x.note) then 'apres' end
-    end
-  from (select count(*) as n, d ->> 'eventDate' as jour, potes.instant(d ->> 'createdAt') as note,
-               case when bool_and(l.debut is not null) then min(l.debut) end as debut
-          from (select coalesce(potes.heure(e.s -> 'mu' -> 'start'), potes.heure(e.s -> 'ev' -> 'start')) as debut
-                  from jsonb_array_elements(potes.lignes_de(d)) as e(s)) l) x
-$$;
+create or replace function potes.moment(d jsonb, pose timestamptz, fixe timestamptz, relie timestamptz) returns text language plpgsql stable as $$
+declare n int := jsonb_array_length(potes.lignes_de(d)); jour text := d ->> 'eventDate'; debut timestamptz;
+begin
+  if n = 1 then debut := coalesce(potes.heure(d #> '{selections,0,mu,start}'), potes.heure(d #> '{selections,0,ev,start}'));
+  elsif n > 1 then
+    select case when bool_and(l.debut is not null) then min(l.debut) end into debut
+      from (select coalesce(potes.heure(e.s -> 'mu' -> 'start'), potes.heure(e.s -> 'ev' -> 'start')) as debut from jsonb_array_elements(potes.lignes_de(d)) as e(s)) l;
+  end if;
+  if debut is not null then
+    if greatest(fixe, relie) < debut then return 'avant'; end if;
+    if fixe < debut then return 'relie'; end if;
+    if pose < debut then return 'modifie'; end if;
+    if potes.instant(d ->> 'createdAt') >= debut then return 'apres'; end if;
+  elsif n = 1 and jour ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+    if jour > potes.jour_paris(greatest(fixe, relie)) then return 'avant'; end if;
+    if jour > potes.jour_paris(fixe) then return 'relie'; end if;
+    if jour > potes.jour_paris(pose) then return 'modifie'; end if;
+    if jour < potes.jour_paris(potes.instant(d ->> 'createdAt')) then return 'apres'; end if;
+  end if;
+  return null;
+end $$;
 
 -- Le contenu d'un pari change : on note l'heure. Jamais à l'ajout d'un pari
 -- (rien à noter), et une erreur ici n'empêche JAMAIS d'enregistrer un pari.
@@ -871,25 +904,28 @@ begin
   return potes.g_etat(moi);
 end $$;
 
-/* Modération : voir les signalements, trancher (laisser, supprimer le commentaire, couper l'accès de la personne). */
+/* Modération : voir les signalements, trancher (laisser, supprimer le commentaire, fermer la page, couper l'accès de la personne). */
 create or replace function potes.g_moderation(moi uuid, p jsonb) returns jsonb language plpgsql as $$
 declare s potes.signalements;
 begin
   if not exists (select 1 from potes.moderateurs k where k.user_id = moi) then raise exception 'reserve_moderateur'; end if;
   if potes.num(p -> 'id') is not null then
     select * into s from potes.signalements x where x.id = potes.num(p -> 'id')::bigint;
-    if s.id is null or coalesce(p ->> 'decision', '') not in ('laisser', 'supprimer', 'exclure') then raise exception 'geste_inconnu'; end if;
+    if s.id is null or coalesce(p ->> 'decision', '') not in ('laisser', 'supprimer', 'fermer', 'exclure') then raise exception 'geste_inconnu'; end if;
     update potes.signalements x set traite_le = now(), decision = p ->> 'decision'
-     where x.traite_le is null and (x.id = s.id or (s.commentaire is not null and x.commentaire = s.commentaire) or (p ->> 'decision' = 'exclure' and x.auteur = s.auteur));
+     where x.traite_le is null and (x.id = s.id or (s.commentaire is not null and x.commentaire = s.commentaire)
+       or (s.type = 'page' and x.type = 'page' and x.auteur = s.auteur and x.page = s.page) or (p ->> 'decision' = 'exclure' and x.auteur = s.auteur));
     if p ->> 'decision' = 'laisser' then update potes.commentaires c set masque_le = null where c.id = s.commentaire;
     elsif p ->> 'decision' = 'supprimer' then delete from potes.commentaires c where c.id = s.commentaire;
+    elsif p ->> 'decision' = 'fermer' then update potes.pages k set ouverte = false, fermee_le = now(), cle = null, copie = null where s.type = 'page' and k.user_id = s.auteur and k.bk = s.page;
     else
       update potes.profils x set exclu_le = now() where x.user_id = s.auteur;
       delete from potes.membres m where m.user_id = s.auteur;
     end if;
   end if;
   return jsonb_build_object('signalements', coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', z.id, 'type', z.type, 'pseudo', z.pseudo, 'groupe', z.groupe_nom,
-      't', z.texte, 'motif', z.motif, 'le', z.cree_le, 'encore', case when z.type = 'commentaire' then z.commentaire is not null end)) order by z.id)
+      't', z.texte, 'motif', z.motif, 'le', z.cree_le, 'encore', case when z.type = 'commentaire' then z.commentaire is not null end,
+      'code', case when z.type = 'page' then (select k.code from potes.pages k where k.user_id = z.auteur and k.bk = z.page and k.ouverte) end)) order by z.id)
     from (select * from potes.signalements x where x.traite_le is null order by x.id limit 50) z), '[]'::jsonb));
 end $$;
 
@@ -903,7 +939,217 @@ begin
   return 'C''est fait : ce compte voit les signalements dans l''onglet Potes.';
 end $$;
 
--- ── 6. La porte ─────────────────────────────────────────────────────────────
+-- ── 6. Bankroll publique ────────────────────────────────────────────────────
+
+/* Les bankrolls rangées à part (réglages) : [{id, nom, initial}]. La principale a l'identifiant ''. */
+create or replace function potes.autres_bk(qui uuid) returns jsonb language sql stable as $$
+  select coalesce((select case when jsonb_typeof(s.data -> 'bankrolls') = 'array' then s.data -> 'bankrolls' end
+    from public.bankroll_settings s where s.user_id = qui), '[]'::jsonb)
+$$;
+create or replace function potes.bk_existe(qui uuid, la text) returns boolean language sql stable as $$
+  select la = '' or exists (select 1 from jsonb_array_elements(potes.autres_bk(qui)) as e(b) where e.b ->> 'id' = la)
+$$;
+
+/* La page demandée, si elle est ouverte ; sinon « introuvable », sans dire pourquoi. */
+create or replace function potes.la_page(p jsonb) returns potes.pages language plpgsql stable as $$
+declare x potes.pages;
+begin
+  select k.* into x from potes.pages k join potes.profils pr on pr.user_id = k.user_id
+   where k.code = lower(p ->> 'code') and k.ouverte and k.fermee_le is null and pr.exclu_le is null;
+  if x.user_id is null or not potes.bk_existe(x.user_id, x.bk) then raise exception 'page_introuvable'; end if;
+  return x;
+end $$;
+
+/* Les paris et mouvements d'une bankroll, allégés de ce que les comptes n'utilisent pas. Un gros pari est rangé
+   compressé et chaque « -> » le décompresserait en entier : ici il ne l'est qu'une fois (« offset 0 »). Un pari
+   rangé dans une bankroll effacée compte dans la principale, comme dans l'outil. */
+create or replace function potes.paris_de(qui uuid, la text) returns table (id text, d jsonb, cree timestamptz) language sql stable as $$
+  select y.id, y.d, y.cree
+    from (select x.id, x.data - '{notes,journal,tags,tipster,stakePercent}'::text[] as d, x.created_at as cree from public.bankroll_bets x where x.user_id = qui offset 0) y,
+         (select coalesce(array_agg(e.b ->> 'id'), '{}') as ids from jsonb_array_elements(potes.autres_bk(qui)) as e(b)) a
+   where (case when y.d ->> 'bk' = any (a.ids) then y.d ->> 'bk' else '' end) = la
+$$;
+
+/* Ce que vaut 1 unité (js/stats.js, unite et uniteDe). pct : elle suit la bankroll du moment, chaque pari a la
+   sienne (sa bankroll d'avant × pct) ; valeur : celle d'aujourd'hui, ou la mise habituelle si rien n'est réglé. */
+create or replace function potes.unite_bk(qui uuid, la text, out pct numeric, out valeur numeric, out habituelle boolean, out depart numeric, out depots numeric, out profit numeric)
+language plpgsql stable as $$
+declare s jsonb := coalesce((select x.data from public.bankroll_settings x where x.user_id = qui), '{}'::jsonb); p numeric := potes.num(s -> 'unitPct'); flux numeric;
+begin
+  depart := greatest(coalesce(case when la = '' then potes.num(s -> 'initialBankroll')
+    else (select potes.num(e.b -> 'initial') from jsonb_array_elements(potes.autres_bk(qui)) as e(b) where e.b ->> 'id' = la limit 1) end, 0), 0);
+  select coalesce(sum(case when b.d ->> 'kind' = 'mvt' and b.d ->> 'type' = 'depot' then potes.num(b.d -> 'montant') end), 0),
+         coalesce(sum(case when b.d ->> 'kind' = 'mvt' then case b.d ->> 'type' when 'depot' then potes.num(b.d -> 'montant') when 'retrait' then -potes.num(b.d -> 'montant') end end), 0),
+         coalesce(sum(case when b.d ->> 'kind' is distinct from 'mvt' then potes.gain(b.d) end), 0)
+    into depots, flux, profit from potes.paris_de(qui, la) b;
+  if s ->> 'unitMode' = 'pct' and p > 0 then
+    pct := p; valeur := round(greatest(depart + flux + profit, 0) * p / 100, 2);
+  elsif s ->> 'unitMode' = 'depart' and p > 0 then valeur := round(depart * p / 100, 2);
+  else valeur := potes.num(s -> 'unitValue');
+  end if;
+  habituelle := coalesce(valeur, 0) <= 0;
+  if habituelle then
+    select nullif(percentile_cont(0.5) within group (order by y.m), 0)::numeric into valeur
+      from (select potes.mise(b.d) as m from potes.paris_de(qui, la) b
+             where b.d ->> 'kind' is distinct from 'mvt' and potes.mise(b.d) > 0 order by b.cree desc limit 30) y;
+  end if;
+end $$;
+
+/* Une ligne montrée à tous : sans le numéro du match, et sans aucun texte qui contient un lien. */
+create or replace function potes.ligne_publique(s jsonb) returns jsonb language sql stable as $$
+  select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb)
+    from jsonb_each(potes.ligne(case when s -> 'mk' ->> 'type' = 'winner' or s -> 'mk' ->> 'player' is not null then s - 'market' else s end, true)) k
+   where k.key not in ('ref', 'mk') and not (jsonb_typeof(k.value) = 'string' and potes.lien(k.value #>> '{}'))
+$$;
+create or replace function potes.sans_lien(t text) returns text language sql immutable as $$
+  select case when not potes.lien(t) then t end
+$$;
+
+/* Un pari, vu par tout le monde. */
+create or replace function potes.carte_publique(b public.bankroll_bets, m jsonb, un numeric, cur text) returns jsonb language sql stable as $$
+  select jsonb_strip_nulls(jsonb_build_object('id', b.id, 'le', x.note, 'regle', case when x.fini then least(b.updated_at, potes.instant(b.data ->> 'settledAt')) end,
+    'st', case when x.fini then b.data ->> 'status' else 'pending' end,
+    'sel', (select coalesce(jsonb_agg(potes.ligne_publique(l.s) order by l.n), '[]'::jsonb) from jsonb_array_elements(potes.lignes_de(b.data)) with ordinality as l(s, n) where l.n <= 20),
+    'sport', potes.court(b.data ->> 'sport', 40), 'comp', potes.sans_lien(potes.court(b.data ->> 'competition', 80)), 'jour', potes.court(b.data ->> 'eventDate', 10),
+    'cote', round(coalesce(nullif(potes.num(b.data -> 'settledOdds'), 0), potes.num(b.data -> 'totalOdds')), 3),
+    'mise', case when un > 0 then round(x.mise / un, 2) end,
+    'gain', case when un > 0 and x.fini then round(potes.gain(b.data) / un, 2) end,
+    'eur', case when potes.montre(m, 'euros') then jsonb_strip_nulls(jsonb_build_object('mise', round(x.mise, 2), 'gain', case when x.fini then round(potes.gain(b.data), 2) end, 'cur', cur)) end,
+    'book', case when potes.montre(m, 'book') then potes.sans_lien(potes.court(b.data ->> 'bookmaker', 40)) end,
+    'live', case when potes.vrai(b.data -> 'isLive') then true end, 'fb', case when potes.vrai(b.data -> 'isFreebet') then true end,
+    'quand', (select potes.moment(b.data, b.created_at, coalesce(max(k.fixe_le), b.created_at), max(k.relie_le)) from potes.choix k where k.user_id = b.user_id and k.pari_id = b.id)))
+  from (select potes.regle(b.data ->> 'status') as fini, greatest(coalesce(potes.num(b.data -> 'stake'), 0), 0) as mise, least(b.created_at, potes.instant(b.data ->> 'createdAt')) as note) x
+$$;
+
+/* Date d'un pari dans la courbe et la liste (js/stats.js, sortKey) : son règlement, sinon son match, sinon sa saisie. */
+create or replace function potes.date_pari(d jsonb) returns text language sql immutable as $$
+  select coalesce(nullif(d ->> 'settledAt', ''), nullif(d ->> 'eventDate', ''), nullif(d ->> 'betDate', ''), d ->> 'createdAt', '')
+$$;
+
+/* Les paris montrés un par un : en cours (le prochain match d'abord), ou terminés (le dernier d'abord ; apres : la
+   suite). pct et valeur : son unité (unite_bk). On choisit d'abord lesquels, puis on ne relit que ceux-là. */
+create or replace function potes.liste_publique(qui uuid, la text, m jsonb, pct numeric, valeur numeric, fini boolean, apres jsonb, combien int) returns jsonb language sql stable as $$
+  with choisis as materialized (
+    select b.id, potes.date_pari(b.d) as k, coalesce(nullif(b.d ->> 'eventDate', ''), '9') as j,
+           case when pct > 0 and potes.num(b.d -> 'bankrollBefore') > 0 then potes.num(b.d -> 'bankrollBefore') * pct / 100 else valeur end as un
+      from potes.paris_de(qui, la) b
+     where b.d ->> 'kind' is distinct from 'mvt' and not potes.vrai(b.d -> 'prive') and potes.regle(b.d ->> 'status') = fini
+       and (apres is null or (potes.date_pari(b.d), b.id) < (apres ->> 'k', apres ->> 'id'))
+     order by case when fini then potes.date_pari(b.d) end desc, case when not fini then coalesce(nullif(b.d ->> 'eventDate', ''), '9') end, b.id desc limit combien)
+  select coalesce(jsonb_agg(potes.carte_publique(x, m, c.un, coalesce((select potes.court(s.data ->> 'currency', 3) from public.bankroll_settings s where s.user_id = qui), 'EUR'))
+      || case when fini then jsonb_build_object('k', c.k) else '{}'::jsonb end
+    order by case when fini then c.k end desc, case when not fini then c.j end, c.id desc), '[]'::jsonb)
+    from choisis c join public.bankroll_bets x on x.user_id = qui and x.id = c.id
+$$;
+
+/* Toute la page : les mêmes comptes que le site (js/stats.js, global). Tout compte, même caché ou importé d'un
+   fichier : on ne trie pas ses résultats. « avant » : enregistrés avant le début du match, d'après NOTRE heure. */
+create or replace function potes.comptes_publics(qui uuid, la text, m jsonb) returns jsonb language plpgsql stable as $$
+declare u record; r jsonb; cur text;
+begin
+  select * into u from potes.unite_bk(qui, la);
+  select coalesce(potes.court(s.data ->> 'currency', 3), 'EUR') into cur from public.bankroll_settings s where s.user_id = qui;
+  with p as materialized (
+    select x.*, case when u.pct > 0 and x.avant_lui > 0 then x.avant_lui * u.pct / 100 when u.valeur > 0 then u.valeur end as un
+      from (select b.id, b.d ->> 'status' as st, potes.regle(b.d ->> 'status') as fini, potes.date_pari(b.d) as k,
+                   left(coalesce(nullif(b.d ->> 'eventDate', ''), b.d ->> 'settledAt', b.d ->> 'betDate', b.d ->> 'createdAt'), 10) as jour,
+                   potes.court(b.d ->> 'sport', 40) as sport, potes.mise(b.d) as mise, potes.gain(b.d) as gain, potes.num(b.d -> 'bankrollBefore') as avant_lui,
+                   nullif(potes.cote(b.d), 0) as cote, potes.vrai(b.d -> 'prive') as cache, coalesce(b.d ->> 'source', '') = 'import' as importe,
+                   case when potes.regle(b.d ->> 'status') and coalesce(b.d ->> 'source', '') <> 'import'
+                     then potes.moment(b.d, b.cree, coalesce(c.fixe_le, b.cree), c.relie_le) = 'avant' end as avant
+              from potes.paris_de(qui, la) b left join potes.choix c on c.user_id = qui and c.pari_id = b.id
+             where b.d ->> 'kind' is distinct from 'mvt') x
+  ), f as (select * from p where fini)
+  select jsonb_build_object(
+    'depuis', (select min(p.jour) from p where p.jour ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+    'n', t.n, 'g', t.g, 'd', t.d, 'u', round(coalesce(t.u, 0), 2), 'm', round(coalesce(t.misees, 0), 2), 'y', case when t.mise > 0 then round(t.gain / t.mise * 100, 2) end, 'cote', round(t.cote, 3),
+    'prog', case when u.depart + u.depots > 0 then round(u.profit / (u.depart + u.depots) * 100, 2) end,
+    'avant', t.avant, 'importes', t.importes, 'caches', t.caches,
+    'cours', (select count(*) from p where not p.fini),
+    'habituelle', case when u.habituelle then true end,
+    'eur', case when potes.montre(m, 'euros') then jsonb_build_object('gain', round(t.gain, 2), 'depart', round(u.depart, 2), 'unite', case when u.pct is null then round(u.valeur, 2) end, 'cur', cur) end,
+    'courbe', coalesce((select jsonb_agg(round(z.c, 2) order by z.i) from (select row_number() over w as i, count(*) over () as n, sum(f.gain / f.un) over w as c from f where f.un > 0
+        window w as (order by f.k, f.id rows unbounded preceding)) z where z.i = z.n or z.i % greatest(1, ceil(z.n / 120.0)::int) = 0), '[]'::jsonb),
+    'mois', coalesce((select jsonb_agg(jsonb_build_object('m', z.m, 'n', z.n, 'u', round(z.u, 2)) order by z.m desc)
+        from (select left(f.jour, 7) as m, count(*) as n, coalesce(sum(f.gain / f.un), 0) as u from f where f.jour ~ '^[0-9]{4}-[0-9]{2}' group by left(f.jour, 7) order by left(f.jour, 7) desc limit 12) z), '[]'::jsonb),
+    'sports', coalesce((select jsonb_agg(jsonb_build_object('s', z.sport, 'n', z.n, 'g', z.g, 'd', z.d, 'u', round(z.u, 2), 'y', case when z.mise > 0 then round(z.gain / z.mise * 100, 2) end) order by z.n desc, z.sport)
+        from (select f.sport, count(*) as n, count(*) filter (where f.st in ('won', 'halfwon')) as g, count(*) filter (where f.st in ('won', 'lost', 'halfwon', 'halflost')) as d,
+                     coalesce(sum(f.gain / f.un), 0) as u, sum(f.mise) as mise, sum(f.gain) as gain from f where f.sport is not null group by f.sport order by count(*) desc, f.sport limit 8) z), '[]'::jsonb))
+    into r
+    from (select count(*) as n, count(*) filter (where f.st in ('won', 'halfwon')) as g, count(*) filter (where f.st in ('won', 'lost', 'halfwon', 'halflost')) as d,
+                 sum(f.gain / f.un) as u, sum(f.mise / f.un) as misees, sum(f.mise) as mise, coalesce(sum(f.gain), 0) as gain, avg(f.cote) as cote,
+                 count(*) filter (where f.avant) as avant, count(*) filter (where f.importe) as importes, count(*) filter (where f.cache) as caches from f) t;
+  return r || jsonb_build_object('paris', potes.liste_publique(qui, la, m, u.pct, u.valeur, true, null, 10),
+    'encours', case when potes.montre(m, 'encours') then potes.liste_publique(qui, la, m, u.pct, u.valeur, false, null, 40) else '[]'::jsonb end);
+end $$;
+
+/* La page, pour qui a le lien. avant : les paris terminés d'avant celui-là, dix par dix. */
+create or replace function potes.g_publique(p jsonb) returns jsonb language plpgsql as $$
+declare x potes.pages := potes.la_page(p); pr potes.profils; s public.bankroll_settings; u record; k text; nom text;
+begin
+  if jsonb_typeof(p -> 'avant') = 'object' then
+    select * into u from potes.unite_bk(x.user_id, x.bk);
+    return jsonb_build_object('paris', potes.liste_publique(x.user_id, x.bk, x.montre, u.pct, u.valeur, true, p -> 'avant', 10));
+  end if;
+  select * into pr from potes.profils q where q.user_id = x.user_id;
+  select * into s from public.bankroll_settings q where q.user_id = x.user_id;
+  select '1/' || count(*) || '/' || coalesce(max(b.updated_at)::text, '') || '/' || coalesce(s.updated_at::text, '') || '/' || potes.jour_paris(now()) into k from public.bankroll_bets b where b.user_id = x.user_id;
+  if x.copie is null or (x.cle is distinct from k and pg_try_advisory_xact_lock(hashtext('potes.pages'), hashtext(x.code))) then
+    -- Beaucoup de monde au même moment : une seule personne attend les nouveaux comptes, les autres lisent ceux d'avant.
+    x.copie := potes.comptes_publics(x.user_id, x.bk, x.montre);
+    update potes.pages q set cle = k, copie = x.copie where q.user_id = x.user_id and q.bk = x.bk and q.montre = x.montre;
+  end if;
+  nom := case when x.bk = '' then s.data ->> 'nomPrincipale' else (select e.b ->> 'nom' from jsonb_array_elements(potes.autres_bk(x.user_id)) as e(b) where e.b ->> 'id' = x.bk limit 1) end;
+  return x.copie || jsonb_strip_nulls(jsonb_build_object('pseudo', pr.pseudo, 'couleur', pr.couleur, 'nom', case when potes.nom_ok(nom, 2, 30) then nom end,
+    'montre', jsonb_build_object('encours', potes.montre(x.montre, 'encours'), 'book', potes.montre(x.montre, 'book'), 'euros', potes.montre(x.montre, 'euros'))));
+end $$;
+
+/* Mes pages : ce que la fenêtre « Qui voit ma bankroll ? » affiche. */
+create or replace function potes.g_pages(moi uuid) returns jsonb language sql stable as $$
+  select jsonb_build_object('profil', (select jsonb_build_object('pseudo', pr.pseudo, 'couleur', pr.couleur) from potes.profils pr where pr.user_id = moi),
+    'pages', coalesce((select jsonb_agg(jsonb_build_object('bk', x.bk, 'code', x.code, 'ouverte', x.ouverte and x.fermee_le is null, 'fermee', x.fermee_le is not null,
+        'montre', jsonb_build_object('encours', potes.montre(x.montre, 'encours'), 'book', potes.montre(x.montre, 'book'), 'euros', potes.montre(x.montre, 'euros'))) order by x.bk)
+      from potes.pages x where x.user_id = moi and potes.bk_existe(moi, x.bk)), '[]'::jsonb))
+$$;
+
+/* Ouvrir ma page (on : oui, non), choisir ce qu'elle montre, changer son lien, l'effacer. La première fois : un pseudo, 18 ans, les règles. */
+create or replace function potes.g_publier(moi uuid, p jsonb) returns jsonb language plpgsql as $$
+declare la text := coalesce(p ->> 'bk', ''); x potes.pages; m jsonb; k text; ouvrir boolean := case when jsonb_typeof(p -> 'on') = 'boolean' then (p ->> 'on')::boolean end;
+begin
+  if not potes.bk_existe(moi, la) then raise exception 'bankroll_introuvable'; end if;
+  perform potes.frein(moi, 'publier', 60, interval '1 hour');
+  select * into x from potes.pages q where q.user_id = moi and q.bk = la;
+  if potes.vrai(p -> 'effacer') then
+    -- Le lien et ses réglages disparaissent ; plus de page ni de groupe : le pseudo aussi. Une page fermée par la modération reste fermée.
+    delete from potes.pages q where q.user_id = moi and q.bk = la and q.fermee_le is null;
+    delete from potes.profils pr where pr.user_id = moi and not exists (select 1 from potes.pages q where q.user_id = moi) and not exists (select 1 from potes.membres k where k.user_id = moi);
+    return potes.g_pages(moi);
+  end if;
+  if x.user_id is null and ouvrir is not true then return potes.g_pages(moi); end if;
+  if p ? 'pseudo' or not exists (select 1 from potes.profils q where q.user_id = moi) then perform potes.g_profil(moi, p - 'montre'); end if;
+  if x.fermee_le is not null and ouvrir then raise exception 'page_fermee'; end if;
+  m := coalesce(x.montre, '{}'::jsonb);
+  foreach k in array array['encours', 'book', 'euros'] loop
+    if jsonb_typeof(p -> 'montre' -> k) = 'boolean' then m := m || jsonb_build_object(k, p -> 'montre' -> k); end if;
+  end loop;
+  insert into potes.pages as q (user_id, bk, code, montre, ouverte) values (moi, la, potes.nouveau_code(), m, coalesce(ouvrir, true))
+  on conflict (user_id, bk) do update set montre = excluded.montre, ouverte = coalesce(ouvrir, q.ouverte), cle = null, copie = null,
+    code = case when potes.vrai(p -> 'lien') then excluded.code else q.code end;
+  return potes.g_pages(moi);
+end $$;
+
+/* Signaler une page, même sans compte. Dix signalements en attente suffisent : au-delà, rien de plus n'est gardé. */
+create or replace function potes.g_signaler_page(moi uuid, p jsonb) returns jsonb language plpgsql as $$
+declare x potes.pages := potes.la_page(p);
+begin
+  if (select count(*) from potes.signalements s where s.type = 'page' and s.auteur = x.user_id and s.page = x.bk and s.traite_le is null) < 10 then
+    insert into potes.signalements (type, auteur, pseudo, page, motif, par)
+      select 'page', x.user_id, pr.pseudo, x.bk, coalesce(potes.court(p ->> 'motif', 120), 'autre'), moi from potes.profils pr where pr.user_id = x.user_id;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ── 7. La porte ─────────────────────────────────────────────────────────────
 
 create or replace function potes.porte(geste text, p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -914,12 +1160,16 @@ declare
 begin
   if geste = 'ouvert' then return '{}'::jsonb; end if;      -- « la base est là » : demandé avant de proposer un compte
   if geste = 'invitation' then return potes.g_invitation(moi, q); end if;
+  if geste = 'publique' then return potes.g_publique(q); end if;
+  if geste = 'signaler_page' then return potes.g_signaler_page(moi, q); end if;
   if moi is null then raise exception 'connexion'; end if;
   if geste = 'etat' then return potes.g_etat(moi); end if;
   select * into pr from potes.profils x where x.user_id = moi;
   if pr.exclu_le is not null then raise exception 'exclu'; end if;
   if geste = 'profil' then return potes.g_profil(moi, q); end if;
   if geste = 'moderation' then return potes.g_moderation(moi, q); end if;
+  if geste = 'pages' then return potes.g_pages(moi); end if;
+  if geste = 'publier' then return potes.g_publier(moi, q); end if;
   if pr.user_id is null then raise exception 'profil_requis'; end if;
   case geste
     when 'creer'        then return potes.g_creer(moi, q);
@@ -944,7 +1194,7 @@ end $$;
 create or replace function public.potes(geste text, p jsonb default '{}'::jsonb) returns jsonb
 language sql volatile security invoker set search_path = '' as $$ select potes.porte(geste, p) $$;
 
--- ── 7. Droits ───────────────────────────────────────────────────────────────
+-- ── 8. Droits ───────────────────────────────────────────────────────────────
 -- Les tables : personne depuis l'API (schéma non exposé, aucun droit, RLS sans
 -- policy). Les fonctions : la porte, et rien d'autre.
 do $$ declare t text; begin
@@ -965,9 +1215,9 @@ grant execute on function public.potes(text, jsonb) to anon, authenticated;
 -- L'API relit la liste des fonctions tout de suite.
 notify pgrst, 'reload schema';
 
--- ── 8. Contrôle : « true » partout ──────────────────────────────────────────
-select 'les 10 tables sont là' as controle,
-       (select count(*) = 10 from pg_class c where c.relnamespace = 'potes'::regnamespace and c.relkind = 'r') as ok
+-- ── 9. Contrôle : « true » partout ──────────────────────────────────────────
+select 'les 11 tables sont là' as controle,
+       (select count(*) = 11 from pg_class c where c.relnamespace = 'potes'::regnamespace and c.relkind = 'r') as ok
 union all
 select 'aucune table lisible depuis un navigateur',
        not exists (select 1 from pg_class c where c.relnamespace = 'potes'::regnamespace and c.relkind = 'r'

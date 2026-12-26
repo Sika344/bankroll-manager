@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- La page publique d'une bankroll : publique.html#CODE, le lien que son auteur envoie (js/partage.js). Sans compte.
+     Une seule adresse est demandée : la porte de la base (sql/potes.sql), qui décide de ce qui sort. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src https://jnthxdjcykkmgjjjivad.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07070a">
+<meta name="color-scheme" content="dark">
+<title>Une bankroll à découvert · Bankroll Manager</title>
+<meta name="description" content="Tous les paris d'un parieur, les gagnants et les perdants, comptés en unités.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Bankroll Manager">
+<meta property="og:title" content="Une bankroll à découvert">
+<meta property="og:description" content="Tous ses paris, les gagnants et les perdants, comptés en unités.">
+<meta property="og:image" content="https://sika344.github.io/bankroll-manager/img/partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://jnthxdjcykkmgjjjivad.supabase.co" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=20261226c">
+</head>
+<body class="pub-body">
+<svg class="bk-sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5"/><path d="M8 7.5l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V12a1 1 0 0 0-1-1h-1"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4.2"/><path d="M5.5 4.6c4-2 7.5 2 13 0v8.9c-5.5 2-9-2-13 0"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 19.5h18Z"/><path d="M12 10v4.2M12 16.8v.2"/></symbol>
+</svg>
+<header class="topbar"><div class="topbar-in pub-t">
+  <a class="brand" href="./" aria-label="Bankroll Manager, accueil"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-n">Bankroll<b>Manager</b></span></a>
+  <a class="btn btn-ghost btn-sm" href="./">Créer la mienne</a>
+</div></header>
+
+<main class="bk-wrap pub-page">
+  <div id="page" aria-live="polite" aria-busy="true"><p class="pub-att">Un instant…</p></div>
+  <noscript><div class="empty"><h1>Cette page a besoin de JavaScript</h1><p>Active-le dans ton navigateur, puis recharge la page.</p></div></noscript>
+</main>
+
+<footer class="bk-foot">
+  <p>18+ · Jouer comporte des risques&nbsp;: endettement, isolement, dépendance. Pour être aidé, appelez le 09 74 75 13 13 (appel non surtaxé).</p>
+  <p>Les paris montrés ici sont ceux de la personne qui a partagé la page&nbsp;: ce n'est pas un conseil. Ses résultats passés ne disent rien des prochains.</p>
+  <p><a href="./">Le Bankroll Manager</a> · <a href="cgv.html#potes">Les règles des pages publiques</a> · <a href="cgv.html">Conditions et mentions légales</a></p>
+  <p><a href="resilier.html">Résilier ton contrat</a> · <a href="resilier.html#retractation">Renoncer au contrat ici</a></p>
+</footer>
+
+<script defer src="js/config.js?v=20261226c"></script>
+<script defer src="js/core.js?v=20261226c"></script>
+<script defer src="js/sports.js?v=20261226c"></script>
+<script defer src="js/cartes.js?v=20261226c"></script>
+<script defer src="js/publique.js?v=20261226c"></script>
+<script defer src="js/page-publique.js?v=20261226c"></script>
+</body>
+</html>

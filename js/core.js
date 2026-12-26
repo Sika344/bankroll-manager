@@ -70,6 +70,21 @@
       return p.year + '-' + p.month + '-' + p.day;
     } catch (_) { return isoLocal(new Date(t)); }      // navigateur sans fuseaux horaires : le jour de l'appareil
   }
+  /** Un instant (ms) à Paris : {jour: 'AAAA-MM-JJ', heure: 'HH:MM'}. */
+  var FMT = null;
+  try {
+    FMT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  } catch (_) { FMT = null; }
+  function paris(t) {
+    if (FMT && FMT.formatToParts) {
+      var p = {};
+      FMT.formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+      if (p.year && p.month && p.day && p.hour && p.minute) return { jour: p.year + '-' + p.month + '-' + p.day, heure: (p.hour === '24' ? '00' : p.hour) + ':' + p.minute };
+    }
+    var d = new Date(t);
+    return { jour: isoLocal(d), heure: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+  }
   function addDays(day, n) {
     var d = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10) + n));
     return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
@@ -174,7 +189,7 @@
   BK.U = {
     JOURNAL: JOURNAL, SURFACES: SURFACES, STYLES: STYLES, apresAppui: apresAppui, rattraper: rattraper,
     esc: esc, uid: uid, num: num, money: money, signMoney: signMoney, pct: pct, odds: odds, fr: fr,
-    cls: cls, pcls: pcls, today: today, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
+    cls: cls, pcls: pcls, today: today, paris: paris, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
     normName: normName, hash: hash, lastName: lastName, BOOKS: BOOKS, books: books, SPORTS: SPORTS, STATUS: STATUS
   };
 })(window.BK = window.BK || {});

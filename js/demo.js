@@ -247,6 +247,11 @@
       var day = U.addDays(today, c[0]);
       bets.push(pariScore('demo-combi-' + i, day, c[3].map(function (l) { return ligne(day, l[0], l[1], l[2], l[3], l[4], l[5]); }), c[1], c[2]));
     });
+    // L'heure de la saisie : la veille au soir ; le matin même pour un tennis du programme ; pendant le match pour un direct.
+    bets.forEach(function (b, i) {
+      var mu = b.selections[0].mu, le = b.isLive || mu ? b.eventDate : U.addDays(b.eventDate, -1), h = b.isLive ? 19 : (mu ? 7 : 16) + i % 4, mn = i * 13 % 60;
+      b.createdAt = new Date(Math.min(Date.parse(le + 'T' + (h < 10 ? '0' : '') + h + ':' + (mn < 10 ? '0' : '') + mn + ':00Z'), now - (i % 9 + 2) * 7 * 60e3)).toISOString();
+    });
     // Mes bookmakers : la bankroll de départ répartie sur quatre sites, une
     // recharge, des gains mis de côté, deux freebets à utiliser.
     var mv = function (id, j, type, book, montant, note, o) {

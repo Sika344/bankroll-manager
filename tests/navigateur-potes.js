@@ -8,7 +8,7 @@
 
 module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde }) => {
   const V = '#v-potes', F = '#bk-modal', H = 3600e3;
-  const REGLES = '2026-12-22';
+  const REGLES = '2026-12-26';
   const ABO = () => ({ statut: 'active', fin: sim.dans(20), resilie: false, client: true });
   const iso = ms => new Date(ms).toISOString();
   const jour = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
@@ -75,7 +75,8 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
   }
   const carte = (c, id) => V + ' article[data-k="' + c.id + '/' + id + '"]';
   const synchro = page => attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'paris envoyés au compte');
-  const gestes = (monde, c) => monde.requetes.filter(r => /\/rpc\/potes/.test(r.chemin || '') && (!c || r.uid === c.id)).map(r => r.corps.geste);
+  /** Ce que le mode potes demande à la base. « pages » : l'étiquette « Privée / Publique » de l'accueil (tests/navigateur-publique.js). */
+  const gestes = (monde, c) => monde.requetes.filter(r => /\/rpc\/potes/.test(r.chemin || '') && (!c || r.uid === c.id)).map(r => r.corps.geste).filter(g => g !== 'pages');
   const absent = async (page, quoi, dans) => assert.equal(await page.locator(dans || V).getByText(quoi).filter({ visible: true }).count(), 0, 'n\'aurait pas dû s\'afficher : « ' + quoi + ' »');
   const fermer = async page => { await page.click(F + ' [data-act=mclose]'); await page.locator(F).waitFor({ state: 'hidden', timeout: T }); };
 
@@ -388,7 +389,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await plusTard(page);
     await page.click(V + ' .gens [data-u="' + karim.id + '"]');
     await voir(page, 'Karim ne partage pas ses paris avec ce groupe.', V);
-    // Pas de case « Caché à mes potes » pour qui ne partage rien.
+    // Pas de case « Caché aux autres » pour qui ne partage rien.
     await onglet(a, 'add');
     await a.click('#v-add .modes [data-mode=manual]');
     assert.equal(await a.locator('#v-add [name=prive]').count(), 0);
