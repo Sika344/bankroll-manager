@@ -1397,7 +1397,7 @@ scenario('plusieurs bankrolls : créer, afficher, ranger un pari, vue d\'ensembl
   await onglet(page, 'dash');
   assert.equal(await texte(page, '#bk-scope'), 'Principale Foot Vue d\'ensemble');
   assert.equal(await page.getAttribute('#bk-scope [data-bk="' + foot + '"]', 'aria-pressed'), 'true');
-  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Foot 200,00 € Départ 200 €/i);
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Foot (Privée )?200,00 € Départ 200 €/i);
   // Un pari saisi pendant que Foot est affichée y va ; le % porte sur Foot.
   await onglet(page, 'add');
   await page.click('#v-add .modes [data-mode=manual]');
@@ -1422,7 +1422,7 @@ scenario('plusieurs bankrolls : créer, afficher, ranger un pari, vue d\'ensembl
   await onglet(page, 'dash');
   await page.click('#v-dash [data-act=settle][data-id="' + b.id + '"][data-st=won]');
   await voir(page, '220,00 €', '#v-dash .hero');
-  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Foot 220,00 €/i);
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Foot (Privée )?220,00 €/i);
   await capture(page, '52-bankrolls-foot', '#bk-scope');
   // Historique : celui de la bankroll affichée.
   await onglet(page, 'hist');
@@ -1431,7 +1431,7 @@ scenario('plusieurs bankrolls : créer, afficher, ranger un pari, vue d\'ensembl
   await onglet(page, 'dash');
   await page.click('#bk-scope [data-bk="*"]');
   await voir(page, 'Toutes tes bankrolls', '#v-dash .hero');
-  assert.match(await texte(page, '#v-dash .hero'), /^Toutes tes bankrolls 1 219,00 € Départ 1 200 €/i);
+  assert.match(await texte(page, '#v-dash .hero'), /^Toutes tes bankrolls (Privées )?1 219,00 € Départ 1 200 €/i);
   assert.match(await texte(page, '#v-dash .ens-t'), /^(Bankroll )?Actuelle Profit Yield Principale 2 réglés 999,00 € −1,00 € −5,0 % Foot 1 réglé 220,00 € \+20,00 € \+100,0 %$/i);
   assert.deepEqual(await page.$$eval('#v-dash .brow .bkt', l => l.map(x => x.textContent).sort()), ['Foot', 'Principale', 'Principale']);
   await capture(page, '53-bankrolls-ensemble', '#bk-scope');
@@ -1475,7 +1475,7 @@ scenario('plusieurs bankrolls : créer, afficher, ranger un pari, vue d\'ensembl
   await onglet(page, 'dash');
   await voir(page, 'Bankroll actuelle', '#v-dash .hero');
   assert.equal(await page.locator('#bk-scope').isHidden(), true);
-  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll actuelle 1 249,00 €/i);
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll actuelle (Privée )?1 249,00 €/i);
   await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'fusion envoyée');
   assert.equal(c.paris.get(b.id).bk, undefined);
   assert.deepEqual([c.reglages.bankrolls, c.reglages.initialBankroll, c.reglages.nomPrincipale], [[], 1200, 'Tennis']);

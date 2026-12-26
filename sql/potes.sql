@@ -1010,7 +1010,7 @@ create or replace function potes.carte_publique(b public.bankroll_bets, m jsonb,
   select jsonb_strip_nulls(jsonb_build_object('id', b.id, 'le', x.note, 'regle', case when x.fini then least(b.updated_at, potes.instant(b.data ->> 'settledAt')) end,
     'st', case when x.fini then b.data ->> 'status' else 'pending' end,
     'sel', (select coalesce(jsonb_agg(potes.ligne_publique(l.s) order by l.n), '[]'::jsonb) from jsonb_array_elements(potes.lignes_de(b.data)) with ordinality as l(s, n) where l.n <= 20),
-    'sport', potes.court(b.data ->> 'sport', 40), 'comp', potes.sans_lien(potes.court(b.data ->> 'competition', 80)), 'jour', potes.court(b.data ->> 'eventDate', 10),
+    'sport', potes.sans_lien(potes.court(b.data ->> 'sport', 40)), 'comp', potes.sans_lien(potes.court(b.data ->> 'competition', 80)), 'jour', potes.court(b.data ->> 'eventDate', 10),
     'cote', round(coalesce(nullif(potes.num(b.data -> 'settledOdds'), 0), potes.num(b.data -> 'totalOdds')), 3),
     'mise', case when un > 0 then round(x.mise / un, 2) end,
     'gain', case when un > 0 and x.fini then round(potes.gain(b.data) / un, 2) end,
@@ -1074,7 +1074,7 @@ begin
         from (select left(f.jour, 7) as m, count(*) as n, coalesce(sum(f.gain / f.un), 0) as u from f where f.jour ~ '^[0-9]{4}-[0-9]{2}' group by left(f.jour, 7) order by left(f.jour, 7) desc limit 12) z), '[]'::jsonb),
     'sports', coalesce((select jsonb_agg(jsonb_build_object('s', z.sport, 'n', z.n, 'g', z.g, 'd', z.d, 'u', round(z.u, 2), 'y', case when z.mise > 0 then round(z.gain / z.mise * 100, 2) end) order by z.n desc, z.sport)
         from (select f.sport, count(*) as n, count(*) filter (where f.st in ('won', 'halfwon')) as g, count(*) filter (where f.st in ('won', 'lost', 'halfwon', 'halflost')) as d,
-                     coalesce(sum(f.gain / f.un), 0) as u, sum(f.mise) as mise, sum(f.gain) as gain from f where f.sport is not null group by f.sport order by count(*) desc, f.sport limit 8) z), '[]'::jsonb))
+                     coalesce(sum(f.gain / f.un), 0) as u, sum(f.mise) as mise, sum(f.gain) as gain from f where f.sport is not null group by f.sport having not potes.lien(f.sport) order by count(*) desc, f.sport limit 8) z), '[]'::jsonb))
     into r
     from (select count(*) as n, count(*) filter (where f.st in ('won', 'halfwon')) as g, count(*) filter (where f.st in ('won', 'lost', 'halfwon', 'halflost')) as d,
                  sum(f.gain / f.un) as u, sum(f.mise / f.un) as misees, sum(f.mise) as mise, coalesce(sum(f.gain), 0) as gain, avg(f.cote) as cote,

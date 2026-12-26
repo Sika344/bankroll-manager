@@ -752,6 +752,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     for (const v of ['hist', 'ana', 'set', 'add', 'dash']) await onglet(page, v);
     assert.deepEqual(gestes(monde), [], 'le mode potes ne lit rien tant qu\'on ne l\'ouvre pas');
     assert.equal(await page.locator('#v-set [data-act=pt-part]').count(), 0);
+    await attendre(page, () => BK.Partage._etat().bientot, null, 'la réponse de la base à l\'étiquette « Privée »');
     await onglet(page, 'potes');
     await voir(page, 'Ça ouvre bientôt.', V);
     await voir(page, 'Les Frérots', V + ' .ph');
@@ -760,12 +761,12 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await page.click(V + ' .gens [data-act=pt-inviter]');
     await voir(page, 'Le mode potes ouvre bientôt', '#bk-toasts');
     await capture(page, '76-potes-bientot');
-    assert.deepEqual(gestes(monde), ['etat'], 'demandé une seule fois');
+    assert.deepEqual(gestes(monde), [], 'l\'accueil l\'a déjà appris : pas redemandé');
     // Le fichier SQL lancé : le compte entre, là aussi sans recharger.
     monde.potes = true;
     await revenir();
     await voir(page, 'Ton nom dans le groupe', V);
-    assert.deepEqual(gestes(monde), ['etat', 'ouvert', 'etat']);
+    assert.deepEqual(gestes(monde), ['ouvert', 'etat']);
   });
 
   scenario('potes : rien ne déborde de 320 px, noms longs et textes piégés compris', async ({ page, monde }) => {

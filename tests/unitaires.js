@@ -3886,6 +3886,20 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
   assert.ok(/<meta name="robots" content="noindex">/.test(h) && /"start_url": "\.\/app\.html"/.test(page('manifest.webmanifest')));
 });
 
+essai('scripts : aucun nom utilisé sans être défini', () => {
+  // Une fonction déplacée d'un fichier à l'autre et oubliée quelque part ne se voit qu'au moment où on touche le bouton.
+  const acorn = require('acorn'), portees = require('eslint-scope'), o = { ecmaVersion: 2022, sourceType: 'script' }, manque = [];
+  const CONNUS = new Set(('window document navigator location history localStorage sessionStorage console self caches clients crypto performance setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame ' +
+    'fetch matchMedia getComputedStyle addEventListener removeEventListener scrollTo innerWidth innerHeight atob btoa alert confirm prompt Promise Object Array String Number Boolean Math Date JSON RegExp Error TypeError Map Set WeakMap Symbol Intl ' +
+    'isFinite isNaN parseInt parseFloat encodeURIComponent decodeURIComponent undefined NaN Infinity Uint8Array Uint16Array Uint32Array Int32Array Float32Array Float64Array Uint8ClampedArray ArrayBuffer DataView TextEncoder TextDecoder Blob File FileReader ' +
+    'URL URLSearchParams Image Option Event CustomEvent MutationObserver IntersectionObserver ResizeObserver AbortController Response Request Headers DecompressionStream ClipboardItem DOMParser WebAssembly CSS Chart supabase Tesseract').split(' '));
+  fs.readdirSync(JS).map(f => 'js/' + f).concat('sw.js').forEach(f => {
+    portees.analyze(acorn.parse(page(f), Object.assign({ locations: true, ranges: true }, o)), o).globalScope.through
+      .forEach(r => { if (!CONNUS.has(r.identifier.name)) manque.push(f + ':' + r.identifier.loc.start.line + ' ' + r.identifier.name); });
+  });
+  eq(manque, []);
+});
+
 /** Les scripts qu'une page charge, dans l'ordre. */
 const scriptsDe = f => [...page(f).matchAll(/<script[^>]*\ssrc="(js\/[^"?]+)/g)].map(x => x[1]);
 

@@ -23,7 +23,7 @@
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, ST = BK.Stats, M = BK.Markets, esc = U.esc, ico = UI.ico;
   // La carte d'un pari, la pastille d'une personne : js/cartes.js, le même dessin que sur une page publique.
-  var C = BK.Cartes, COUL = C.COUL, av = C.av, un = C.un, ilya = C.ilya, semaine = C.semaine, nomMois = C.nomMois, moment = C.moment, corpsPari = C.corps, courbe = C.courbe;
+  var C = BK.Cartes, COUL = C.COUL, av = C.av, un = C.un, ilya = C.ilya, semaine = C.semaine, nomMois = C.nomMois, moment = C.moment, corpsPari = C.corps, titreDe = C.titreDe, courbe = C.courbe;
   var NB = '\u00a0';
   var ligneOp = UI.ligneOp, interrupteur = UI.interrupteur;
   var MIN = 10;                       // paris réglés dans le mois pour être classé

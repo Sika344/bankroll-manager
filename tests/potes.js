@@ -650,17 +650,18 @@ essai('bankroll publique : rien d\'interdit ne sort, un pari caché ne se voit p
   await a.pari({ sel: { mu, pick: 'Sinner', sport: 'Tennis' }, sport: 'Tennis' });
   await a.pari({ sel: { pick: 'Cache en cours' }, prive: true });
   await a.pari(regle('won', { stake: 20, sel: { pick: 'Visible terminé', market: 'Va voir www.pronos-vip.com', event: 'PSG - Lille' }, competition: 'https://pub.example' }));
-  await a.pari(regle('lost', { stake: 40, sel: { pick: 'Cache terminé' }, prive: true }));
+  await a.pari(regle('lost', { stake: 40, sel: { pick: 'Cache terminé' }, prive: true, sport: 'sport-vip.com' }));
+  await a.pari({ sel: { pick: 'Sport inventé' }, sport: 'viens sur t.me/vip' });
   const code = codeDe(await a.fait('publier', { on: true }));
   let d = await lirePage(code), t = JSON.stringify(d);
-  for (const x of ['Secret-Tipster', 'note-secrete', 'Strategie-secrete', 'intuition', 'forme', '987654', '2222', 'secret-style', 'oa:m', '6.9', a.id, a.id.slice(0, 8), '1234', 'Winamax', 'Betclic', 'EUR', 'Cache', 'pronos-vip', 'pub.example', '"stake"', '"confidence"']) assert.ok(!t.includes(x), 'la page montre : ' + x);
-  assert.deepEqual([d.n, d.caches, d.cours, d.u, d.eur], [2, 1, 3, -1.2, null], 'caché, mais compté');
-  assert.deepEqual([d.encours.map(x => x.sel[0].pick).sort(), d.paris.map(x => x.sel[0].pick)], [['Sinner', 'Visible en cours'], ['Visible terminé']]);
+  for (const x of ['Secret-Tipster', 'note-secrete', 'Strategie-secrete', 'intuition', 'forme', '987654', '2222', 'secret-style', 'oa:m', '6.9', a.id, a.id.slice(0, 8), '1234', 'Winamax', 'Betclic', 'EUR', 'Cache', 'pronos-vip', 'pub.example', 'sport-vip', 't.me', '"stake"', '"confidence"']) assert.ok(!t.includes(x), 'la page montre : ' + x);
+  assert.deepEqual([d.n, d.caches, d.cours, d.u, d.eur], [2, 1, 4, -1.2, null], 'caché, mais compté');
+  assert.deepEqual([d.encours.map(x => x.sel[0].pick).sort(), d.paris.map(x => x.sel[0].pick)], [['Sinner', 'Sport inventé', 'Visible en cours'], ['Visible terminé']]);
   assert.deepEqual([d.paris[0].comp, d.paris[0].sel[0].market, d.paris[0].sel[0].event], [undefined, undefined, 'PSG - Lille']);
   // Les paris en cours gardés pour soi : seulement leur nombre.
   await a.fait('publier', { montre: { encours: false } });
   d = await lirePage(code);
-  assert.deepEqual([d.encours, d.cours, d.montre], [[], 3, { encours: false, book: false, euros: false }]);
+  assert.deepEqual([d.encours, d.cours, d.montre], [[], 4, { encours: false, book: false, euros: false }]);
   assert.ok(!JSON.stringify(d).includes('Visible en cours'));
   // Ce qu'on ouvre, et rien de plus.
   await a.fait('publier', { montre: { book: true, euros: true, notes: true, tipster: true } });

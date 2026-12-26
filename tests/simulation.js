@@ -486,6 +486,8 @@ async function porte(corps, cl, moi, m, rep) {
   if (m.potes === false) return non(404, 'PGRST202', 'Could not find the function public.potes(geste, p) in the schema cache');
   if (cl && cl.exp * 1000 < Date.now()) return non(401, 'PGRST303', 'JWT expired');
   if (corps.geste === 'ouvert' && !BASE) return rep(200, {});     // un visiteur qui passe : la base des essais n'a pas à démarrer pour ça
+  // Demandé pour l'étiquette « Privée / Publique » de tout compte abonné : personne n'a de page tant que la base n'a pas démarré.
+  if (corps.geste === 'pages' && !BASE) return rep(200, { profil: null, pages: [] });
   // Démarrer la base fige ce programme, donc tout le faux site, une à dix secondes selon la machine : jamais au milieu d'un essai.
   if (!BASE) m.bloquees.push('potes/' + corps.geste + ' : cet essai se sert de la base, à déclarer { base: true }');
   await assurer(moi);

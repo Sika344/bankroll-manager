@@ -123,5 +123,5 @@
       '<text x="' + (W - d + 9) + '" y="' + (Y(f) + 4).toFixed(1) + '" fill="#f2f2f4" font-size="12.5" font-weight="800">' + un(f, true) + '</text></svg>';
   }
 
-  BK.Cartes = { COUL: COUL, ico: ico, badge: badge, title: title, sub: sub, av: av, un: un, semaine: semaine, nomMois: nomMois, ilya: ilya, coup: coup, cote: cote, moment: moment, corps: corpsPari, courbe: courbe };
+  BK.Cartes = { COUL: COUL, ico: ico, badge: badge, title: title, sub: sub, av: av, un: un, semaine: semaine, nomMois: nomMois, ilya: ilya, coup: coup, cote: cote, moment: moment, corps: corpsPari, titreDe: titreDe, courbe: courbe };
 })(window.BK = window.BK || {});

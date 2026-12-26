@@ -10,6 +10,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "acorn": "^8.18.0",
+    "eslint-scope": "^9.1.2",
     "playwright": "^1.50.0"
   }
 }
