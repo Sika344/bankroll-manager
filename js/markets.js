@@ -357,12 +357,18 @@
       .replace(/[−–—]/g, '-').replace(/(\d),(\d)/g, '$1.$2');
   }
 
+  /** « Vainqueur du tournoi », « Vainqueur de la conférence Est » : pas le vainqueur d'un match. */
+  function pasLeMatch(m) {
+    return /\b(?:tournoi|competition|titre|groupe|poule|saison|trophee|coupe|cup|championnat|champion\w*|conference|division|ligue \d|league|nba|euroligue|top 14|wimbledon|roland|masters|open|epreuve|serie|play-?offs?|finales?|quart|demie?s?)\b/.test(m) && !/\b(?:match|rencontre|duel|partie)\b/.test(m);
+  }
+
   /** Mots du nom de famille d'un joueur (tout sauf le premier mot, ≥ 3 lettres).
    *  « Maria Camila Osorio Serrano » → camila, osorio, serrano : un bookmaker
    *  qui écrit « C. Osorio » est ainsi reconnu. */
   function surnameTokens(name) {
-    var t = U.normName(name).split(' ').filter(Boolean);
-    var rest = t.length > 1 ? t.slice(1) : t;
+    var t = U.normName(name).split(' ').filter(Boolean), fin = t.length - 1;
+    // « Paolini J. » : l'initiale est derrière, le nom devant.
+    var rest = fin > 0 && t[fin].length === 1 && t[0].length > 1 ? t.slice(0, fin) : fin > 0 ? t.slice(1) : t;
     return rest.filter(function (w) { return w.length >= 3; });
   }
 
@@ -469,7 +475,7 @@
       return ou && lg != null ? { type: 'games_ou', ou: ou, line: Math.abs(lg) } : null;
     }
     if (/vainqueur|gagnant|face a face|resultat( du match| final)?|match winner|winner|victoire|qui (va )?gagne|1n2/.test(m)) {
-      if (/\bset|jeu/.test(m)) return null;
+      if (/\bset|jeu/.test(m) || pasLeMatch(m)) return null;
       // « Vainqueur du match (assurance abandon) » : un pari à part, l'abandon adverse y est gagnant (js/abandon.js).
       return side ? (/assur\w* abandon|abandon assur/.test(m) ? { type: 'winner', side: side, assur: true } : { type: 'winner', side: side }) : null;
     }
@@ -525,11 +531,11 @@
   ].map(function (x) { return [x[0], new RegExp(x[1])]; });
   // Une partie du match, le contraire du pari, ou plus qu'on ne sait lire : à la main.
   var ILLISIBLE = new RegExp('mi-?temps|\\bhalf\\b|periode|quart-?temps|\\bquart\\b|\\bq[1-4]\\b|\\b[12](?:ere|re|eme|e|nde|nd)? ?mt\\b|\\d+ ?(?:min\\b|minutes?|\'(?:\\s|$))|' +
-    'dernier|\\blast\\b|\\btriple\\b(?![- ]double)|hat-?trick|coup du chapeau|carton rouge|red card|meilleur|\\btop\\b|\\bduel\\b|face a face|\\bne marque|\\| ?(?:non|no)\\b|\\bexact');
+    'dernier|\\blast\\b|\\btriple\\b(?![- ]double)|hat-?trick|coup du chapeau|carton rouge|red card|meilleur|\\btop\\b|\\bduel\\b|face a face|\\bne marque|\\| ?(?:non|no)\\b|\\bexact|\\becarts?\\b|\\bmarges?\\b|\\bhandicap|\\bspread\\b');
   // Trois buts, « plus de 2 essais »… : pas de marché pour ça (sauf au handball, où l'on compte les buts).
   var PLUSIEURS = /(?:\b(?:3|trois|4|quatre) ?\+?|(?:plus|moins) de (?:2|deux)) ?(?:buts|essais|(?:touchdowns|tds)(?! (?:a la |de |par la )passe))\b/;
   var REB_PAS = new RegExp(REB + ET + PAS + '|' + PAS + ET + REB);
-  var DECOR = /\b(?:(?:d'un |du |de |des |par (?:un|le) )?(?:joueurs?|lanceurs?)|nombre(?: total)?|total|inscrits?|reussis?|realises?|performances?|statistiques?|stats?|matchs?|rencontre|temps reglementaire|prolongations?|inclus(?:es?)?|comprises?|compris|hors|a tout moment|n'importe quand|pendant|dans|durant|au cours|oui|yes|asiatiques?|alternatifs?|principal|and|or|anytime|to score|player)\b/g;
+  var DECOR = /\b(?:(?:d'un |du |de |des |par (?:un|le) )?(?:joueurs?|lanceurs?)|nombre(?: total)?|total|inscrits?|reussis?|realises?|performances?|statistiques?|stats?|matchs?|rencontre|temps reglementaire|prolongations?|prol|inclus(?:es?)?|comprises?|compris|hors|a tout moment|n'importe quand|pendant|dans|durant|au cours|oui|yes|asiatiques?|alternatifs?|principal|and|or|anytime|to score|player)\b/g;
   // Un mot qui n'est pas d'un nom de personne : le pari dit autre chose, on ne devine pas.
   var PAS_UN_NOM = /(?:^|[\s'-])(?:non|aucune?|personne|autres?|domicile|exterieur|equipes?|nul|tou(?:s|tes)|csc|remplacant|gagn\w+|vainqueur|victoire|buteurs?|marqueurs?|passeurs?|penalty|tete|coup|franc|pied|surface|banc|et|ou|avec|sans|pas|handicap|resultat|mise|cote|simple|combine|premiere?|deux|chaque|saison|contre|vs|que|qui|plus|moins|buts?|essais?|points?|tirs?|cadres?|cartons?|corners?|fautes?|passes?|touchdowns?|yards?|sets?|maps?|temps|over|under)(?=$|[\s'-])/;
   var PARTICULE = /^(?:de|da|do|dos|das|di|del|della|der|den|van|von|ter|ten|el|al|bin|ben|ibn|la|le|st\.?|y|e|jr\.?|sr\.?)$/;
@@ -707,10 +713,12 @@
       o = side || (/\baucun|pas de but|no goal|personne/.test(p) ? 'X' : null);
       return o ? { type: 'first_team', side: o } : null;
     }
-    if (/\b(?:resultat|1n2|1x2|vainqueur|issue)\b/.test(m)) {
+    var deux = /(?:2|deux) equipes|\bbtts\b/.test(all), avant = p.replace(/(?:\b(?:et|avec)\b|[+&\/-])? ?\b(?:plus|moins|over|under|les (?:2|deux)|(?:2|deux) equipes|pas de but|btts|oui|non)\b.*$/, ''), qui = teamSide(avant, pa, pb);
+    // Sans libellé, « PSG et plus de 2,5 buts » : le « et » dit deux paris en un, pas les buts du PSG.
+    var lie = !m.trim() && !!qui && /^(?:et|avec|&)(?=\s)/.test(p.slice(avant.length));
+    if (lie || /\b(?:resultat|1n2|1x2|vainqueur|issue)\b/.test(m)) {
       // « PSG ou nul et plus de 1,5 but » : une double chance, pas le 1N2.
-      var deux = /(?:2|deux) equipes|\bbtts\b/.test(all), avant = p.replace(/(?:\b(?:et|avec)\b|[+&\/-])? ?\b(?:plus|moins|over|under|les (?:2|deux)|(?:2|deux) equipes|pas de but|btts|oui|non)\b.*$/, ''), qui = teamSide(avant, pa, pb);
-      if (deux || (ou && /total|nombre|\bbuts?\b/.test(m))) {
+      if (deux || (ou && /total|nombre|\bbuts?\b/.test(lie ? p : m))) {
         if (!qui || /\bou\b|double/.test(avant + m)) return null;
         if (deux) { o = /pas de but|ne marquent pas/.test(p) ? false : oui(p); return { type: 'res_btts', side: qui, yes: o == null ? true : o }; }
         return n != null ? { type: 'res_total', side: qui, ou: ou, line: Math.abs(n) } : null;
@@ -719,6 +727,10 @@
     return undefined;
   }
 
+  // Ce qu'un total de match peut dire en plus de son chiffre.
+  var MOTS_TOTAL = /\b(?:\d+|plus|moins|over|under|de|du|des|dans|sur|au|aux|en|le|la|les|et|total|totaux|nombre|match|rencontre|partie|equipes?|buts?|goals?|points?|pts|jeux|sets?|maps?|frames?|manches?|runs?|rounds?|inscrits?|marques?|prolongations?|prol|incluses?|inclus|comprises?|compris|hors|temps|reglementaire|asiatiques?|cote)\b/g;
+  // Une équipe et l'un de ces mots, sans libellé de marché : le pari n'est pas « elle gagne ».
+  var PAS_GAGNE = /\b(?:encaisse\w*|marque\w*|mene\w*|ouvre\w*|perd\w*|ne|n'\w+|pas|sans|jamais|aucun\w*|buts?|points?|jeux|sets?|corners?|cartons?|tirs?|penalt\w+|expuls\w+|premiere?s?|1ere?|1er|dernier\w*|au moins|exact\w*|qualifi\w+|elimin\w+|champion\w*|titre|podium|releg\w+|descend\w*|monte\w*|invaincu\w*|clean ?sheet|meilleur\w*|plus|moins|over|under|pair|impair|handicap|ecart|mi-?temps|quart-?temps|periode|prolongations?|par)\b/;
   /**
    * Libellés de bookmaker → marché structuré pour un sport À SCORE (football,
    * basket, hockey, volley…), ou null. Même règle : dans le doute, null.
@@ -735,10 +747,10 @@
     var ou = /\b(plus|over)\b|\+ de/.test(p) ? 'over' : /\b(moins|under)\b|- de/.test(p) ? 'under' : null;
     var res = null;
 
-    if (/deux equipes (marquent|marqueront|vont marquer)|both teams to score|\bbtts\b|chaque equipe marque/.test(all)) {
+    if (/(?:2|deux) equipes (marquent|marqueront|vont marquer)|both teams to score|\bbtts\b|chaque equipe marque/.test(all)) {
       var yes = /\b(oui|yes)\b/.test(p) ? true : /\b(non|no)\b/.test(p) ? false : null;
       // Le pick EST la phrase (« Les deux équipes marquent ») : oui.
-      if (yes == null && /deux equipes (marquent|marqueront|vont marquer)|both teams to score|chaque equipe marque/.test(p)) yes = true;
+      if (yes == null && /(?:2|deux) equipes (marquent|marqueront|vont marquer)|both teams to score|chaque equipe marque/.test(p) && !/\b(?:resultat|1n2|vainqueur|double chance)\b/.test(p)) yes = true;
       if (yes != null) res = { type: 'btts', yes: yes };
     } else if (/double chance/.test(m)) {
       var q = p.replace(/\s/g, ''), dc = null;
@@ -757,8 +769,10 @@
       var sm = p.match(/\b(\d{1,3})\s*[-:]\s*(\d{1,3})\b/);
       if (sm) res = { type: 'score', score: (+sm[1]) + '-' + (+sm[2]) };
     } else if (/\b(pair|impair)\b|odd\/even|odd or even/.test(all)) {
-      var par = /\bimpair\b|\bodd\b/.test(p) ? 'odd' : /\bpair\b|\beven\b/.test(p) ? 'even' : null;
+      var impair = /\bimpair\b|\bodd\b/.test(p), par = impair === /\bpair\b|\beven\b/.test(p) ? null : impair ? 'odd' : 'even';
       if (par) res = { type: 'odd_even', par: par };
+    } else if (/\bmarges?\b|\becart\b.*\bvictoire|victoire\b.*\becart\b/.test(all) || (/\becart\b/.test(all) && /\b\d{1,2} ?(?:-|a|et) ?\d{1,2}\b(?![.,]\d)|\d ?(?:\+|ou plus|et plus)/.test(p))) {
+      return null;
     } else if (/handicap|ecart|spread|run line|puck line/.test(m)) {
       var line = firstNumber(p, true);
       if (line == null) line = firstNumber(m, true);
@@ -773,6 +787,8 @@
       var ln = firstNumber(p.replace(/\b(plus|moins|de|over|under)\b/g, ' '), false);
       if (ln == null) ln = firstNumber(m, false);
       var who = mSide === 'A' || mSide === 'B' ? mSide : (side === 'A' || side === 'B') ? side : null;
+      // Sans libellé, « Victor Wembanyama + de 3,5 » : un nom qui n'est pas un camp, donc pas le total du match.
+      if (!m.trim() && U.normName(p).replace(MOTS_TOTAL, ' ').split(' ').some(function (w) { return w.length > 2 && (' ' + U.normName(pa) + ' ' + U.normName(pb) + ' ').indexOf(' ' + w + ' ') === -1; })) return null;
       // « Points de l'équipe à domicile » sans son nom : ce n'est pas le total du match.
       if (ln != null && (who || !/\bequipe\b|domicile|exterieur|visiteur/.test(m))) res = who ? { type: 'team_total', side: who, ou: ou, line: Math.abs(ln) } : { type: 'total', ou: ou, line: Math.abs(ln) };
     } else if (/1n2|1x2|resultat( du match| final)?|temps reglementaire/.test(m)) {
@@ -780,6 +796,7 @@
       if (I.draw && side) res = { type: 'res', side: side };
       else if (!I.draw && (side === 'A' || side === 'B')) res = { type: 'winner', side: side };
     } else if (/vainqueur|gagnant|victoire|match winner|winner|moneyline|qui (va )?gagne|face a face/.test(m)) {
+      if (pasLeMatch(m)) return null;
       // « Vainqueur » sans nul : prolongations comprises (basket, hockey…),
       // nul remboursé (MMA, boxe). Sport à nul hors hockey et boxe : on ne
       // devine pas entre 1N2 et vainqueur qualifié → manuel.
@@ -788,8 +805,8 @@
       // Pas de libellé de marché : le pick seul (tableur importé, ticket lu).
       var dcx = I.draw ? dcDe(p, pa, pb) : null, hl = firstNumber(p, true), hsd = teamSide(p, pa, pb);
       if (dcx) res = { type: 'dc', dc: dcx, deduced: true };
-      // « PSG ou nul » sans nul possible, « A / B »… : on ne devine pas.
-      else if (/\bou\b|\/|\bor\b/.test(p)) res = null;
+      // « PSG ou nul » sans nul possible, « A / B », « PSG encaisse un but », « PSG champion »… : on ne devine pas.
+      else if (/\bou\b|\/|\bor\b/.test(p) || PAS_GAGNE.test(p)) res = null;
       // « Toulouse -7,5 » : handicap ; demi-point seulement (pas d'égalité
       // possible, européen et asiatique se règlent pareil).
       else if (hl != null && (hsd === 'A' || hsd === 'B') && Math.abs(hl % 1) === 0.5) res = { type: 'hcp', side: hsd, line: hl, deduced: true };

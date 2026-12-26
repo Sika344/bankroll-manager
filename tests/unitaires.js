@@ -1207,6 +1207,27 @@ essai('programme : un ticket lu retrouve son match (noms des bookmakers, sens, d
   eq(M.flip({ type: 'hcp', side: 'B', line: 1.5 }), { type: 'hcp', side: 'A', line: 1.5 });
 });
 
+essai('marchés : un libellé qui ne dit pas « elle gagne » n\'est pas une victoire ; deux paris en un sont lus en entier', () => {
+  const { BK } = site(), foot = (m, p) => BK.Markets.parseAny(m, p, 'Paris SG', 'Marseille', 'Football'), nba = (m, p) => BK.Markets.parseAny(m, p, 'Los Angeles Lakers', 'Golden State Warriors', 'Basketball');
+  for (const p of ['Paris SG encaisse un but', 'Paris SG ne perd pas', 'Paris SG champion', 'Paris SG se qualifie', 'Paris SG gagne sans encaisser', 'Total pair / impair', 'Résultat et les deux équipes marquent']) assert.equal(foot('', p), null, p);
+  eq(foot('', 'Paris SG gagne le match'), { type: 'res', side: 'A', deduced: true });
+  eq(foot('', 'Paris SG et les deux équipes marquent'), { type: 'res_btts', side: 'A', yes: true });
+  eq(foot('', 'Match nul et les deux équipes marquent'), { type: 'res_btts', side: 'X', yes: true });
+  eq(foot('', 'Paris SG et plus de 2,5 buts'), { type: 'res_total', side: 'A', ou: 'over', line: 2.5 });
+  eq(foot('', 'Paris SG plus de 2,5 buts'), { type: 'team_total', side: 'A', ou: 'over', line: 2.5 });
+  eq(foot('Les 2 équipes marquent', 'Oui'), { type: 'btts', yes: true });
+  // Écart et marge : jamais les points d'un joueur nommé « Écart » ; une fourchette n'est pas un handicap.
+  eq(nba('Écart de points', 'Golden State Warriors (+5,5)'), { type: 'hcp', side: 'B', line: 5.5 });
+  for (const [m, p] of [['Marge de victoire', 'Los Angeles Lakers 1-5'], ['Marge de victoire', 'Los Angeles Lakers de 1 à 5 points'], ['Écart de points', 'Los Angeles Lakers 6 à 10'], ['Vainqueur de la conférence Ouest', 'Los Angeles Lakers'],
+    ['', 'Victor Wembanyama + de 3,5']]) assert.equal(nba(m, p), null, m + ' | ' + p);
+  eq(nba('Points du joueur (prol. incluses)', 'L. James 25+'), { type: 'p_pts', ou: 'over', line: 24.5, player: 'L. James' });
+  // Tennis : l'initiale derrière le nom ; le vainqueur du tournoi n'est pas celui du match.
+  const t = (m, p) => BK.Markets.parse(m, p, 'Paolini J.', 'Golubic V.');
+  eq(t('Vainqueur du match', 'Golubic V.'), { type: 'winner', side: 'B' });
+  eq(t('Vainqueur du match', 'Jasmine Paolini'), { type: 'winner', side: 'A' });
+  assert.equal(t('Vainqueur du tournoi', 'Paolini J.'), null);
+});
+
 /* ── Capture de « Mes paris » : plusieurs tickets ───────────────────────── */
 // Textes tels que Tesseract les rend (une ligne par ligne de l'écran).
 const MES_PARIS = [
@@ -1327,6 +1348,53 @@ essai('capture : « MyMatch » et combinés — chaque choix sur sa ligne, une s
   // « Remboursé si match nul » est un marché, pas un pari remboursé.
   const d = BK.Ocr.parseAll('Winamax\n' + psg + 'Remboursé si match nul\nParis SG 1,30' + mise, { today: '2026-12-21' })[0];
   eq([d.status, d.selections[0].market, d.selections[0].pick], ['pending', 'Remboursé si match nul', P]);
+});
+
+essai('capture : tickets NBA, foot, tennis — toutes les mises en page donnent le bon pari, la bonne mise, la bonne cote', () => {
+  const { BK } = site(), { TEXTES } = require('./tickets');
+  for (const [nom, t, attendu, sport, mise, cote] of TEXTES) {
+    const l = BK.Ocr.parseAll(t, { today: '2026-12-26' }), d = l[0];
+    const vu = d.selections.map(s => {
+      const c = BK.Sports.sides(s.event) || [s.event || '', ''], mk = BK.Markets.parseAny(s.market, s.pick, c[0], c[1], BK.Sports.canon(s.sport || d.sport) || 'Football');
+      return mk ? [mk.type, mk.player || mk.side || mk.dc, mk.ou, mk.line, mk.score].filter(x => x != null).join(' ') : s.market && s.pick ? 'libre' : 'rien';
+    }).join(' | ');
+    eq([l.length, vu, d.sport, d.stake, d.totalOdds], [1, attendu, sport, mise, cote], nom);
+  }
+});
+
+essai('capture : l\'écran remis au propre (onglets, logos, affiche coupée, deux équipes l\'une sous l\'autre, montants sous leurs intitulés)', () => {
+  const { BK } = site(), P = t => BK.Ocr.propre(t).split('\n');
+  const L = 'Los Angeles Lakers', W = 'Golden State Warriors', M = L + ' - ' + W;
+  assert.equal(BK.Ocr.propre('21:47 5G 87\nMes paris\nEn cours Terminés\nAccueil Live Mes paris Compte'), '');
+  eq(P('@ ' + M + ' (es)'), [M]);
+  eq(P('Los Angeles Lakers - Golden State\nWarriors'), [M]);
+  eq(P('Oklahoma City Thunder - Minnesota\nTimberwolves'), ['Oklahoma City Thunder - Minnesota Timberwolves'], '« Minnesota » est déjà un nom : le plus long gagne');
+  eq(P('Los Angeles 01:30 Golden State\nLakers Warriors'), [M], 'deux colonnes coupées');
+  eq(P('@ ' + L + ' 112\n(es) ' + W + ' 108'), [M]);
+  eq(P('Lakers 112 - 108 Warriors'), ['Lakers - Warriors']);
+  eq(P('NBA • ' + M + ' • Auj. 01:30'), ['NBA · Auj. 01:30', M]);
+  eq(P(M + ' 1,85'), [M, '1,85']);
+  eq(P('Mise Gains potentiels\n10,00 € 18,50 €'), ['Mise 10,00 €', 'Gains potentiels 18,50 €']);
+  eq(P('Mise Cote Gains potentiels\n10,00 € 1,85 18,50 €'), ['Mise 10,00 €', 'Cote 1,85', 'Gains potentiels 18,50 €']);
+  // Trois équipes sans score : trois paris, pas un match et demi. Et ce qui appartient au nom reste.
+  eq(P('Combiné 3\n' + L + '\nBoston Celtics\nDenver Nuggets'), ['Combiné 3', L, 'Boston Celtics', 'Denver Nuggets']);
+  eq(P('PMU\nLens - Lille'), ['PMU', 'Lens - Lille']);
+  eq(P('LA Lakers - ' + W), ['LA Lakers - ' + W]);
+  // Un ticket déjà écrit proprement ressort tel quel (seuls les onglets de l'écran s'en vont).
+  assert.equal(BK.Ocr.propre(MES_PARIS), MES_PARIS.replace('Mes paris\nEn cours Terminés\n', ''));
+  for (const t of ['Betclic\nPari simple\nLyon - Lens\nRésultat du match\nLyon 1,85\nMise 10,00 €\nGains potentiels 18,50 €']) assert.equal(BK.Ocr.propre(t), t);
+});
+
+essai('capture : la date du match — l\'année la plus proche, « 18/25 » est l\'avancement d\'un pari, « 2/3 » un système', () => {
+  const { BK } = site(), jour = (l, auj) => BK.Ocr.parseAll('Betclic\nLyon - Lens\n' + l + '\nRésultat du match\nLyon 1,85\nMise 10,00 €', { today: auj || '2026-12-28' })[0].eventDate;
+  eq(jour('Ligue 1 · 03/01 21:00'), '2027-01-03', 'début janvier, lu fin décembre');
+  eq(jour('Ligue 1 · 28/12 21:00', '2027-01-02'), '2026-12-28');
+  eq(jour('Dim. 27 déc. à 20:45'), '2026-12-27');
+  eq(jour('Ligue 1 · 03/01/2026 21:00'), '2026-01-03', 'année écrite');
+  eq(jour('Pari placé le 24/12 à 10:12'), null, 'le jour où le pari a été pris');
+  eq(jour('Système 2/3'), null);
+  const barre = 'Simple\nLeBron James 25+ points\n18/25\nLos Angeles Lakers - Golden State Warriors\n1,85\nMise 10,00 €';
+  eq(BK.Ocr.parseAll(barre, { today: '2026-12-26' })[0].eventDate, null);
 });
 
 /* ── Jeu responsable : se refaire, discipline, pause ───────────────────── */

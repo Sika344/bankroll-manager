@@ -574,9 +574,9 @@
     var sels = (d.selections && d.selections.length ? d.selections : [{}]).map(function (s) {
       var hit = mu() ? BK.MU.matchText(s.event, s.pick) || (passe(d) ? BK.Passes.chercher(s.event, s.pick, d.eventDate) : null) : null;
       if (!hit) {
-        var camps = BK.Sports.sides(s.event), mk = null;
+        var camps = BK.Sports.sides(s.event), mk = null, dit = s.sport || d.sport;
         // Programme tous sports : le match reconnu, la ligne se règle toute seule. Un match d'un autre jour est retrouvé après l'enregistrement (js/liens.js).
-        var p = progOk() && camps ? BK.Prog.matchText(s.event, { sport: d.sport, day: d.eventDate, fini: fini }) : null;
+        var p = progOk() && camps ? BK.Prog.matchText(s.event, { sport: dit, day: d.eventDate, fini: fini }) : null;
         if (p) {
           linkedP++;
           mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], p.e.sport);
@@ -588,8 +588,10 @@
         }
         // Hors programme : sport lu sur le ticket, marché structuré si le
         // libellé est reconnu sans ambiguïté (sinon texte, réglé à la main).
-        var sport = BK.Sports.canon(d.sport) || BK.Form.lastSport() || null;
-        if (sport && camps) mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], sport);
+        var sport = BK.Sports.canon(dit) || BK.Form.lastSport() || null;
+        if (sport) mk = BK.Markets.parseAny(s.market, s.pick, camps ? camps[0] : s.event || '', camps ? camps[1] : '', sport);
+        // Sans l'affiche, « LeBron James + de 24,5 points » ou « Les Lakers gagnent » se comprennent ; « Nul », non.
+        if (mk && !camps && !BK.Markets.seul(mk, sport)) mk = null;
         return { sport: sport, comp: d.competition || '', event: s.event || '', market: s.market || '', pick: s.pick || '', odds: s.odds, mk: mk || (s.market || s.pick ? { type: 'other' } : null) };
       }
       linked++;

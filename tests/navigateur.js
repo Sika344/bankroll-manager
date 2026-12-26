@@ -917,6 +917,40 @@ scenario('visiteur : photo de ticket lue sur l\'appareil, sans programme MatchUp
   assert.deepEqual(monde.data, [], 'aucune donnée MatchUp');
 });
 
+scenario('visiteur : capture d\'un ticket NBA façon appli de bookmaker, sombre, comme la lit un iPhone (canevas sans filtre)', async ({ page, ctx }) => {
+  const { ligne, carte, dessin, M } = require('./tickets');
+  const t = await ctx.newPage();
+  await t.setViewportSize({ width: 390, height: 500 });
+  await t.setContent(dessin(
+    carte('Simple', ligne('LeBron James + de 24,5', 'Nombre de points du joueur', M, '1,85'), '10,00', '18,50', { cash: '9,20' }) +
+    carte('Combiné 2', ligne('Boston Celtics', 'Vainqueur du match', 'Boston Celtics - Miami Heat', '1,45', true) + ligne('+ de 226,5', 'Nombre total de points', 'Denver Nuggets - Phoenix Suns', '1,90', true), '5,00', '13,78', { cote: '2,76', cash: '4,10' }) +
+    carte('MyCombi', '<div class="mk">' + M + '</div>' + ligne('Stephen Curry + de 4,5', 'Paniers à 3 points du joueur', '', '', true) + ligne('Los Angeles Lakers', 'Vainqueur du match', '', '', true), '10,00', '45,00', { cote: '4,50' }), true));
+  const image = await t.screenshot({ fullPage: true, scale: 'device' });
+  await t.close();
+  await page.addInitScript(() => { delete CanvasRenderingContext2D.prototype.filter; });
+  await ouvrir(page);
+  await bankrollDeDepart(page, 200);
+  await onglet(page, 'add');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  await page.setInputFiles('#v-add [data-z=file]', { name: 'nba.png', mimeType: 'image/png', buffer: image });
+  await page.locator('#v-add .card.detected').first().waitFor({ state: 'visible', timeout: 60000 });
+  const lu = await page.evaluate(() => Array.from(document.querySelectorAll('#v-add .card.detected')).map(c => ({
+    mise: c.querySelector('input[name=stake]').value, partiel: c.querySelectorAll('.det-t .badge').length,
+    lignes: Array.from(c.querySelectorAll('form .leg')).map(l => ['sport', 'type', 'player', 'side', 'ou', 'line', 'odds'].map(k => { const e = l.querySelector('[data-f=' + k + ']'); return e ? e.value : null; }))
+  })));
+  assert.deepEqual(lu.map(x => [x.mise, x.partiel, x.lignes.length]), [['10', 0, 1], ['5', 0, 2], ['10', 0, 2]]);
+  assert.deepEqual(lu[0].lignes[0].slice(0, 3).concat(lu[0].lignes[0].slice(4)), ['Basketball', 'p_pts', 'LeBron James', 'over', '24,5', '1,85']);
+  await capture(page, '36b-ticket-nba-lu', '#v-add .card.detected');
+  // Enregistré tel quel, sans rien retoucher : les trois.
+  for (let i = 0; i < 3; i++) { await page.click('#v-add .card.detected:nth-child(' + (i + 1) + ') form button[type=submit]'); await voir(page, 'Pari enregistré', '#v-add .card.detected:nth-child(' + (i + 1) + ')'); }
+  const paris = await page.evaluate(() => BK.Store.state.bets.map(b => [b.betType, b.stake, b.totalOdds, b.selections.map(s => [s.sport, s.event, BK.Markets.describe(s.mk, (BK.Sports.sides(s.event) || [])[0], (BK.Sports.sides(s.event) || [])[1], s.sport).pick].join(' | '))]).sort((a, b) => a[2] - b[2]));
+  assert.deepEqual(paris, [
+    ['simple', 10, 1.85, ['Basketball | Los Angeles Lakers - Golden State Warriors | LeBron James : plus de 24,5 points']],
+    ['combine', 5, 2.76, ['Basketball | Boston Celtics - Miami Heat | Boston Celtics', 'Basketball | Denver Nuggets - Phoenix Suns | Plus de 226,5 points']],
+    ['combine', 10, 4.5, ['Basketball | Los Angeles Lakers - Golden State Warriors | Stephen Curry : plus de 4,5 paniers à 3 points', 'Basketball | Los Angeles Lakers - Golden State Warriors | Los Angeles Lakers']]
+  ]);
+});
+
 scenario('abonné : photo de ticket reliée toute seule au programme tous sports, réglée au score final', async ({ page, ctx, monde }) => {
   // Ticket Winamax « à l'envers » du programme (Marseille reçoit sur le ticket) ; Paris SG gagne.
   const t = await ctx.newPage();

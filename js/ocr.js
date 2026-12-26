@@ -12,13 +12,15 @@
    chargé depuis son URL et non en « blob: » (workerBlobURL:false). Le modèle
    est servi décompressé (fra.traineddata, gzip:false).
 
-   Le parseur (parseText) vient du Bankroll Manager validé en juillet (formats
-   Winamax combiné/compact, Betclic, Unibet freebet, boost, dates relatives,
-   scores rejetés…). Chaque match donne une ligne : marché, choix, cote, sur une
-   ou plusieurs lignes du ticket et dans n'importe quel ordre, paris sur un
-   joueur compris. Plusieurs choix sur le même match (MyMatch…) : un combiné,
-   une ligne par choix. Une capture de « Mes paris » qui
-   empile plusieurs tickets est découpée (parseAll) : un pari par ticket.
+   En trois temps :
+   1. propre() remet l'écran lu comme un ticket écrit : onglets, logos et heure du téléphone ôtés, affiche coupée
+      recollée, deux équipes l'une sous l'autre réunies (BK.Noms), « Mise Gains potentiels » rangé avec ses montants ;
+   2. decouper() sépare les tickets d'une page « Mes paris » : un pari par ticket ;
+   3. lire() cherche les matchs, puis essaie plusieurs façons de ranger les lignes en marchés et en choix (sous le
+      match, au-dessus, de part et d'autre) et garde celle que le moteur du site (BK.Markets) comprend le mieux.
+   Plusieurs choix sur le même match (MyMatch, MyCombi…) : un combiné, une ligne par choix. Un marché qu'on ne sait pas
+   lire reste en toutes lettres, réglé à la main : dans le doute, jamais « elle gagne ».
+   Tickets d'essai : tests/tickets.js.
    Le lien avec les programmes (MatchUp, tous sports) se fait APRÈS, dans
    js/add.js (BK.MU.matchText, BK.Prog.matchText).
    ══════════════════════════════════════════════════════════════════════════ */
@@ -154,14 +156,22 @@
       ? ({ red: ['Winamax', 'Betclic'], orange: ['ZEbet', 'Betclic'], yellow: ['Bwin', 'Winamax'], green: ['Unibet', 'PMU'], blue: ['ParionsSport', 'Winamax'] })[dom[0]]
       : null;
 
-    /* canvas OCR : upscale si petit, cap si géant, inversion si ticket sombre */
-    const scale = img.width < 900 ? 2 : (img.width > 2200 ? 2200 / img.width : 1);
+    /* canvas OCR : agrandi si petit (capture passée par une messagerie), cap si géant, inversion si ticket sombre */
+    // 16 millions de points : au-delà, le canevas d'un iPhone reste vide (longue capture défilante).
+    const scale = Math.min(img.width < 1100 ? Math.min(1200 / img.width, 3.2) : (img.width > 2200 ? 2200 / img.width : 1), Math.sqrt(15e6 / (img.width * img.height)));
     const c = document.createElement('canvas');
     c.width = Math.round(img.width * scale);
     c.height = Math.round(img.height * scale);
-    const x = c.getContext('2d');
-    x.filter = (lum < 128 ? 'invert(1) ' : '') + 'grayscale(1) contrast(1.25)';
+    const x = c.getContext('2d', { willReadFrequently: true }), sombre = lum < 128;
     x.drawImage(img, 0, 0, c.width, c.height);
+    // Point par point, pas avec « ctx.filter » : Safari l'ignore en silence, et sur iPhone la capture partait telle quelle (vu le 26/12).
+    // Ticket sombre : la plus vive des trois couleurs, en négatif ; un « Perdu » rouge sur gris foncé reste lisible.
+    const pts = x.getImageData(0, 0, c.width, c.height), d = pts.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = sombre ? 255 - Math.max(d[i], d[i + 1], d[i + 2]) : 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      d[i] = d[i + 1] = d[i + 2] = (v - 128) * 1.25 + 128;      // borné à 0–255 par le tableau
+    }
+    x.putImageData(pts, 0, 0);
 
     /* miniature preview (couleurs d'origine) */
     const p = document.createElement('canvas');
@@ -205,78 +215,347 @@
     [/\brounds?\b|\bko\b/i, 'MMA'],
     [/\bbuts?\b|passeurs? décisi|tirs? cadrés?/i, 'Football']
   ];
-  const MARKET_HINT = /vainqueur|résultat|1n2|plus de|moins de|\bover\b|\bunder\b|handicap|score exact|nombre de|buteur|double chance|les deux|mi-temps|\btotal\b|marge|écart|\bsets?\b|\bjeux?\b|\bbuts?\b|points?|corners?|cartons?|qualifi|passeurs?|\bpasses?\b|marqueurs?|\bessais?\b|rebonds?|\btirs?\b|touchdowns?|\byards?\b|réceptions?|paniers?|\bcontres?\b|(?:double|triple)[- ]double|home ?runs?|strike ?outs?|\bkills?\b|performance|\bjoueurs?\b|rembours[ée]+ si|tie.?break/i;
+  const MARKET_HINT = /vainqueur|r[ée]sultat|1n2|plus de|moins de|\bover\b|\bunder\b|handicap|score exact|nombre de|buteur|double chance|les deux|mi-temps|\btotal\b|marge|[ée]cart|\bsets?\b|\bjeux?\b|\bbuts?\b|points?|corners?|cartons?|qualifi|passeurs?|\bpasses?\b|marqueurs?|\bessais?\b|rebonds?|\btirs?\b|touchdowns?|\byards?\b|r[ée]ceptions?|paniers?|\bcontres?\b|(?:double|triple)[- ]double|home ?runs?|strike ?outs?|\bkills?\b|performance|\bjoueurs?\b|rembours[ée]+ si|tie.?break/i;
   // Une ligne qui dit le choix (« Plus de 24,5 », « 2 ou plus »), pas le nom d'un marché (« Nombre de buts », « Plus/Moins de 2,5 »).
   const CHOIX = /(?:^|[\s:(–-])(?:(?:plus|moins|\+|-)\s?de|over|under|au moins|\+)\s*\d|\d\s*(?:\+|ou plus|ou moins)(?:\s|\)|$)/i;
   const PLUS_MOINS = /plus\s*(?:\/|ou)\s*moins|over\s*\/\s*under/i;
   // « Total de points » est un marché ; « Total 10,00 € », la fin du ticket.
   const TOTAL_JOUE = /^[^A-Za-zÀ-ÿ0-9]*total\s+(?:de\s+|des\s+|d['’])?(?:buts?|points?|jeux|sets?|essais?|corners?|cartons?|tirs?|rebonds?|passes?|touchdowns?|yards?|manches?|rounds?|kills?|maps?|du match|pair|impair)\b/i;
   // Le nom d'un marché commence par là ; un choix, par une équipe, un joueur ou un nombre (« Sinner −3,5 jeux »).
-  const MARCHE = /^(?:le |la |les )?(?:résultat|vainqueur|gagnant|nombre|total|handicap|score|buteur|marqueur|passeur|premier|1er|double chance|deux équipes|rembours|points?|rebonds?|passes?|paniers?|tirs?|yards?|touchdowns?|réceptions?|contres?|essais?|cartons?|corners?|buts?|jeux|sets?|kills?|coups sûrs|home ?run|strike ?out|(?:double|triple)[- ]double|performance|joueur|mi-temps|qualifi|écart|marge|tie.?break|gagne au moins)(?![a-zà-ÿ])/i;
+  const MARCHE = /^(?:le |la |les )?(?:r[ée]sultat|vainqueur|gagnant|nombre|total|handicap|score|buteur|marqueur|passeur|premier|1er|double chance|(?:2|deux) équipes|rembours|points?|rebonds?|passes?|paniers?|tirs?|yards?|touchdowns?|r[ée]ceptions?|contres?|essais?|cartons?|corners?|buts?|jeux|sets?|kills?|coups sûrs|home ?run|strike ?out|(?:double|triple)[- ]double|performance|joueur|mi-temps|qualifi|[ée]cart|marge|tie.?break|gagne au moins)(?![a-zà-ÿ])/i;
   // Lignes du ticket qui ne disent rien du pari : statut, navigation, date seule, précisions de règlement.
   const BRUIT = /^(?:mes paris|en cours|termin[ée]s?|historique|gagnés?|perdus?|validés?|annulés?|remboursés?(?! si)|ticket|pari n|réf|n°|hors prolongations?|prolongations? (?:incluses?|comprises?)|temps réglementaire|multiplex|(?:(?:lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?\s+)?\d{1,2}(?:\/\d{1,2}|\s+(?:janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)))(?![a-zà-ÿ])/i;
   // Plusieurs choix sur un même match, vendus sous une seule cote.
-  const SUR_MESURE = /my ?match|bet ?builder|(?:créa|crea|mon|même) ?(?:pari|combi|match)|sur[- ]mesure/i;
+  const SUR_MESURE = /\bmy ?(?:match|combi|bet)|bet ?builder|(?:créa|crea|mon|même) ?(?:pari|combi|match)|sur[- ]mesure/i;
 
   /* ── Parseur texte → pari ───────────────────── */
   const num = s => parseFloat(String(s).replace(/[\s\u202f\u00a0]/g, '').replace(',', '.'));
   const localISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
+  // « Plus de 2,25 », « -0,75 » : une ligne de pari, pas une cote.
+  const LIGNE_AVANT = /(?:(?:plus|moins|[+\-−–])\s?de\s*|(?:over|under)\s*|(?:^|[(\s])[+\-−–])$/i;
   function oddsInLine(l) {
     // Pas de lookbehind : un iPhone d'avant iOS 16.4 refuserait tout le fichier.
     return [...l.matchAll(/(^|\D)(\d{1,3}[.,]\d{2})(?!\d)(?!\s*[€%])/g)]
+      .filter(m => !LIGNE_AVANT.test(l.slice(0, m.index) + m[1]))
       .map(m => num(m[2])).filter(v => v >= 1.01 && v <= 150);
   }
+  const uneCote = (l, o) => o.length ? (/au lieu de/i.test(l) ? o[0] : o[o.length - 1]) : null;
 
   /* nettoyage des fragments : bruit d'icônes OCR, jetons parasites, dates/heure en fin */
   const cleanFrag = s => {
     let t = String(s)
-      .replace(/^[^0-9A-Za-zÀ-ÿ(]+/, '')                       /* symboles/icônes en tête (©, ®, ✕…) */
+      // Symboles/icônes en tête (©, ®, ✕…), mais pas le signe de « + de 24,5 » ou de « -5,5 ».
+      .replace(/^[^0-9A-Za-zÀ-ÿ(]+/, (m, i, tout) => /[+\-−–]\s?$/.test(m) && /^(?:de\s+)?\d+(?:[.,]\d|(?=\s*(?:pts?|points?|buts?|jeux|sets?)))/i.test(tout.slice(m.length)) ? m.slice(-1).trim() || m.trim().slice(-1) + ' ' : '')
       .replace(/^([a-zà-ÿ]{1,3})\s+(?=[A-ZÀ-Ý])/, '')          /* jeton minuscule court parasite ("sie", "ee"…) */
       .replace(/\b(?:auj\.?|aujourd'?hui|demain)\b.*$/i, '')    /* date relative en fin de ligne */
       .replace(/\s\d{1,2}[:h]\d{2}\b.*$/, '')                  /* heure en fin de ligne */
-      .replace(/[^\wÀ-ÿ).%€!?]+$/, '')                          /* ponctuation orpheline en fin */
+      // Ponctuation orpheline en fin, mais pas le « + » de « 25+ ».
+      .replace(/[^\wÀ-ÿ).%€!?]+$/, (m, i, tout) => /^\s?\+/.test(m) && /\d$/.test(tout.slice(0, i)) ? '+' : '')
       .trim();
     return t;
   };
+  const sansDate = s => s.replace(/\s+(?:(?:lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?\s+)?(?:le\s+)?\d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?|\s+(?:janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)[a-zé]*\.?)(?![\da-zà-ÿ]).*$/i, '');
+  const stripOdds = s => {
+    let t = s, m;
+    while ((m = t.match(/(^|\D)\d{1,3}[.,]\d{2}\s*$/)) && !LIGNE_AVANT.test(t.slice(0, m.index) + m[1])) t = t.slice(0, m.index) + m[1];
+    return t.trim();
+  };
+
+  const TYPE_WORD = /^(?:paris?\s+)?(simple|combinés?|systèmes?|live|en direct|freebets?|boost(?:ée?)?)(?![a-zà-ÿ])/i;   // « Pari simple » : en-tête, pas un choix (« Liverpool » en est un)
+  // La moitié d'une ligne « X - Y » qui n'est pas un camp : un sport, une compétition, une phase (« Football - Ligue 1 », « ATP Doha - 1/8 de finale »).
+  const PAS_CAMP = new RegExp('^(?:(?:foot(?:ball)?|tennis|basket(?:-?ball)?|rugby(?: à xv)?|hand(?:ball)?|hockey(?: sur glace)?|volley(?:-?ball)?|baseball|mma|boxe|e-?sports?|golf|padel|cyclisme|formule 1|f1|mes paris|en cours|terminés?|gagné|perdu|remboursé|annulé|autres?|matchs?|hommes|femmes|messieurs|dames)' +
+    '|(?:ligue [12]|premier league|la liga|liga|serie a|bundesliga|ligue des champions|champions league|ligue europa|europa league|ligue conf[ée]rence|coupe|championnat|wnba|nba|nfl|nhl|mlb|ufc|atp|wta|itf|challenger|top 14|pro d2|euroligue|eurocoupe|betclic [ée]lite|saison|journ[ée]e|phase|poule|groupe|play-?offs?|finale|demi-?finales?|quarts?(?: de finale)?|huiti[èe]mes?|1\\/\\d+|match \\d|[1-9](?:er|e)? tour|tour \\d)(?![a-zà-ÿ]).*)$', 'i');
 
   /* lignes "affiche" (Équipe A - Équipe B) */
-  const stripOdds = s => s.replace(/(^|\D)\d{1,3}[.,]\d{2}\s*$/, '$1').trim();
   const matchLine = l => {
-    if (/€/.test(l) || MARKET_HINT.test(l) || /[·•]/.test(l)) return null;
+    if (/€/.test(l) || MARKET_HINT.test(l) || /[·•]|[-–—]\s?de\s*\d/.test(l) || TYPE_WORD.test(l)) return null;   // « Rudy Gobert - de 12,5 » : un choix
     const m = l.match(/^(.{2,40}?)\s+(?:-|–|—|vs\.?)\s+(.{2,40})$/i);
     if (!m) return null;
     if (/^[\d\s.,]+$/.test(m[1]) && /^[\d\s.,]+$/.test(m[2])) return null; /* score */
-    const a = cleanFrag(m[1]), b = cleanFrag(m[2]);
-    if (!a || !b) return null;
+    const a = cleanFrag(sansDate(m[1])), b = cleanFrag(sansDate(m[2]));
+    if (!a || !b || PAS_CAMP.test(a) || PAS_CAMP.test(b) || [a, b].some(x => CHOIX.test(x) || /^[+\-−–]/.test(x))) return null;
     return (a + ' - ' + b).replace(/\s+/g, ' ').trim();
   };
 
-  function parseText(raw, opts = {}) {
+  /* ── Remise au propre ───────────────────────── */
+  // Ce qu'un écran ajoute au ticket : l'heure et la batterie, les onglets, les puces et les logos lus comme des lettres
+  // (« O », « (es) »), une affiche coupée au bord, deux équipes l'une sous l'autre, les intitulés sur une ligne et les
+  // montants dessous. On remet ces lignes comme sur un ticket écrit ; ce qu'elles disent du pari n'est pas touché.
+  const norme = s => BK.U.normName(s);
+  let LONGS = null;
+  const VUS = new Map();
+  /** Les camps (équipes, joueurs) connus qui s'écrivent ainsi ; un nom long passe avec une ou deux lettres mal lues. */
+  function campsDe(t) {
+    const n = norme(t);
+    if (!BK.Noms || !n) return [];
+    if (VUS.has(n)) return VUS.get(n);
+    const max = n.length > 15 ? 2 : 1;
+    let l = BK.Noms.connus(n).filter(x => x.genre === 'camp');
+    if (!l.length && n.length > 9) {
+      if (!LONGS) LONGS = BK.Noms.publics().filter(x => x.genre === 'camp').map(x => [norme(x.nom), x]).filter(x => x[0].length > 9);
+      l = LONGS.filter(x => Math.abs(x[0].length - n.length) <= max && BK.Noms.ecart(n, x[0], max) <= max).map(x => x[1]);
+    }
+    if (VUS.size > 4000) VUS.clear();
+    VUS.set(n, l);
+    return l;
+  }
+  /** Les joueurs de sport collectif connus dont la ligne dit le nom. */
+  function joueursDe(l) {
+    if (!BK.Noms) return [];
+    const m = norme(l).split(' ');
+    for (let n = 3; n; n--) for (let i = 0; i + n <= m.length; i++) {
+      const r = n > 1 || m[i].length > 4 ? BK.Noms.connus(m.slice(i, i + n).join(' ')).filter(x => x.genre === 'joueur') : [];
+      if (r.length) return r;
+    }
+    return [];
+  }
+  const LOGO = /^(?:[^A-Za-zÀ-ÿ\d]+|\(?[A-Za-zÀ-ÿ&€£$]{1,3}\)?)$/;
+  /** Le camp que dit ce bout de ligne, sans le logo lu à côté (« (es) Golden State Warriors GS ») : {nom, l}, ou null. */
+  function camp(t) {
+    const m = cleanFrag(t).split(' ').filter(Boolean);
+    for (let n = 0; n < 4; n++) for (let a = 0; a <= n; a++) {
+      const z = n - a, mots = m.slice(a, m.length - z);
+      if (a > 2 || z > 2 || !mots.length || !m.slice(0, a).concat(m.slice(m.length - z)).every(w => LOGO.test(w))) continue;
+      const l = campsDe(mots.join(' '));
+      if (!l.length) continue;
+      const init = l[0].nom.split(' ').map(w => w[0]).join(''), seul = BK.Sports.individuel(l[0].sport);
+      // « FC Metz », « LA Lakers », « F Cerundolo », « Lyon (F) » : ces lettres sont au nom, pas au logo.
+      const sien = w => /^[A-Z]{1,3}$/.test(w) && (seul || (w.length > 1 && (init.indexOf(w) !== 0 || norme(mots.join(' ')) !== norme(l[0].nom))));
+      if (m.slice(m.length - z).some(w => /^\(?(?:[FHW]|II|B|U\d\d)\)?$/.test(w))) return null;
+      return { nom: m.slice(0, a).filter(sien).concat(mots).join(' '), l };
+    }
+    return null;
+  }
+  const memeSport = (a, b) => a.l.some(x => b.l.some(y => x.sport === y.sport && x.nom !== y.nom)) && !a.l.some(x => b.l.indexOf(x) !== -1);
+
+  const NAV = /^(?:accueil|live|direct|en|cours|encours|mes|paris?|compte|profil|termin[ée]e?s?|historique|sports?|casino|poker|turf|promos?|promotions?|offres?|menu|rechercher?|panier|favoris|tous|toutes|gagn[ée]s|perdus|calendrier|missions?|virtuels?|hippique|grilles?|solde|aide|actus?|statistiques?|parier)$/i;
+  const NAV_SUR = /accueil|compte|profil|\bmenu\b|encours|en cours|termin[ée]e?s\b|mes paris|historique|casino|poker|promo|recherche/i;
+  function navigation(l) {
+    const m = l.replace(/[^A-Za-zÀ-ÿ]+/g, ' ').trim().split(' ').filter(w => w.length > 1);
+    return m.length > 1 && !/\d/.test(l) && NAV_SUR.test(l) && m.every(w => NAV.test(w));
+  }
+  /** La barre du téléphone, tout en haut : « 21:47 5G 87 ». */
+  const barre = (l, i) => i < 2 && /^\W{0,3}\d{1,2}[:h]\d{2}(?!\d)/.test(l) && !/[€·•]|[A-Za-zÀ-ÿ]{5}/.test(l);
+
+  function sansIcone(l) {
+    let t = l.replace(/\s[|¦]\s(?=\d)/g, ' ').replace(/\s*[|¦]\s*$/, '').replace(/\s+\([a-zà-ÿ&€£$]{1,3}\)$/, '')
+      .replace(/([^\d\s])\s+\(?[A-Za-z]{0,2}[&€£$#@©®][&€£$#@©®A-Za-z]{0,3}\)?$/, '$1').trim(), avant;
+    do {
+      avant = t;
+      t = t.replace(/^[^0-9A-Za-zÀ-ÿ(+\-−–]+/, '')
+        .replace(/^(?:[OoQ]|\([^()\s]{0,3}\)|[A-Za-z]?[&€£$#@©®][A-Za-z&€£$#@©®]?)\s+(?=[A-ZÀ-Ý+−–-]|\d+\s?\+)|^0\s+(?=[A-ZÀ-Ý])/, '');
+    } while (t !== avant);
+    return t;
+  }
+  const PUCE = /\s*[·•●∙]\s*|\s+[°|¦]\s+/;
+  /** « NBA • Lakers - Warriors • Auj. 01:30 » : l'affiche sur sa ligne, le reste (compétition, date) sur une autre. */
+  function puces(l) {
+    if (!PUCE.test(l)) return [l];
+    const p = l.split(PUCE).map(x => x.trim()).filter(Boolean), k = p.findIndex(x => enAffiche(x));
+    if (k < 0) return p.length ? [p.join(' · ')] : [];
+    const reste = p.filter((x, i) => i !== k);
+    return (reste.length ? [reste.join(' · ')] : []).concat(p[k]);
+  }
+  const AFFICHE = /^(.{2,60}?)\s+(?:-|–|—|@|vs\.?|contre)(?:\s+(.{2,60}))?$/i;
+  const nommable = t => !!t && /^(?:[A-ZÀ-Ý]|\d+(?:ers|\. ?[A-Z]))/.test(t) && !CHOIX.test(t) && !MARKET_HINT.test(t) && !TYPE_WORD.test(t) && !BRUIT.test(t) && !PAS_CAMP.test(t);
+  /** « Lakers @ Warriors », « Lakers 112 - 108 Warriors », « Los Angeles Lakers - Golden State Warriors (es) » → « A - B », ou null. */
+  function enAffiche(l) {
+    if (/[€·•:](?!\d)/.test(l) || TYPE_WORD.test(l) || MARKET_HINT.test(l.replace(/\scontre\s/i, ' '))) return null;
+    // Le score au milieu (« 112 - 108 », « 6-4 6-3 »), ou derrière chaque nom.
+    for (const rx of [/^(.{2,40}?)(?:\s+\d{1,3}\s?[-–:\/]\s?\d{1,3}(?!\d))+\s+(.{2,40})$/, AFFICHE]) {
+      const m = l.match(rx);
+      if (!m || !m[2]) continue;
+      let a = cleanFrag(sansDate(m[1])), b = cleanFrag(sansDate(m[2])), A = camp(a), B = camp(b);
+      if (/\s\d{1,3}$/.test(a) && /\s\d{1,3}$/.test(b) && !(A && B)) { a = a.replace(/\s+\d{1,3}$/, ''); b = b.replace(/\s+\d{1,3}$/, ''); A = camp(a); B = camp(b); }
+      a = A ? A.nom : a; b = B ? B.nom : b;
+      if (nommable(a) && nommable(b) && norme(a) !== norme(b)) return a + ' - ' + b;
+    }
+    return deuxNoms(l);
+  }
+  /** « NBA - Lakers - Warriors - Auj. 01:30 » : l'affiche d'un côté, le reste de l'autre. */
+  function tirets(l) {
+    const p = l.split(/\s+[-–—]\s+/);
+    if (p.length < 3 || p.length > 5 || /[€·•]/.test(l)) return [l];
+    for (let i = 0; i + 1 < p.length; i++) {
+      const x = enAffiche(p[i] + ' - ' + p[i + 1]), reste = p.filter((y, j) => j !== i && j !== i + 1);
+      if (x && reste.every(y => PAS_CAMP.test(y) || !cleanFrag(y) || /\d{1,2}[:h\/]\d{2}/.test(y))) return [reste.join(' · '), x];
+    }
+    return [l];
+  }
+  /** « Los Angeles Lakers Golden State Warriors », « Lakers 112 108 Warriors » : deux équipes connues du même sport, rien d'autre. */
+  function deuxNoms(l) {
+    const m = l.split(' ').filter(w => !/^\d{1,3}$|^\d{1,2}[:h]\d{2}$/.test(w));
+    if (m.length < 2 || m.length > 9 || camp(l)) return null;
+    for (let i = 1; i < m.length; i++) {
+      const a = campsDe(m.slice(0, i).join(' ')), b = campsDe(m.slice(i).join(' '));
+      if (a.length && b.length && memeSport({ l: a }, { l: b })) return m.slice(0, i).join(' ') + ' - ' + m.slice(i).join(' ');
+    }
+    return null;
+  }
+
+  const suiteOk = l => !!l && !/[€·•:]/.test(l) && !TYPE_WORD.test(l) && !BRUIT.test(l) && !MARKET_HINT.test(l) && /^[^\d+\-−–]/.test(l);
+  /** Une affiche coupée par le bord de la carte (« Lakers - Golden State » / « Warriors ») revient sur une ligne. */
+  function recoller(L) {
+    const out = [];
+    for (let i = 0; i < L.length; i++) {
+      const deux = L[i + 1] && croise(L[i], L[i + 1]);
+      if (deux) { out.push(deux); i++; continue; }
+      const l = L[i], m = /[€·•]/.test(l) || TYPE_WORD.test(l) || MARKET_HINT.test(l.replace(/\scontre\s/i, ' ')) ? null : l.match(AFFICHE), prec = out[out.length - 1];
+      // « Los Angeles Lakers » puis « - Golden State Warriors ».
+      const d = l.match(/^(?:-|–|—|@|vs\.?|contre)\s+(\D.*)$/i);
+      if (d && suiteOk(prec) && !oddsInLine(prec).length && !CHOIX.test(l) && (camp(prec) || camp(d[1]))) { out[out.length - 1] = prec + ' - ' + d[1]; continue; }
+      if (!m) { out.push(l); continue; }
+      let a = m[1], b = m[2] || '', reste = '';
+      const cb = cleanFrag(b);
+      if (suiteOk(L[i + 1])) {
+        const mots = L[i + 1].split(' ');
+        let n = Math.min(5, mots.length);
+        // Même si « Minnesota » est déjà un nom : « Minnesota » + « Timberwolves » en est un plus long.
+        while (n > 0 && !(cb ? campsDe(cb + ' ' + mots.slice(0, n).join(' ')).length : camp(mots.slice(0, n).join(' ')))) n--;
+        // Pas un nom connu, mais la ligne s'arrête au milieu d'un nom (« Pau-Lacq- », « Sporting de »).
+        if (!n && !camp(b) && (!b.trim() || /[-'’]$/.test(b.trim()) || /(?:^|\s)(?:de|du|des|la|le|les|saint|sainte|st)$/i.test(cb)) && nommable(cleanFrag(L[i + 1])) && !enAffiche(L[i + 1])) n = mots.filter(w => !/^\d+[.,]\d{2}$/.test(w)).length;
+        if (n) { b = ((cb || '') + (/-$/.test(b.trim()) ? '-' : ' ') + mots.slice(0, n).join(' ')).trim(); reste = mots.slice(n).join(' '); i++; }
+      }
+      // « Los Angeles » puis « Lakers - Golden State Warriors ».
+      if (suiteOk(prec) && !oddsInLine(prec).length && campsDe(prec + ' ' + cleanFrag(a)).length) a = out.pop() + ' ' + cleanFrag(a);
+      out.push(b ? a + ' - ' + b : l);
+      if (reste) out.push(reste);
+    }
+    return out;
+  }
+  /** Une ligne qui n'est qu'une équipe (et son score) : {nom, l, score}, ou null. */
+  function equipe(l) {
+    if (/[€·•:]|^\W*(?:mise|gain|cote|total|solde|bonus|cash|pari|score)/i.test(l) || oddsInLine(l).length || TYPE_WORD.test(l) || BRUIT.test(l) || MARKET_HINT.test(l) || PAS_CAMP.test(l)) return null;
+    const c = camp(l), sans = l.replace(/(?:\s+\d{1,3}){1,6}$/, '');
+    if (c || sans === l) return c && { nom: c.nom, l: c.l, score: false };
+    const d = camp(sans), nom = cleanFrag(sans);
+    return d ? { nom: d.nom, l: d.l, score: true } : nommable(nom) && !/\d/.test(nom) && nom.length > 2 ? { nom, l: null, score: true } : null;
+  }
+  /** Deux colonnes coupées : « Los Angeles 01:30 Golden State » puis « Lakers Warriors » → « Los Angeles Lakers - Golden State Warriors ». */
+  function croise(l1, l2) {
+    if (!suiteOk(l1.replace(/\d{1,2}[:h]\d{2}/, '')) || !suiteOk(l2) || oddsInLine(l1 + ' ' + l2).length) return null;
+    const p = l1.split(' ').filter(w => !/^(?:\d{1,2}[:h]\d{2}|vs\.?|-|–)$/i.test(w)), q = l2.split(' ').filter(w => !/^(?:\d{1,2}[:h]\d{2}|vs\.?|-|–)$/i.test(w));
+    if (p.length < 2 || q.length < 2 || p.length + q.length > 10) return null;
+    for (let i = 1; i < p.length; i++) for (let j = 1; j < q.length; j++) {
+      const a = p.slice(0, i).concat(q.slice(0, j)).join(' '), b = p.slice(i).concat(q.slice(j)).join(' ');
+      if (memeSport({ l: campsDe(a) }, { l: campsDe(b) })) return a + ' - ' + b;
+    }
+    return null;
+  }
+  /** Deux équipes l'une sous l'autre : l'affiche. Trois noms différents sans score sont trois paris, pas un match. */
+  function empiler(L) {
+    const l = L.filter((x, i) => !(/^(?:vs\.?|v|x|@|contre)$/i.test(x) && i && equipe(L[i - 1]) && L[i + 1] && equipe(L[i + 1]))), E = l.map(equipe), out = [];
+    const annonce = (L.join('\n').match(/combin[ée]s?\D{0,3}(\d{1,2})(?!\s*[.,]\d)/i) || [])[1];
+    const paire = i => {
+      const a = E[i], b = E[i + 1];
+      return !!(a && b && (a.l && b.l ? memeSport(a, b) : a.score && b.score && norme(a.nom) !== norme(b.nom)));
+    };
+    for (let i = 0; i < l.length; i++) {
+      let n = i;
+      while (E[n]) n++;
+      const serie = E.slice(i, n), noms = new Set(serie.map(x => norme(x.l ? x.l[0].nom : x.nom)));
+      const liste = noms.size === serie.length && !serie.some(x => x.score) && (serie.length > 2 ? serie.length % 2 || +annonce === serie.length : +annonce === 2 && !l.some(x => MARKET_HINT.test(x) || matchLine(x)));
+      if (serie.length < 2 || liste) { do out.push(l[i]); while (++i < n); i--; continue; }
+      for (; i < n; i++) {
+        if (paire(i)) { out.push(E[i].nom + ' - ' + E[i + 1].nom); i++; }
+        else out.push(l[i]);
+      }
+      i--;
+    }
+    return out;
+  }
+  // « Mise Gains potentiels » / « 10,00 € 18,50 € » : à chaque intitulé son montant.
+  const INTITULE = /mises?(?:\s+totales?)?|mont(?:ant)? mis[ée]|cotes?(?:\s+totales?|\s+finales?)?|gains?(?:\s+(?:potentiels?|éventuels?|possibles?|nets?|totaux|total|bruts?|max(?:imum)?))*|retours?(?:\s+potentiels?)?|cash ?out|b[ée]n[ée]fices?(?:\s+nets?)?/gi;
+  const intitules = l => l && !/\d/.test(l) && !l.replace(INTITULE, '').replace(/[^A-Za-zÀ-ÿ]+/g, '') && l.match(INTITULE) || null;
+  /** Une ligne qui n'est que des nombres : [{v: '10,00', e: en euros}], ou null. */
+  function nombres(l) {
+    if (!l || /[A-Za-zÀ-ÿ]{3}/.test(l)) return null;
+    const r = [], reste = l.replace(/(\d{1,3}(?:[ .]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s?(€|£|EUR|[EC](?![A-Za-z]))?/g, (m, v, e) => { r.push({ v, e: !!e }); return ''; });
+    return r.length && !/[A-Za-zÀ-ÿ\d]{2}/.test(reste) ? r : null;
+  }
+  function montants(L) {
+    const out = [], enEuros = L.some(l => /€/.test(l));
+    for (let i = 0; i < L.length; i++) {
+      const T = intitules(L[i]);
+      let N = T && nombres(L[i + 1]), dessus = false;
+      // Montants écrits au-dessus de leurs intitulés.
+      if (T && !N && out.length && (N = nombres(out[out.length - 1])) && N.some(x => x.e) && N.length === T.length) dessus = true;
+      // « Mise » suivi d'un nombre sans « € » quand les autres montants en ont un : une cote, pas la mise.
+      if (!N || (enEuros && !N.some(x => x.e) && T.some(t => !/^cote/i.test(t)))) { out.push(L[i]); continue; }
+      const euros = N.some(x => x.e), estCote = t => /^cote/i.test(t);
+      const argent = T.filter(t => !estCote(t)), eu = N.filter(x => euros ? x.e : !/[.,]\d{2}$/.test(x.v) || T.length === N.length);
+      const lignes = N.length === T.length && T.every((t, k) => !euros || estCote(t) !== N[k].e) ? T.map((t, k) => t + ' ' + N[k].v + (estCote(t) ? '' : ' €'))
+        : argent.length && argent.length === eu.length ? argent.map((t, k) => t + ' ' + eu[k].v + ' €').concat(N.filter(x => eu.indexOf(x) === -1 && /^\d{1,3}[.,]\d{2}$/.test(x.v)).slice(0, 1).map(x => 'Cote totale ' + x.v)) : null;
+      if (!lignes) { out.push(L[i]); continue; }
+      if (dessus) out.pop(); else i++;
+      out.push(...lignes);
+    }
+    return out;
+  }
+  /** Le texte d'une capture, remis comme celui d'un ticket écrit. Un texte déjà propre en ressort inchangé. */
+  function propre(raw) {
+    let L = String(raw || '').replace(/[\u202f\u00a0]/g, ' ').split(/\n/).map(l => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
+    L = L.filter((l, i) => !barre(l, i) && !navigation(l)).map(sansIcone).filter(l => /[A-Za-zÀ-ÿ\d]/.test(l));
+    L = recoller(L.reduce((r, l) => r.concat(puces(l)), [])).reduce((r, l) => r.concat(tirets(l)), []);
+    L = L.reduce((r, l) => {
+      // L'heure devant l'affiche, la cote derrière : chacune sur sa ligne.
+      const h = l.match(/^((?:(?:auj\.?|aujourd'?hui|demain|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s+)?(?:à\s+)?\d{1,2}[:h]\d{2})\s+(\D.*)$/i), t = h && enAffiche(h[2]) ? h[2] : l;
+      const c = t.match(/^(.*[^\s\d.,])\s+(\d{1,3}[.,]\d{2})$/), x = enAffiche(c ? c[1] : t);
+      if (t !== l) r.push(h[1]);
+      return r.concat(x ? [x].concat(c ? [c[2]] : []) : [t]);
+    }, []);
+    return montants(empiler(L)).join('\n');
+  }
+
+  /** Le texte d'un ticket → le pari. */
+  function parseText(raw, opts = {}) { return lire(propre(raw), opts); }
+
+  const MOIS = { janv: 0, févr: 1, fevr: 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, août: 7, aout: 7, sept: 8, oct: 9, nov: 10, déc: 11, dec: 11 };
+  /** Le jour du match écrit sur le ticket. L'année manque presque toujours : c'est celle qui le met le plus près d'aujourd'hui (« 03/01 » lu fin décembre). */
+  function jourDuMatch(lines, today) {
+    // « Pari placé le 24/12 » : le jour du pari ; « 18/25 » seul sur sa ligne : l'avancement d'un pari.
+    // « Système 2/3 », « 1/8 de finale » n'en sont pas non plus.
+    const l = lines.filter(x => !/plac[ée]|pris le|enregistr|valid[ée] le|date du pari/i.test(x)).map(x => x.replace(/(syst[èe]mes?\W*)\d+\s*\/\s*\d+/i, '$1').replace(/\b1\/(?:2|4|8|16|32|64)(?=\s*(?:de\s+)?finales?|\s*$)/i, '')), t = l.join('\n').toLowerCase();
+    if (/aujourd'?hui|\bauj\.?(?=\s|$)/im.test(t)) return localISO(today);
+    if (/demain/i.test(t)) return localISO(new Date(+today + 864e5));
+    const pose = (j, m, a) => {
+      if (m < 0 || m > 11 || j < 1 || j > 31) return null;
+      const y0 = today.getFullYear(), y = a != null ? [a < 100 ? a + 2000 : a] : [y0, y0 - 1, y0 + 1];
+      const d = y.map(x => new Date(x, m, j, 12)).filter(x => x.getMonth() === m).sort((p, q) => Math.abs(p - today) - Math.abs(q - today))[0];
+      return d ? localISO(d) : null;
+    };
+    const seuils = (t.match(/\d+(?=\s*(?:\+|ou plus|points|pts|rebonds|passes))/g) || []);
+    for (const x of l) {
+      const m = x.match(/(^|[^\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d/])/);
+      if (!m || (/^\W*\d{1,3}\s*\/\s*\d{1,3}\W*$/.test(x) && seuils.indexOf(m[3]) !== -1)) continue;
+      const d = pose(+m[2], m[3] - 1, m[4] ? +m[4] : null);
+      if (d) return d;
+    }
+    const n = t.match(/(\d{1,2})(?:er)?\s+(janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)[a-zé]*\.?(?:\s+(20\d\d))?/i);
+    return n ? pose(+n[1], MOIS[n[2]], n[3] ? +n[3] : null) : null;
+  }
+
+  function lire(text, opts) {
     const today = opts.today ? new Date(opts.today + 'T12:00:00') : new Date();
-    const text = raw.replace(/[\u202f\u00a0]/g, ' ');
     const low = text.toLowerCase();
-    const lines = text.split(/\n/).map(l => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
+    const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
 
     /* bookmaker : présélection utilisateur > mots-clés > couleur */
     let bookmaker = null;
     if (opts.forcedBook) bookmaker = opts.forcedBook;
     else {
-      for (const [w, name] of BOOK_WORDS) if (low.includes(w)) { bookmaker = name; break; }
+      const sans = low.replace(/betclic [ée]lite/g, ' ');      // le championnat de basket
+      for (const [w, name] of BOOK_WORDS) if (sans.includes(w)) { bookmaker = name; break; }
       if (!bookmaker && opts.colorCandidates?.length === 1) bookmaker = opts.colorCandidates[0];
     }
 
     /* montants */
     // Système : « mise par combinaison » puis « mise totale » → la totale.
-    const mStake = low.match(/mise\s+totale[^0-9€]{0,15}(\d[\d\s]*[.,]?\d*)\s*€/i) || low.match(/mise[^0-9€]{0,15}(\d[\d\s]*[.,]?\d*)\s*€/i);
-    const stake = mStake ? num(mStake[1]) : null;
-    const mGain = low.match(/gains?(?:\s+(?:potentiels?|éventuels?|possibles?|nets?))?[^0-9€]{0,12}(\d[\d\s]*[.,]?\d*)\s*€/i);
-    const gains = mGain ? num(mGain[1]) : null;
-
-    /* cote totale explicite */
-    let totalOdds = null;
-    const mTot = low.match(/cote\s+(?:totale|finale|globale|du combiné)[^0-9]{0,10}(\d{1,3}[.,]\d{1,2})/i);
-    if (mTot) totalOdds = num(mTot[1]);
+    const mStake = low.match(/mise\s+totale[^0-9€]{0,15}(\d[\d ]*[.,]?\d*)\s*€/i) || low.match(/mise[^0-9€]{0,15}(\d[\d ]*[.,]?\d*)\s*€/i);
+    let stake = mStake ? num(mStake[1]) : null;
+    const mGain = low.match(/gains?(?:\s+(?:potentiels?|éventuels?|possibles?|nets?))?[^0-9€]{0,12}(\d[\d ]*[.,]?\d*)\s*€/i);
+    let gains = mGain ? num(mGain[1]) : null;
 
     /* flags */
     const isLive = /\b(live|en direct)\b/i.test(low);
@@ -289,38 +568,19 @@
     let status = 'pending', cashoutAmount = null;
     if (/cash ?out/i.test(low) && /encaissé|récupéré/i.test(low)) {
       status = 'cashout';
-      const mc = low.match(/(?:encaissé|récupéré)[^0-9€]{0,12}(\d[\d\s]*[.,]?\d*)\s*€/i);
+      const mc = low.match(/(?:encaissé|récupéré)[^0-9€]{0,12}(\d[\d ]*[.,]?\d*)\s*€/i);
       if (mc) cashoutAmount = num(mc[1]);
     }
     else if (/(?:^|[^a-zà-ÿ])gagné(?![a-zà-ÿ])/i.test(low)) status = 'won';
-    else if (/\bperdu\b/i.test(low)) status = 'lost';
+    else if (/\bperdu\b/i.test(low) || (gains === 0 && stake > 0)) status = 'lost';
     else if (/remboursé(?!e?s? si)|annulé/i.test(low)) status = 'void';   // « Remboursé si match nul » : un marché
-
-    /* date de l'événement */
-    let eventDate = null;
-    if (/aujourd'?hui|\bauj\.?(?=\s|$)/im.test(low)) eventDate = localISO(today);
-    else if (/demain/i.test(low)) eventDate = localISO(new Date(+today + 864e5));
-    else {
-      const MONTHS = { janv: 0, févr: 1, fevr: 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, août: 7, aout: 7, sept: 8, oct: 9, nov: 10, déc: 11, dec: 11 };
-      const dm = low.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
-      const dn = low.match(/(\d{1,2})\s+(janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)/i);
-      if (dm) {
-        let y = dm[3] ? +dm[3] : today.getFullYear();
-        if (y < 100) y += 2000;
-        const d = new Date(y, +dm[2] - 1, +dm[1]);
-        if (!isNaN(d)) eventDate = localISO(d);
-      } else if (dn) {
-        const d = new Date(today.getFullYear(), MONTHS[dn[2].toLowerCase()], +dn[1]);
-        if (!isNaN(d)) eventDate = localISO(d);
-      }
-    }
 
     /* compétition : motif "Compétition · date/heure" puis liste connue */
     let competition = null;
     for (const l of lines) {
       const parts = l.split(/\s*[·•]\s*/);
-      if (parts.length >= 2 && parts[0].length <= 40 && /[a-zà-ÿ]/i.test(parts[0])
-        && /aujourd|demain|\d{1,2}[h:]\d{2}|\d{1,2}\//i.test(parts.slice(1).join(' '))) {
+      if (parts.length >= 2 && parts[0].length <= 40 && /[a-zà-ÿ]/i.test(parts[0]) && !TYPE_WORD.test(parts[0])
+        && /aujourd|\bauj\b|demain|\d{1,2}[h:]\d{2}|\d{1,2}\//i.test(parts.slice(1).join(' '))) {
         competition = parts[0].trim(); break;
       }
     }
@@ -330,19 +590,85 @@
     }
 
     const isBreak = l => /^[^A-Za-zÀ-ÿ0-9]*(mise|gains?|cote totale|total|cash ?out|compl[ée]ter|parier|valider|encaiss)/i.test(l) && !TOTAL_JOUE.test(l);
-    const NAME_MARKET = /^((?:le\s+)?(?:vainqueur|victoire|gagnant)(?:\s+d[ue]\s+match)?|résultat(?:\s+d[ue]\s+match)?(?:\s+1n2)?)\s*:?\s+(.+)$/i;
-    const TYPE_WORD = /^(?:paris?\s+)?(simple|combinés?|systèmes?|live|en direct|freebets?|boost(?:ée?)?)(?![a-zà-ÿ])/i;   // « Pari simple » : en-tête, pas un choix (« Liverpool » en est un)
+    const NAME_MARKET = /^((?:le\s+)?(?:vainqueur|victoire|gagnant)(?:\s+d[ue]\s+match)?|r[ée]sultat(?:\s+d[ue]\s+match)?(?:\s+1n2)?)\s*:?\s+(.+)$/i;
     const trouve = (liste, t) => (liste.find(([re]) => re.test(t)) || [])[1] || null;
-    let sport = trouve(SPORT_WORDS, text) || trouve(COMP_SPORT, text);
+
+    /** Rien sur le pari : en-tête, onglet, date, compétition seule, bookmaker seul, horloge du match. */
+    const muet = l => !l || TYPE_WORD.test(l) || BRUIT.test(l) || (SUR_MESURE.test(l) && !l.includes(':')) || PAS_CAMP.test(l) ||
+      BOOK_WORDS.some(([w]) => l.toLowerCase().replace(/[^a-zà-ÿ0-9 ]/g, '').trim() === w) || /^(?:q[1-4]|qt[1-4]|[1-4](?:er|ère|e|ème)? ?(?:qt|quart-temps|période|mi-temps)|mt)\s+\d{1,2}[:'’]\d{0,2}/i.test(l) || /^\W*\d{1,3}\s*\/\s*\d{1,3}\W*$/.test(l);
 
     const matchIdx = [];
     lines.forEach((l, i) => { if (matchLine(l)) matchIdx.push(i); });
-    const affiche = i => matchLine(lines[i]);
-    /** Le moteur du site reconnaît-il ce marché ? (juge de paix : « Dembélé buteur » se suffit, « Nombre de buts » attend son choix) */
-    const connu = (m, p, ev) => {
-      const c = String(ev || '').split(/\s+-\s+/);
-      return !!(BK.Markets && c.length === 2 && BK.Markets.parseAny(m || '', p || '', c[0], c[1], sport || trouve(MARKET_SPORT, m + ' ' + p) || 'Football'));
+    const affiche = i => matchLine(lines[i]), ligue = ev => BK.Noms && BK.Noms.ligue ? BK.Noms.ligue(ev) : null;
+
+    /* sport : dit par le ticket, ou par les noms. Deux équipes d'un seul et même sport pèsent plus qu'un mot égaré (l'onglet « Tennis »). */
+    const sports = l => [...new Set(l.map(x => x.sport))];
+    const sportsDe = ev => {
+      const [a, b] = ev.split(/\s+-\s+/).map(x => sports((camp(x) || { l: [] }).l));
+      const deux = a.filter(s => (b || []).includes(s));
+      return deux.length ? deux : a.concat(b || []).filter((s, i, t) => t.length === 1 && (BK.Sports.individuel(s) || ligue(ev)));
     };
+    const parNoms = matchIdx.map(i => sportsDe(affiche(i))), seulNom = parNoms.map(s => s.length === 1 ? s[0] : null);
+    const dits = [...new Set(SPORT_WORDS.concat(COMP_SPORT).filter(([re]) => re.test(text)).map(x => x[1]))];
+    let sport = trouve(SPORT_WORDS, text) || trouve(COMP_SPORT, text);
+    const net = [...new Set(seulNom.filter(Boolean))];
+    if (net.length === 1 && parNoms.every(s => !s.length || s.includes(net[0]))) {
+      if (!sport || dits.includes(net[0]) || matchIdx.some(i => ligue(affiche(i))) || BK.Sports.individuel(sport) !== BK.Sports.individuel(net[0])) sport = net[0];
+    } else if (!sport || !parNoms.some(s => s.includes(sport))) {
+      // « Paris - Monaco » : foot ou basket ? Le marché tranche (« Nombre de points »).
+      const m = trouve(MARKET_SPORT, text), c = parNoms.filter(s => s.length)[0] || [];
+      if (c.includes(m)) sport = m; else if (!sport && net.length) sport = net[0];
+    }
+    if (!sport) {
+      // Un joueur connu suffit : « LeBron James + de 24,5 ».
+      const j = BK.Noms ? sports(lines.reduce((r, l) => r.concat(joueursDe(l)), [])) : [];
+      if (j.length === 1) sport = j[0];
+      // Sans affiche, une équipe qui ne joue qu'à un sport.
+      else if (!matchIdx.length) {
+        const c = sports(lines.reduce((r, l) => r.concat(muet(cleanFrag(l)) || MARKET_HINT.test(l) ? [] : (camp(cleanFrag(stripOdds(l)).replace(/\s[+\-−–(]\s?\d.*$/, '')) || { l: [] }).l), []));
+        if (c.length === 1) sport = c[0];
+      }
+    }
+    const sportDe = ev => { const i = matchIdx.findIndex(k => affiche(k) === ev); return (net.length > 1 && i >= 0 && seulNom[i]) || sport; };
+
+    /** Deux personnes (« J. Paolini - V. Golubic »), pas deux équipes. */
+    const TEAM_WORD = /\b(fc|cf|sc|ac|as|rc|us|st|bc|bk|fk|sk|utd|united|city|real|club|racing|olympique|saint|athletic|sporting|inter|dynamo|stade|élan|elan|basket|basketball|volley|hand|handball|rugby|hockey|union)\b/i;
+    const personnes = ev => {
+      const c = String(ev || '').split(/\s+-\s+/);
+      return c.length === 2 && c.every(sd => {
+        const toks = sd.trim().split(/\s+/);
+        return toks.length >= 2 && toks.length <= 3 && toks.every(t => /^[A-ZÀ-Ý]/.test(t))
+          && !TEAM_WORD.test(sd) && !/\d/.test(sd) && !campsDe(sd).some(x => !BK.Sports.individuel(x.sport));
+      });
+    };
+    const GAGNE = /vainqueur|victoire|gagnant/i;
+    const defaut = matchIdx.length && GAGNE.test(text) && matchIdx.every(i => personnes(affiche(i))) ? 'Tennis' : 'Football';
+
+    /** Le moteur du site reconnaît-il ce marché ? (juge de paix : « Dembélé buteur » se suffit, « Nombre de buts » attend son choix) */
+    const moteur = (m, p, ev) => {
+      const c = String(ev || '').split(/\s+-\s+/);
+      return BK.Markets ? BK.Markets.parseAny(m || '', p || '', c[0], c[1] || '', sportDe(ev) || trouve(MARKET_SPORT, m + ' ' + p) || defaut) : null;
+    };
+    const connu = (m, p, ev) => /\s-\s/.test(ev || '') && !!moteur(m, p, ev);
+
+    /* la cote de l'ensemble, écrite à côté de « Combiné 3 » ou parmi les autres : celle-là vaut le produit du reste */
+    let totalOdds = null, enTete = null;
+    const mTot = low.match(/cote\s+(?:totale|finale|globale|du combiné)[^0-9]{0,10}(\d{1,3}(?:[ .]\d{3})?[.,]\d{1,2})/i);
+    if (mTot) totalOdds = num(mTot[1].replace(/[ .](?=\d{3})/, ''));
+    const groupe = l => /^(?:paris?\s+)?(?:combin|syst)/i.test(cleanFrag(l)) || SUR_MESURE.test(l);
+    lines.forEach(l => {
+      const o = TYPE_WORD.test(cleanFrag(l)) || (SUR_MESURE.test(l) && !l.includes(':')) ? uneCote(l, oddsInLine(l)) : null;
+      if (o == null) return;
+      if (groupe(l)) totalOdds = totalOdds || o; else enTete = enTete || o;
+    });
+    if (!totalOdds && matchIdx.length > 1) {
+      const vues = [];
+      lines.forEach((l, i) => { if (!/€|^\W*cote/i.test(l) && !muet(cleanFrag(l))) oddsInLine(l).slice(-1).forEach(o => vues.push([i, o])); });
+      if (vues.length === matchIdx.length + 1) {
+        const k = vues.findIndex((x, i) => Math.abs(vues.reduce((p, y, j) => j === i ? p : p * y[1], 1) / x[1] - 1) < 0.012);
+        if (k >= 0 && matchIdx.indexOf(vues[k][0]) === -1) { totalOdds = vues[k][1]; lines[vues[k][0]] = stripOdds(lines[vues[k][0]]); }
+      }
+    }
 
     /** Lit les lignes d'un match, une par une, dans un ou plusieurs choix {market, pick, odds}. */
     function lecteur(ev) {
@@ -361,9 +687,9 @@
         lire(rawLine) {
           if (/[·•]/.test(rawLine)) return; /* ligne compétition·date */
           const l = cleanFrag(rawLine);
-          if (!l || TYPE_WORD.test(l) || BRUIT.test(l) || (SUR_MESURE.test(l) && !l.includes(':'))) return;
+          if (muet(l)) return;
           const o = oddsInLine(l), nu = stripOdds(l);
-          const cote = () => { if (o.length && c.odds == null) c.odds = /au lieu de/i.test(l) ? o[0] : o[o.length - 1]; };
+          const cote = () => { if (o.length && c.odds == null) c.odds = uneCote(l, o); };
           if ((o.length === 1 && /^[\d\s.,x]+$/i.test(l)) || /^cotes?(?![a-zà-ÿ])/i.test(l)) return cote(); /* ligne = juste la cote */
           const ci = nu.indexOf(':'), gauche = ci > 0 ? nu.slice(0, ci).trim() : '', droite = ci > 0 ? nu.slice(ci + 1).trim() : '';
           if (/[a-zà-ÿ]{2}/i.test(gauche) && droite) {
@@ -388,7 +714,7 @@
             else if (c.pick || connu(c.market, '', ev)) neuf({ market: base });
             else if (MARCHE.test(base) && !MARCHE.test(c.market)) { c.pick = c.market; c.market = base; }      /* « Sinner −3,5 jeux » puis « Handicap jeux » */
             else c.pick = base;                                                                               /* « Buteur » puis « Dembélé buteur » */
-          } else if (court(nu) || (/^\d{1,3}\s?-\s?\d{1,3}$/.test(nu) && (o.length || /score/i.test(c.market || '')))) {   /* score exact, pas le score du match */
+          } else if (court(nu) || estChoix(nu) || (/^\d{1,3}\s?-\s?\d{1,3}$/.test(nu) && (o.length || /score/i.test(c.market || '')))) {   /* score exact, pas le score du match */
             if (!c.pick) c.pick = nu;                                       /* choix seul sur sa ligne (Betclic) */
             else if (estChoix(c.pick) && !/[:–]| - /.test(c.pick) && (!c.market || /point|rebond|passe|tir|yard|panier|réception|kill|joueur|performance/i.test(c.market)) && !connu(c.market, c.pick, ev)) joindre(nu, c.pick);
           }
@@ -397,15 +723,14 @@
       };
     }
     /** Les choix d'un match → lignes du pari. Un choix de trop (texte promotionnel, bas de page) n'est gardé que s'il est reconnu. */
-    let coteGroupe = null;
-    function lignes(ev, lu) {
+    function lignes(ev, lu, cumul) {
       let L = lu.choix.filter(x => x.market || x.pick);
-      const cotes = lu.choix.map(x => x.odds).filter(x => x != null);
+      const cotes = lu.choix.map(x => x.odds).concat(lu.libres || []).filter(x => x != null);
       if (L.length > 1 && !SUR_MESURE.test(text)) L = L.filter((x, i) => !i || connu(x.market, x.pick, ev));
       if (!L.length) L = [{ market: null, pick: null }];
       const chacun = L.every(x => x.odds != null);
       // Une seule cote pour plusieurs choix : c'est celle de l'ensemble, pas du premier.
-      if (L.length > 1 && !chacun && cotes.length) coteGroupe = (coteGroupe || 1) * cotes[cotes.length - 1];
+      if (L.length > 1 && !chacun && cotes.length) cumul.groupe = (cumul.groupe || 1) * cotes[cotes.length - 1];
       return L.map(x => ({
         event: ev,
         market: x.market ? cleanFrag(x.market) || null : null,
@@ -414,68 +739,204 @@
       }));
     }
 
-    /* extraction des sélections : les lignes sous chaque affiche, ou au-dessus (format compact) */
-    const selections = [];
-    const sous = matchIdx.map((idx, k) => {
-      const lu = lecteur(affiche(idx)), end = k + 1 < matchIdx.length ? matchIdx[k + 1] : lines.length;
-      for (let j = idx + 1; j < end && !isBreak(lines[j]); j++) lu.lire(lines[j]);
-      return lu;
-    });
-    /** En remontant depuis la première affiche, jusqu'à avoir le marché, le choix et la cote. */
-    const dessus = () => {
-      const lu = lecteur(affiche(matchIdx[0]));
-      for (let j = matchIdx[0] - 1; j >= 0 && !lu.plein(); j--) {
-        const l = cleanFrag(lines[j]), a = lu.choix[0], entete = TYPE_WORD.test(l) || BRUIT.test(l) || BOOK_WORDS.some(([w]) => l.toLowerCase().includes(w));
+    /* 1. ligne après ligne : les lignes sous chaque affiche, ou au-dessus (format compact) */
+    function parLignes() {
+      const r = { sel: [], groupe: null };
+      const sous = matchIdx.map((idx, k) => {
+        const lu = lecteur(affiche(idx)), end = k + 1 < matchIdx.length ? matchIdx[k + 1] : lines.length;
+        for (let j = idx + 1; j < end && !isBreak(lines[j]); j++) lu.lire(lines[j]);
+        return lu;
+      });
+      /** En remontant depuis la première affiche, jusqu'à avoir le marché, le choix et la cote. */
+      const haut = lecteur(affiche(matchIdx[0]));
+      for (let j = matchIdx[0] - 1; j >= 0 && !haut.plein(); j--) {
+        const l = cleanFrag(lines[j]), a = haut.choix[0], entete = TYPE_WORD.test(l) || BRUIT.test(l) || BOOK_WORDS.some(([w]) => l.toLowerCase().includes(w));
         if (isBreak(lines[j]) || (a.odds != null && (a.pick || a.market) && (entete || /[€·•]/.test(lines[j])))) break;
-        if (!entete) lu.lire(lines[j]);
+        if (!entete) haut.lire(lines[j]);
       }
-      return lu;
-    };
-    const haut = matchIdx.length ? dessus() : null;
-    const compact = matchIdx.length > 1 && haut.choix[0].odds != null && sous[sous.length - 1].vide();
-    matchIdx.forEach((idx, k) => {
-      let lu = sous[k];
-      if (compact) {
-        // Chaque choix est au-dessus de son match : celui du premier vient d'en haut, les autres d'entre deux matchs.
-        lu = k ? sous[k - 1] : haut;
-      } else if (k === 0 && (!lu.choix.some(x => x.odds != null) || !lu.choix.some(x => x.pick || x.market))) {
-        const a = lu.choix[0], h = haut.choix[0];
-        if (lu.vide()) lu = haut;
-        else { a.odds = a.odds ?? h.odds; a.market = a.market || h.market; a.pick = a.pick || h.pick; }
-      }
-      selections.push(...lignes(affiche(idx), lu));
-    });
-
-    /* repli : aucune affiche détectée mais un marché coté */
-    if (!selections.length) {
-      for (const l of lines) {
-        if (/€|mise|gains?|cote/i.test(l.toLowerCase()) || /[·•]/.test(l)) continue;
-        const o = oddsInLine(l);
-        if (!MARKET_HINT.test(l) && !o.length) continue;
-        let market = null, pick = null;
-        if (l.includes(':')) {
-          const ci = l.indexOf(':');
-          market = stripOdds(l.slice(0, ci).trim());
-          pick = stripOdds(l.slice(ci + 1).trim()) || null;
-        } else {
-          market = stripOdds(l);
+      const compact = matchIdx.length > 1 && haut.choix[0].odds != null && sous[sous.length - 1].vide(), h = haut.choix[0];
+      matchIdx.forEach((idx, k) => {
+        let lu = sous[k];
+        if (!k) haut.choix.reverse();                                        // lus de bas en haut
+        if (compact) {
+          // Chaque choix est au-dessus de son match : celui du premier vient d'en haut, les autres d'entre deux matchs.
+          lu = k ? sous[k - 1] : haut;
+        } else if (k === 0 && (!lu.choix.some(x => x.odds != null) || !lu.choix.some(x => x.pick || x.market))) {
+          const a = lu.choix[0];
+          if (lu.vide()) lu = haut;
+          else { a.odds = a.odds ?? h.odds; a.market = a.market || h.market; a.pick = a.pick || h.pick; }
         }
-        selections.push({ event: null, market, pick, odds: o.length ? o[o.length - 1] : null });
+        r.sel.push(...lignes(affiche(idx), lu, r));
+      });
+      return r;
+    }
+
+    /* 2. par le sens : quel rangement des lignes en marchés et en choix le moteur du site comprend-il le mieux ? */
+    /** Ce qu'une ligne dit du pari : [{t: texte, o: cote, faible: peut-être rien}] ; t vide = juste une cote. */
+    function apports(brut, faible) {
+      if (/€/.test(brut)) return [];
+      if (/[·•]/.test(brut)) {
+        const p = brut.split(/\s*[·•]\s*/);
+        return p.some(x => muet(cleanFrag(x)) || /\d{1,2}[:h]\d{2}|\d{1,2}\/\d{1,2}/.test(x)) ? [] : p.reduce((r, x) => r.concat(apports(x, true)), []);
+      }
+      const l = cleanFrag(brut);
+      if (muet(l)) return [];
+      const o = uneCote(l, oddsInLine(l));
+      if (/^cotes?(?![a-zà-ÿ])/i.test(l) || (o != null && /^[\d\s.,x]+$/i.test(l))) return o == null ? [] : [{ t: '', o }];
+      const t = cleanFrag(stripOdds(l));
+      return t ? [{ t, o, faible: !!faible || /^\d{1,3}\s?-\s?\d{1,3}$/.test(t) || !/[A-Za-zÀ-ÿ]{2}|\d\s?\+|[+\-−–]\s?\d/.test(t) }] : [];
+    }
+    // Un nom de joueur sûr : connu, ou prénom et nom ; un seul mot inconnu peut être n'importe quoi (« Bonus »).
+    const nomSur = n => /[\s.]\S/.test(n.trim()) || (BK.Noms && BK.Noms.connus(n).some(x => x.genre === 'joueur'));
+    const valeur = mk => 10 - (mk.deduced ? 1 : 0) - (mk.player && !nomSur(mk.player) ? 6 : 0);
+    const estMarche = t => MARCHE.test(t) && (!CHOIX.test(t) || PLUS_MOINS.test(t));
+    /** Une à trois lignes rangées en marché et choix, la façon la plus naturelle d'abord. */
+    function facons(t) {
+      const j = (...i) => i.map(k => t[k]).join(' '), r = [];
+      if (t.length === 1) {
+        const c = t[0].indexOf(':'), m = t[0].match(NAME_MARKET);
+        if (c > 0 && t[0].slice(c + 1).trim()) r.push([t[0].slice(0, c).trim(), t[0].slice(c + 1).trim()]);
+        if (m) r.push([m[1], m[2]]);
+        r.push([null, t[0]]);
+      } else if (t.length === 2) r.push([t[0], t[1]], [t[1], t[0]], [null, j(0, 1)]);
+      else r.push([t[0], j(1, 2)], [t[2], j(0, 1)], [j(0, 1), t[2]], [j(1, 2), t[0]], [t[1], j(0, 2)]);
+      const m = x => (x[0] && MARCHE.test(x[0]) ? 2 : 0) + (x[0] && MARCHE.test(x[1]) ? -1 : 0);
+      return r.map((x, i) => [x, i]).sort((a, b) => m(b[0]) - m(a[0]) || a[1] - b[1]).map(x => x[0]);
+    }
+    /** Ce que disent ces lignes ensemble : {market, pick, v: ce que vaut la lecture, ev}, ou null. ev null : le ticket ne dit pas le match. */
+    function ensemble(t, ev) {
+      let best = null;
+      const e = ev || t.reduce((r, x) => r || (camp(x.replace(/\s[+\-−–(]?\s?\d.*$/, '')) || {}).nom, null) || '';
+      facons(t).forEach(([m, p]) => {
+        const mk = moteur(m, p, e);
+        // « Prochain but : Rennes » sans marché à part : le nom seul ne dit pas le pari.
+        if (mk && mk.deduced && MARKET_HINT.test(p)) return;
+        if (mk && (ev || mk.player || e) && (!best || valeur(mk) > best.v)) best = { market: m, pick: p, v: valeur(mk), ev: ev || (mk.player ? null : e), su: true };
+      });
+      if (best) return best;
+      const h = t.map(x => MARKET_HINT.test(x)), c = t.map(x => CHOIX.test(x) && !PLUS_MOINS.test(x));
+      if (t.length === 2 && (h[0] || h[1])) {
+        const i = h[0] && h[1] ? (c[0] && !c[1] ? 1 : 0) : h[0] ? 0 : 1;
+        return { market: t[i], pick: t[1 - i], v: 3, ev };
+      }
+      if (t.length === 1) {
+        const k = t[0].indexOf(':');
+        if (k > 0 && t[0].slice(k + 1).trim() && h[0]) return { market: t[0].slice(0, k).trim(), pick: t[0].slice(k + 1).trim(), v: 3, ev };
+        // Un nom de marché tout seul attend son choix : à peine mieux que l'oublier.
+        return h[0] && !c[0] ? { market: t[0], pick: null, v: estMarche(t[0]) ? -10 : 0, ev } : { market: null, pick: t[0], v: h[0] ? 1 : -2, ev };
+      }
+      return null;
+    }
+    // Deux paris sur le même match ne se combinent pas, hors pari sur mesure (« MyMatch », « Combiné » d'un seul match).
+    const mesure = SUR_MESURE.test(text) || (matchIdx.length === 1 && /combin[ée]/i.test(text));
+    const DEUX = ev => ev && !mesure ? 8 : 0;
+    /** Le meilleur découpage d'une suite de lignes en choix. */
+    function decoupage(items, ev) {
+      const I = [], libres = [];
+      items.forEach(x => {
+        const d = I[I.length - 1];
+        if (x.t) I.push({ t: x.t, o: x.o, faible: x.faible });
+        else if (d && d.o == null) d.o = x.o;
+        else libres.push(x.o);
+      });
+      // rien[i] : aucun choix à partir de la ligne i ; best[i] : au moins un.
+      const rien = [], best = [];
+      rien[I.length] = 0;
+      for (let i = I.length - 1; i >= 0; i--) {
+        // Laisser de côté un nom de marché change le pari : « Lakers » seul gagne le match, pas le « 1er quart-temps ».
+        const saut = I[i].faible ? 0 : estMarche(I[i].t) ? -12 : -4;
+        rien[i] = rien[i + 1] + saut;
+        let b = best[i + 1] ? { s: best[i + 1].s + saut, choix: best[i + 1].choix } : null;
+        for (let k = 1; k <= 3 && i + k <= I.length; k++) {
+          const g = I.slice(i, i + k), cotes = g.filter(x => x.o != null);
+          if (cotes.length > 1) break;
+          const e = ensemble(g.map(x => x.t), ev), suite = best[i + k];
+          if (!e) continue;
+          const c = { market: e.market, pick: e.pick, odds: cotes.length ? cotes[0].o : null, ev: e.ev, su: !!e.su };
+          if (!b || rien[i + k] + e.v - 1 > b.s) b = { s: rien[i + k] + e.v - 1, choix: [c] };
+          if (suite && suite.s + e.v - 1 - DEUX(ev) > b.s) b = { s: suite.s + e.v - 1 - DEUX(ev), choix: [c].concat(suite.choix) };
+        }
+        best[i] = b;
+      }
+      const r = best[0] && best[0].s > rien[0] ? best[0] : { s: rien[0], choix: [] };
+      // Un choix compris : les lignes qu'on ne comprend pas à côté sont du décor (offre, bas de page), sauf dans un pari sur mesure.
+      if (r.choix.some(x => x.su)) r.choix = r.choix.filter(x => x.su || (SUR_MESURE.test(text) && x.market && x.pick));
+      r.libres = libres;
+      return r;
+    }
+    const avant = k => { const r = []; for (let j = matchIdx[k] - 1, b = k ? matchIdx[k - 1] : -1; j > b && !isBreak(lines[j]); j--) r.unshift(...apports(lines[j])); return r; };
+    const apres = k => { const r = []; for (let j = matchIdx[k] + 1, b = k + 1 < matchIdx.length ? matchIdx[k + 1] : lines.length; j < b && !isBreak(lines[j]); j++) r.push(...apports(lines[j])); return r; };
+    function parSens(sens) {
+      const r = { sel: [], groupe: null }, n = matchIdx.length;
+      const blocs = matchIdx.map((x, k) => sens === 'dessus' ? avant(k) : sens === 'dessous' ? apres(k) : avant(k).concat(apres(k)));
+      // Une cote seule juste sous l'affiche, choix au-dessus : elle est à ce match si le sien n'en a pas ; et l'inverse.
+      blocs.forEach((b, k) => {
+        const voisin = sens === 'dessus' ? apres(k)[0] : sens === 'dessous' && n === 1 ? avant(0).slice(-1)[0] : null;
+        if (voisin && !voisin.t && !b.some(x => x.o != null)) {
+          b.push(voisin);
+          if (sens === 'dessus' && blocs[k + 1]) blocs[k + 1].shift();
+        }
+      });
+      blocs.forEach((b, k) => r.sel.push(...lignes(affiche(matchIdx[k]), decoupage(b, affiche(matchIdx[k])), r)));
+      return r;
+    }
+    /** Ce que vaut une lecture : des marchés compris, une cote, et le moins de lignes oubliées. */
+    function note(r, utiles) {
+      const dit = ' ' + norme(r.sel.map(s => [s.market, s.pick].filter(Boolean).join(' ')).join(' ')) + ' ';
+      let n = 0;
+      r.sel.forEach(s => {
+        const mk = moteur(s.market, s.pick, s.event);
+        n += (mk ? valeur(mk) : s.market && s.pick ? 3 : s.market || s.pick ? 1 : -6) + (s.odds != null || r.groupe ? 1 : 0);
+      });
+      utiles.forEach(x => { if (dit.indexOf(' ' + norme(x.t) + ' ') === -1) n -= estMarche(x.t) ? 8 : 2; });
+      r.sel.forEach((s, i) => { if (i && r.sel[i - 1].event === s.event) n -= DEUX(s.event); });
+      // Un pari « Simple » n'a qu'un choix.
+      if (/(?:^|\n)\W*(?:pari\s+)?simple(?![a-zà-ÿ])/i.test(text) && !SUR_MESURE.test(text) && !/combin[ée]/i.test(text)) n -= 8 * (r.sel.length - 1);
+      return n;
+    }
+
+    let lu = { sel: [], groupe: null };
+    if (matchIdx.length) {
+      const utiles = matchIdx.reduce((r, x, k) => r.concat(k ? [] : avant(0), apres(k)), []).filter(x => x.t && !x.faible);
+      const essais = [parLignes(), parSens('dessous'), parSens('dessus')].concat(matchIdx.length === 1 ? [parSens('autour')] : []).map(r => [note(r, utiles), r]);
+      lu = essais.reduce((b, x) => x[0] > b[0] ? x : b)[1];
+    } else {
+      /* pas d'affiche sur le ticket : « LeBron James + de 24,5 » se suffit, une équipe seule aussi */
+      const l = [];
+      for (const x of lines) { if (isBreak(x)) { if (l.length) break; continue; } l.push(...apports(x)); }
+      const d = decoupage(l, null), su = d.choix.filter(x => x.su || (x.market && x.pick));
+      if (su.length) su.forEach(x => lu.sel.push(...lignes(x.ev || null, { choix: [x], libres: su.length === 1 ? d.libres : [] }, lu)));
+      else for (const x of lines) {
+        /* repli : un marché coté */
+        if (/€|mise|gains?|cote/i.test(x.toLowerCase()) || /[·•]/.test(x) || muet(cleanFrag(x))) continue;
+        const o = oddsInLine(x);
+        if (!MARKET_HINT.test(x) && !o.length) continue;
+        const ci = x.indexOf(':');
+        const market = stripOdds(ci >= 0 ? x.slice(0, ci).trim() : x), pick = ci >= 0 ? stripOdds(x.slice(ci + 1).trim()) || null : null;
+        lu.sel.push({ event: null, market, pick, odds: o.length ? o[o.length - 1] : null });
         break;
       }
     }
+    const selections = lu.sel;
+    selections.forEach(s => { const x = s.event && sportDe(s.event); if (net.length > 1 && x) s.sport = x; });
 
-    /* cote totale : repli sélections puis gains/mise */
+    /* cote : celle de l'en-tête pour un pari simple ; sinon le produit, ou gains / mise */
+    if (selections.length === 1 && selections[0].odds == null) selections[0].odds = enTete;
+    const rapport = stake > 0 && gains > 0 ? gains / stake + (isFreebet ? 1 : 0) : 0;
     if (!totalOdds) {
       const withOdds = selections.filter(s => s.odds);
-      if (coteGroupe) totalOdds = +withOdds.reduce((a, s) => a * s.odds, coteGroupe).toFixed(2);
+      if (lu.groupe) totalOdds = +withOdds.reduce((a, s) => a * s.odds, lu.groupe).toFixed(2);
       else if (withOdds.length === selections.length && selections.length === 1) totalOdds = selections[0].odds;
-      else if (withOdds.length === selections.length && selections.length > 1)
-        totalOdds = +withOdds.reduce((a, s) => a * s.odds, 1).toFixed(2);
-      else if (stake && gains && gains > 0) {
-        const r = gains / stake + (isFreebet ? 1 : 0);
-        if (r >= 1.01 && r <= 1000) totalOdds = +r.toFixed(2);
-      }
+      else if (withOdds.length === selections.length && selections.length > 1) totalOdds = +withOdds.reduce((a, s) => a * s.odds, 1).toFixed(2);
+      else if (rapport >= 1.01 && rapport <= 1000) totalOdds = +rapport.toFixed(2);
+      // Le bookmaker multiplie des cotes plus précises que celles qu'il affiche : ses gains le disent.
+      if (totalOdds && selections.length > 1 && stake >= 1 && Math.abs(rapport / totalOdds - 1) < 0.01) totalOdds = +rapport.toFixed(2);
+    }
+    /* montants sans leur intitulé : la mise est celle qui, multipliée par la cote, donne l'autre */
+    if (stake == null && totalOdds > 1) {
+      const M = [...text.matchAll(/(\d[\d ]*(?:[.,]\d{1,2})?)\s*€/g)].map(m => num(m[1])).filter(v => v > 0);
+      const a = M.find(x => M.some(y => Math.abs(y / x / totalOdds - 1) < 0.006));
+      if (a) { stake = a; gains = M.find(y => Math.abs(y / a / totalOdds - 1) < 0.006); }
     }
 
     /* type de pari */
@@ -483,28 +944,18 @@
     if (/systèmes?|system/i.test(low)) betType = 'systeme';
     else if (/combinés?/i.test(low) || selections.length > 1) betType = 'combine';
 
-    /* sport : dit par le ticket, sinon par le marché */
+    /* sport : dit par le ticket ou les noms, sinon par le marché */
     if (!sport) sport = trouve(MARKET_SPORT, selections.map(s => (s.market || '') + ' ' + (s.pick || '')).join(' '));
-    /* heuristique : "Prénom Nom - Prénom Nom" sur un marché Vainqueur → tennis (défaut FR pour duels de personnes) */
-    if (!sport) {
-      const TEAM_WORD = /\b(fc|cf|sc|ac|as|rc|us|st|utd|united|city|real|club|racing|olympique|saint|athletic|sporting|inter|dynamo)\b/i;
-      for (const s of selections) {
-        if (!s.event || !/vainqueur|victoire|gagnant/i.test(s.market || '')) continue;
-        const sides = s.event.split(/\s+-\s+/);
-        if (sides.length === 2 && sides.every(sd => {
-          const toks = sd.trim().split(/\s+/);
-          return toks.length >= 2 && toks.length <= 3
-            && toks.every(t => /^[A-ZÀ-Ý]/.test(t))
-            && !TEAM_WORD.test(sd) && !/\d/.test(sd);
-        })) { sport = 'Tennis'; break; }
-      }
-    }
+    /* « Prénom Nom - Prénom Nom » sur un marché Vainqueur → tennis (défaut FR pour des duels de personnes) */
+    if (!sport && selections.some(s => GAGNE.test(s.market || '') && personnes(s.event))) sport = 'Tennis';
+    // « Los Angeles Lakers - Boston Celtics » : la NBA, même si le ticket ne le dit pas.
+    if (!competition && selections.length && selections.every(s => ligue(s.event) && ligue(s.event) === ligue(selections[0].event))) competition = ligue(selections[0].event);
 
     const empty = !stake && !totalOdds && !selections.length;
     return {
       bookmaker, sport, competition, betType, selections, totalOdds, stake,
       isLive, isFreebet, isBoost, baseOdds, status, cashoutAmount,
-      eventDate, betDate: null,
+      eventDate: jourDuMatch(lines, today), betDate: null,
       _engine: 'ocr', _empty: empty
     };
   }
@@ -576,12 +1027,11 @@
   }
   /** Les paris d'une capture : un, ou plusieurs empilés (même bookmaker). .coupes : voir decouper. */
   function parseAll(raw, opts = {}) {
-    const blocs = decouper(raw);
-    const tout = parseText(raw, opts);
+    const net = propre(raw), blocs = decouper(net), tout = lire(net, opts);
     if (blocs.length < 2 && !blocs.coupes) return Object.assign([tout], { coupes: 0 });
     const book = opts.forcedBook || tout.bookmaker || undefined;
     const bets = blocs.map(b => {
-      const d = parseText(b.texte, Object.assign({}, opts, { forcedBook: book }));
+      const d = lire(b.texte, Object.assign({}, opts, { forcedBook: book }));
       if (b.partiel) d._partiel = true;
       return d;
     }).filter(d => !d._empty && d.selections.some(s => s.event));
@@ -616,5 +1066,5 @@
     }
   }
 
-  BK.Ocr = { analyze, parseText, parseAll, decouper };
+  BK.Ocr = { analyze, parseText, parseAll, decouper, propre };
 })(window.BK = window.BK || {});

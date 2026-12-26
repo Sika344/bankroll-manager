@@ -153,15 +153,19 @@
     });
   }
 
+  // Les ligues américaines : leurs équipes ne jouent qu'entre elles, deux noms suffisent à dire la compétition (la NBA : les trente premiers de la liste).
+  var LIGUES = { 'Basketball': ['NBA', 30], 'Hockey': ['NHL', 32], 'Football US': ['NFL', 32], 'Baseball': ['MLB', 30] };
   var PUBLICS = null;
   function publics() {
     if (PUBLICS) return PUBLICS;
     PUBLICS = [];
     [[CAMPS, 'camp'], [JOUEURS, 'joueur']].forEach(function (x) {
       Object.keys(x[0]).forEach(function (sport) {
-        x[0][sport].split('|').forEach(function (l) {
-          var p = l.split('=');
-          PUBLICS.push({ nom: p[0], sport: sport, genre: x[1], rang: 2, alias: p[1] ? p[1].split(',') : [] });
+        var g = x[1] === 'camp' && LIGUES[sport];
+        x[0][sport].split('|').forEach(function (l, i) {
+          var p = l.split('='), q = { nom: p[0], sport: sport, genre: x[1], rang: 2, alias: p[1] ? p[1].split(',') : [] };
+          if (g && i < g[1]) q.ligue = g[0];
+          PUBLICS.push(q);
         });
       });
     });
@@ -180,6 +184,11 @@
       });
     }
     return CONNUS[U.normName(t)] || [];
+  }
+  /** « Los Angeles Lakers - Boston Celtics » → 'NBA' : la ligue américaine où les deux jouent, ou null. */
+  function ligue(ev) {
+    var c = BK.Sports.sides(ev), l = c && c.map(function (n) { return connus(n).map(function (q) { return q.ligue; }).filter(Boolean); });
+    return l ? l[0].filter(function (x) { return l[1].indexOf(x) !== -1; })[0] || null : null;
   }
   /** Un trait d'union dans un nom (« Saint-Étienne », « Auger-Aliassime », « Paris-SG »), et pas entre deux camps (« PSG-OM », « Inter-Milan ») ? */
   function compose(t) {
@@ -305,5 +314,5 @@
     };
   }
 
-  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics, connus: connus, compose: compose };
+  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics, connus: connus, compose: compose, ligue: ligue };
 })(window.BK = window.BK || {});
