@@ -172,7 +172,7 @@
   /** Un groupe dans une phrase : « tennis », « cotes 2,00 – 2,99 », « combinés ». */
   function minus(g) {
     var n = /^[A-ZÉ][a-zé]/.test(g.nom) && g.dim !== 'tag' && g.dim !== 'cat' && !/^(ATP|WTA|NBA)/.test(g.nom) ? g.nom.charAt(0).toLowerCase() + g.nom.slice(1) : g.nom;
-    return g.dim === 'oddsRange' ? 'cotes ' + n : g.dim === 'tag' ? '« ' + n + ' »' : g.dim === 'surface' ? 'tennis sur ' + n : g.dim === 'live' ? 'paris ' + n : n;
+    return g.dim === 'oddsRange' ? 'cotes ' + n : g.dim === 'tag' ? '« ' + n + ' »' : g.dim === 'surface' ? 'tennis sur ' + n : /^(muOpp|styleAdv|ditAdv)$/.test(g.dim) ? 'tennis face à « ' + n + ' »' : /^(muArch|styleJoue|ditJoue)$/.test(g.dim) ? 'tennis avec « ' + n + ' »' : g.dim === 'live' ? 'paris ' + n : n;
   }
 
   /** « Mieux qu'en novembre (yield −2,1 %) » ; à moins d'un point près, c'est pareil. */
@@ -459,8 +459,8 @@
     });
     y += 12;
     // Les tableaux.
-    var T = [['Par sport', 'sport'], ['Par marché', 'market'], ['Par cote', 'oddsRange'], ['Par bookmaker', 'bookmaker'], ['Par stratégie', 'tag'], ['Par surface', 'surface'], ['Par niveau de tournoi', 'cat'], ['Par jour', 'weekday']]
-      .map(function (t) { return [t[0], ST.split(x.sub, t[1]).filter(function (r) { return r.key !== '—' && r.n; })]; }).filter(function (t) { return t[1].length > 1; });
+    var T = [['Par sport', 'sport'], ['Par marché', 'market'], ['Par cote', 'oddsRange'], ['Par bookmaker', 'bookmaker'], ['Par stratégie', 'tag'], ['Par surface', 'surface'], ['Par style adverse', 'ditAdv'], ['Par niveau de tournoi', 'cat'], ['Par jour', 'weekday']]
+      .map(function (t) { return [t[0], ST.split(x.sub, t[1]).filter(function (r) { return r.key !== '—' && r.n && (t[1] !== 'ditAdv' || BK.Styles.est(r.key)); })]; }).filter(function (t) { return t[1].length > 1; });
     for (var i = 0; i < T.length; i += 2) {
       var paire = T.slice(i, i + 2), lg = (W - 24) / 2, hh = 34 + Math.max.apply(null, paire.map(function (t) { return Math.min(8, t[1].length); })) * 15;
       place(hh);

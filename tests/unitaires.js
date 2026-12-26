@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'liens', 'store', 'styles', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -1727,6 +1727,29 @@ essai('unité en % de la bankroll : elle suit la bankroll, et chaque pari garde 
   assert.deepEqual(brut([S.state.settings.maxExposurePct, S.state.settings.maxBetsDay]), [null, null], 'vide : pas de limite');
 });
 
+essai('unité en % fixe : calculée sur la bankroll de départ, elle ne bouge ni avec les gains ni avec un dépôt ; une par bankroll', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats;
+  S.boot(null);
+  S.saveSettings({ initialBankroll: 500, unitMode: 'depart', unitPct: '2' });
+  assert.deepEqual([ST.unite(S.state), S.state.settings.unitValue], [10, 10], '2 % de 500 €, écrits aussi en euros');
+  S.addBet(tennis('unite0011', 'Alcaraz', 'Ruud', 2, 'won', '2026-12-01', { stake: 100 }));
+  S.addMvt({ type: 'depot', book: 'Winamax', montant: 300, date: '2026-12-02' });
+  assert.equal(ST.unite(S.state), 10, '+100 € gagnés, +300 € déposés : toujours 10 €');
+  assert.equal(rond(ST.profitUnites(S.state)), 10);
+  // La bankroll de départ corrigée : l'unité suit, sans repasser par les réglages.
+  S.updateBankroll('', { initial: 600 });
+  assert.deepEqual([ST.unite(S.state), S.state.settings.unitValue], [12, 12]);
+  // Une deuxième bankroll a la sienne ; la vue d'ensemble convertit chaque pari avec celle de sa bankroll.
+  const b = S.addBankroll({ nom: 'Foot', initial: 100 });
+  S.addBet(tennis('unite0012', 'Sinner', 'Ruud', 2, 'won', '2026-12-03', { stake: 20, bk: b.id }));
+  assert.deepEqual(brut([ST.unite(S.vue('')), ST.unite(S.vue(b.id)), rond(ST.profitUnites(S.vue(b.id))), rond(ST.profitUnites(S.vue('*')), 1)]), [12, 2, 10, 18.3], '100 € à 12 € l\'unité, 20 € à 2 €');
+  // Retour à une somme fixe : on repart de sa dernière valeur. Sans bankroll de départ, pas d\'unité inventée.
+  S.saveSettings({ unitMode: 'fixe' });
+  assert.equal(ST.unite(S.vue('')), 12);
+  const v = site().BK; v.Store.boot(null); v.Store.saveSettings({ unitMode: 'depart', unitPct: 1 });
+  assert.equal(v.Stats.unite(v.Store.state), 0);
+});
+
 essai('pari : étiquettes, journal, cashback et « sans cash-out » sont gardés propres ; un vieux pari ne gagne aucun champ', () => {
   const { BK } = site(), S = BK.Store;
   S.boot(null);
@@ -2093,6 +2116,108 @@ essai('journal : une réponse touchée s\'ajoute, touchée une deuxième fois s\
   j = R.repondre(j, 'base', 'forme'); j = R.repondre(j, 'pq', 'intuition');
   assert.deepEqual(brut(j), { pq: 'intuition', base: ['h2h'] });
   assert.equal(R.repondre(R.repondre(j, 'base', 'h2h'), 'pq', 'intuition'), null, 'vide : plus de journal');
+});
+
+/* ── « Sur quoi tu t'appuies » : autre, en deux mots ─────────────────────── */
+essai('journal : « Autre » se précise en deux mots, fait son propre groupe, et part avec sa case', () => {
+  const { BK } = site(), S = BK.Store, R = BK.Regles;
+  S.boot(null);
+  const lu = j => brut(S.normalizeBet(tennis('autre0001', 'A', 'B', 2, 'won', '2026-12-01', { journal: j })).journal);
+  assert.deepEqual(lu({ base: ['style', 'autre'], autre: '  météo   du jour ' }), { base: ['style', 'autre'], autre: 'météo du jour' });
+  assert.deepEqual(lu({ base: ['forme'], autre: 'météo' }), { base: ['forme'] }, 'le mot sans sa case : oublié');
+  assert.equal(lu({ base: ['autre'], autre: 'x'.repeat(60) }).autre.length, 40);
+  assert.deepEqual(brut(R.repondre({ base: ['forme', 'autre'], autre: 'météo' }, 'base', 'autre')), { base: ['forme'] }, 'décoché : le mot part avec');
+  S.addBet(tennis('autre0002', 'A', 'B', 2, 'won', '2026-12-01', { journal: { base: ['autre'], autre: 'météo' } }));
+  S.addBet(tennis('autre0003', 'A', 'B', 2, 'lost', '2026-12-02', { journal: { base: ['autre', 'style'] } }));
+  assert.deepEqual(brut(BK.Stats.split(S.state, 'base').map(r => r.key + ' ' + r.n)).sort(), ['Autre 1', 'Météo 1', 'Style de jeu 1']);
+  // Le champ n'apparaît qu'une fois « Autre » choisi, avec les mots déjà écrits en suggestion ; un mot n'est jamais du code.
+  BK.UI = { ico: () => '' };
+  assert.ok(!R.champJournal({ base: ['forme'] }).includes('jautre'));
+  const h = R.champJournal({ base: ['autre'], autre: '"><b>' });
+  assert.ok(h.includes('data-z="jautre"') && h.includes('<option value="météo">') && !h.includes('<b>'));
+});
+
+/* ── Le style de jeu des joueurs (js/styles.js) ──────────────────────────── */
+essai('styles : ceux de MatchUp ramenés aux onze d\'ici, un mot inconnu reste inconnu', () => {
+  const { BK } = site(), W = BK.Styles;
+  const vus = {
+    service: ['Big Server', 'Big Server + Baseliner', 'Serveuse-Puncheuse', 'Solide Offensif Serveur'], volee: ['Serve and volleyeur'],
+    puissance: ['Attaquant de Fond (Power)', 'Attaquante de Fond (Plat)'], lift: ['Attaquant de Fond (Lift)', 'Attaquante de Fond (Lift)'],
+    contre: ['Counter Puncher Offensif', 'Contre-Attaquante'], retour: ['Solide Offensif Retourneur', 'Retourneuse-Pressing'],
+    defense: ['Solide Défensif', 'Murailleuse Défensive'], solide: ['Solide Offensif', 'Solide Offensif Core', 'Solide Polyvalente'],
+    complet: ['All-Court Élite', 'Polyvalente Élite'], terrien: ['Pur Terrien', 'Terrien Offensif', 'Terrienne (Pur Terrien)'],
+    irregulier: ['Attaquant Irrégulier', 'Attaquante Irrégulière']
+  };
+  assert.deepEqual(Object.keys(vus).sort(), brut(Object.keys(BK.U.STYLES)).sort(), 'chaque style a son équivalent');
+  for (const k in vus) for (const m of vus[k]) assert.equal(W.famille(m), k, m);
+  assert.deepEqual([W.famille('Gaucher'), W.famille(''), W.famille(null), W.famille('constructor')], [null, null, null, null]);
+  assert.deepEqual([W.nom('contre'), W.nom('constructor'), W.est('Contre-attaque'), W.est('Style inconnu')], ['Contre-attaque', '', true, false]);
+});
+
+essai('styles : dit une fois par joueur, il vaut pour tous ses paris, d\'avant et d\'après, quelle que soit l\'écriture du nom', () => {
+  const { BK } = site(), S = BK.Store, W = BK.Styles;
+  S.boot(null);
+  const mise = (id, a, b, o) => S.addBet(tennis(id, a, b, 2, 'won', '2026-12-01', o));
+  mise('style0001', 'Jannik Sinner', 'Carlos Alcaraz'); mise('style0002', 'J. Sinner', 'Casper Ruud'); mise('style0003', 'Alexander Zverev', 'Sinner Jannik');
+  const lus = i => brut(W.ligne(S.state.bets.find(b => b.id === i).selections[0]));
+  assert.deepEqual(lus('style0001'), [null, null], 'rien de dit : rien de deviné');
+  W.noter([{ nom: 'Sinner', style: 'puissance' }, { nom: 'Ruud', style: 'terrien' }]);
+  assert.deepEqual([lus('style0001'), lus('style0002'), lus('style0003')], [['puissance', null], ['puissance', 'terrien'], [null, 'puissance']]);
+  mise('style0004', 'Sinner', 'Mensik');
+  assert.deepEqual(lus('style0004'), ['puissance', null], 'un pari pris après aussi');
+  // Une fiche par joueur : corrigée, pas doublée ; effacée, le joueur redevient sans style ; la même réponse n\'écrit rien.
+  W.noter([{ nom: 'Jannik Sinner', style: 'complet' }]); W.noter([{ nom: 'J. Sinner', style: 'complet' }]);
+  assert.deepEqual(brut(S.fiches('joueur').map(f => f.nom + ' ' + f.style)).sort(), ['Ruud terrien', 'Sinner complet']);
+  W.noter([{ nom: 'Sinner', style: null }]);
+  assert.deepEqual([lus('style0001')[0], S.fiches('joueur').length], [null, 2]);
+  W.noter([{ nom: 'Inconnu', style: null }, { nom: 'A. Dupont / B. Durand', style: 'volee' }, { nom: 'Mensik', style: 'magie' }]);
+  assert.equal(S.fiches('joueur').length, 2, 'ni fiche vide, ni double, ni style inventé');
+  // Deux joueurs du même nom de famille : un nom seul ne va à aucun des deux.
+  mise('style0005', 'Mischa Zverev', 'Casper Ruud');
+  W.noter([{ nom: 'Alexander Zverev', style: 'solide' }]);
+  assert.deepEqual([W.du('Mischa Zverev'), W.du('Zverev'), brut(W.du('A. Zverev'))], [null, null, { k: 'solide', toi: true }]);
+  // Ce n\'est pas de l\'argent : ni dépôt ni retrait.
+  assert.equal(BK.Stats.currentBankroll(S.state), BK.Stats.currentBankroll(Object.assign({}, S.state, { mvts: [] })));
+});
+
+essai('styles : les lignes du ticket. Un nom part sur la fiche du joueur, un adversaire sans nom reste sur la ligne', () => {
+  const { BK } = site(), S = BK.Store, W = BK.Styles;
+  S.boot(null);
+  const sels = [
+    { sport: 'Tennis', event: 'Sinner - Mensik', mk: { type: 'winner', side: 'A' }, styles: ['puissance', 'service'] },
+    { sport: 'Tennis', event: 'Rublev', mk: { type: 'winner', side: 'A' }, styles: ['irregulier', 'contre'] },
+    { sport: 'Football', event: 'Lyon - Lens', styles: ['service', null] }
+  ];
+  const l = W.prendre(sels);
+  assert.deepEqual(brut(l), [{ nom: 'Sinner', style: 'puissance' }, { nom: 'Mensik', style: 'service' }, { nom: 'Rublev', style: 'irregulier' }]);
+  assert.deepEqual(brut(sels.map(s => s.styles || null)), [null, [null, 'contre'], null]);
+  S.addBet({ selections: [Object.assign({ odds: 1.8 }, sels[1])], stake: 10, bookmaker: 'Winamax', status: 'won' });
+  W.noter(l);
+  const s = S.state.bets[0].selections[0];
+  assert.deepEqual([brut(s.styles), brut(W.ligne(s))], [[null, 'contre'], ['irregulier', 'contre']]);
+  const lu = o => S.normalizeBet({ selections: [Object.assign({ sport: 'Tennis', event: 'A - B', odds: 2 }, o)] }).selections[0].styles;
+  assert.deepEqual([brut(lu({ styles: ['volee', 'magie'] })), lu({ styles: ['x', null] }), lu({ styles: 'volee' }), lu({ sport: 'Football', styles: ['volee', null] })], [['volee', null], undefined, undefined, undefined]);
+});
+
+essai('découpages : style adverse et style joué ; rien de MatchUp dans ceux qui sortent du site', () => {
+  const { BK } = site(), S = BK.Store, ST = BK.Stats, W = BK.Styles;
+  S.boot(null);
+  const cle = (o, d) => brut(ST.cles(S.normalizeBet(tennis('coupe' + Math.random().toString(36).slice(2, 8), 'Sinner', 'Mensik', 2, 'won', '2026-12-01', o)), d));
+  W.noter([{ nom: 'Mensik', style: 'service' }]);
+  const sel = o => ({ selections: [Object.assign({ sport: 'Tennis', event: 'Sinner - Mensik', odds: 2, mk: { type: 'winner', side: 'A' } }, o)] });
+  assert.deepEqual([cle(sel(), 'styleAdv'), cle(sel(), 'styleJoue')], [['Gros service'], ['Style inconnu']]);
+  assert.deepEqual([cle(sel({ mk: { type: 'winner', side: 'B' } }), 'styleAdv'), cle(sel({ mk: { type: 'winner', side: 'B' } }), 'styleJoue')], [['Style inconnu'], ['Gros service']]);
+  assert.deepEqual(cle(sel({ mk: { type: 'totalGames', side: 'O', line: 22.5 } }), 'styleAdv'), ['Marché sans côté (totaux…)'], 'un total de jeux n\'a pas d\'adversaire');
+  const foot = { selections: [{ sport: 'Football', event: 'Lyon - Lens', odds: 2, mk: { type: 'res', side: 'A' } }] }, combi = { selections: [sel().selections[0], sel().selections[0]] };
+  assert.ok(![cle(foot, 'styleAdv')[0], cle(combi, 'styleAdv')[0]].some(k => k && k !== '—'), 'tennis, en simple');
+  // Un pari relié à MatchUp : son style sert à l\'écran, pas au PDF ni à la carte ; ce que tu as noté passe devant.
+  const mu = sel({ mu: { id: 'x', src: 'atp', full: true, pa: 'Jannik Sinner', pb: 'Jakub Mensik', arch: ['Attaquant de Fond (Power)', 'Solide Défensif'] } });
+  assert.deepEqual([cle(mu, 'styleJoue'), cle(mu, 'ditJoue'), cle(mu, 'styleAdv'), cle(mu, 'ditAdv')], [['Grosse frappe'], ['Style inconnu'], ['Gros service'], ['Gros service']]);
+  // Un style vu par MatchUp sur un pari sert aux autres paris du joueur avec MatchUp Premium, et là seulement.
+  S.addBet(Object.assign(tennis('coupe90001', 'x', 'y', 2, 'won', '2026-12-01'), mu));
+  assert.equal(W.du('Jannik Sinner'), null);
+  BK.Caps = { premium: true, mu: true };
+  assert.deepEqual(brut(W.du('J. Sinner')), { k: 'puissance', toi: false });
 });
 
 /* ── Calculateur ─────────────────────────────────────────────────────────── */

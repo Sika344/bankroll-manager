@@ -75,7 +75,7 @@
         pauseUntil: null, pauseStart: null,
         defaultBook: '', customBooks: [], initialized: false,
         bankrolls: [], nomPrincipale: '',
-        // Unité : une somme fixe (unitValue), ou un % de la bankroll du moment (unitPct).
+        // Unité : une somme fixe (unitValue), un % (unitPct) de la bankroll de départ, qui ne bouge plus ('depart'), ou de celle du moment ('pct').
         unitMode: 'fixe', unitPct: 1,
         maxExposurePct: null, maxBetsDay: null
       },
@@ -144,8 +144,10 @@
       return { id: BKID_RX.test(String(b.id || '')) ? String(b.id) : '', nom: String(b.nom == null ? '' : b.nom).trim().slice(0, 30), initial: Math.max(0, U.num(b.initial) || 0) };
     }).filter(function (b) { if (!b.id || !b.nom || vus[b.id]) return false; vus[b.id] = 1; return true; }).slice(0, MAX_BK);
     o.nomPrincipale = String(o.nomPrincipale == null ? '' : o.nomPrincipale).trim().slice(0, 30);
-    o.unitMode = o.unitMode === 'pct' ? 'pct' : 'fixe';
+    o.unitMode = o.unitMode === 'pct' || o.unitMode === 'depart' ? o.unitMode : 'fixe';
     var up = U.num(o.unitPct); o.unitPct = up > 0 ? Math.min(20, +up.toFixed(2)) : 1;
+    // Un % du départ : sa valeur est aussi écrite, pour ce qui ne lit qu'elle (mode potes, retour à une somme fixe).
+    if (o.unitMode === 'depart' && U.num(o.initialBankroll) > 0) o.unitValue = +(U.num(o.initialBankroll) * o.unitPct / 100).toFixed(2);
     var me = U.num(o.maxExposurePct); o.maxExposurePct = me > 0 ? Math.min(100, +me.toFixed(1)) : null;
     var mj = U.num(o.maxBetsDay); o.maxBetsDay = mj >= 1 ? Math.min(99, Math.round(mj)) : null;
     return o;
@@ -219,6 +221,7 @@
       comp: str(s.comp, 120),
       surface: U.SURFACES[s.surface] ? s.surface : null,          // tennis : choisie à la main
       cat: BK.Tournois.CAT[s.cat] ? s.cat : null,                  // tennis : niveau du tournoi (js/tournois.js)
+      styles: cleanStyles(s.styles),                               // tennis : style d'un joueur sans nom sur la ligne (js/styles.js)
       settle: s.settle && typeof s.settle === 'object' ? s.settle : null,
       review: s.review && typeof s.review === 'object' ? s.review : null
     };
@@ -231,6 +234,7 @@
     // Surface et catégorie : seulement pour un match de tennis non relié (la fiche MatchUp les a déjà).
     if (sel.mu || sel.sport !== 'Tennis' || !sel.surface) delete sel.surface;
     if (sel.mu || sel.sport !== 'Tennis' || !sel.cat) delete sel.cat;
+    if (sel.sport !== 'Tennis' || !sel.styles) delete sel.styles;
     // Texte lisible recalculé depuis le marché structuré : l'historique, le
     // CSV et la recherche lisent les mêmes mots que la carte.
     var camps = sel.mu ? [sel.mu.pa, sel.mu.pb] : sel.ev ? [sel.ev.a, sel.ev.b] : BK.Sports.sides(sel.event);
@@ -308,6 +312,12 @@
     return bet;
   }
 
+  function connue(liste, cle) { return Object.prototype.hasOwnProperty.call(liste, cle); }
+  /** Styles des deux joueurs d'une ligne, [clé ou null, clé ou null], ou null s'il n'y en a aucun. */
+  function cleanStyles(l) {
+    l = Array.isArray(l) ? [0, 1].map(function (i) { return connue(U.STYLES, l[i]) ? l[i] : null; }) : [];
+    return l[0] || l[1] ? l : null;
+  }
   /** Étiquettes : texte court, sans doublon (majuscules et accents ignorés), 6 au plus. */
   function cleanTags(l) {
     var vus = {}, out = [];
@@ -325,9 +335,12 @@
   function cleanJournal(j) {
     if (!j || typeof j !== 'object') return null;
     var o = {};
-    ['pq', 'prep', 'recul'].forEach(function (k) { if (Object.prototype.hasOwnProperty.call(U.JOURNAL[k], j[k])) o[k] = j[k]; });
-    var base = (Array.isArray(j.base) ? j.base : []).filter(function (x, i, a) { return Object.prototype.hasOwnProperty.call(U.JOURNAL.base, x) && a.indexOf(x) === i; });
+    ['pq', 'prep', 'recul'].forEach(function (k) { if (connue(U.JOURNAL[k], j[k])) o[k] = j[k]; });
+    var base = (Array.isArray(j.base) ? j.base : []).filter(function (x, i, l) { return connue(U.JOURNAL.base, x) && l.indexOf(x) === i; });
     if (base.length) o.base = base;
+    // « Autre » : ce que c'est, en deux mots (sans la réponse « autre », il n'a rien à préciser).
+    var autre = str(j.autre, 40).replace(/\s+/g, ' ');
+    if (autre && base.indexOf('autre') !== -1) o.autre = autre;
     return Object.keys(o).length ? o : null;
   }
 
@@ -377,7 +390,7 @@
   }
   function estMvt(x) { return !!(x && x.kind === 'mvt'); }
 
-  /* ── Fiches : black list et stratégies (js/regles.js) ──────────────────
+  /* ── Fiches : black list, stratégies (js/regles.js), styles de jeu ─────
      Rangées et synchronisées comme un mouvement (kind 'mvt', le serveur n'a
      rien à savoir de plus), mais ce n'est jamais de l'argent : les écrans des
      bookmakers et les calculs ne les voient pas (vraisMvts).
@@ -385,8 +398,10 @@
                le joue quand même, note} ;
        strat : une stratégie {nom, sport, surface, min, max : cotes, mise :
                unités au plus, avant : avant-match seulement, simple : simples
-               seulement, but : nombre de paris visé, note, fini}. */
-  var FICHES = ['noir', 'strat'];
+               seulement, but : nombre de paris visé, note, fini} ;
+       joueur: un joueur de tennis et son style de jeu {nom, sport, style : clé
+               de U.STYLES, ou null (« non précisé »)} (js/styles.js). */
+  var FICHES = ['noir', 'strat', 'joueur'];
   function estFiche(x) { return !!x && FICHES.indexOf(x.type) !== -1; }
   function vraisMvts(l) { return (l || []).filter(function (m) { return !estFiche(m); }); }
   function cote(v) { v = U.num(v); return v > 1 ? Math.min(1000, +v.toFixed(3)) : null; }
@@ -400,6 +415,7 @@
       min: cote(m.min), note: str(m.note, 500),
       createdAt: m.createdAt || now, updatedAt: now
     };
+    if (m.type === 'joueur') { delete o.min; delete o.note; o.sport = 'Tennis'; o.style = connue(U.STYLES, m.style) ? m.style : null; }
     if (m.type === 'strat') {
       o.max = cote(m.max);
       if (o.min && o.max && o.min > o.max) { var x = o.min; o.min = o.max; o.max = x; }
@@ -1037,7 +1053,7 @@
     if (out.length) emit('mvt');
     return out;
   }
-  /** Black list ou stratégies, dans l'ordre où elles ont été créées. */
+  /** Black list, stratégies ou styles des joueurs, dans l'ordre où elles ont été créées. */
   function fiches(type) {
     return (S.state.mvts || []).filter(function (m) { return m.type === type; })
       .sort(function (a, b) { return String(a.createdAt || '').localeCompare(String(b.createdAt || '')); });
@@ -1238,7 +1254,7 @@
     if (!tous && id && !ids[id]) id = '';
     var ini = tous ? l.reduce(function (a, b) { return a + b.initial; }, 0) : (l.find(function (b) { return b.id === id; }) || l[0]).initial;
     return {
-      settings: Object.assign({}, S.state.settings, { initialBankroll: ini }),
+      settings: Object.assign({}, S.state.settings, { initialBankroll: ini, departPrincipale: l[0].initial }),
       bets: tous ? S.state.bets : S.state.bets.filter(function (b) { return bkDe(b, ids) === id; }),
       // Vue d'ensemble : tous les mouvements (soldes des sites, freebets) ;
       // une bankroll : ses dépôts et retraits seulement.

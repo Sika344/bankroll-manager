@@ -111,7 +111,7 @@
     if (j) {
       if (j.pq) l.push(J.pq[j.pq]);
       if (j.prep) l.push(J.prep[j.prep]);
-      (j.base || []).forEach(function (x) { l.push(J.base[x]); });
+      (j.base || []).forEach(function (x) { l.push(x === 'autre' && j.autre || J.base[x]); });
     }
     return (l.length ? '<div class="fp-j">' + ico('book') + '<span>' + esc(l.join(' · ')) + '</span></div>' : '') + (b.notes ? '<p class="fp-n">' + esc(b.notes) + '</p>' : '');
   }
@@ -136,7 +136,7 @@
     return '<div class="fp">' +
       '<div class="fp-h"><span class="flag" aria-hidden="true">' + UI.flagOf(b) + '</span><div><p>' + esc(UI.sub(b)) + '</p><p class="hint">' + esc([jourLong(ST.jourDe(b)), b.isLive ? 'pari en live' : ''].filter(Boolean).join(' · ')) + '</p></div>' +
       '<div class="fp-r">' + (regle ? '<b class="mono ' + U.cls(p) + '">' + smoney(p) + '</b>' : '') + UI.badge(b.status) + '</div></div>' +
-      pourquoi(b) + (regle ? '' : UI.pendingLine(b)) + cases(b) + lignes(b) + abandons(b, w) + etiquettes(b) + journal(b) + sansCash(b, w) +
+      pourquoi(b) + (regle ? '' : UI.pendingLine(b)) + cases(b) + lignes(b) + BK.Styles.detail(b) + abandons(b, w) + etiquettes(b) + journal(b) + sansCash(b, w) +
       (regle && w ? '<div class="fp-q"><h4>Avec le recul ?</h4><div class="jrow-c">' + Object.keys(U.JOURNAL.recul).map(function (k) {
         return '<button type="button" class="chip-b" data-act="recul" data-id="' + id + '" data-v="' + k + '" aria-pressed="' + (j.recul === k) + '">' + esc(U.JOURNAL.recul[k]) + '</button>';
       }).join('') + '</div></div>' : '') +
@@ -160,10 +160,11 @@
     if (!document.contains(ouverte.corps) || !ouverte.corps.querySelector('.fp')) { ouverte = null; return; }
     var b = pari(ouverte.id);
     if (!b) { ouverte = null; if (!UI.fermerFeuille()) UI.closeModal(); return; }
-    var act = document.activeElement, cle = act && ouverte.corps.contains(act) ? [act.dataset.act, act.dataset.v] : null;
+    var act = document.activeElement, cle = act && ouverte.corps.contains(act) ? [act.dataset.act, act.dataset.v] : null, joueur = cle && act.dataset.nom;
     ouverte.corps.innerHTML = html(b);
-    // Le bouton touché garde le focus (clavier, lecteur d'écran).
-    var suite = cle && cle[0] ? ouverte.corps.querySelector('[data-act="' + cle[0] + '"]' + (cle[1] ? '[data-v="' + cle[1] + '"]' : '')) : null;
+    // Le bouton (ou le menu) touché garde le focus (clavier, lecteur d'écran).
+    var suite = joueur ? [].slice.call(ouverte.corps.querySelectorAll('[data-nom]')).filter(function (x) { return x.dataset.nom === joueur; })[0]
+      : cle && cle[0] ? ouverte.corps.querySelector('[data-act="' + cle[0] + '"]' + (cle[1] ? '[data-v="' + cle[1] + '"]' : '')) : null;
     if (suite) suite.focus({ preventScroll: true });
   }
   /** Le même pari, à refaire : nouvelle date, rien de réglé, à vérifier avant d'enregistrer. */
@@ -177,7 +178,7 @@
     if (d.journal) delete d.journal.recul;
     d.selections = d.selections.map(function (s) {
       var o = { odds: s.odds, result: 'pending' };
-      ['mu', 'ev', 'mk', 'sport', 'comp', 'event', 'market', 'pick', 'surface', 'cat'].forEach(function (k) { if (s[k] != null) o[k] = s[k]; });
+      ['mu', 'ev', 'mk', 'sport', 'comp', 'event', 'market', 'pick', 'surface', 'cat', 'styles'].forEach(function (k) { if (s[k] != null) o[k] = s[k]; });
       return o;
     });
     UI.fermerFeuille();

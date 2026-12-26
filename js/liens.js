@@ -161,6 +161,7 @@
     var tard = now - j.pris >= TARD, o = Object.assign({}, s, { comp: '', mk: s.mk || { type: 'other' } });
     if (q === 'fin' && !x.c.ev) { o.ev = photo(x, j.pris); return o; }
     if (x.sens < 0 && s.mk) o.mk = M.flip(s.mk);
+    if (x.sens < 0 && s.styles) o.styles = s.styles.slice().reverse();
     if (x.c.ev) {
       // Pris au moment du pari, pas au moment du lien : la clôture relevée ensuite compte (CLV).
       o.ev = BK.Prog.snapshot(x.c.ev, j.pris);

@@ -402,6 +402,37 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await dit(page, '#v-dash', /Tu as pris 2 paris aujourd'hui : ta limite est de 2 par jour\./);
   });
 
+  scenario('outils : unité en % fixe — choisie au premier réglage, dite en euros, la même après un gain ; changée dans les réglages', async ({ page }) => {
+    await ouvrir(page);
+    const O = '#bk-onboard form', R = '#v-set form[data-form=bankroll]';
+    await page.fill(O + ' [name=initialBankroll]', '500');
+    await page.selectOption(O + ' [name=unitSorte]', 'depart');
+    await dit(page, O, /1 unité = 5,00 €/);
+    await page.fill(O + ' [name=unitValue]', '2');
+    await dit(page, O, /1 unité = 10,00 €/);
+    assert.deepEqual(await deborde(page), []);
+    await page.click(O + ' button[type=submit]');
+    const unite = () => page.evaluate(() => { const s = BK.Store.state.settings; return [s.unitMode, s.unitPct, s.unitValue, BK.Stats.unite(BK.Store.vue())]; });
+    assert.deepEqual(await unite(), ['depart', 2, 10, 10]);
+    await page.evaluate(() => BK.Store.addBet({ betDate: BK.U.today(), eventDate: BK.U.today(), stake: 100, bookmaker: 'Winamax', status: 'won', selections: [{ event: 'A - B', pick: 'A', odds: 2 }] }));
+    assert.deepEqual(await unite(), ['depart', 2, 10, 10], '+100 € : l\'unité ne bouge pas');
+    // Dans les réglages : les trois façons, avec leur valeur du moment.
+    await onglet(page, 'set');
+    await dit(page, R, /1 u = 10,00 €, soit 2 % de ta bankroll de départ \(500,00 €\)\. Elle ne bouge plus/);
+    await page.selectOption(R + ' [name=unitMode]', 'pct');
+    await dit(page, R, /1 u = 12,00 € aujourd'hui, soit 2 % de ta bankroll du moment \(600,00 €\)/);
+    await page.fill(R + ' [name=unitPct]', '1,5');
+    await dit(page, R, /1 u = 9,00 € aujourd'hui, soit 1,5 %/);
+    await page.selectOption(R + ' [name=unitMode]', 'depart');
+    await dit(page, R, /1 u = 7,50 €, soit 1,5 %/);
+    assert.deepEqual(await deborde(page), []);
+    await page.click(R + ' button[type=submit]');
+    await attendre(page, () => BK.Store.state.settings.unitPct === 1.5, null, 'réglages enregistrés');
+    assert.deepEqual(await unite(), ['depart', 1.5, 7.5, 7.5]);
+    await page.selectOption(R + ' [name=unitMode]', 'fixe');
+    assert.deepEqual([await page.inputValue(R + ' [name=unitValue]'), await page.isVisible(R + ' [name=unitPct]'), await texte(page, R + ' [data-z=uaide]').catch(() => '')], ['7,5', false, '']);
+  });
+
   scenario('outils : mon profil de parieur sur l\'exemple, sa carte à partager en image ; rien avant 15 paris', async ({ page }) => {
     await ouvrir(page);
     await page.click('#v-dash [data-act=demo]');
@@ -573,6 +604,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.evaluate(() => {
       BK.Store.saveFiche({ type: 'noir', nom: 'Real Madrid', sport: 'Football', note: 'Je le surcote' });
       BK.Store.saveFiche({ type: 'strat', nom: 'Outsiders', min: 2.2, max: 4, mise: 0.5 });
+      BK.Styles.noter([{ nom: 'Jannik Sinner', style: 'puissance' }]);
       BK.Store.addBet({ stake: 10, bookmaker: 'Winamax', tags: ['Outsiders'], journal: { pq: 'value', prep: 'prepare' }, selections: [{ sport: 'Football', event: 'Lens - Lille', mk: { type: 'res', side: 'B' }, odds: 2.6 }] });
     });
     await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoyé au compte');
@@ -580,8 +612,8 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await ouvrir(p2);
     await seConnecter(p2, 'outils@exemple.fr', 'secret12');
     await attendre(p2, () => BK.Store.mode === 'cloud' && BK.Store.state.bets.length === 1, null, 'compte ouvert sur l\'autre appareil');
-    assert.deepEqual(await p2.evaluate(() => [BK.Store.fiches('noir').map(f => f.nom + ' · ' + f.note), BK.Store.fiches('strat').map(f => f.nom + ' ' + f.min + '-' + f.max), BK.Store.state.bets[0].tags, BK.Store.state.bets[0].journal]),
-      [['Real Madrid · Je le surcote'], ['Outsiders 2.2-4'], ['Outsiders'], { pq: 'value', prep: 'prepare' }]);
+    assert.deepEqual(await p2.evaluate(() => [BK.Store.fiches('noir').map(f => f.nom + ' · ' + f.note), BK.Store.fiches('strat').map(f => f.nom + ' ' + f.min + '-' + f.max), BK.Store.state.bets[0].tags, BK.Store.state.bets[0].journal, BK.Styles.du('J. Sinner')]),
+      [['Real Madrid · Je le surcote'], ['Outsiders 2.2-4'], ['Outsiders'], { pq: 'value', prep: 'prepare' }, { k: 'puissance', toi: true }]);
     // Elles ne sont ni des paris, ni de l'argent.
     assert.deepEqual(await p2.evaluate(() => [BK.Store.state.bets.length, BK.Store.vraisMvts(BK.Store.state.mvts).length]), [1, 0]);
     assert.ok(c, 'compte');

@@ -451,7 +451,7 @@
         ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="Penalty dans le match : oui" autocomplete="off"></label>'
         : F.mkFields(mk, I, ev.a, ev.b, ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="ta cote"></label>' +
-      '</div><div class="leg-ctx">' + chips(sel) + '</div>' + autoLine(sel) + '</div>';
+      (sport === 'Tennis' ? BK.Styles.champs(sel, [ev.a, ev.b]) : '') + '</div><div class="leg-ctx">' + chips(sel) + '</div>' + autoLine(sel) + '</div>';
   }
 
   /* ── La liste (vue « Ajouter ») ───────────────────────────────────────── */

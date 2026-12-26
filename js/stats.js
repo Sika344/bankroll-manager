@@ -37,17 +37,25 @@
   function realStake(b) { return b.isFreebet ? 0 : (U.num(b.stake) || 0); }
 
   /* ── Unités ───────────────────────────────────────────────────────────
-     Une somme fixe, ou un pourcentage de la bankroll : dans ce cas l'unité
-     d'un pari est celle du jour où il a été pris (bankrollBefore). */
-  function enPct(s) { return !!s && s.unitMode === 'pct' && U.num(s.unitPct) > 0; }
+     Une somme fixe ; un pourcentage de la bankroll de départ, fixe aussi
+     (chaque bankroll a la sienne) ; ou un pourcentage de la bankroll du moment :
+     l'unité d'un pari est alors celle du jour où il a été pris (bankrollBefore). */
+  function enPct(s, mode) { return !!s && s.unitMode === (mode || 'pct') && U.num(s.unitPct) > 0; }
+  /** Départ de la bankroll où ce pari est rangé (vue d'ensemble : plusieurs départs). */
+  function departDe(b, s) {
+    var x = (s.bankrolls || []).filter(function (k) { return k.id === b.bk; })[0];
+    return U.num(x ? x.initial : s.departPrincipale != null ? s.departPrincipale : s.initialBankroll) || 0;
+  }
   /** Ce que vaut une unité aujourd'hui (€), ou 0 : pas réglée. */
   function unite(state) {
     var s = state.settings || {};
+    if (enPct(s, 'depart')) return +(initial(state) * U.num(s.unitPct) / 100).toFixed(2);
     if (enPct(s)) { var bk = currentBankroll(state); return bk > 0 ? +(bk * U.num(s.unitPct) / 100).toFixed(2) : 0; }
     return Math.max(0, U.num(s.unitValue) || 0);
   }
   /** Ce qu'elle valait pour ce pari. */
   function uniteDe(b, s, actuelle) {
+    if (enPct(s, 'depart')) return +(departDe(b, s) * U.num(s.unitPct) / 100).toFixed(2);
     if (!enPct(s)) return Math.max(0, U.num(s && s.unitValue) || 0);
     var bk = U.num(b.bankrollBefore);
     return bk > 0 ? bk * U.num(s.unitPct) / 100 : actuelle || 0;
@@ -316,7 +324,8 @@
      étiquettes, plusieurs raisons) : la somme des groupes dépasse alors le total. */
   var MULTI = {
     tag: function (b) { return b.tags && b.tags.length ? b.tags : [SANS_TAG]; },
-    base: function (b) { return b.journal && b.journal.base ? b.journal.base.map(function (x) { return U.JOURNAL.base[x]; }) : []; }
+    // « Autre », précisé : son mot fait son propre groupe (« Météo »).
+    base: function (b) { var j = b.journal || {}; return (j.base || []).map(function (x) { return x === 'autre' && j.autre ? j.autre.charAt(0).toUpperCase() + j.autre.slice(1) : U.JOURNAL.base[x]; }); }
   };
   var SANS_TAG = 'Sans stratégie';
   /** Fiche tournoi d'un pari simple de tennis {surface, cat, circuit}, ou null (autre sport, combiné). */
@@ -331,6 +340,7 @@
       case 'surface': t = tennis(b); return t ? U.SURFACES[t.surface] || 'Surface inconnue' : '';
       case 'cat': t = tennis(b); return t ? BK.Tournois.CAT[t.cat] || 'Niveau inconnu' : '';
       case 'circuit': t = tennis(b); return t ? BK.Tournois.CIRCUIT[t.circuit] || 'Circuit inconnu' : '';
+      case 'styleAdv': case 'styleJoue': case 'ditAdv': case 'ditJoue': return styleDe(b, dim);
       case 'pq': return U.JOURNAL.pq[j.pq] || '';
       case 'prep': return U.JOURNAL.prep[j.prep] || '';
       case 'recul': return U.JOURNAL.recul[j.recul] || '';
@@ -341,6 +351,13 @@
       case 'edge': t = edgeDe(b); return t == null ? '' : t >= 0.05 ? 'Value nette (5 % et plus)' : t > 0 ? 'Petite value (0 à 5 %)' : 'Sans value';
       default: return null;
     }
+  }
+  /** Style de jeu (js/styles.js) de ton joueur (…Joue) ou de l'autre (…Adv) ; dit… : seulement ce que tu as noté, rien de MatchUp. */
+  function styleDe(b, dim) {
+    var s = single(b), c = side(s);
+    if (!s || BK.Sports.ofSel(s, b) !== 'Tennis') return '';
+    if (!c) return SANS_COTE;
+    return BK.Styles.nom(BK.Styles.ligne(s, dim.indexOf('dit') === 0)[(c === 'A') === /Joue$/.test(dim) ? 0 : 1]) || 'Style inconnu';
   }
   /** Avantage annoncé : ta proba × la cote − 1 ; null sans proba notée. */
   function edgeDe(b) {

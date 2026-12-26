@@ -230,7 +230,7 @@
     if (dans(MUET) || genre === 'tennis' && i === 4) return;
     var pq = dans(SUIVI) ? 'suivi' : b.isLive || genre === 'combi' ? 'fun' : vite ? 'intuition' : tags[0] === 'Outsiders tennis' ? 'value' : 'analyse';
     b.journal = { pq: pq, prep: vite ? 'moment' : 'prepare',
-      base: genre === 'tennis' ? ['terrain', 'matchup'] : mk.player ? ['forme'] : foot ? (i % 2 ? ['forme', 'infos'] : ['stats', 'h2h']) : ['stats'] };
+      base: genre === 'tennis' ? [i % 2 ? 'style' : 'terrain', 'matchup'] : mk.player ? ['forme'] : foot ? (i % 2 ? ['forme', 'infos'] : ['stats', 'h2h']) : ['stats'] };
     if (b.status !== 'pending' && (i % 2 === 0 || dans(REGRET) || dans(EMOTION))) b.journal.recul = dans(EMOTION) ? 'emotion' : dans(REGRET) ? 'non' : 'oui';
     // Sa proba, sur les paris analysés : celle de la cote, plus ou moins quelques points.
     if (pq === 'analyse' || pq === 'value') b.estimatedProb = Math.min(85, Math.round(100 / cote + [3, -1, 5, 1, 2][i % 5]));

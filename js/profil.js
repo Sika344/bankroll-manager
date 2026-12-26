@@ -55,15 +55,16 @@
   ];
 
   /* ── Points forts, points faibles ─────────────────────────────────────── */
-  /* Où chercher : [découpage, ce que c'est, MatchUp ?]. Un nom sans intérêt (« Autre »…) est écarté. */
+  /* Où chercher : [découpage, ce que c'est, MatchUp ? (1 : seulement avec, −1 : seulement sans)]. Un nom sans intérêt (« Autre »…) est écarté. */
   var OU = [['sport', 'Sport'], ['market', 'Marché'], ['surface', 'Surface'], ['cat', 'Niveau du tournoi'], ['circuit', 'Circuit'], ['oddsRange', 'Tranche de cotes'],
     ['favori', 'Cotes'], ['betType', 'Formule'], ['live', 'Moment'], ['tag', 'Stratégie'], ['muArch', 'Style joué', 1], ['muOpp', 'Style adverse', 1],
+    ['styleJoue', 'Style joué', 1], ['styleAdv', 'Style adverse', 1], ['ditJoue', 'Style joué', -1], ['ditAdv', 'Style adverse', -1],
     ['muSpeed', 'Vitesse du court', 1], ['muElo', 'Écart d\'Elo', 1], ['muForm', 'Forme', 1], ['muServe', 'Service', 1], ['muH2H', 'Face-à-face', 1], ['muAlt', 'Altitude', 1]];
   // Analyse → MatchUp : les mêmes, vus sur les seuls paris reliés au programme.
   var OU_MU = [['muOpp', 'Style adverse'], ['muArch', 'Style joué'], ['muStyle', 'Avantage de style'], ['muElo', 'Écart d\'Elo'], ['muForm', 'Forme'], ['muServe', 'Service'], ['muH2H', 'Face-à-face'],
     ['muSurface', 'Surface'], ['muSpeed', 'Vitesse du court'], ['muAlt', 'Altitude'], ['muRound', 'Tour'], ['muValue', 'Value MatchUp'], ['muFav', 'D\'après le marché'], ['muPrice', 'Ta cote']];
-  // « Outsiders » et « 2,00 – 2,99 » disent la même chose : un seul des deux.
-  var FAMILLE = { favori: 'cotes', oddsRange: 'cotes' };
+  // « Outsiders » et « 2,00 – 2,99 » disent la même chose : un seul des deux. Un style de MatchUp et le nôtre, pareil.
+  var FAMILLE = { favori: 'cotes', oddsRange: 'cotes', muOpp: 'adverse', styleAdv: 'adverse', ditAdv: 'adverse', muArch: 'joue', styleJoue: 'joue', ditJoue: 'joue' };
   var VIDES = ['Autre', 'Autre marché', 'Cote inconnue', 'Surface inconnue', 'Niveau inconnu', 'Circuit inconnu', 'Style inconnu', 'Marché sans côté (totaux…)',
     'Hors programme MatchUp', 'Combinés', 'Vitesse inconnue', 'Altitude inconnue', 'Elo inconnu', 'Forme inconnue', 'Service inconnu', 'Face-à-face inconnu', 'Style non mesuré',
     'Tour inconnu', 'Cote marché inconnue', 'Prix non comparable', ST.NON_VISIBLE, ST.NON_RELEVE, ST.SANS_TAG];
@@ -92,7 +93,7 @@
       out.push({ dim: dim, quoi: quoi, nom: nom, n: g.n, profit: g.profit, yield: g.yield, won: g.won, decided: g.decided, sport: sport || null, t: t, sur: Math.abs(t) >= 1.96 && r.length >= MIN_POINT });
     }
     (ou || OU).forEach(function (d) {
-      if (d[2] && !mu) return;
+      if (d[2] && (d[2] > 0) !== !!mu) return;
       var par = {}, tot = 0;
       regles.forEach(function (b) {
         ST.cles(b, d[0]).forEach(function (k) { if (VIDES.indexOf(k) === -1) { (par[k] = par[k] || []).push(b); tot++; } });
@@ -153,12 +154,12 @@
     x.vigilance = i ? i.lignes.filter(function (y) { return y.note < 70; }).sort(function (a, b) { return a.note - b.note; }).slice(0, 2) : [];
     // Ce que tu joues le plus, et ce que ça donne.
     x.aime = [['market', 'Marché'], ['oddsRange', 'Cotes'], ['favori', 'Favori ou outsider', ' de tes paris sur un camp'], ['surface', 'Surface', ' de tes paris tennis'], ['cat', 'Tournois', ' de tes paris tennis'],
-      ['muArch', 'Style de joueur', ' de tes paris tennis', 1]].map(function (d) {
-      if (d[3] && !mu) return null;
+      ['muArch', 'Style de joueur', ' de tes paris tennis', 1], ['styleJoue', 'Style de joueur', ' de tes paris tennis', 1], ['ditJoue', 'Style de joueur', ' de tes paris tennis', -1]].map(function (d) {
+      if (d[3] && (d[3] > 0) !== !!mu) return null;
       var rows = ST.split(state, d[0]).filter(function (r) { return VIDES.indexOf(r.key) === -1; }), tot = rows.reduce(function (a, r) { return a + r.n; }, 0);
       var r = rows.slice().sort(function (a, b) { return b.n - a.n; })[0];
       return r && tot >= 5 && rows.length > 1 ? Object.assign({ quoi: d[1], part: part(r.n, tot), sur: d[2] || ' de tes paris' }, r) : null;
-    }).filter(Boolean);
+    }).filter(function (y, i, l) { return y && !l.slice(0, i).some(function (z) { return z && z.quoi === y.quoi; }); });
     // Tes habitudes de mise.
     var jours = regles.map(ST.jourDe).filter(Boolean).sort(), sem = jours.length ? Math.max(1, (U.dayDiff(jours[0], jours[jours.length - 1]) + 1) / 7) : 1;
     var js = ST.split(state, 'weekday').slice().sort(function (a, b) { return b.n - a.n; })[0];
@@ -180,20 +181,19 @@
       '<span>' + esc(g.quoi) + ' · ' + g.n + ' paris · <em class="' + (g.sur ? 'sur' : '') + '" title="' + (g.sur ? 'Au-delà de ce que la chance seule explique, 19 fois sur 20' : 'La chance seule peut encore l\'expliquer') + '">' + (g.sur ? 'confirmé' : 'à confirmer') + '</em></span></div>' +
       '<span class="pr-pv mono"><b class="' + U.pcls(g.yield) + '">' + U.pct(g.yield) + '</b><span>' + smoney(g.profit, 0) + '</span></span></div>';
   }
+  /** Contre quel style tes paris passent : les styles exacts de MatchUp quand des paris y sont reliés, sinon ceux que tu as dits (js/styles.js). */
   function matchups(state) {
-    var C = BK.Caps || {};
-    var rows = ['muOpp', 'muArch', 'muDuel'].map(function (d) {
+    function lignes(d) {
       var l = ST.split(state, d).filter(function (r) { return VIDES.indexOf(r.key) === -1; }), vus = l.filter(function (r) { return r.n >= 3; });
       return (vus.length >= 2 ? vus : l.slice(0, 4)).slice(0, d === 'muDuel' ? 5 : 7);
-    });
-    if (!rows[0].length) {
-      if (C.mu) return '';
-      return '<div class="card soft"><div class="card-h"><h3>' + ico('tennis') + 'Tes matchups</h3><span class="hint">avec MatchUp Premium</span></div><p class="hint">Contre quel style de joueur tes paris passent, et contre lequel ils coincent : attaquant, terrien, contreur… Avec MatchUp Premium, chaque pari tennis pris depuis le programme retient le style des deux joueurs. ' +
-        '<a href="' + esc(BK.CONF.LINKS.premium) + '" target="_blank" rel="noopener">Découvrir MatchUp Premium ↗</a></p></div>';
     }
-    return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Tes matchups</h3><span class="hint">styles MatchUp</span></div>' +
-      '<h4 class="rx-t">Contre quel style</h4>' + ui().splitTable(rows[0]) + '<h4 class="rx-t">Quel style tu joues</h4>' + ui().splitTable(rows[1]) +
-      (rows[2].length > 1 ? '<h4 class="rx-t">Tes duels les plus joués</h4>' + ui().splitTable(rows[2]) : '') + '</div>';
+    var mu = lignes('muOpp'), W = BK.Styles, contre = mu.length ? mu : lignes('styleAdv'), joue = lignes(mu.length ? 'muArch' : 'styleJoue'), duels = mu.length ? lignes('muDuel') : [];
+    var dire = mu.length ? '' : W.invite();
+    if (!contre.length && !dire) return '';
+    return '<div class="card"><div class="card-h"><h3>' + ico('tennis') + 'Tes matchups</h3><span class="hint">' + (mu.length ? 'styles MatchUp' : 'au tennis') + '</span></div>' +
+      (contre.length ? '<h4 class="rx-t">Contre quel style</h4>' + ui().splitTable(contre) + (joue.length ? '<h4 class="rx-t">Quel style tu joues</h4>' + ui().splitTable(joue) : '')
+        : '<p class="hint">Contre quel style de joueur tes paris passent, et contre lequel ils coincent' + NB + '? Gros serveurs, défenseurs, terriens…</p>') +
+      (duels.length > 1 ? '<h4 class="rx-t">Tes duels les plus joués</h4>' + ui().splitTable(duels) : '') + dire + (dire ? W.auto() : '') + '</div>';
   }
   /** Analyse → MatchUp : dans quelles conditions tes paris passent, et lesquelles te coûtent. lies : les paris reliés au programme. */
   function conditions(lies) {

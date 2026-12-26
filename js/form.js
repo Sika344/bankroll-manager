@@ -347,7 +347,7 @@
           '<label class="f"><span>Sélection</span><input data-f="pick" value="' + esc(sel.pick) + '" placeholder="' + esc(ex[1]) + '" autocomplete="off"></label>'
         : mkFields(mk, I, c[0], c[1], ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
-      (sport === 'Tennis' ? terrainHTML(sel) : '') +
+      (sport === 'Tennis' ? terrainHTML(sel) + BK.Styles.champs(sel, c) : '') +
       '</div>' + freeAuto(sel, mk, I) +
       '<div class="leg-actions">' +
       (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">' + ico('tennis') + ' Relier à un match MatchUp</button>' : '') +
@@ -381,7 +381,7 @@
       (need.indexOf('yes') !== -1 ? '<label class="f sm"><span>Tie-break</span><select data-f="yes">' + opt('1', 'Oui', mk.yes !== false) + opt('0', 'Non', mk.yes === false) + '</select></label>' : '') +
       (mk.type === 'other' ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M.LABEL.other ? sel.market : '') + '" placeholder="Aces de Sinner : plus de 9,5" autocomplete="off"></label>' : '') +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
-      '</div>' +
+      BK.Styles.champs(sel, [mu.pa, mu.pb]) + '</div>' +
       '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div><div data-z="mx">' + mxHTML(Object.assign({}, sel, { mk: mk })) + '</div>' + autoLine(mk, mu, ctx && ctx.pari) + '</div>';
   }
 
@@ -472,6 +472,7 @@
       var n = { mk: s.ev && BK.Prog ? BK.Prog.seed(s.ev, t, null) : seedMk(t, null), odds: null, result: 'pending' };
       if (s.ev) n.ev = JSON.parse(JSON.stringify(s.ev)); else if (s.mu) n.mu = JSON.parse(JSON.stringify(s.mu));
       else ['sport', 'event', 'comp', 'surface', 'cat'].forEach(function (c) { if (s[c] != null) n[c] = s[c]; });
+      if (s.styles) n.styles = s.styles.slice();
       return n;
     }
     function autoOdds() {
@@ -692,6 +693,7 @@
       if (g && g.previousElementSibling) g.previousElementSibling.textContent = 'Score (' + c[0] + ' d\'abord)';
       var l = row.querySelector('[data-f="line"]');
       if (l && s.mk && s.mk.type === 'hcp3' && l.previousElementSibling) l.previousElementSibling.textContent = 'Handicap de ' + c[0];
+      BK.Styles.relire(row, s, c);
     }
 
     function readLeg(row) {
@@ -699,6 +701,7 @@
       if (!s) return null;
       var get = function (f) { var x = row.querySelector('[data-f="' + f + '"]'); return x ? x.value : null; };
       s.odds = U.num(get('odds'));
+      if (get('style0') != null || get('style1') != null) s.styles = [get('style0') || null, get('style1') || null];
       if (s.mu) {
         var mk = { type: get('type') || 'winner' };
         var need = M.NEEDS[mk.type] || [];
@@ -743,6 +746,7 @@
     // « toggle » ne remonte pas : on l'attrape en descendant.
     el.addEventListener('toggle', function (e) { if (e.target.classList.contains('mx-d')) mxOuvert = e.target.open; }, true);
     el.addEventListener('input', function (e) {
+      if (e.target.dataset.z === 'jautre') { d.journal = Object.assign({}, d.journal, { autre: e.target.value }); return; }
       var row = e.target.closest('.leg');
       if (row) {
         var s0 = readLeg(row);
@@ -908,6 +912,7 @@
     });
     // Une étiquette tapée : Entrée l'ajoute (et n'enregistre pas le pari).
     el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.z === 'jautre') { e.preventDefault(); e.target.blur(); return; }
       if (e.key !== 'Enter' || !e.target.matches || !e.target.matches('[data-z=tagn]')) return;
       e.preventDefault();
       ajouterTag(e.target.value);
@@ -924,10 +929,13 @@
       var err = validate(raw);
       if (err) { if (opts.toast) opts.toast(err, 'err'); return Promise.resolve(false); }
       var btn = el.querySelector('button[type=submit]'), bon = false;
+      // Le style de jeu se note sur le joueur, une fois pour tous ses paris (js/styles.js) ; après le pari, pour ne rien garder d'un pari refusé.
+      var styles = BK.Styles.prendre(raw.selections);
       if (btn) btn.disabled = true;
       // Une erreur levée DANS onSave (essai gratuit plein…) passe aussi par ici.
       return Promise.resolve().then(function () { return opts.onSave ? opts.onSave(raw) : true; }).then(function () {
         bon = true;
+        BK.Styles.noter(styles);
         var libre = raw.selections.filter(function (x) { return !x.mu && x.sport; }).pop();
         if (libre) rememberSport(libre.sport);
       }).catch(function (x) {
@@ -958,6 +966,7 @@
           o.surface = s.surface || null; o.cat = s.cat || null;
           if (s.mk && s.mk.type !== 'other') o.mk = s.mk;
         }
+        if (s.styles) o.styles = s.styles;
         return o;
       });
       var raw = Object.assign({}, draft || {}, {

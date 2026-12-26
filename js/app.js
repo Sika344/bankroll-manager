@@ -319,7 +319,7 @@
   function exportCSV(liste, partiel) {
     var cols = ['Date', 'Bookmaker', 'Type', 'Sport', 'Compétition', 'Événement', 'Marché', 'Sélection', 'Circuit', 'Surface', 'Cote', 'Cote de clôture', 'Mise', 'Statut', 'Profit',
       'Réglé automatiquement', 'Value MatchUp', 'Freebet', 'Boost', 'Live', 'Source', 'Notes',
-      'Niveau', 'Tipster', 'Confiance', 'Ma proba (%)', 'Stratégies', 'Cashback', 'Pourquoi', 'Préparation', 'Appui', 'Avec le recul'];
+      'Niveau', 'Tipster', 'Confiance', 'Ma proba (%)', 'Stratégies', 'Cashback', 'Pourquoi', 'Préparation', 'Appui', 'Avec le recul', 'Style joué', 'Style adverse'];
     // Une cellule de TEXTE qui commence par = + - @ serait lue comme une formule
     // par Excel (injection CSV, via un fichier importé par exemple) : on la
     // préfixe d'une apostrophe. Les nombres (« -15,00 ») restent des nombres.
@@ -329,6 +329,8 @@
       return '"' + t.replace(/"/g, '""') + '"';
     };
     var num = function (v) { return v == null ? '' : String(+(+v).toFixed(2)).replace('.', ','); };
+    // Tennis, pari simple sur un joueur dont le style est connu ; sinon, une case vide.
+    var style = function (b, d) { var k = BK.Stats.cles(b, d)[0]; return BK.Styles.est(k) ? k : ''; };
     // Combiné : une ligne, sélections séparées par « + » (sport et compétition
     // aussi quand ils diffèrent) ; l'import de ce site relit ce format.
     var parLigne = function (s, k) {
@@ -346,7 +348,7 @@
         num(BK.Stats.betProfit(b)), b.autoSettled ? 'oui' : 'non', f === true ? 'dans le sens' : f === false ? 'contre' : '',
         b.isFreebet ? 'oui' : '', b.isBoost ? 'oui' : '', b.isLive ? 'oui' : '', b.source, b.notes,
         BK.Tournois.CAT[tn.cat] || '', b.tipster === 'Perso' ? '' : b.tipster, b.confidence, num(b.estimatedProb), (b.tags || []).join(', '), num(b.cashback),
-        J.pq[j.pq], J.prep[j.prep], (j.base || []).map(function (x) { return J.base[x]; }).join(', '), J.recul[j.recul]].map(q).join(';');
+        J.pq[j.pq], J.prep[j.prep], (j.base || []).map(function (x) { return x === 'autre' && j.autre || J.base[x]; }).join(', '), J.recul[j.recul], style(b, 'styleJoue'), style(b, 'styleAdv')].map(q).join(';');
     });
     download('bankroll-' + (partiel ? 'selection-' : '') + U.today() + '.csv', '﻿' + cols.map(q).join(';') + '\n' + rows.join('\n'), 'text/csv;charset=utf-8');
   }
@@ -393,7 +395,7 @@
     var act = b.dataset.act;
     if (!act) return;
     try {
-      if (BK.Fiche.onClick(b) || BK.Regles.onClick(b) || (BK.Rapport && BK.Rapport.onClick(b))) return;
+      if (BK.Fiche.onClick(b) || BK.Regles.onClick(b) || BK.Styles.onClick(b) || (BK.Rapport && BK.Rapport.onClick(b))) return;
       switch (act) {
         case 'go':
           UI.fermerFeuille();
@@ -603,12 +605,13 @@
         var ini = U.num(val('initialBankroll'));
         if (!(ini > 0)) { UI.toast('Indique ta bankroll de départ', 'err'); return; }
         var un = U.num(val('unitValue'));   // laissée vide, l'unité déjà réglée reste
-        S.saveSettings(un > 0 ? { initialBankroll: ini, unitValue: un } : { initialBankroll: ini });
+        // En %, la case vide vaut le 1 qu'elle affiche.
+        S.saveSettings(Object.assign({ initialBankroll: ini }, val('unitSorte') === 'depart' ? { unitMode: 'depart', unitPct: un > 0 ? un : 1 } : un > 0 ? { unitMode: 'fixe', unitValue: un } : {}));
         UI.toast('Bankroll enregistrée ✓', 'ok');
       } else if (f.dataset.form === 'bankroll') {
-        // Unité en % : sa valeur du jour est gardée aussi (mode potes, et retour à une somme fixe).
+        // Unité qui suit la bankroll : sa valeur du jour est gardée aussi (mode potes, et retour à une somme fixe).
         var reg = { initialBankroll: U.num(val('initialBankroll')) || 0, unitMode: val('unitMode') || 'fixe', unitPct: U.num(val('unitPct')) };
-        var auj = reg.unitMode === 'pct' ? BK.Stats.unite(Object.assign({}, S.vue(), { settings: Object.assign({}, S.vue().settings, reg) })) : 0;
+        var auj = reg.unitMode === 'pct' ? BK.Stats.unite(Object.assign({}, S.vue(''), { settings: Object.assign({}, S.vue('').settings, reg) })) : 0;
         S.saveSettings({ initialBankroll: reg.initialBankroll, unitValue: auj || U.num(val('unitValue')) || 0,
           unitMode: reg.unitMode, unitPct: reg.unitPct,
           currency: val('currency') || 'EUR', defaultBook: val('defaultBook') || '',
@@ -639,17 +642,16 @@
     if (h && UI.H[h] !== e.target.value) { UI.H[h] = e.target.value; UI.H.limit = 30; UI.hist(); }
     var a = e.target && e.target.dataset && e.target.dataset.a;
     if (a) UI.setAnaFiltre(a, e.target.value);
+    // Ce que vaut l'unité, pendant qu'on tape le % ou la bankroll de départ.
+    var f = e.target && e.target.form && e.target.form.dataset.form;
+    if (f === 'bankroll' && /^(unitPct|initialBankroll)$/.test(e.target.name)) UI.uniteMaj(e.target.form);
+    else if (f === 'onboard') UI.departMaj(e.target.form);
   }
 
   function onChange(e) {
-    if (BK.Regles.onChange(e)) return;
-    // Réglages : une unité fixe, ou un pourcentage de la bankroll.
-    if (e.target && e.target.name === 'unitMode') {
-      var uf = e.target.closest('form'), pct = e.target.value === 'pct';
-      uf.querySelector('[data-z=ufixe]').classList.toggle('hide', pct);
-      uf.querySelector('[data-z=upct]').classList.toggle('hide', !pct);
-      return;
-    }
+    if (BK.Regles.onChange(e) || BK.Styles.onChange(e)) return;
+    if (e.target && e.target.name === 'unitMode') { UI.uniteMaj(e.target.form); return; }
+    if (e.target && e.target.name === 'unitSorte') { UI.departMaj(e.target.form); return; }
     // Offre : le prix du bouton suit la formule choisie.
     if (e.target && e.target.name === 'formule') {
       var fp = e.target.closest('form'), cp = fp && fp.querySelector('.cta-prix');

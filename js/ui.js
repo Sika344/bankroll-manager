@@ -4,7 +4,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var U = BK.U, ST = BK.Stats, M = BK.Markets, esc = U.esc;
+  var U = BK.U, ST = BK.Stats, M = BK.Markets, esc = U.esc, NB = '\u00a0';
   var charts = {};
 
   function $(id) { return document.getElementById(id); }
@@ -224,11 +224,13 @@
     if (!writable() || !sansDepart() || attendCompte() || (n && plusTard())) { z.innerHTML = ''; return; }
     // Ne pas effacer une saisie en cours.
     if (f && (f.dataset.cas === cas || f.elements.initialBankroll.value || f.elements.unitValue.value)) return;
-    z.innerHTML = '<form class="onboard" data-form="onboard" data-cas="' + cas + '">' +
+    var ph = esc(un > 0 ? String(un).replace('.', ',') : '10');
+    z.innerHTML = '<form class="onboard" data-form="onboard" data-cas="' + cas + '" data-ph="' + ph + '">' +
       '<div class="onb-h"><span class="onb-n" aria-hidden="true">' + (n ? ico('wallet') : '1') + '</span><div><b>' + (n ? 'Combien avais-tu sur tes comptes avant ton premier pari ?' : 'Pour commencer : combien as-tu sur tes comptes de paris ?') + '</b>' +
       '<span class="hint">' + (n ? 'Ta bankroll de départ : sans elle, ni progression, ni % misé. <button type="button" class="lnk muted" data-act="depart-non">Plus tard</button>' : 'Ta bankroll de départ mesure ta progression et le % misé. Modifiable dans Réglages.') + '</span></div></div>' +
       '<div class="onb-row"><label class="f"><span>Bankroll de départ</span><input name="initialBankroll" inputmode="decimal" placeholder="500"></label>' +
-      '<label class="f"><span>1 unité =</span><input name="unitValue" inputmode="decimal" placeholder="' + esc(un > 0 ? String(un).replace('.', ',') : '10') + '"></label>' +
+      '<label class="f"><span>1 unité =<em data-auto data-z="onbu"></em></span><span class="onb-u"><input name="unitValue" inputmode="decimal" placeholder="' + ph + '">' +
+      '<select name="unitSorte" aria-label="Unité en argent ou en % de la bankroll"><option value="fixe">' + esc(U.money(0, BK.Store.state.settings.currency, 0).replace(/[\d\s,.\u00a0]/g, '')) + '</option><option value="depart">%</option></select></span></label>' +
       '<button class="btn btn-primary" type="submit">Valider</button></div></form>';
   }
 
@@ -502,7 +504,7 @@
       plus.push(kpi('Mise moyenne', g.nSettled ? money(g.avgStake) : '—', g.avgStakePct != null ? U.fr(g.avgStakePct, 2) + ' % de ta bankroll' : '', ''));
     }
     plus.push(kpi('Plus forte montée', g.maxUp.value > 0 ? '+' + money(g.maxUp.value, 0) : '—', g.maxUp.value > 0 ? (g.maxUp.pct > 0 ? '+' + U.fr(g.maxUp.pct, 1) + ' % depuis le plus bas' : 'depuis le plus bas') : 'aucune hausse', g.maxUp.value > 0 ? 'pos' : ''));
-    if (g.units != null) plus.push(kpi('En unités', (g.units > 0 ? '+' : g.units < 0 ? '−' : '') + U.fr(Math.abs(g.units), 1) + ' u', '1 u = ' + money(ST.unite(S)) + (s.unitMode === 'pct' ? ' (' + U.fr(s.unitPct, 1) + ' % de ta bankroll)' : ''), U.pcls(g.units, 1)));
+    if (g.units != null) plus.push(kpi('En unités', (g.units > 0 ? '+' : g.units < 0 ? '−' : '') + U.fr(Math.abs(g.units), 1) + ' u', '1 u = ' + money(ST.unite(S)) + (s.unitMode !== 'fixe' ? ' (' + U.fr(s.unitPct, s.unitPct % 1 ? 1 : 0) + NB + '% de ta bankroll' + (s.unitMode === 'depart' ? ' de départ' : '') + ')' : ''), U.pcls(g.units, 1)));
     var tout = g.curve, courbe = tout.length >= 2, partage = !!BK.Bilan && g.nSettled >= ST.MIN_PCT;
     var cp = COURBE.filter(function (c) { return c[0] === courbeP; })[0], per = ST.courbeDepuis(tout, courbeP ? +courbeP : null), pts = per.pts;
     z.innerHTML = alerts(gTous) + (BK.PWA && writable() ? BK.PWA.rappel(St.state.bets.length) : '') + (BK.Rapport ? BK.Rapport.rappel(S) : '') +
@@ -841,6 +843,7 @@
   // [dimension, libellé, 'tennis' : seulement s'il y a des paris de tennis, 'rempli' : seulement si l'info a été donnée, aide]
   var CLASSIC = [['bookmaker', 'Bookmaker'], ['sport', 'Sport'], ['competition', 'Compétition'], ['favori', 'Favori ou outsider', '', 'D\'après ta cote : favori sous 2,00, outsider à 2,00 et plus. Paris simples sur un vainqueur.'], ['oddsRange', 'Tranche de cotes'],
     ['tag', 'Stratégie', 'rempli', 'Un pari qui a deux étiquettes compte dans les deux.'], ['surface', 'Surface', 'tennis', 'Tennis, paris simples. La surface vient du match relié, de ton choix, ou du nom du tournoi.'],
+    ['styleAdv', 'Style adverse', 'tennis', 'Tennis, paris simples sur un joueur : le style de celui qu\'il affronte.'], ['styleJoue', 'Style joué', 'tennis', 'Tennis, paris simples : le style du joueur sur qui tu as misé.'],
     ['cat', 'Niveau du tournoi', 'tennis', 'Tennis, paris simples : Grand Chelem, Masters, 500, 250, Challenger, ITF.'], ['circuit', 'ATP, WTA', 'tennis', 'Tennis, paris simples.'], ['betType', 'Simple ou combiné'],
     ['market', 'Marché'], ['live', 'Live'], ['edge', 'Value annoncée', 'rempli', 'Ta proba × la cote, sur les paris où tu as noté ta probabilité.'], ['confidence', 'Confiance'], ['tipster', 'Source'], ['source', 'Ajout'], ['month', 'Mois'], ['weekday', 'Jour']];
   /** Les découpages qui ont quelque chose à dire pour ces paris. */
@@ -855,7 +858,9 @@
   }
   function classiqueHTML(S, t) {
     var c = CLASSIC.filter(function (x) { return x[0] === t; })[0] || [], rows = ST.split(S, t);
-    return SPLIT_HEAD + splitRows(rows) + (c[3] ? '<p class="hint cut-a">' + esc(c[3]) + '</p>' : '');
+    // Styles de jeu : tant qu'aucun n'est connu, dire lesquels il faut remplir plutôt qu'un tableau d'« inconnus ».
+    var styles = t === 'styleAdv' || t === 'styleJoue', dire = styles ? BK.Styles.invite() : '', vide = dire && !rows.some(function (r) { return BK.Styles.est(r.key); });
+    return (vide ? '' : SPLIT_HEAD + splitRows(rows)) + (c[3] ? '<p class="hint cut-a">' + esc(c[3]) + (styles && BK.Caps && BK.Caps.mu ? ' Ceux de MatchUp y sont regroupés avec ceux que tu notes.' : '') + '</p>' : '') + dire;
   }
   var anaTab = 'bookmaker';
   // Sous-onglets de l'Analyse : [clé, libellé, icône]. Un seul affiché à la fois.
@@ -1541,6 +1546,31 @@
     if (f && !matchMedia('(pointer:coarse)').matches) f.focus();
   }
 
+  var UNITES = [['fixe', 'Somme fixe'], ['depart', '% fixe de bankroll'], ['pct', '% évolutif de bankroll']];
+  /** Ce que vaut l'unité choisie, en clair. ini : la bankroll de départ écrite dans le formulaire. */
+  function uniteDite(mode, pct, ini) {
+    pct = U.num(pct); ini = U.num(ini) || 0;
+    if (mode === 'fixe' || !(pct > 0)) return '';
+    var S = BK.Store, vue = S.vue(''), p = U.fr(pct, pct % 1 ? (pct * 10 % 1 ? 2 : 1) : 0) + NB + '%', suite = S.multi() ? ' Chaque bankroll a la sienne.' : '';
+    if (!(ini > 0)) return 'Indique ta bankroll de départ' + NB + ': l\'unité se calcule dessus.';
+    if (mode === 'depart') return '<b>1' + NB + 'u = ' + money(ini * pct / 100) + '</b>, soit ' + p + ' de ta bankroll de départ (' + money(ini) + '). Elle ne bouge plus, que tu gagnes, que tu perdes ou que tu déposes.' + suite;
+    var bk = ST.currentBankroll(Object.assign({}, vue, { settings: Object.assign({}, vue.settings, { initialBankroll: ini }) }));
+    return '<b>1' + NB + 'u = ' + money(Math.max(0, bk) * pct / 100) + ' aujourd\'hui</b>, soit ' + p + ' de ta bankroll du moment (' + money(bk) + '). Elle monte quand tu gagnes, elle baisse quand tu perds.' + suite;
+  }
+  /** Réglages : les champs de l'unité suivent le choix, et sa valeur suit ce qu'on tape. */
+  function uniteMaj(f) {
+    var mode = f.elements.unitMode.value;
+    f.querySelector('[data-z=ufixe]').classList.toggle('hide', mode !== 'fixe');
+    f.querySelector('[data-z=upct]').classList.toggle('hide', mode === 'fixe');
+    f.querySelector('[data-z=uaide]').innerHTML = uniteDite(mode, f.elements.unitPct.value, f.elements.initialBankroll.value);
+  }
+  /** Premier réglage : « 1 % » dit tout de suite combien ça fait. */
+  function departMaj(f) {
+    var pct = f.elements.unitSorte.value === 'depart', n = U.num(f.elements.unitValue.value), ini = U.num(f.elements.initialBankroll.value);
+    f.elements.unitValue.placeholder = pct ? '1' : f.dataset.ph;
+    f.querySelector('[data-z=onbu]').textContent = pct && ini > 0 ? ' ' + money(ini * (n > 0 ? n : 1) / 100) : '';
+  }
+
   function settingsView() {
     var z = $('v-set'); if (!z) return;
     var S = BK.Store, s = S.state.settings, w = writable(), dis = w ? '' : ' disabled';
@@ -1552,9 +1582,10 @@
     z.innerHTML =
       '<form class="card" data-form="bankroll"><div class="card-h"><h3>' + ico('wallet') + 'Bankroll</h3></div><div class="grid3">' +
       '<label class="f"><span>' + (S.multi() ? 'Départ de « ' + esc(S.bankrolls()[0].nom) + ' »' : 'Bankroll de départ') + '</span><input name="initialBankroll" inputmode="decimal" value="' + v(s.initialBankroll) + '"' + dis + '></label>' +
-      '<label class="f"><span>Une unité (1 u), c\'est</span><select name="unitMode"' + dis + '><option value="fixe">Somme fixe</option><option value="pct"' + (s.unitMode === 'pct' ? ' selected' : '') + '>% de bankroll</option></select></label>' +
-      '<label class="f' + (s.unitMode === 'pct' ? ' hide' : '') + '" data-z="ufixe"><span>Valeur d\'une unité</span><input name="unitValue" inputmode="decimal" value="' + v(s.unitValue) + '"' + dis + '></label>' +
-      '<label class="f' + (s.unitMode === 'pct' ? '' : ' hide') + '" data-z="upct"><span>Unité, en % de ta bankroll' + (s.unitMode === 'pct' && ST.unite(S.vue()) ? ' (' + money(ST.unite(S.vue())) + ' aujourd\'hui)' : '') + '</span><input name="unitPct" inputmode="decimal" value="' + v(s.unitPct) + '" placeholder="1"' + dis + '></label>' +
+      '<label class="f"><span>Une unité (1 u), c\'est</span><select name="unitMode"' + dis + '>' + UNITES.map(function (x) { return '<option value="' + x[0] + '"' + (s.unitMode === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f' + (s.unitMode === 'fixe' ? '' : ' hide') + '" data-z="ufixe"><span>Valeur d\'une unité</span><input name="unitValue" inputmode="decimal" value="' + v(s.unitValue) + '"' + dis + '></label>' +
+      '<label class="f' + (s.unitMode === 'fixe' ? ' hide' : '') + '" data-z="upct"><span>Une unité, en %</span><input name="unitPct" inputmode="decimal" value="' + v(s.unitPct) + '" placeholder="1"' + dis + '></label>' +
+      '<p class="hint u-aide" data-z="uaide">' + uniteDite(s.unitMode, s.unitPct, s.initialBankroll) + '</p>' +
       '<label class="f"><span>Devise</span><select name="currency"' + dis + '>' + [['EUR', '€ Euro'], ['USD', '$ Dollar'], ['GBP', '£ Livre']].map(function (c) { return '<option value="' + c[0] + '"' + (s.currency === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="f"><span>Bookmaker par défaut</span><select name="defaultBook"' + dis + '><option value="">Aucun</option>' + U.books(s).map(function (b) { return '<option' + (s.defaultBook === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f wide2"><span>Tes bookmakers en plus (séparés par des virgules)</span><input name="customBooks" value="' + esc((s.customBooks || []).join(', ')) + '" placeholder="Ex. : Bet777, Feelingbet"' + dis + '></label>' +
@@ -1653,7 +1684,7 @@
   BK.UI = {
     feuille: feuille, fermerFeuille: fermerFeuille, splitTable: splitTable, courbeGain: courbeGain, kpi: kpi, discCard: discCard, setCourbe: setCourbe,
     choixAna: choixAna, setAnaFiltre: setAnaFiltre, anaReset: anaReset, vueAna: vueAna, histTag: histTag, listeFiltree: function () { return dernier; }, histExport: histExport,
-    toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow, pendingLine: pendingLine,
+    uniteMaj: uniteMaj, departMaj: departMaj, toast: toast, ico: ico, badge: badge, title: title, sub: sub, flagOf: flagOf, betRow: betRow, pendingLine: pendingLine,
     syncBar: syncBar, attendCompte: attendCompte, gate: gate, departPlusTard: departPlusTard, acct: acct, dash: dash, hist: hist, H: H, setHistTab: setHistTab, histReset: histReset, histFav: histFav, histSansFav: histSansFav, ana: ana, setFavSport: setFavSport,
     favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab, setMuFam: setMuFam,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, compteModal: compteModal, accountModal: accountModal, paywall: paywall,

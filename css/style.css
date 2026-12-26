@@ -127,9 +127,12 @@ a{color:var(--em)}
 .onb-n{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-size:14px;color:#04170b;background:var(--em);box-shadow:0 8px 20px -8px rgba(74,222,128,.7)}
 .onb-h>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .onb-h b{font-size:16px;font-weight:800;letter-spacing:-.015em}
-.onb-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) auto;gap:10px;align-items:end}
-@media(max-width:359px){.onb-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.onb-row .btn{grid-column:1/-1}}
-@media(min-width:640px){.onb-row{grid-template-columns:minmax(0,220px) minmax(0,160px) auto;justify-content:start}}
+.onb-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+.onb-row .btn{grid-column:1/-1}
+.onb-u{display:grid;grid-template-columns:minmax(0,1fr) 60px}
+.onb-u input{border-radius:12px 0 0 12px;border-right:0}
+.onb-u select{border-radius:0 12px 12px 0;padding:0 24px 0 14px;background-position:right 7px center;font-weight:700}
+@media(min-width:640px){.onb-row{grid-template-columns:minmax(0,220px) minmax(0,190px) auto;justify-content:start}.onb-row .btn{grid-column:auto}}
 .alert{padding:12px 14px;border-radius:14px;background:var(--amberbg);border:1px solid rgba(251,191,36,.3);color:var(--s300);font-size:13.5px;line-height:1.5;margin-bottom:12px}
 .alert.pause{background:var(--embg);border-color:var(--emline)}
 .alert .lnk{font-size:13.5px;padding:0}
@@ -666,7 +669,7 @@ button.srow>.i{justify-self:end;font-size:15px;color:var(--s500);transition:tran
 .f input,.f select,.f textarea{width:100%;min-width:0;height:46px;background-color:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:12px;padding:0 13px;
   font-size:15px;color:var(--txt);transition:border-color .15s,box-shadow .15s,background-color .15s}
 .f textarea{height:auto;padding:11px 13px;line-height:1.45;resize:vertical}
-.f select{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:pointer;background-image:var(--chev);background-repeat:no-repeat;background-position:right 10px center;background-size:16px}
+.f select{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:pointer;text-overflow:ellipsis;background-image:var(--chev);background-repeat:no-repeat;background-position:right 10px center;background-size:16px}
 .f input::placeholder,.f textarea::placeholder{color:var(--s600)}
 .f input:focus,.f select:focus,.f textarea:focus{outline:none;border-color:rgba(74,222,128,.6);background-color:rgba(74,222,128,.035);box-shadow:0 0 0 4px rgba(74,222,128,.1)}
 .f input:disabled,.f select:disabled{opacity:.55}
@@ -676,6 +679,9 @@ button.srow>.i{justify-self:end;font-size:15px;color:var(--s500);transition:tran
 .grid3{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:720px){.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .grid3 .wide3{grid-column:1/-1}
+.grid3 .u-aide{grid-column:1/-1;margin:0}
+.grid3 .u-aide:empty{display:none}
+.u-aide b{color:var(--txt)}
 .legs{display:flex;flex-direction:column;gap:10px}
 .leg{border:1px solid var(--border2);border-radius:18px;padding:14px;background:rgba(0,0,0,.22)}
 .leg.linked{border-color:rgba(74,222,128,.28)}
@@ -1455,6 +1461,35 @@ button.moi:hover{background:rgba(74,222,128,.17)}
 .fp-n{font-size:14px;color:var(--s300);white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.035)}
 .fp-q{display:flex;flex-direction:column;gap:9px;padding-top:14px;border-top:1px solid var(--border)}
 .fp-q h4{font-size:14px;font-weight:800;letter-spacing:-.01em}
+
+/* ── Le style de jeu des joueurs (js/styles.js) ───────────────────────── */
+.f>span [data-z^="style"]{overflow-wrap:anywhere}
+.stj-l{display:flex;flex-direction:column}
+.stj{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;align-items:center;padding:7px 0}
+.stj-l .stj+.stj{border-top:1px solid var(--border)}
+.stj>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.stj b{font-size:14.5px;font-weight:800;letter-spacing:-.01em;color:var(--txt);overflow-wrap:anywhere}
+.stj em{font-style:normal;font-size:12px;color:var(--s500)}
+.stj em i{font-style:normal;font-weight:700;color:var(--em)}
+.stj select{width:100%;min-width:0;height:44px;padding:0 30px 0 12px;border-radius:12px;border:1px solid var(--border2);background:var(--chev) right 10px center/16px no-repeat rgba(255,255,255,.04);color:var(--txt);
+  font:inherit;font-size:16px;font-weight:600;-webkit-appearance:none;appearance:none;cursor:pointer;text-overflow:ellipsis}
+@media(min-width:760px){.stj select{font-size:14px}}
+.stj select:focus{outline:none;border-color:rgba(74,222,128,.6);box-shadow:0 0 0 4px rgba(74,222,128,.1)}
+.stj-b h4{font-size:14px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
+.stj-l+.btn{margin-top:10px}
+.stj-i{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px;padding:12px 14px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.025)}
+.stj-i p{flex:1 1 220px;min-width:0;margin:0;font-size:13px;line-height:1.45;color:var(--s400)}
+.stj-i p b{color:var(--txt)}
+.stj-i+.hint{margin-top:12px}
+.stj-d{display:grid;gap:9px;margin:0}
+.stj-d div{display:grid;gap:1px}
+.stj-d dt{font-size:13px;font-weight:800;color:var(--txt)}
+.stj-d dd{margin:0;font-size:12.5px;color:var(--s400)}
+@media(min-width:760px){.stj-d{grid-template-columns:1fr 1fr;gap:10px 18px}}
+.jr-a{flex:1 1 200px;min-width:0;max-width:340px;height:34px;padding:0 12px;border-radius:99px;border:1px dashed var(--border2);background:none;color:var(--txt);font-size:13px;font-weight:600}
+.jr-a::placeholder{color:var(--s500)}
+.jr-a:focus{outline:none;border-style:solid;border-color:rgba(74,222,128,.6);box-shadow:0 0 0 4px rgba(74,222,128,.1)}
+@media(max-width:759.98px){.jr-a{font-size:16px}}
 .fp-c{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--border)}
 
 /* ══ Mon profil de parieur (js/profil.js) ════════════════════════════════ */

@@ -2741,6 +2741,9 @@ require('./navigateur-accueil')({ scenario, sim, assert, T, MOBILE, ouvrir, atte
 /* ── Calculateur, black list, stratégies, journal, profil ───────────────── */
 require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, deborde });
 
+/* ── Le style de jeu des joueurs de tennis, le mot « Autre » du journal ─── */
+require('./navigateur-styles')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, seConnecter, deborde });
+
 /* ── Saisie express : une phrase écrite ou dictée ───────────────────────── */
 require('./navigateur-express')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde });
 

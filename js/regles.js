@@ -256,18 +256,29 @@
       '<button type="button" class="q" data-act="tag-plus" aria-label="Ajouter l\'étiquette">' + ico('plus') + '</button></span></div></div>';
   }
   var QUESTIONS = { pq: 'Pourquoi ce pari', prep: 'Décidé quand', base: 'Sur quoi tu t\'appuies', recul: 'Avec le recul' };
-  function rangee(champ, val) {
+  function rangee(champ, val, suite) {
     var J = U.JOURNAL[champ], multi = champ === 'base';
     return '<div class="jrow"><span class="jrow-l">' + QUESTIONS[champ] + '</span><div class="jrow-c">' + Object.keys(J).map(function (k) {
       if (k === 'matchup' && !(BK.Caps && BK.Caps.mu) && (val || []).indexOf(k) === -1) return '';
       var on = multi ? (val || []).indexOf(k) !== -1 : val === k;
       return '<button type="button" class="chip-b" data-act="journal" data-c="' + champ + '" data-v="' + k + '" aria-pressed="' + on + '">' + esc(J[k]) + '</button>';
-    }).join('') + '</div></div>';
+    }).join('') + (suite || '') + '</div></div>';
+  }
+  /** « Autre » choisi : ce que c'est, en deux mots, avec ceux déjà écrits en suggestion. */
+  function champAutre(j) {
+    if ((j.base || []).indexOf('autre') === -1) return '';
+    var vus = {}, l = [];
+    S.state.bets.forEach(function (b) {
+      var m = b.journal && b.journal.autre, k = U.normName(m);
+      if (m && !vus[k]) { vus[k] = 1; l.push(m); }
+    });
+    return '<input class="jr-a" data-z="jautre" maxlength="40" value="' + esc(j.autre || '') + '" placeholder="En deux mots : météo, motivation…" aria-label="Autre, en deux mots" autocomplete="off" enterkeyhint="done"' + (l.length ? ' list="jr-autres"' : '') + '>' +
+      (l.length ? '<datalist id="jr-autres">' + l.slice(-20).reverse().map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>' : '');
   }
   /** Le journal d'un pari : avant (pourquoi, quand, sur quoi), et après si le pari est réglé. */
   function champJournal(j, apres) {
     j = j || {};
-    return rangee('pq', j.pq) + rangee('prep', j.prep) + rangee('base', j.base) + (apres ? rangee('recul', j.recul) : '');
+    return rangee('pq', j.pq) + rangee('prep', j.prep) + rangee('base', j.base, champAutre(j)) + (apres ? rangee('recul', j.recul) : '');
   }
   /** Une réponse touchée : la même une deuxième fois l'enlève. Rend le journal à jour (null : vide). */
   function repondre(j, champ, v) {
@@ -276,6 +287,7 @@
       var l = (o.base || []).slice(), i = l.indexOf(v);
       if (i === -1) l.push(v); else l.splice(i, 1);
       if (l.length) o.base = l; else delete o.base;
+      if (l.indexOf('autre') === -1) delete o.autre;
     } else if (o[champ] === v) delete o[champ]; else o[champ] = v;
     return Object.keys(o).length ? o : null;
   }

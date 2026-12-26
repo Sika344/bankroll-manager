@@ -140,15 +140,18 @@
 
   /* Journal d'un pari (js/regles.js) : des réponses d'un geste, jamais obligatoires.
      pq : pourquoi ce pari ; prep : quand il a été décidé ; base : sur quoi il repose
-     (plusieurs réponses) ; recul : avec le recul, une fois le match fini. */
+     (plusieurs réponses ; « autre » se précise en deux mots, journal.autre) ; recul : avec le recul, une fois le match fini. */
   var JOURNAL = {
     pq: { analyse: 'Analyse', value: 'Cote trop haute', intuition: 'Intuition', suivi: 'Parieur suivi', fun: 'Pour vibrer' },
     prep: { prepare: 'Prévu à l\'avance', moment: 'Sur le moment' },
-    base: { forme: 'Forme', h2h: 'Face-à-face', terrain: 'Surface, terrain', stats: 'Stats', infos: 'Blessures, compos', vu: 'Je l\'ai vu jouer', matchup: 'MatchUp' },
+    base: { forme: 'Forme', h2h: 'Face-à-face', terrain: 'Surface, terrain', style: 'Style de jeu', stats: 'Stats', infos: 'Blessures, compos', vu: 'Je l\'ai vu jouer', matchup: 'MatchUp', autre: 'Autre' },
     recul: { oui: 'Je le referais', non: 'Hors de mon plan', emotion: 'Coup de l\'émotion' }
   };
   /* Surfaces d'un match de tennis, telles qu'on les choisit et les affiche. */
   var SURFACES = { Hard: 'Dur', HardIn: 'Dur (salle)', Clay: 'Terre battue', Grass: 'Gazon', Carpet: 'Moquette' };
+  /* Styles de jeu des joueurs de tennis (js/styles.js). On nomme le jeu, pas le joueur : les mêmes mots pour les hommes et les femmes. */
+  var STYLES = { service: 'Gros service', puissance: 'Grosse frappe', lift: 'Gros lift', contre: 'Contre-attaque', retour: 'Retour agressif', defense: 'Défense',
+    solide: 'Jeu solide', complet: 'Jeu complet', terrien: 'Jeu de terrien', volee: 'Service-volée', irregulier: 'Jeu irrégulier' };
 
   /* ── Un appui en cours ────────────────────────────────────────────────── */
   /* Souris enfoncée ou doigt posé : rien ne se redessine dessous avant le clic, sinon il perd sa cible (le compte
@@ -169,7 +172,7 @@
   }
 
   BK.U = {
-    JOURNAL: JOURNAL, SURFACES: SURFACES, apresAppui: apresAppui, rattraper: rattraper,
+    JOURNAL: JOURNAL, SURFACES: SURFACES, STYLES: STYLES, apresAppui: apresAppui, rattraper: rattraper,
     esc: esc, uid: uid, num: num, money: money, signMoney: signMoney, pct: pct, odds: odds, fr: fr,
     cls: cls, pcls: pcls, today: today, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
     normName: normName, hash: hash, lastName: lastName, BOOKS: BOOKS, books: books, SPORTS: SPORTS, STATUS: STATUS

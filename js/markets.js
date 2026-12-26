@@ -832,6 +832,6 @@
     valid: valid, seul: seul, describe: describe, label: label, typesFor: typesFor, parse: parse, parseTeam: parseTeam,
     parseAny: parseAny, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
     JOUEUR: JOUEUR, surJoueur: surJoueur, horsScore: horsScore, parsePlayer: parsePlayer, question: question, constat: constat,
-    cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, plat: plat
+    cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, abrege: abrege, plat: plat
   };
 })(window.BK = window.BK || {});
