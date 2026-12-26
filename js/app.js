@@ -40,8 +40,9 @@
   /* ── Navigation ───────────────────────────────────────────────────────── */
   function go(v, push) {
     if (VIEWS.indexOf(v) === -1) v = 'dash';
+    var change = v !== app.view;
     // Changer d'onglet (bouton « retour » du téléphone compris) referme la fiche ouverte.
-    if (v !== app.view) UI.fermerFeuille();
+    if (change) UI.fermerFeuille();
     // Et on n'attend plus la porte demandée : elle ne s'ouvrira pas par-dessus ce qu'on fait maintenant.
     if (S.mode !== 'demo') app.porte = null;
     app.view = v;
@@ -55,7 +56,12 @@
     if (push !== false && location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
     if (v === 'potes') BK.Potes.ouvrir();
     renderView();
+    // On arrive en haut de l'onglet, tout de suite : jamais au milieu, à la hauteur où on avait laissé l'autre,
+    // ni sur une page qui défile encore quand on touche un bouton.
+    if (change) window.scrollTo(0, 0);
   }
+  /** L'onglet où l'on est déjà : retouché, il remonte en douceur. */
+  function remonter(v) { if (v === app.view) window.scrollTo({ top: 0, behavior: 'smooth' }); }
   /* Les portes de la page de vente (index.html) et de resilier.html : app.html#connexion ouvre la connexion par-dessus
      l'accueil de l'outil. Elles attendent de savoir si quelqu'un est connecté (brancher). */
   var PORTES = {
@@ -378,7 +384,11 @@
 
   async function logout() {
     var reste = 0;
-    if (S.mode === 'cloud') { try { await S.flush(); } catch (_) { /* gardé */ } reste = S.pendingWrites(); }
+    if (S.mode === 'cloud') {
+      // Un envoi déjà en route n'emporte pas ce qui vient d'être écrit : un second passage le prend.
+      try { await S.flush(); if (S.pendingWrites() && S.sync.status === 'saving') await S.flush(); } catch (_) { /* gardé */ }
+      reste = S.pendingWrites();
+    }
     if (reste && !confirm(reste + ' modification' + (reste > 1 ? 's ne sont' : ' n\'est') + ' pas encore envoyée' + (reste > 1 ? 's' : '') +
       ' à ton compte (pas de connexion ?). Elles partiront à ta prochaine connexion sur cet appareil. Se déconnecter quand même ?')) return;
     UI.closeModal();
@@ -391,7 +401,7 @@
     if (BK.Potes.onClick(e) || BK.Add.onClick(e)) return;
     var b = e.target.closest('[data-act], [data-view]');
     if (!b) return;
-    if (b.matches('.bk-tabs [data-view]')) { go(b.dataset.view); return; }
+    if (b.matches('.bk-tabs [data-view]')) { remonter(b.dataset.view); go(b.dataset.view); return; }
     var act = b.dataset.act;
     if (!act) return;
     try {
@@ -404,9 +414,10 @@
           if (b.dataset.ana) UI.choixAna(b.dataset.ana);
           // Vers un sous-onglet précis de l'historique (« Voir les paris en attente », « Historique »).
           if (b.dataset.htab) { UI.H.tab = b.dataset.htab; UI.H.limit = 30; }
+          remonter(b.dataset.view);
           go(b.dataset.view);
           var ancre = b.dataset.ancre && document.getElementById(b.dataset.ancre);
-          if (ancre) ancre.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (ancre) ancre.scrollIntoView({ behavior: 'smooth', block: 'start' });
           break;
         case 'installer':
           BK.PWA.installer().then(function () { renderAll(); });

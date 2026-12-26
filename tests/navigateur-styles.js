@@ -94,7 +94,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.keyboard.press('Escape');
     await attendre(page, () => document.getElementById('bk-modal').hidden, null, 'fenêtre fermée');
     await voir(page, 'Jeu de terrien', '#v-ana');
-    assert.match(nu(await texte(page, '#v-ana .stj-i')), /^1 joueur sans style\./);
+    await voir(page, '1 joueur sans style.', '#v-ana .stj-i');
     await decoupe(page, 'Style joué');
     await voir(page, 'Grosse frappe', '#v-ana');
     // La fiche d'un pari : le style se corrige sur place, pour tous les paris du joueur.

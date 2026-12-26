@@ -477,6 +477,45 @@ scenario('ancien abonné : accès fini, paris du compte copiés sur l\'appareil,
   assert.equal(monde.checkouts.length, 1);
 });
 
+scenario('onglets : on arrive toujours en haut, même en venant du bas d\'une longue page ; retouché, l\'onglet remonte', async ({ page }) => {
+  await ouvrir(page, '#exemple');
+  await attendre(page, () => BK.Store.mode === 'demo', null, 'exemple ouvert');
+  const hauteur = () => page.evaluate(() => Math.round(window.scrollY)), enBas = () => page.evaluate(() => window.scrollTo(0, 1e5));
+  await onglet(page, 'hist');
+  for (const vue of ['ana', 'set', 'dash', 'hist']) {
+    await enBas();
+    assert.ok(await hauteur() > 60, 'assez long pour défiler, avant ' + vue);
+    await onglet(page, vue);
+    assert.equal(await hauteur(), 0, vue + ' s\'ouvre en haut, tout de suite');
+  }
+  await enBas();
+  await onglet(page, 'hist');
+  await attendre(page, () => window.scrollY === 0, null, 'l\'onglet retouché remonte');
+});
+
+scenario('déconnexion : un pari noté pendant un envoi part aussi, sans question', async ({ page, monde }) => {
+  const c = monde.compte({ email: 'abonne@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(5), resilie: false, client: true },
+    paris: [], reglages: { initialBankroll: 300, currency: 'EUR', initialized: true } });
+  await ouvrir(page);
+  await seConnecter(page, 'abonne@exemple.fr', 'secret12');
+  await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro');
+  const questions = [];
+  let lacher = null;
+  page.on('dialog', d => questions.push(d.message()));
+  // Le premier envoi traîne ; un deuxième pari est noté pendant ce temps, puis « Se déconnecter ».
+  await page.route('**/api/bankroll', async r => { if (r.request().method() === 'POST' && !lacher) await new Promise(f => { lacher = f; }); await r.fallback(); });
+  await ajouterParis(page, 1);
+  await attendre(page, () => BK.Store.sync.status === 'saving', null, 'premier envoi parti');
+  await ajouterParis(page, 1);
+  await onglet(page, 'set');
+  await page.click('#bk-abo [data-act=logout]');
+  assert.equal(await page.evaluate(() => !!BK.Auth.user), true, 'elle attend que tout soit parti');
+  lacher();
+  await attendre(page, () => !BK.Auth.user && BK.Store.mode === 'device', null, 'déconnexion');
+  assert.deepEqual(questions, []);
+  assert.equal(c.paris.size, 2, 'les deux paris sont sur le compte');
+});
+
 scenario('accès coupé pendant la session : rien de perdu, essai rétabli, réabonnement proposé', async ({ page, monde }) => {
   const c = monde.compte({ email: 'abonne@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(5), resilie: false, client: true },
     paris: [sim.pari(1), sim.pari(2)], reglages: { initialBankroll: 300, currency: 'EUR', initialized: true } });
