@@ -81,13 +81,28 @@
   var JOUEURS = {
     'Football': 'Kylian Mbappé|Ousmane Dembélé|Erling Haaland|Harry Kane|Mohamed Salah=mo salah|Robert Lewandowski|Lamine Yamal|Raphinha|Vinícius Júnior=vinicius|Jude Bellingham|Lautaro Martínez=lautaro|Viktor Gyökeres|Michael Olise|Bradley Barcola|Désiré Doué|Khvicha Kvaratskhelia=kvara|Gonçalo Ramos|' +
       'Mason Greenwood|Pierre-Emerick Aubameyang|Alexandre Lacazette|Jonathan David|Antoine Griezmann|Cristiano Ronaldo=cr7,ronaldo|Lionel Messi|Julián Álvarez|Cole Palmer|Bukayo Saka|Alexander Isak|Marcus Thuram|Randal Kolo Muani=kolo muani|Hugo Ekitike|Rayan Cherki|Folarin Balogun|Serhou Guirassy|Bruno Fernandes|Kevin De Bruyne|Florian Wirtz|Jamal Musiala|Phil Foden|Achraf Hakimi|Vitinha',
-    'Basketball': 'Victor Wembanyama=wemby,wemba|LeBron James=lebron|Stephen Curry|Nikola Jokic|Luka Doncic|Giannis Antetokounmpo=giannis|Shai Gilgeous-Alexander=sga,shai|Jayson Tatum|Jaylen Brown|Kevin Durant|Anthony Edwards|Jalen Brunson|Rudy Gobert|Bilal Coulibaly|Zaccharie Risacher|Alexandre Sarr|Joel Embiid|Donovan Mitchell|Devin Booker|Damian Lillard|Tyrese Haliburton|Cade Cunningham|Karl-Anthony Towns|Anthony Davis|Ja Morant|Trae Young|James Harden|Jimmy Butler|Domantas Sabonis|Cooper Flagg|Paolo Banchero|Chet Holmgren|Mike James|Nadir Hifi',
+    'Basketball': 'Victor Wembanyama=wemby,wemba|LeBron James=lebron|Stephen Curry|Nikola Jokic|Luka Doncic|Giannis Antetokounmpo=giannis|Shai Gilgeous-Alexander=sga,shai|Jayson Tatum|Jaylen Brown|Kevin Durant|Anthony Edwards|Jalen Brunson|Rudy Gobert|Bilal Coulibaly|Zaccharie Risacher|Alexandre Sarr|Joel Embiid|Donovan Mitchell|Devin Booker|Damian Lillard|Tyrese Haliburton|Cade Cunningham|Karl-Anthony Towns|Anthony Davis|Ja Morant|Trae Young|James Harden|Jimmy Butler|Domantas Sabonis|Cooper Flagg|Paolo Banchero|Chet Holmgren|' +
+      'Alperen Sengun|Evan Mobley|Darius Garland|Pascal Siakam|Bam Adebayo|Tyler Herro|Zion Williamson=zion|Brandon Ingram|Franz Wagner|Scottie Barnes|Jamal Murray|Kawhi Leonard=kawhi|Kyrie Irving=kyrie|Austin Reaves|Rui Hachimura|Desmond Bane|De\'Aaron Fox=fox|Stephon Castle|Amen Thompson|' +
+      'Kristaps Porzingis|Derrick White|Payton Pritchard|Mikal Bridges|OG Anunoby|Julius Randle|Naz Reid|Nikola Vucevic|Josh Giddey|Zach LaVine|DeMar DeRozan=derozan|Deandre Ayton|Deni Avdija|Jalen Duren|Tobias Harris|Myles Turner|Trey Murphy|Michael Porter Jr=porter jr|Jaren Jackson Jr|' +
+      'Lauri Markkanen|Dyson Daniels|Norman Powell|Jordan Poole|Guerschon Yabusele|Nolan Traoré|Nicolas Batum|Moussa Diabaté|Maxime Raynaud|Klay Thompson|Draymond Green|Mike James|Nadir Hifi|Sasha Vezenkov|Kendrick Nunn',
     'Rugby': 'Antoine Dupont|Louis Bielle-Biarrey|Damian Penaud|Thomas Ramos|Romain Ntamack|Grégory Alldritt|Matthieu Jalibert|Gaël Fickou|Peato Mauvaka|Ange Capuozzo|Juan Cruz Mallia',
     'Hockey': 'Connor McDavid|David Pastrnak|Auston Matthews|Nathan MacKinnon|Leon Draisaitl|Nikita Kucherov|Alexander Ovechkin|Sidney Crosby|Cale Makar|Artemi Panarin',
     'Football US': 'Patrick Mahomes|Josh Allen|Lamar Jackson|Travis Kelce|Saquon Barkley|Jalen Hurts|Joe Burrow|Justin Jefferson|Derrick Henry|Christian McCaffrey',
     'Baseball': 'Shohei Ohtani|Aaron Judge|Juan Soto|Mookie Betts',
     'eSport': 'ZywOo|donk|NiKo|m0NESY|apEX'
   };
+  /* Ce que la dictée d'un téléphone écrit à la place d'un nom : « rude » pour Ruud, « Chviontek » pour Swiatek. Le nom, puis ce qu'on lit.
+     Une étoile : aussi un mot courant (« signer un doublé »), pris pour ce nom seulement là où un nom est attendu (« signer bat Ruud »). */
+  var ENTENDU = 'Jannik Sinner=si nerf,sineur,*signer,siner,sinneur,cinner,cineur,*sin heure,sine heure|Carlos Alcaraz=alcaras,al caraz,al karaz,al caras,alcazar,alcatraz,el caraz|Casper Ruud=*rude,roude,rud,*rut,roud|Novak Djokovic=djokovitch,jokovic,jokovitch,djocovitch,djocovic|' +
+    'Alexander Zverev=zvereff,sverev,zverif,sverev|Daniil Medvedev=medvedeff,mede vedev|Stefanos Tsitsipas=sitsipas,citsipas,tsi tsi pas,titi pas,zitsipas,tsitsipasse|Holger Rune=roune,rounet,rouner,*runes|Arthur Fils=fisse,fiss,arthur fisse|Ugo Humbert=un bert,umbert,humber|Gael Monfils=*mon fils,montfils|' +
+    'Alex de Minaur=*de mineur,demineur,de minor,deminor|Taylor Fritz=*frites,fritch|Ben Shelton=chelton|Hubert Hurkacz=hurkatch,urkatch,ourkatch|Jakub Mensik=menchik,menshik|Andrey Rublev=roublev,roubleff|Karen Khachanov=katchanov,kachanov|Denis Shapovalov=chapovalov|Alexander Bublik=boublik,bublique|' +
+    'Frances Tiafoe=tiafo,tia faux,tiafeu|Felix Auger-Aliassime=oger aliassime,auger aliassim|Giovanni Mpetshi Perricard=petchi perricard,mpechi perricard,pechi perricard|Jack Draper=*drapeur,dreper|Lorenzo Musetti=muzetti,mousetti|' +
+    'Iga Swiatek=chviontek,sviatek,sviontek,swiontek,chiontek,schwiontek,chwiatek,chviatek|Aryna Sabalenka=sabalanka,sabalinka,sa balenka,sa balanka|Coco Gauff=goff,gof,coco goff,coco gof,gauf|Elena Rybakina=ribakina|Qinwen Zheng=zeng|Jasmine Paolini=paulini|' +
+    'LeBron James=le bron,le bron james,le brun james,lebronne|Nikola Jokic=jokitch,yokitch,yokic,djokitch|Luka Doncic=donchitch,dontchitch,donchic,dontchic,doncitch,don chic,donsic|Giannis Antetokounmpo=yannis,antetokoumpo,antetokounpo,antetokumpo|Victor Wembanyama=wembi,wemba nyama,wembanyana,wembayama,wembaniama|' +
+    'Jayson Tatum=tatoum,tateum|Joel Embiid=embid,embide|Jalen Brunson=bronson|Stephen Curry=*curie,currie|Shai Gilgeous-Alexander=*chai,gilgeous|Ja Morant=jamorant|Alperen Sengun=shengun,chengun|Domantas Sabonis=sabonisse|Tyrese Haliburton=aliburton|' +
+    'New York Knicks=nicks,*nix,niks,knix,*niques|Los Angeles Lakers=laker,lakeurs,lakeur|Boston Celtics=celtiques,celtique,seltics,seltic|Golden State Warriors=warrior,worriors,wariors,*guerriers|Milwaukee Bucks=bux,*bugs,*buck|Oklahoma City Thunder=sunder,thunders|San Antonio Spurs=spur,speurs|' +
+    'Philadelphia 76ers=sixeurs,sixer|Denver Nuggets=nugget,nuguets|Los Angeles Clippers=clipper,clippeurs|Memphis Grizzlies=grizzly,grizzli|Miami Heat=miami hit|Orlando Magic=le magic,du magic,*magique|Utah Jazz=le jazz,du jazz|Sacramento Kings=les kings,des kings|' +
+    'Kylian Mbappé=embappe,em bappe,m bappe,bappe,un bappe,mbappe|Erling Haaland=*holland,*aland,*allande|Ousmane Dembélé=dembouz|Lens=*lance,lans|Lille=lil,*l ile|FC Barcelone=barsa,barka|Paris Saint-Germain=p s g|Marseille=o m|Bayern Munich=baillerne,bayer munich,bayer de munich|Juventus=la juve';
   // Des mots à la fois noms de club et mots courants, ou portés par trop d'équipes : jamais tout seuls.
   var FAIBLES = Object.create(null);
   ('real union racing sporting stade club olympique saint sainte san los new york city united state angeles jose louis red blue green golden great team town county athletic atletico inter milan ' +
@@ -213,11 +228,14 @@
       if (!l.some(function (y) { return y.x === x; })) l.push({ x: x, poids: poids });
       if (cle.length >= 4 && poids === 3 && !vus[cle]) { vus[cle] = 1; flous.push({ cle: cle, son: son(cle) }); }
     }
+    var dit = Object.create(null), courant = Object.create(null);
+    ENTENDU.split('|').forEach(function (l) { var p = l.split('='); dit[U.normName(p[0])] = p[1].split(','); });
     (sources || []).concat(publics()).forEach(function (x) {
       var n = U.normName(x.nom), m = n.split(' ');
       if (!n) return;
       pose(n, x, 3);
       (x.alias || []).forEach(function (a) { pose(U.normName(a), x, 3); });
+      (dit[n] || []).forEach(function (a) { if (a.charAt(0) === '*') courant[a.slice(1)] = 1; pose(a.replace('*', ''), x, 2); });
       if (x.genre === 'joueur' || individuel(x.sport)) {
         var fam = m.length > 1 ? m.slice(1) : m;
         if (m.length > 1 && m[0].length > 1) pose(m.slice(1).concat(m[0]).join(' '), x, 3);     // « Sinner Jannik »
@@ -292,13 +310,20 @@
           for (var n = Math.min(max, W.length - a); n >= min; n--) {
             var libre = suite(a, n);
             for (var k = a; k < a + n; k++) if (pris[k] || (flou && arret(W[k].m))) libre = false;
-            var l = libre ? trouve(mots(a, n)) : null;
+            var l = libre && attendu(a, n) ? trouve(mots(a, n)) : null;
             if (l) { garde(a, n, l, flou); a += n - 1; break; }
           }
         }
       }
       function seul(g) { return g.length === 1 && (arret(g[0]) || g[0].length < 2); }
       function sur(l) { return l && l.some(function (y) { return y.poids > 1; }) ? l : null; }
+      /** Un mot courant n'est un nom que devant un verbe de match, après « bat » ou « contre », en face d'un autre nom, ou seul avec la mise. */
+      function attendu(a, n) {
+        if (!courant[mots(a, n).join(' ')]) return true;
+        var av = a ? W[a - 1].m : '', ap = a + n < W.length ? W[a + n].m : '';
+        return /^(?:bat|battent|battra|contre|face|devant)$/.test(av) || /^(?:bat|battent|battra|contre|gagne|gagnent|gagnera|perd|vainqueur|vainqueurs|buteur|marque)$/.test(ap) ||
+          (/^(?:plus|moins|et|\d+)$/.test(ap) || !ap ? /^(?:|combine|et|sur|le|la|les|\d+|euros)$/.test(av) || !!cles[av] : !!cles[ap] && (!av || /^(?:combine|\d+|euros|sur|le|les)$/.test(av)));
+      }
       function flou(g) { var p = approchant(g); return p && p.l; }
       // Le nom entier ou un surnom ; puis deux ou trois mots de travers (« bayer munich ») ; un mot du nom ; un mot de travers.
       passe(5, 1, function (g) { return seul(g) ? null : sur(exact(g)); });

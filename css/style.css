@@ -1552,6 +1552,7 @@ button.moi:hover{background:rgba(74,222,128,.17)}
 .xp-mic{width:48px;background:var(--em);color:#04170b;font-size:22px}
 .xp-mic:hover{color:#04170b;background:#5ee892}
 .xp-mic.on{background:var(--red2);color:#fff;animation:xpm 1.3s ease-out infinite}
+.xp-mic.on.attend{background:rgba(255,255,255,.14);color:var(--txt);animation:none}
 @keyframes xpm{0%{box-shadow:0 0 0 0 rgba(248,113,113,.55)}100%{box-shadow:0 0 0 14px rgba(248,113,113,0)}}
 .xp-etat{margin-top:9px;font-size:13.5px;color:var(--s400)}
 .xp-aide{margin-top:12px}

@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'liens', 'store', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -2346,6 +2346,97 @@ essai('phrase : écrite comme on parle, tous sports (surnoms, fautes, unités, n
   ]);
 });
 
+essai('dictée : les phrases telles que les téléphones les écrivent sont lues, et le texte remis au propre dit le même pari', () => {
+  const { BK, dire } = lecteur(), l = require('./dictees');
+  assert.ok(l.length > 150);
+  lues(dire, l);
+  l.forEach(([t]) => {
+    const p = BK.Phrase.propre(t);
+    assert.equal(dire(p), dire(t), '« ' + t + ' » → « ' + p + ' »');
+    assert.equal(BK.Phrase.propre(p), p, 'remis au propre deux fois : « ' + p + ' »');
+  });
+  // Ce qui s'affiche dans le champ.
+  [['Sinner bas Ruud vingt euros à 1h85 sur bête clique', 'Sinner bat Ruud 20 euros à 1,85 sur Betclic'], ['LeBron James plus de 24 points et demi 10 € à 185', 'LeBron James plus de 24,5 points 10 € à 1,85'],
+    ['PSG Marseille plus de 2 virgule 5 buts, 10 €, à 1€75', 'PSG Marseille plus de 2,5 buts, 10 €, à 1,75'], ['Sinner Ruud ce soir à 21h30', 'Sinner Ruud ce soir à 21h30'], ['PSG gagne à 2h30', 'PSG gagne à 2h30'],
+    ['Sinner bat Ruud 20 € à 1,85 ce soir à 2h30', 'Sinner bat Ruud 20 € à 1,85 ce soir à 2h30'], ['combiné de 8 matchs, 2 € à 185', 'combiné de 8 matchs, 2 € à 185'], ['Djokovic plus de 185 km/h au service', 'Djokovic plus de 185 km/h au service']
+  ].forEach(([t, v]) => assert.equal(BK.Phrase.propre(t), v));
+});
+
+/** Un faux moteur de dictée et une fausse horloge : passe(ms), rend(bouts), pause() (le téléphone cesse d'écouter). */
+function oreille(continu, o) {
+  const { BK } = lecteur(), { lire } = lecteur(), D = BK.Dictee, T = { t: 0, l: [], n: 0 };
+  o = o || {};
+  D.H.now = () => T.t; D.H.set = (f, ms) => { const x = { f, a: T.t + ms, n: ++T.n }; T.l.push(x); return x; }; D.H.clear = x => { T.l = T.l.filter(y => y !== x); };
+  const B = { D, m: [], dits: [], fins: [], ouvert: 0, get dit() { return B.dits[B.dits.length - 1]; }, get v() { return B.m[B.m.length - 1]; } };
+  function Moteur() { B.m.push(this); }
+  Moteur.prototype = {
+    start() { if (o.refuse) throw new Error('non'); this.marche = true; if (o.permission) D.H.set(() => this.onstart(), o.permission); else this.onstart(); },
+    stop() { if (this.marche) { this.marche = false; D.H.set(() => this.onend(), 20); } }, abort() { this.stop(); }
+  };
+  B.passe = ms => { const fin = T.t + ms; for (;;) { const x = T.l.filter(y => y.a <= fin).sort((p, q) => p.a - q.a || p.n - q.n)[0]; if (!x) break; T.l = T.l.filter(y => y !== x); T.t = Math.max(T.t, x.a); x.f(); } T.t = fin; };
+  /** Chaque bout : [texte, définitif, confiance]. */
+  B.rend = (...l) => B.v.onresult({ results: l.map(([t, f, c]) => { const a = [{ transcript: t, confidence: c == null ? (f ? 0.9 : 0) : c }]; a.isFinal = !!f; return a; }) });
+  B.pause = () => { B.v.marche = false; B.v.onend(); };
+  const complet = t => { const d = t ? lire(t) : null; return !!d && !d.manque.filter(m => m !== 'livre' && m !== 'adversaire').length; };
+  B.e = D.ecouter({ moteur: Moteur, continu, dit: t => B.dits.push(t), choisir: null, pret: () => B.ouvert++, complet: () => complet(B.dit), fini: (s, t) => B.fins.push([s, t]) });
+  return B;
+}
+essai('dictée : rien de ce qui est écrit ne se perd ni ne se double (ordinateur, Android, iPhone qui repart de zéro après un silence)', () => {
+  // Chrome sur ordinateur : des bouts qui se suivent, l'écoute ne s'arrête qu'au silence.
+  let B = oreille(true);
+  B.rend(['Sinner bat']); B.passe(300); B.rend(['Sinner bat Ruud', 1], [' vingt']); B.passe(300); B.rend(['Sinner bat Ruud', 1], [' 20 €'], [' à 1']); B.passe(300); B.rend(['Sinner bat Ruud', 1], [' 20 € à 1,85', 1]);
+  assert.equal(B.dit, 'Sinner bat Ruud 20 € à 1,85');
+  assert.deepEqual([B.v.lang, B.v.interimResults, B.v.maxAlternatives, B.v.continuous], ['fr-FR', true, 4, true]);
+  B.passe(1700); assert.equal(B.fins.length, 0); B.passe(200);
+  eq(B.fins, [['', 'Sinner bat Ruud 20 € à 1,85']], 'complet : fini après 1,8 s de silence');
+  // Android : toute la phrase à chaque fois, « définitive » avec une confiance nulle, et corrigée au bout suivant.
+  B = oreille(false);
+  B.rend(['Rune', 1, 0], ['Rune bat', 1, 0], ['Rune bat Fils 10 € à 1,90', 1, 0]);
+  assert.equal(B.dit, 'Rune bat Fils 10 € à 1,90');
+  B.rend(['Rune', 1, 0], ['Rune bat file', 1, 0], ['Rune bat Fils 10', 1, 0]);
+  assert.equal(B.dit, 'Rune bat Fils 10');
+  // iPhone : après un silence, le texte repart de zéro. Le début reste.
+  B = oreille(false);
+  B.rend(['Sinner bat']); B.passe(200); B.rend(['Sinner bat Ruud']); B.passe(1900); B.rend(['20']); B.passe(200); B.rend(['20 €']); B.passe(200); B.rend(['20 € à 1,85']);
+  assert.equal(B.dit, 'Sinner bat Ruud 20 € à 1,85');
+  B.passe(300); B.rend(['Sinner bat Ruud 20 € à 1,85', 1]); B.pause();
+  eq([B.fins, B.m.length], [[['', 'Sinner bat Ruud 20 € à 1,85']], 1], 'la phrase entière revenue à la fin n\'est pas doublée');
+  // Une correction tardive n'est pas une suite ; un résultat vide ou la fin de la phrase n'efface rien.
+  B = oreille(false);
+  B.rend(['Sinner bat route vingt euros']); B.passe(1500); B.rend(['Sinner bat Ruud 20 €', 1]);
+  assert.equal(B.dit, 'Sinner bat Ruud 20 €');
+  B.passe(900); B.rend(['', 1]); B.passe(900); B.rend(['Ruud 20 €', 1]);
+  assert.equal(B.dit, 'Sinner bat Ruud 20 €');
+  // Aux jointures : pas de point ni de majuscule au milieu, pas deux fois le même mot, mais deux nombres restent deux nombres.
+  eq([['Sinner bat Ruud.', '20 €.'], ['20 €', 'À 1,85'], ['le', 'PSG gagne'], ['Sinner bat', 'bat Ruud'], ['Lakers moins 5', '5 €']].map(x => B.D.joindre(...x)), ['Sinner bat Ruud 20 €.', '20 € à 1,85', 'le PSG gagne', 'Sinner bat Ruud', 'Lakers moins 5 5 €']);
+});
+essai('dictée : un téléphone cesse d\'écouter à la première pause, l\'écoute reprend tant que le pari n\'est pas complet ; le silence, le refus et une panne l\'arrêtent', () => {
+  let B = oreille(false);
+  assert.equal(B.v.continuous, false);
+  B.rend(['Sinner bat Ruud', 1]); B.pause();
+  assert.equal(B.fins.length, 0, 'pas fini : il manque la mise et la cote');
+  B.passe(130); assert.equal(B.m.length, 2, 'l\'écoute a repris');
+  B.passe(500); B.rend(['Vingt euros à 1h85', 1]);
+  assert.equal(B.dit, 'Sinner bat Ruud Vingt euros à 1h85');
+  B.pause(); assert.deepEqual([B.fins.length, B.m.length], [1, 2], 'complet : fini');
+  // Redite en entier après la pause : elle remplace.
+  B = oreille(false); B.rend(['Sinner bat Ruud', 1]); B.pause(); B.passe(130); B.rend(['Sinner bat Ruud 20 € à 1,85', 1]);
+  assert.equal(B.dit, 'Sinner bat Ruud 20 € à 1,85');
+  // Le silence : six secondes quand il manque quelque chose, neuf avant le premier mot, comptées une fois le micro autorisé.
+  B = oreille(false); B.rend(['Sinner bat Ruud', 1]); B.pause(); B.passe(5900); assert.equal(B.fins.length, 0); B.passe(400); eq(B.fins, [['', 'Sinner bat Ruud']]);
+  B = oreille(false); B.passe(8900); assert.equal(B.fins.length, 0); B.passe(200); eq(B.fins, [['no-speech', '']]);
+  B = oreille(false, { permission: 20000 }); B.passe(19900); assert.deepEqual([B.fins.length, B.ouvert], [0, 0]); B.passe(8900); assert.deepEqual([B.fins.length, B.ouvert], [0, 1], 'le temps de répondre à « Autoriser le micro ? » ne compte pas');
+  // Refusé, coupé, jamais démarré : pas de relance sans fin, et ce qui est écrit reste.
+  B = oreille(false); B.v.onerror({ error: 'not-allowed' }); B.pause(); assert.deepEqual([B.fins[0][0], B.m.length], ['not-allowed', 1]);
+  B = oreille(false); B.rend(['Sinner bat Ruud']); B.v.onerror({ error: 'network' }); B.pause(); eq(B.fins, [['', 'Sinner bat Ruud']]);
+  B = oreille(false); B.pause(); B.passe(130); assert.equal(B.m.length, 2, 'un démarrage manqué est réessayé'); B.pause(); assert.deepEqual([B.fins[0][0], B.m.length], ['no-speech', 2], 'une seule fois');
+  B = oreille(false); B.rend(['Sinner bat Ruud', 1]); for (let i = 0; i < 12 && !B.fins.length; i++) { B.pause(); B.passe(130); if (!B.fins.length) B.rend(['mot' + i, 1]); }
+  assert.deepEqual([B.m.length, B.fins.length], [9, 1], 'huit relances au plus');
+  assert.equal(oreille(false, { refuse: true }).e, null);
+  // Un second appui garde le dernier mot ; coupée (on tape au clavier), plus rien ne s'écrit.
+  B = oreille(true); B.rend(['Sinner bat Ruud 20']); B.e.cesser(); B.rend(['Sinner bat Ruud 20 € à 1,85', 1]); B.passe(30); eq(B.fins, [['', 'Sinner bat Ruud 20 € à 1,85']]);
+  B = oreille(true); B.rend(['Sinner bat']); B.e.couper(); B.rend(['Sinner bat Ruud']); B.passe(5000); eq([B.dit, B.fins], ['Sinner bat', [['', 'Sinner bat']]]);
+});
 essai('phrase : un joueur dans un combiné ouvre sa ligne, avant ou après ; une affiche vaut pour ce qui suit ; aucun morceau du pari ne se perd', () => {
   const { lire, dire } = lecteur(), psg = 'Football | Paris Saint-Germain – Lyon | ', buteur = n => 'Football | ? – ? | ' + n + ' buteur | -';
   lues(dire, [

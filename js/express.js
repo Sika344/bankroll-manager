@@ -14,16 +14,17 @@
    L'enregistrement passe par le formulaire commun (BK.Form, monté hors de la
    page) : mêmes contrôles, mêmes alertes ; « Modifier » l'affiche.
 
-   Dictée : celle du navigateur ou du téléphone (Google, Apple…). Le site n'en
-   reçoit que le texte. Sans elle, pas de bouton micro : celui du clavier suffit.
+   Dictée : celle du navigateur ou du téléphone (Google, Apple…), recollée par
+   js/dictee.js. Le site n'en reçoit que le texte. Sans elle, pas de bouton
+   micro : celui du clavier suffit.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
   var U = BK.U, esc = U.esc, P = BK.Phrase, M = BK.Markets, SP = BK.Sports, S = BK.Store;
   var LIGNES_MAX = 40, GARDE = 'bk_phrase';
   /** t : le texte ; l : un ticket par pari {brut, t, lu, rep, f…} ; forme : celui ouvert dans le
-   *  formulaire ; faits : enregistrés à l'instant ; aide : exemples montrés ; rec : dictée en cours. */
-  var E = { t: '', l: [], forme: null, faits: [], aide: false, rec: null, msg: '', livre: '', root: null };
+   *  formulaire ; faits : enregistrés à l'instant ; aide : exemples montrés ; rec : dictée en cours, micro : ouvert. */
+  var E = { t: '', l: [], forme: null, faits: [], aide: false, rec: null, micro: false, msg: '', livre: '', root: null };
   function ico(n) { return BK.UI.ico(n); }
   function cur() { return S.state.settings.currency; }
   function fr(v) { return v == null ? '' : String(v).replace('.', ','); }
@@ -341,10 +342,14 @@
     return h;
   }
   var NOMS = { sport: 'le sport', pari: 'ton pari', match: 'le match', qui: 'le nom de ton joueur', camp: 'ton choix', cote: 'la cote', mise: 'la mise' };
+  /** « ton choix, la mise et la cote » ; '' quand tout est dit. */
+  function manqueDit(x) {
+    var l = [];
+    x.trous.forEach(function (y) { var n = NOMS[y.k]; if (l.indexOf(n) === -1) l.push(n); });
+    return l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0] || '';
+  }
   function piedHTML(x) {
-    var l = [], t = x.trous;
-    t.forEach(function (y) { var n = NOMS[y.k]; if (l.indexOf(n) === -1) l.push(n); });
-    var dit = l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0];
+    var dit = manqueDit(x);
     return (dit ? '<span class="xp-mq">' + ico('edit') + 'Il manque ' + dit + '</span>' : '') +
       (!dit && x.auto ? '<span class="xp-mq">Cote du programme : mets celle de ton ticket si elle est différente</span>' : '') +
       (x.deja ? '<span class="xp-mq">' + ico('alert') + 'Un pari identique est déjà dans ta liste (même match, même mise, même cote)' +
@@ -502,19 +507,24 @@
     if (E.aide) poser(za, aidePage());
     E.root.querySelector('[data-xp=aide]').setAttribute('aria-expanded', String(E.aide));
     var mic = E.root.querySelector('[data-xp=mic]');
-    if (mic) { mic.classList.toggle('on', !!E.rec); mic.setAttribute('aria-pressed', String(!!E.rec)); mic.setAttribute('aria-label', E.rec ? 'Arrêter la dictée' : 'Dicter ton pari'); }
-    var et = zone(E.root, 'etat'), dit = E.rec ? 'J\'écoute… dis le match, ton choix, la mise et la cote.' : E.msg || (E.t.length > 14 && !lus.length ? 'Continue : le match, ton choix, la mise et la cote.' : '');
+    if (mic) { mic.classList.toggle('on', !!E.rec); mic.classList.toggle('attend', !!E.rec && !E.micro); mic.setAttribute('aria-pressed', String(!!E.rec)); mic.setAttribute('aria-label', E.rec ? 'Arrêter la dictée' : 'Dicter ton pari'); }
+    var et = zone(E.root, 'etat'), dit = E.rec ? ecoute() : E.msg || (E.t.length > 14 && !lus.length ? 'Continue : le match, ton choix, la mise et la cote.' : '');
     et.hidden = !dit || !!E.forme;
     if (et.textContent !== dit) et.textContent = dit;
     poser(zone(E.root, 'faits'), E.t || E.forme ? '' : faitsHTML());
+  }
+  /** Ce que l'écoute attend encore. */
+  function ecoute() {
+    var x = E.l[E.l.length - 1], m = x && x.lu ? manqueDit(x) : 'x';
+    return !E.micro ? 'Un instant… autorise le micro si on te le demande.' : m === 'x' ? 'J\'écoute… dis le match, ton choix, la mise et la cote.' :
+      m ? 'J\'écoute… il manque ' + m + '.' : 'C\'est complet ! Tu peux encore dire le site de paris.';
   }
   /** Complet, et pas déjà dans la liste. */
   function pret(x) { return !!x.lu && !x.trous.length && !x.deja; }
 
   /** Le texte a changé (frappe, dictée, exemple). */
-  function ecrire(t, garde) {
-    E.t = t;
-    if (!garde) E.msg = '';
+  function ecrire(t) {
+    E.t = t; E.msg = '';
     try { if (t) sessionStorage.setItem(GARDE, t); else sessionStorage.removeItem(GARDE); } catch (_) { /* pas gardé */ }
     if (t) E.aide = false;
     decouper();
@@ -530,6 +540,8 @@
   /** Appelé par le formulaire, une fois ses contrôles passés. Une erreur (essai terminé…) y remonte. */
   function sauver(x, raw) {
     var sels = raw.selections;
+    // Le micro encore ouvert réécrirait la phrase qu'on vient d'enregistrer.
+    if (E.rec) E.rec.couper();
     raw.source = sels.some(function (s) { return s.mu; }) ? 'matchup' : sels.some(function (s) { return s.ev; }) ? 'prog' : 'manual';
     if (raw.status && raw.status !== 'pending') raw.manualLock = true;
     // Match déjà joué : daté de ce jour-là, et réglé tout de suite par son score (js/passes.js).
@@ -581,8 +593,10 @@
     var act = b.dataset.xp, x = xDe(b), i = b.dataset.i;
     // Ce qu'on vient de taper compte avant le bouton touché.
     U.rattraper();
-    if (act === 'mic') { if (E.rec) arreter(); else dicter(); return; }
+    if (act === 'mic') { if (E.rec) E.rec.cesser(); else dicter(); return; }
     if (act === 'aide') { E.aide = !E.aide; rendre(); return; }
+    // Une autre phrase, ou celle-ci qui s'en va : l'écoute ne doit plus rien y écrire.
+    if (E.rec && ['ok', 'tout', 'modifier', 'exemple', 'vider', 'annuler'].indexOf(act) !== -1) E.rec.couper();
     if (act === 'exemple') { ecrire(b.textContent); rendre(); champ().focus(); return; }
     if (act === 'vider') { ecrire(''); E.l = []; rendre(); champ().focus(); return; }
     if (act === 'tout') { toutEnregistrer(); return; }
@@ -613,7 +627,8 @@
   }
   function frappe(e) {
     var t = e.target, f = t.dataset.xpF;
-    if (t === champ()) { ecrire(t.value, !!E.rec); redessiner(); return; }
+    // On corrige à la main : ce qui est tapé d'abord, puis l'écoute s'arrête, elle l'effacerait.
+    if (t === champ()) { ecrire(t.value); if (E.rec) E.rec.couper(); else redessiner(); return; }
     var x = xDe(t);
     if (!x || (f !== 'cote' && f !== 'mise')) return;
     // La valeur tapée : le ticket suit, le champ ne bouge pas sous le doigt.
@@ -644,7 +659,7 @@
     var t = e.target;
     if (t === champ()) {
       e.preventDefault();
-      if (E.rec) arreter();
+      if (E.rec) E.rec.couper();
       rendre();
       var l = E.l.filter(function (x) { return x.lu; });
       if (!l.length) return;
@@ -665,13 +680,13 @@
     if (f.length && !(e.clipboardData.getData && e.clipboardData.getData('text'))) { e.preventDefault(); BK.Add.capture(f); }
   }
 
-  /* ── Dictée ───────────────────────────────────────────────────────────── */
-  function Rec() { return typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition) || null; }
+  /* ── Dictée (l'écoute : js/dictee.js) ─────────────────────────────────── */
+  function Rec() { return BK.Dictee.moteur(); }
   var CLAVIER = 'Tu peux aussi toucher le champ et utiliser le micro de ton clavier : ça marche pareil.';
   var SOUCIS = {
     'not-allowed': 'Le micro est bloqué pour ce site : autorise-le dans ton navigateur. ' + CLAVIER, 'service-not-allowed': 'La dictée n\'est pas permise ici. ' + CLAVIER,
     'audio-capture': 'Aucun micro trouvé sur cet appareil.', 'network': 'La dictée a besoin d\'internet. ' + CLAVIER, 'language-not-supported': 'Ton navigateur ne sait pas dicter en français. ' + CLAVIER,
-    'no-speech': 'Je n\'ai rien entendu. Touche le micro et parle tout de suite.'
+    'no-speech': 'Je n\'ai rien entendu. Touche le micro et parle tout de suite.', 'aborted': ''
   };
   /** De plusieurs transcriptions, celle qui fait le pari le plus complet. */
   function meilleure(avant, res) {
@@ -686,54 +701,58 @@
     }
     return best ? best.t : '';
   }
+  function complet(t) { var d = t ? lireNu(t) : null; return !!d && !d.manque.filter(function (m) { return m !== 'livre' && m !== 'adversaire'; }).length; }
+  /** « chez Betclic », « cote 1,90 », « en freebet », dits après un pari complet : la suite de ce pari, pas un nouveau. */
+  function complement(t) {
+    if (/^(?:(?:et|en|avec|mon|un|c'est|c'était|pari|pour) )*(?:live|direct|freebet|gagn[ée]s?|perdus?|rembours[ée]s?|annul[ée]s?|cote boost[ée]e|boost[ée]e?|hier|aujourd'hui|demain|ce soir)[ .!]*$/i.test(t)) return true;
+    var d = lireNu(t);
+    return !!d && d.mise == null && d.unites == null && d.part == null && !!(d.livre || d.cote || d.lignes.some(function (s) { return s.odds; })) && d.lignes.every(function (s) { return s.rien && !s.seul; });
+  }
+  /** Un ordinateur écoute d'une traite ; un téléphone, par phrases (en continu, Android répète tout). */
+  function ordinateur() { return !!(window.matchMedia && matchMedia('(pointer: fine)').matches) && !/android|iphone|ipad/i.test(navigator.userAgent); }
+  var bientot = null;
+  /** Pendant la dictée, les mots s'affichent tout de suite ; le ticket suit, quatre fois par seconde au plus. */
+  function doucement() { if (!bientot) bientot = setTimeout(function () { bientot = null; redessiner(); }, 250); }
+
   function dicter() {
     var R = Rec();
     if (!R) return;
-    var r, lignes = E.t.split('\n'), der = lignes[lignes.length - 1].trim(), silence = null, entendu = '', souci = '';
     // La phrase en cours est incomplète : on la continue. Sinon, un nouveau pari, à la ligne.
-    var nu = der && lireNu(der), fini = nu && !nu.manque.filter(function (m) { return m !== 'livre' && m !== 'adversaire'; }).length;
-    var tete = (fini ? lignes : lignes.slice(0, -1)).filter(Boolean).join('\n'), avant = der && !fini ? der + ' ' : '';
-    function finir() { clearTimeout(silence); if (E.rec === r) { E.rec = null; if (!E.msg) E.msg = entendu ? '' : souci; rendre(); } }
-    function patience(ms) { clearTimeout(silence); silence = setTimeout(function () { try { r.stop(); } catch (_) { /* déjà arrêtée */ } setTimeout(finir, 1200); }, ms); }
-    try {
-      r = new R();
-      r.lang = 'fr-FR'; r.interimResults = true; r.maxAlternatives = 4; r.continuous = false;
-      r.onresult = function (e) {
-        var bouts = [];
-        for (var i = 0; i < e.results.length; i++) {
-          var avantLui = bouts.join(' '), b = e.results[i].isFinal ? meilleure(avant + (avantLui ? avantLui + ' ' : ''), e.results[i]) : String(e.results[i][0].transcript || '').trim();
-          // Certains téléphones redonnent toute la phrase à chaque fois : elle remplace, elle ne s'ajoute pas.
-          while (bouts.length && b.toLowerCase().indexOf(bouts[bouts.length - 1].toLowerCase()) === 0) bouts.pop();
-          if (b) bouts.push(b);
-        }
-        var dit = bouts.join(' ');
-        if (!dit.trim() || E.rec !== r) return;
-        entendu = dit;
-        ecrire((tete ? tete + '\n' : '') + avant + dit, true);
-        patience(2600);
-        redessiner();
-      };
-      r.onerror = function (e) { if (e.error !== 'aborted') souci = SOUCIS[e.error] || 'La dictée s\'est arrêtée. ' + CLAVIER; };
-      r.onend = function () { if (!entendu && !souci) souci = SOUCIS['no-speech']; finir(); };
-      E.msg = ''; E.aide = false; E.rec = r;
-      programmes();
-      r.start();
-      patience(9000);
-    } catch (_) { E.rec = null; E.msg = SOUCIS['service-not-allowed']; }
+    var lignes = E.t.split('\n').filter(function (x) { return x.trim(); }), der = lignes.length ? lignes[lignes.length - 1].trim() : '', plein = complet(der);
+    var tete = (plein ? lignes : lignes.slice(0, -1)).map(function (x) { return x + '\n'; }).join(''), avant = der && !plein ? der + ' ' : '';
+    /** Ce qui est entendu, écrit comme on l'écrirait : « vingt euros à 1h85 » → « 20 € à 1,85 ». La phrase déjà tapée ne change pas. */
+    function pose(brut) {
+      var t = P.propre(avant + brut), dit = (t.indexOf(avant) === 0 ? t.slice(avant.length) : P.propre(brut)).replace(/(\d) ?euros?(?![a-zà-ÿ])/gi, '$1 €');
+      ecrire(plein && complement(dit) ? tete.replace(/\s+$/, '') + ' ' + dit : tete + avant + dit);
+      if (!E.root || E.root.closest('[hidden]')) return;
+      champ().value = E.t;
+      hauteur();
+      doucement();
+    }
+    E.msg = ''; E.aide = false; E.micro = false;
+    E.rec = BK.Dictee.ecouter({
+      moteur: R, continu: ordinateur(), dit: pose,
+      choisir: function (dit, bout) { return meilleure(avant + (dit ? dit + ' ' : ''), bout); },
+      complet: function () { return complet(E.t.split('\n').pop()); },
+      pret: function () { E.micro = true; redessiner(); },
+      fini: function (souci) {
+        E.rec = null; E.micro = false;
+        if (souci) E.msg = SOUCIS[souci] != null ? SOUCIS[souci] : 'La dictée s\'est arrêtée. ' + CLAVIER;
+        clearTimeout(bientot); bientot = null;
+        rendre();
+      }
+    });
+    if (!E.rec) E.msg = SOUCIS['service-not-allowed'];
+    programmes();
     rendre();
   }
-  function arreter() {
-    var r = E.rec;
-    if (!r) return;
-    try { r.stop(); } catch (_) { /* déjà arrêtée */ }
-    // Certains navigateurs ne préviennent pas de la fin.
-    setTimeout(function () { if (E.rec === r) { E.rec = null; rendre(); } }, 1500);
-  }
+  // L'écran quitté, le micro ne reste pas ouvert.
+  document.addEventListener('visibilitychange', function () { if (document.hidden && E.rec) E.rec.cesser(); });
 
   /** hote : la zone en haut de « Ajouter » ; visible : ce compte peut écrire. */
   function afficher(hote, visible) {
     hote.hidden = !visible;
-    if (!visible) { if (E.rec) arreter(); return; }
+    if (!visible) { if (E.rec) E.rec.cesser(); return; }
     if (!E.root || E.root.parentNode !== hote) monter(hote);
     rendre();
   }

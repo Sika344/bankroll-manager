@@ -292,46 +292,104 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     if (b) assert.deepEqual(b, ['prog', 'oa:l1-psg-om', 1.55, false]);
   });
 
-  /** Fausse dictée : __dit([alternatives], finale), __souci(code), __fin(). */
+  /** Fausse dictée : __dit([alternatives], finale), __souci(code) ; __n : écoutes lancées ; __refuse : l'autorisation n'est pas encore donnée.
+   *  Comme les vraies : un téléphone cesse d'écouter après chaque phrase, un ordinateur continue et garde ses phrases finies. */
   const voix = () => {
-    const V = function () { window.__v = this; };
+    const V = function () { window.__v = this; window.__n = (window.__n || 0) + 1; this.finies = []; };
     window.SpeechRecognition = window.webkitSpeechRecognition = V;
-    V.prototype = { start() { this.actif = true; }, stop() { if (this.actif) { this.actif = false; setTimeout(() => this.onend && this.onend(), 5); } }, abort() { this.stop(); } };
-    window.__dit = (l, fin) => { const r = l.map(t => ({ transcript: t, confidence: 0.9 })); r.isFinal = !!fin; window.__v.onresult({ resultIndex: 0, results: [r] }); if (fin) window.__v.stop(); };
+    V.prototype = {
+      start() { this.actif = true; if (!window.__attend) setTimeout(() => this.onstart && this.onstart(), 5); },
+      stop() { if (this.actif) { this.actif = false; setTimeout(() => this.onend && this.onend(), 5); } }, abort() { this.stop(); }
+    };
+    window.__dit = (l, fin) => {
+      const v = window.__v, r = l.map(t => ({ transcript: t, confidence: 0.9 }));
+      r.isFinal = !!fin;
+      v.onresult({ resultIndex: v.finies.length, results: v.finies.concat([r]) });
+      if (fin && v.continuous) v.finies.push(r); else if (fin) v.stop();
+    };
     window.__souci = code => { window.__v.onerror({ error: code }); window.__v.stop(); };
   };
-  scenario('express : dictée, le texte s\'écrit pendant qu\'on parle, la transcription la plus complète est gardée ; pari suivant à la ligne ; micro refusé : le clavier', async ({ page, ctx }) => {
+  const mic = X + ' [data-xp=mic]';
+  /** Parle ; attend que le champ dise v (rien d'autre). */
+  async function parle(page, l, fin, v) {
+    await page.evaluate(([l, fin]) => __dit(l, fin), [[].concat(l), !!fin]);
+    if (v != null) await attendre(page, v => document.querySelector('#v-add .xp textarea').value === v, v, 'écrit : ' + v).catch(async e => { throw new Error(e.message + '\n    lu : ' + await page.inputValue(C)); });
+  }
+  const micro = (page, on) => attendre(page, on => document.querySelector('#v-add .xp [data-xp=mic]').getAttribute('aria-pressed') === String(on), on, on ? 'écoute' : 'dictée finie');
+
+  scenario('express : dictée, le texte s\'écrit pendant qu\'on parle, la transcription la plus complète est gardée ; l\'écoute reprend tant qu\'il manque quelque chose', async ({ page, ctx }) => {
     await ctx.addInitScript(voix);
     await pret(page);
-    const mic = X + ' [data-xp=mic]';
     await page.click(mic);
-    await dit(page, X, /J'écoute…/);
-    assert.equal(await page.getAttribute(mic, 'aria-pressed'), 'true');
-    assert.deepEqual(await page.evaluate(() => [__v.lang, __v.interimResults, __v.continuous]), ['fr-FR', true, false]);
-    await page.evaluate(() => __dit(['sinner bat']));
-    await attendre(page, () => document.querySelector('#v-add .xp textarea').value === 'sinner bat', null, 'texte en direct');
-    await page.evaluate(() => __dit(['si nerf bat roue de vingt euros à un quatre vingt cinq', 'sinner bat ruud vingt euros à un quatre vingt cinq chez win à max'], true));
+    await dit(page, X, /J'écoute… dis le match, ton choix, la mise et la cote\./);
+    await micro(page, true);
+    assert.deepEqual(await page.evaluate(() => [__v.lang, __v.interimResults, __v.continuous]), ['fr-FR', true, !MOBILE]);
+    await parle(page, 'sinner bat', false, 'sinner bat');
+    await dit(page, X, /J'écoute… il manque .*la cote et la mise|J'écoute… il manque .*la mise et la cote/);
+    // Le téléphone s'arrête après chaque phrase : l'écoute reprend toute seule. Le texte est remis au propre.
+    await parle(page, ['si nerf bat roue de', 'sinner bat ruud'], true, 'sinner bat ruud');
+    if (MOBILE) await attendre(page, () => __n === 2, null, 'écoute reprise');
+    await micro(page, true);
+    await parle(page, 'vingt euros à 1h85 chez win à max', true, 'sinner bat ruud 20 € à 1,85 chez Winamax');
     await dit(page, K, /Jannik Sinner – Casper Ruud/);
-    await attendre(page, () => document.querySelector('#v-add .xp [data-xp=mic]').getAttribute('aria-pressed') === 'false', null, 'dictée finie');
+    await micro(page, false);
     assert.deepEqual([await champ(page, 'cote').inputValue(), await champ(page, 'mise').inputValue(), await champ(page, 'livre').inputValue()], ['1,85', '20', 'Winamax']);
-    // Le pari est complet : la dictée suivante est un autre pari, à la ligne.
+    // Le pari est complet : la dictée suivante est un autre pari, à la ligne, dit en deux fois.
     await page.click(mic);
-    await page.evaluate(() => __dit(['psg marseille plus de deux virgule cinq buts'], true));
+    await parle(page, 'psg marseille plus de deux virgule cinq buts', true);
     await attendre(page, () => document.querySelectorAll('#v-add .xp-t').length === 2, null, 'deux tickets');
-    // Incomplet : la suivante continue la même phrase.
-    await page.click(mic);
-    await page.evaluate(() => __dit(['dix euros à un soixante quinze'], true));
+    if (MOBILE) await attendre(page, () => __n === 4, null, 'écoute reprise');
+    await parle(page, 'dix euros à un soixante quinze', true);
     await attendre(page, () => document.querySelector('#v-add .xp [data-xp=tout]') && /Tout enregistrer \(2\)/.test(document.querySelector('#v-add .xp [data-xp=tout]').textContent), null, 'deux paris complets');
+    await micro(page, false);
+    // « chez Betclic », dit après coup, complète ce pari : ce n'en est pas un troisième.
+    await page.click(mic);
+    await parle(page, 'chez bête clique', true, 'sinner bat ruud 20 € à 1,85 chez Winamax\npsg marseille plus de 2,5 buts 10 € à 1,75 chez Betclic');
+    await micro(page, false);
     await page.click(X + ' [data-xp=tout]');
     await attendre(page, () => BK.Store.state.bets.length === 2, null, 'enregistrés');
-    assert.deepEqual((await paris(page)).map(b => [b.pick, b.odds, b.stake].join(' | ')).sort(), ['Jannik Sinner | 1.85 | 20', 'Plus de 2,5 buts | 1.75 | 10']);
+    assert.deepEqual((await paris(page)).map(b => [b.pick, b.odds, b.stake, b.book].join(' | ')).sort(), ['Jannik Sinner | 1.85 | 20 | Winamax', 'Plus de 2,5 buts | 1.75 | 10 | Betclic']);
+  });
+
+  scenario('express : dictée, rien ne se double ni ne se perd (téléphone qui répète, iPhone qui repart de zéro) ; taper ou enregistrer coupe l\'écoute ; micro refusé : le clavier', async ({ page, ctx }) => {
+    await ctx.addInitScript(voix);
+    await pret(page);
     // Un téléphone qui redonne toute la phrase à chaque résultat ne la double pas.
     await page.click(mic);
     await page.evaluate(() => { const r = ['rune', 'rune bat', 'rune bat fils 10 € à 1,90'].map(t => Object.assign([{ transcript: t, confidence: 0 }], { isFinal: true })); __v.onresult({ resultIndex: 0, results: r }); __v.stop(); });
     await attendre(page, () => document.querySelector('#v-add .xp textarea').value === 'rune bat fils 10 € à 1,90', null, 'phrase non doublée');
+    await micro(page, false);
     await page.click(X + ' [data-xp=vider]');
+    // L'iPhone, après un silence, repart de zéro : le début de la phrase reste.
+    await page.click(mic);
+    await parle(page, 'rune bat fils', false, 'rune bat fils');
+    await page.waitForTimeout(900);
+    await parle(page, 'dix euros', false, 'rune bat fils 10 €');
+    await parle(page, 'dix euros à 1h90', false, 'rune bat fils 10 € à 1,90');
+    // Corrigée au clavier : l'écoute s'arrête, ce qui est tapé reste.
+    await page.fill(C, 'rune bat fils 12 € à 1,95');
+    await micro(page, false);
+    await page.evaluate(() => { __v.onresult({ results: [Object.assign([{ transcript: 'rune bat fils 10 € à 1,90 chez Unibet', confidence: 0.9 }], { isFinal: true })] }); });
+    await image2(page);
+    assert.equal(await page.inputValue(C), 'rune bat fils 12 € à 1,95');
+    await page.click(X + ' [data-xp=vider]');
+    // Enregistré pendant l'écoute : la phrase ne revient pas s'écrire.
+    await page.click(mic);
+    await parle(page, 'sinner bat ruud 20 € à 1,85', false, 'sinner bat ruud 20 € à 1,85');
+    await dit(page, X, /C'est complet ! Tu peux encore dire le site de paris\./);
+    await page.click(K + ' .xp-f [data-xp=ok]');
+    await attendre(page, () => BK.Store.state.bets.length === 1, null, 'enregistré');
+    await page.evaluate(() => { __v.onresult({ results: [Object.assign([{ transcript: 'sinner bat ruud 20 € à 1,85 chez Winamax', confidence: 0.9 }], { isFinal: true })] }); });
+    await image2(page);
+    assert.deepEqual([await page.inputValue(C), await page.getAttribute(mic, 'aria-pressed')], ['', 'false']);
+    // L'autorisation demandée la première fois : on le dit, et l'attente ne compte pas comme un silence.
+    await page.evaluate(() => { window.__attend = true; });
+    await page.click(mic);
+    await dit(page, X, /Un instant… autorise le micro si on te le demande\./);
+    await page.evaluate(() => { window.__attend = false; __v.onstart(); });
+    await dit(page, X, /J'écoute…/);
     // Un second appui arrête l'écoute ; rien entendu, micro refusé : on dit quoi faire.
-    await page.click(mic); await page.click(mic);
+    await page.click(mic);
     await dit(page, X, /Je n'ai rien entendu/);
     await page.click(mic);
     await page.evaluate(() => __souci('not-allowed'));

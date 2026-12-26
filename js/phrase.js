@@ -93,19 +93,49 @@
     return out + t.slice(fini);
   }
   var EUROS_APRES = '(?! ?(?:€|euros?|balles?|%|jeux?|sets?|buts?|points?|unit|h(?![a-z])))';
+  var COMPTES = 'jeux?|sets?|buts?|points?|pts|rebonds?|passes?(?: d[ée]cisives?)?|contres?|interceptions?|paniers?(?: (?:[àa] )?(?:3|trois) points?)?|corners?|cartons?|aces?|tirs?(?: cadr[ée]s?)?|fautes?|essais?|rounds?|maps?|manches?|minutes?';
+  var AUTRE_COTE = new RegExp('c[oô]tes? ?(?:de |[àa] |: ?)?\\d|@ ?\\d|(?:^|[^\\d.,+-])\\d{1,3}[.,]\\d{1,2}(?![\\d.,])(?! ?(?:€|euros?|balles?|%|unit|' + COMPTES + '))', 'i');
+  /**
+   * Une cote comme les téléphones l'écrivent : « à 1h85 », « à 2h10 » (prise pour une heure), « à 1€85 », « à 1,85 € » (pour un prix),
+   * « à 1, 85 », « à 185 » → « à 1,85 ». Une vraie heure (« ce soir à 2h30 », à côté d'une cote) reste une heure ; « à 185 » d'un combiné aussi.
+   */
+  function cotesDites(t) {
+    var combi = /combin|combo|multiple/i.test(t);
+    function sortie(s, i) { return /cash ?-?(?:out(?:e|er)?|back)(?: ?:| de)? *$|gains?(?: potentiels?)? *$/i.test(s.slice(0, i)); }
+    t = t.replace(/(^|[^\d.,a-zà-ÿ])(\d{1,2}) ?h(?:eures?)? ?(\d{2})(?!\d)/gi, function (m, a, u, d, i, s) {
+      return +d >= 60 || (+u > 0 && +u < 10 && (/(?:€|euros?|balles?|unit[ée]e?s?|\bu|c[oô]tes?(?: de)?) ?[àa]? *$/i.test(s.slice(0, i) + a) || (+d % 15 && !AUTRE_COTE.test(s.slice(0, i) + s.slice(i + m.length))))) ? a + u + ',' + d : m;
+    });
+    var COTE = '(^|[^a-zà-ÿ])([àa]|@|c[oô]tes?(?: totale| globale| finale)?(?: de| [àa]| :|:)?) ?';
+    return t.replace(new RegExp(COTE + '(\\d{1,2}) ?(?:€|euros?) ?(\\d{2})(?!\\d)(?! ?(?:€|euros?))', 'gi'), function (m, a, c, u, d, i, s) { return sortie(s, i) ? m : a + c + ' ' + u + ',' + d; })
+      .replace(new RegExp(COTE + '(\\d{1,2}[.,])(\\d{1,2})(?!\\d) ?(?:€|euros?(?![a-z]))', 'gi'), function (m, a, c, u, d, i, s) { return sortie(s, i) ? m : a + c + ' ' + u + d; })
+      .replace(new RegExp(COTE + '(\\d{1,2})[.,] (\\d{2})(?![\\d.,])' + EUROS_APRES, 'gi'), '$1$2 $3,$4')
+      .replace(/(^|[^a-zà-ÿ])([àa]) ([1-9])(\d{2})(?=[ ,;.]*$|[,;]| (?:chez|sur|avec|en live|freebet)(?![a-z]))/gi, function (m, a, c, u, d) { return !combi && +(u + '.' + d) >= 1.01 ? a + c + ' ' + u + ',' + d : m; });
+  }
+  /** Ce que la dictée écrit de travers et qui n'est ni un nom ni un nombre : « Sinner bas Ruud », « virgule », « fribet », « bête clique ». */
+  function malEntendu(t) {
+    return t.replace(/([a-zà-ÿ]{2,}) (bas|bah|batte|battes|b[âa]ts?|bate|battre)(?= (?!et |de |du |à |a |en |ou )[a-zà-ÿ]{2,})/gi, function (m, a) { return /^(?:plus|en|la|là|trop|tr[èe]s|si|au|assez|moins|de|du|le|va|vont|peut|doit|pour)$/i.test(a) ? m : a + ' bat'; })
+      .replace(/(^|[^a-zà-ÿ])fr(?:ee|i|y) ?-?b[eêè](?:t|te|tte)s?(?![a-zà-ÿ])/gi, '$1freebet')
+      .replace(/(^|[^a-zà-ÿ])b(?:ê|e|è|ai)t(?:te|te|he|h|e)?s? ?-?(?:cl[ie](?:c|ck|k|que|ques|cs|ks|quent|qué)|klik|clique)(?![a-zà-ÿ])/gi, '$1Betclic')
+      .replace(/(^|[^a-zà-ÿ])(?:(?:w|v|ou|vou)[iï]n{1,2} ?-?(?:[aàh]|n[aà])+ ?-?m(?:a|e)(?:x|xe|cs|ks|ques?|xx)|ou[iï]e? ?na ?ma(?:x|xe|ks))(?![a-zà-ÿ])/gi, '$1Winamax')
+      .replace(/(^|[^a-zà-ÿ])(?:h?un[iy]e?|une) ?-?b[eêè](?:t|te|tte|th)s?(?![a-zà-ÿ])/gi, '$1Unibet')
+      .replace(/(^|[^a-zà-ÿ])combiner(?=[ :,])/gi, '$1combiné')
+      .replace(/(^|(?:bat|contre|reçoit|psg|sur|et|,) )l'hommes?(?= (?:bat|battent|gagne|gagnent|perd|marque|reçoit|contre|plus|moins|et|\+|-)(?![a-zà-ÿ])|[ ,]*(?:\d|$))/gi, "$1l'OM")
+      .replace(/ ?(?:^|[ ,])virgule(?![a-zà-ÿ]) ?/gi, ', ').replace(/([^\d\s,]) point\.?$/i, '$1').replace(/ ,/g, ',');
+  }
   /** Espaces, tirets et apostrophes simples ; nombres en chiffres ; « cote 1 85 » et « cote 185 » → 1,85. */
   function propre(texte) {
     var t = String(texte || '').normalize('NFC').replace(/[\s\u00a0\u202f]+/g, ' ').replace(/[’‘`´]/g, '\'').replace(/[–—−]/g, '-').replace(/(\d)'(?=\d)/g, '$1,');
     t = enChiffres(t.replace(/^ ?(?:\d{1,2}[.)]|[-•*·>]) (?=\S)/, ''))
       .replace(/(\d) ?virgule ?(\d)/gi, '$1,$2').replace(/(^|[^\d.,])(\d{1,2}) point (\d{2})(?![\d,.])(?! ?(?:€|euros?|balles?|%|unit))/gi, '$1$2,$3').replace(/(\d) ?pour ?cents?(?![a-z])/gi, '$1 %')
-      // « plus de 2 buts et demi », « 1 unité et demie »
-      .replace(/(\d+)((?: (?:jeux?|sets?|buts?|points?|unit[ée]s?))?) et demie?(?![a-zà-ÿ])/gi, '$1,5$2')
+      // « plus de 2 buts et demi », « 1 unité et demie », « plus de 2 cinq buts »
+      .replace(new RegExp('(\\d+)((?: (?:' + COMPTES + '|unit[ée]e?s?))?) et demie?(?![a-zà-ÿ])', 'gi'), '$1,5$2')
+      .replace(new RegExp('((?:plus|moins|over|under)(?: de| d\')?|[+-](?: de)?) ?(\\d{1,3})[ -]5(?= ?(?:' + COMPTES + ')(?![a-zà-ÿ]))', 'gi'), '$1 $2,5')
       .replace(new RegExp('(c[oô]tes?(?: totale| globale| finale)?(?: de| [àa]| :|:)?|@) ?(\\d{1,2}) (\\d{2})(?![\\d,.])' + EUROS_APRES, 'gi'), '$1 $2,$3')
       .replace(new RegExp('(c[oô]tes?(?: de| [àa]| :|:)?|@) ?([1-9])(\\d{2})(?![\\d,.])' + EUROS_APRES, 'gi'), function (m, c, u, d) { return +(u + '.' + d) >= 1.01 ? c + ' ' + u + ',' + d : m; })
       .replace(new RegExp('(^|[^a-zà-ÿ])([àa]) (\\d{1,2}) (\\d{2})(?![\\d,.])' + EUROS_APRES, 'gi'), '$1$2 $3,$4')
       // « le match entre X et Y »
       .replace(/(^|[^a-zà-ÿ])entre (.{2,40}?) et /i, '$1$2 contre ');
-    return t.trim();
+    return malEntendu(cotesDites(t)).trim();
   }
 
   /** L'atelier : le texte et sa version à plat, de même longueur. Ce qu'on y prend devient du vide, à la même place. */
@@ -225,7 +255,7 @@
     // « cote 1,90 € » (dicté) : la cote, pas la mise. L'euro s'en va, la cote reste à lire.
     if ((m = new RegExp('\\bcotes?(?: de| a| :)* ?\\d{1,2}\\.\\d{1,2}(' + EUR + ')').exec(L.p))) L.vide(m.index + m[0].length - m[1].length, m.index + m[0].length);
     if ((m = L.prend(new RegExp('(?:^|[^\\d.])' + NB + EUR)))) d.mise = nb(m[1]);
-    else if ((m = L.prend(/(?:^|[^\d.a-z])(?:(?:une? )?(?:demi|1\/2|½)[ -]?|(\d+(?:\.\d{1,2})?) ?)(?:unites?|u)\b/))) d.unites = m[1] ? +m[1] : 0.5;
+    else if ((m = L.prend(/(?:^|[^\d.a-z])(?:(?:une? )?(?:demi|1\/2|½)[ -]?|(\d+(?:\.\d{1,2})?) ?)(?:unite(?:e?s|e)?|u)\b/))) d.unites = m[1] ? +m[1] : 0.5;
     else if ((m = L.prend(/\b(?:mise|mets|met|mis|miser|joue)(?: de| a| :)? (\d{1,5}(?:\.\d{1,2})?)(?![\d.])(?! ?(?:%|u\b|unites?|sets?|jeux?|buts?|points?))/) || L.prend(/(?:^|[,;] ?)(\d{1,5})(?= sur\b)/))) d.mise = +m[1];
     if ((m = L.prend(/\bcote (?:totale?|globale?|finale?|du combine|combinee?)(?: de| a| :)* ?(\d{1,4}(?:\.\d{1,3})?)(?![\d.])/) || L.prend(/\b(?:combine|le tout|combi|combo)(?: a| cote| @|@)+ ?(\d{1,4}(?:\.\d{1,3})?)(?![\d.])/))) { d.cote = +m[1]; d.combine = /combi/.test(m[0]); }
     if (L.prend(/\b(?:un |mon |en |pari )*(?:combine[es]?|combi|combo|multiple)\b(?: de \d+(?: (?:lignes?|matchs?|selections?))?)?/)) d.combine = true;
@@ -314,6 +344,11 @@
       if (!lu && new RegExp('\\b(?:nombre|total) (?:de |des )?' + x[1] + '\\b').test(Q.p)) lu = auMoins('()?(?!\\w)', o) || plusDe('()?', o);
       if (lu) while (Q.prend(new RegExp('\\b(?:(?:nombre|total) (?:de |des )?)?' + x[1] + '\\b'))) { /* redit */ }
     });
+    // « Sinner ne gagne pas » : l'autre, ou le nul quand il existe. Suivi d'un détail (« … pas en 2 sets »), le pari reste en toutes lettres.
+    if ((m = Q.prend(/\b(?:ne |n')?(?:gagne(?:ra|nt|ront)?|bat(?:tra|tent|tront)?|s'impose(?:ra)?|l'emporte(?:ra)?) pas\b(?! (?:en|de|du|par|avec|le|la|au|aux|a|plus|moins|d')\b)/))) a('dc', m, { pas: true });
+    else if (/\b(?:gagne(?:ra|nt|ront)?|bat(?:tra|tent|tront)?|s'impose(?:ra)?|l'emporte(?:ra)?) pas\b|\bsans (?:perdre|ceder|lacher|concede[rz]?)\b|\b(?:pas de|sans|aucune) prolongations?\b/.test(Q.p)) out.push({ k: 'autre', i: 0, j: 0 });
+    // « Lyon - Monaco, pas de but » : moins de 0,5 dans le match.
+    if (!/\bpremi?ere? equipe\b|\b1(?:er|re|ere) (?:equipe|but)/.test(Q.p) && (m = Q.prend(/\b(?:pas de|aucun|sans|zero|0) buts?\b(?= *(?:$|[,.])| {2,}| (?:a la|en|dans|au|avant|pendant) )(?: dans le match\b)?/))) a('total', m, { ou: 'under', line: 0.5, u: 'buts', zero: true });
     // Un combat : va-t-il à la décision, et comment finit-il ?
     if ((m = Q.prend(new RegExp('\\b(?:le combat )?(?:ne |n\')' + VA + ' pas' + LOIN + '\\b|\\b(?:le combat )?' + VA + LOIN + ' ?[:,]? ?non\\b(?:,? (?:fini|termine) avant)?')))) a('loin', m, { yes: false });
     else if ((m = Q.prend(new RegExp('\\b(?:le combat )?' + VA + LOIN + '\\b(?: ?[:,]? ?oui\\b)?(?:,? a la decision\\b)?')))) a('loin', m, { yes: true });
@@ -335,7 +370,7 @@
     }
     while ((m = Q.prend(AUTRE))) out.push({ k: 'autre', i: m.i, j: m.j });
     if ((m = Q.prend(/\b(?:les )?(?:deux|2) equipes (?:ne marquent pas|ne marqueront pas)\b|\b(?:btts|(?:deux|2)(?: equipes)? marquent) ?:? ?non\b|\bpas de buts? d'un cote\b/))) a('btts', m, { yes: false });
-    else if ((m = Q.prend(/\bles (?:deux|2)(?: equipes)? (?:marquent|marqueront|vont marquer|a marquer)\b|\bbtts(?: ?:? ?oui)?\b|\b(?:deux|2) equipes marquent\b|\bbuts? des (?:deux|2) (?:cotes|equipes)\b/))) a('btts', m, { yes: true });
+    else if ((m = Q.prend(/\bles (?:deux|2)(?: equipes)? (?:marquent|marqueront|vont marquer|a marquer)\b|\bbtts(?: ?:? ?oui)?\b|\b(?:les )?(?:deux|2) equipes marqu(?:ent?|es?|er)\b|\bbuts? des (?:deux|2) (?:cotes|equipes)\b/))) a('btts', m, { yes: true });
     if ((m = Q.prend(/\brembourse(?:e?s?)? si (?:le |match |un )*nul\b|\bdraw no bet\b|\bdnb\b|\bnul ?[=:]? ?rembourse\b/))) a('dnb', m);
     if ((m = Q.prend(/\bdouble chance ?:? ?(1 ?[xn]|[xn] ?2|1 ?2)?(?![\w])|\b(1[xn]|[xn]2)\b/))) while (Q.prend(/\bou (?:le |un |match )*(?:nul|egalite)\b|\b(?:match )?nul ou\b/)) { /* « Lens ou nul » : redit */ }
     if (m) a('dc', m, { dc: /1.*[xn]/.test(m[1] || m[2] || '') ? '1X' : /[xn].*2/.test(m[1] || m[2] || '') ? 'X2' : /1.*2/.test(m[1] || '') ? '12' : null });
@@ -357,7 +392,11 @@
     // « Humbert moins 4,5 jeux » (le signe, dicté) : un handicap, ou un total selon la taille de la ligne.
     else if ((m = Q.prend(new RegExp('\\b(plus|moins) ' + q + u + '(?![\\w.])')))) a('ligne', m, { line: m[1] === 'plus' ? +m[2] : -m[2], u: m[3] || '' });
     else if ((m = Q.prend(new RegExp('([+-]) ?de ' + q + u + '(?![\\w.])')))) a('total', m, sensDe(m[1] === '+', m[2], m[3]));
-    else if ((m = Q.prend(new RegExp('(?:\\bhandicap ?:? ?)?\\(?([+-]) ?' + q + '\\)?' + u + '(?![\\w.])'), function (x) { return /handicap/.test(x[0]) || !/[\d.] ?$/.test(Q.p.slice(0, x.index)); }))) a('ligne', m, { line: +(m[1] + m[2]), u: m[3] || '', dit: /handicap/.test(m[0]) });
+    else if ((m = Q.prend(new RegExp('(?:\\bhandicap ?:? ?)?\\(?([+-]) ?' + q + '\\)?' + u + '(?![\\w.])'), function (x) { return /handicap/.test(x[0]) || !/[\d.] ?$/.test(Q.p.slice(0, x.index)); }))) {
+      // « +2,5 buts », « -2,5 buts » : le total du match, comme on l'écrit partout. « -1,5 but » reste un handicap.
+      if (/^(?:but|goal)/.test(m[3] || '') && m[2] % 1 && !/handicap/.test(m[0]) && +m[2] >= (m[1] === '+' ? 1.5 : 2.5)) a('total', m, sensDe(m[1] === '+', m[2], m[3]));
+      else a('ligne', m, { line: +(m[1] + m[2]), u: m[3] || '', dit: /handicap/.test(m[0]) });
+    }
     if ((m = Q.prend(/\b(?:match )?nul\b|\begalite\b/))) a('nul', m);
     // Temps réglementaire ou prolongations comprises : deux marchés différents au hockey.
     out.prol = !!Q.prend(/\bprolongations?\b/); out.regl = !!Q.prend(/\b1n2\b|\btemps reglementaire\b/);
@@ -724,7 +763,7 @@
     var garde = NEUTRE.exec(sansCarton(L.p)), face = garde && inconnus(R).filter(function (x) { var n = x.i - garde.index - garde[0].length; return n >= 0 && n < 4; })[0];
     if (face) R.vide(face.i, face.j);
     // Mots de liaison ; pas ceux d'un marché (« yards à la course », « coup net »).
-    while (R.prend(/\b(?:contre|vs|versus|face a(?:ux?)?|sur|dans|match|gagne|chez|le|la|les|l'|du|des|de la)(?=[ ,]|$)|[,;-]/, function (m) { return !/\b(?:a|coups?) $/.test(R.p.slice(0, m.index)); })) { /* suivant */ }
+    while (R.prend(/\b(?:contre|vs|versus|face a(?:ux?)?|sur|dans|match|gagne|chez|le|la|les|l'|du|des|de la)(?=[ ,]|$)|[,;-]/, function (m) { return !/\b(?:a|coups?|homme|joueur|homme du|joueur du) $/.test(R.p.slice(0, m.index)); })) { /* suivant */ }
     if (!it) {
       // Un joueur qu'on ne connaît pas : les mots inexpliqués à côté du marché, si le sport est net.
       var inc = FORT.test(Q.p) ? inconnus(R)[0] : null;
@@ -736,7 +775,7 @@
       sp = f[0].sport; it.nom = f.every(function (x) { return x.nom === f[0].nom; }) ? f[0].nom : capitales(it.t);
     }
     function marche(t) {
-      var dit = t.replace(/\s+/g, ' ').trim().replace(/^(?:et|\+|avec) +| +(?:et|\+|avec)$/gi, '').replace(/\b(buteur|passeur|marqueur)s\b/gi, '$1').replace(/\bmarquent\b/gi, 'marque').replace(/^(?:un )?carton(?: jaune)?(?=[ ,à]*$)/i, 'reçoit un carton')
+      var dit = t.replace(/\s+/g, ' ').trim().replace(/^(?:et|\+(?! ?(?:de |\d))|avec) +| +(?:et|\+|avec)$/gi, '').replace(/\b(buteur|passeur|marqueur)s\b/gi, '$1').replace(/\bmarquent\b/gi, 'marque').replace(/^(?:un )?carton(?: jaune)?(?=[ ,à]*$)/i, 'reçoit un carton')
         .replace(/(points?|pts),? ?(?:et |\+ ?)?(rebonds?),? ?(?:et |\+ ?)?(passes?)(?: d[ée]cisives?)?/i, 'points + rebonds + passes').replace(/(points?|pts|rebonds?) (rebonds?|passes?)/i, '$1 + $2');
       return M.parsePlayer('', it.nom + ' : ' + dit, '', '', sp) || { type: 'p_other', player: it.nom, texte: enClair(dit).toLowerCase() };
     }
@@ -818,6 +857,7 @@
       case 'dc':
         if (q.dc) return ok({ type: 'dc', dc: q.dc });
         var s = choix && choix !== 'X' ? choix : x.un ? 'A' : x.pres(q);
+        if (q.pas) return T.indexOf('res') !== -1 ? ok({ type: 'dc', dc: s === 'B' ? '1X' : 'X2' }, { deduit: !s }) : ok({ type: 'winner', side: s === 'B' ? 'A' : 'B' }, { deduit: !s });
         return ok({ type: 'dc', dc: s === 'B' ? 'X2' : '1X' }, { deduit: !s });
       case 'score':
         // « 2-0 » se lit du premier nommé ; avec un vainqueur, le plus grand nombre est le sien.
@@ -831,6 +871,7 @@
       case 'total':
         // Corners, cartons, rounds du match ; ceux d'une équipe (« Lyon plus de 4,5 corners ») à la main.
         if (q.quoi) { var eqq = sien(); return eqq ? { side: eqq } : ok({ type: q.quoi, ou: q.ou, line: q.line }, { incertain: !!q.entier }); }
+        if (q.zero && !x.match(q)) return libre();
         // Le total d'une équipe : elle est nommée juste avant, ou la ligne est trop basse pour un match de basket.
         var eq = T.indexOf('team_total') !== -1 ? x.deQui(q) : null, bas2 = I.name === 'Basketball' && q.line > 40 && q.line < 125;
         if (eq || bas2) return ok({ type: 'team_total', side: eq || (x.un ? 'A' : x.colle(q) ? x.pres(q) : 'A'), ou: q.ou, line: q.line }, { deduit: !eq && !x.un && !x.colle(q), incertain: !!q.entier });
@@ -865,8 +906,8 @@
     var s = t.replace(/\s+([,;.:!])/g, '$1').replace(/\s+/g, ' ').trim();
     for (var y = null; y !== s;) {
       y = s;
-      s = s.replace(/^(?:[\s,;.:!\/]+|[+-]+(?!\d)|(?:je|j'ai|joue|mets|mis|mise|parie|pari|sur|le|la|les|l'|un|une|que|qu'|match|contre|vs|et|dans|pour|de|du|des|à|a|au)(?=[\s,;.:!]|$))/i, '')
-        .replace(/(?:[\s,;.:!+\/-]+|(?:^|\s)(?:sur|le|la|les|l'|un|une|contre|vs|et|dans|pour|de|du|des|à|a|au|chez|cote|mise|match))$/i, '');
+      s = s.replace(/^(?:[\s,;.:!\/]+|[+-]+(?!\d)|(?:je|j'ai|joue|mets|mis|mise|parie|pari|sur|le|la|les|l'|un|une|que|qu'|match|contre|vs|et|dans|pour|de|du|des|à|a|au)(?=[\s,;.:!]|$))/i, '');
+      if (!/\b(?:homme|joueur) du match$/i.test(s)) s = s.replace(/(?:[\s,;.:!+\/-]+|(?:^|\s)(?:sur|le|la|les|l'|un|une|contre|vs|et|dans|pour|de|du|des|à|a|au|chez|cote|mise|match))$/i, '');
     }
     if (/^deux (?:[ée]quipes|joueurs|camps)\b/i.test(s)) s = 'les ' + s;
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
@@ -907,6 +948,14 @@
       var suivante = cc[i + 1], avant = i ? cc[i - 1] : 0;
       if (suivante && nom.some(function (it) { return it.i >= avant && it.j <= c; }) && nom.some(function (it) { return it.i >= c && it.j <= suivante; }) &&
         !coupes.some(function (x) { return x.i >= c && x.i <= suivante && nom.every(function (it) { return it.j <= c || it.i >= x.i; }); })) coupes.push({ i: c, j: c, sep: 'cote' });
+    });
+    // « Combiné Sinner gagne Alcaraz gagne PSG gagne » : un pari finit après « gagne » quand un autre nom, qui a le sien, le suit.
+    var rg = /\b(?:gagne(?:nt|ra|ront)?|vainqueurs?)\b/g, cg = [];
+    while ((m = rg.exec(L.p))) cg.push(m.index + m[0].length);
+    cg.forEach(function (c, i) {
+      var f = i + 1 < cg.length ? cg[i + 1] : L.p.length, apres = nom.filter(function (it) { return it.i >= c && it.i < f && /^ *(?:le |la |les |l')?$/.test(L.p.slice(c, it.i)); })[0];
+      if (apres && (i + 1 < cg.length || FORT.test(L.p.slice(apres.j))) && nom.some(function (it) { return it.j <= c && it.i >= (i ? cg[i - 1] : 0); }) &&
+        !coupes.some(function (x) { return x.i >= c && x.i <= apres.i; })) coupes.push({ i: c, j: c, sep: 'gagne' });
     });
     coupes.sort(function (x, y) { return x.i - y.i; });
     coupes.concat([{ i: L.p.length, j: L.p.length }]).forEach(function (c) {
