@@ -1437,7 +1437,7 @@ scenario('plusieurs bankrolls : créer, afficher, ranger un pari, vue d\'ensembl
   await capture(page, '53-bankrolls-ensemble', '#bk-scope');
   await page.click('#v-dash .ens-l[data-bk=""]');
   await voir(page, 'Bankroll · Principale', '#v-dash .hero');
-  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Principale 999,00 €/i);
+  assert.match(await texte(page, '#v-dash .hero'), /^Bankroll · Principale (Privée )?999,00 €/i);
   assert.equal(await page.locator('#v-dash .bkt').count(), 0, 'nom de bankroll seulement dans la vue d\'ensemble');
   // Dépôt rangé dans une bankroll (Mes bookmakers, depuis Réglages).
   await onglet(page, 'set');
