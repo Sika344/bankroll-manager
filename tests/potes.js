@@ -77,6 +77,16 @@ essai('installation : contrôles verts, et le relancer ne perd rien', async () =
   assert.deepEqual([f.groupe.nom, f.fil.length, f.fil[0].der.t, f.fil[0].quand], ['Relance', 1, 'toujours là', 'avant']);
 });
 
+essai('installation : chaque table est protégée, sur une ligne que l\'éditeur de Supabase sait lire', async () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/potes.sql'), 'utf8').replace(/--.*$/gm, '');
+  const noms = rx => Array.from(sql.matchAll(rx), m => m[1]).sort();
+  const creees = noms(/^create table if not exists potes\.(\w+)/gm);
+  assert.equal(creees.length, 11);
+  assert.deepEqual(noms(/^alter table potes\.(\w+)\s+enable row level security;/gm), creees);
+  const sans = await B.sql("select c.relname from pg_class c where c.relnamespace = 'potes'::regnamespace and c.relkind = 'r' and not c.relrowsecurity");
+  assert.equal(sans.length, 0, JSON.stringify(sans));
+});
+
 essai('portes fermées : tables et fonctions internes hors d\'atteinte, sans compte rien d\'autre que l\'invitation', async () => {
   const a = await pote('Ana'), g = await groupe('Fermé', a);
   const direct = async (role, sql) => {

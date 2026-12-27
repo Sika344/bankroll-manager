@@ -1197,11 +1197,18 @@ language sql volatile security invoker set search_path = '' as $$ select potes.p
 -- ── 8. Droits ───────────────────────────────────────────────────────────────
 -- Les tables : personne depuis l'API (schéma non exposé, aucun droit, RLS sans
 -- policy). Les fonctions : la porte, et rien d'autre.
-do $$ declare t text; begin
-  for t in select c.relname from pg_class c where c.relnamespace = 'potes'::regnamespace and c.relkind = 'r' loop
-    execute format('alter table potes.%I enable row level security', t);
-  end loop;
-end $$;
+-- Écrites une par une : l'éditeur de Supabase les lit avant de lancer et prévient s'il en manque une.
+alter table potes.profils      enable row level security;
+alter table potes.groupes      enable row level security;
+alter table potes.membres      enable row level security;
+alter table potes.choix        enable row level security;
+alter table potes.reactions    enable row level security;
+alter table potes.commentaires enable row level security;
+alter table potes.signalements enable row level security;
+alter table potes.blocages     enable row level security;
+alter table potes.gestes       enable row level security;
+alter table potes.moderateurs  enable row level security;
+alter table potes.pages        enable row level security;
 revoke all on all tables    in schema potes from public, anon, authenticated;
 revoke all on all sequences in schema potes from public, anon, authenticated;
 revoke all on all functions in schema potes from public, anon, authenticated;
