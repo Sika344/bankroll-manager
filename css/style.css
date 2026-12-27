@@ -1725,6 +1725,7 @@ details.mx-d>summary em{flex:1 0 100%;padding-left:24px;font-size:12.5px;line-he
 .vis-2 button:focus-visible{outline:2px solid var(--em);outline-offset:2px}
 .vis-2 button[aria-pressed="true"]{border-color:var(--em);background:rgba(74,222,128,.09)}
 .vis-2 button[aria-pressed="true"] .i{color:var(--em)}
+.vis-2 button[aria-busy]{border-color:var(--em)}
 .vis-2 button[disabled]{opacity:.6;cursor:default}
 .pub-ap{display:grid;gap:14px}
 .pub-ap>*{margin:0}

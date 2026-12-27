@@ -80,7 +80,11 @@ async function base() {
         return { ok: false, code: e.code, message: e.message };
       }
     }),
-    compte: (id, email) => enFile(() => db.query('insert into auth.users (id, email) values ($1, $2) on conflict (id) do nothing', [id, email])),
+    // Un essai d'avant a pu prendre la même adresse, dans la même base : elle passe au nouveau compte (chez Supabase, une adresse, un compte).
+    compte: (id, email) => enFile(async () => {
+      await db.query('update auth.users set email = null where email = $2 and id <> $1', [id, email]);
+      await db.query('insert into auth.users (id, email) values ($1, $2) on conflict (id) do nothing', [id, email]);
+    }),
     /** Écriture d'un pari comme le serveur MatchUp (api/bankroll.js, op upsert). */
     ecrire: (uid, id, data, t) => enFile(() => db.query(
       'insert into public.bankroll_bets as b (user_id, id, data, created_at, updated_at) values ($1, $2, $3::jsonb, coalesce($4::timestamptz, now()), coalesce($5::timestamptz, now())) ' +

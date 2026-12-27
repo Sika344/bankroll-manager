@@ -156,6 +156,72 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     assert.deepEqual(await sim.geste(c, 'pages', {}), { profil: null, pages: [] }, 'rien ne reste dans la base');
   }, BASE);
 
+  scenario('publique : les gestes rapides comptent tous, dans l\'ordre ; un appui pendant qu\'elle se redessine compte ; un refus remet l\'interrupteur', async ({ page, monde }) => {
+    const c = compte(monde, 'karim', saison(8)), sw = v => F + ' [data-act=pg-montre][data-v=' + v + ']', gros = v => F + ' .vis-2 [data-v="' + v + '"]';
+    await sim.geste(c, 'publier', { on: true, pseudo: 'Karim', couleur: 1, majeur: true, regles: REGLES });
+    await entrer(page, c);
+    await etiquette(page, 'Publique');
+    await reglage(page);
+    await page.locator(F + ' .lienbox').waitFor({ timeout: T });
+    const mis = () => page.$$eval(F + ' [data-act=pg-montre]', l => l.filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.dataset.v));
+    const envois = () => gestes(monde).filter(g => g === 'publier').length, calme = () => page.locator(F + ' [data-z=pg][aria-busy=false]').waitFor({ timeout: T });
+    const base = async () => { const x = (await sim.geste(c, 'pages', {})).pages[0]; return x && [x.ouverte, x.montre.encours, x.montre.book, x.montre.euros]; };
+    let lacher;
+    const retenir = () => { const p = new Promise(r => { lacher = () => { monde.avantGeste = null; r(); }; }); monde.avantGeste = () => p; };
+    // Rien ne répond encore : deux interrupteurs, un avis changé, puis « Privée ». Rien n'est perdu, rien ne se double.
+    retenir();
+    await page.click(sw('book'));
+    await page.click(sw('euros'));
+    assert.deepEqual(await mis(), ['encours', 'book', 'euros'], 'ils bougent sous le doigt');
+    await page.click(sw('euros'));
+    assert.deepEqual(await mis(), ['encours', 'book']);
+    await page.click(gros(0));
+    await page.click(gros(0));
+    assert.deepEqual(await presse(page), ['Publique'], 'jamais « Privée » avant que la base l\'ait dit');
+    assert.equal(await page.getAttribute(gros(0), 'aria-busy'), 'true');
+    assert.equal(envois(), 1, 'l\'un après l\'autre');
+    lacher();
+    await voir(page, 'Ta bankroll est privée ✓', '#bk-toasts');
+    assert.deepEqual(await presse(page), ['Privée']);
+    assert.equal(envois(), 4);
+    assert.deepEqual(await base(), [false, true, true, false]);
+    await etiquette(page, 'Privée');
+    // Rouverte et effacée dans la foulée (la page existe déjà, le bouton aussi) : il ne reste rien.
+    retenir();
+    await page.click(gros(1));
+    await page.click(F + ' [data-act=pg-effacer]');
+    lacher();
+    await voir(page, 'Page effacée ✓', '#bk-toasts');
+    await calme();
+    assert.equal(await base(), undefined);
+    await etiquette(page, 'Privée');
+    // La réponse arrive pendant que le doigt est posé : la fenêtre attend qu'il se lève, l'appui compte.
+    await sim.geste(c, 'publier', { on: true, pseudo: 'Karim', couleur: 1, majeur: true, regles: REGLES });
+    await page.evaluate(() => BK.Partage.relire());
+    await page.locator(F + ' .lienbox').waitFor({ timeout: T });
+    retenir();
+    await page.click(sw('book'));
+    await page.locator(sw('euros')).scrollIntoViewIfNeeded();
+    const r = await page.locator(sw('euros')).boundingBox();
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    lacher();
+    await attendre(page, () => BK.Partage._etat().pages[0].montre.book === true, null, 'réponse arrivée, doigt posé');
+    await page.mouse.up();
+    await calme();
+    assert.deepEqual([await mis(), await base()], [['encours', 'book', 'euros'], [true, true, true, true]]);
+    // Sans réseau : l'interrupteur revient, et c'est dit.
+    monde.potesCoupe = true;
+    await page.click(sw('euros'));
+    await voir(page, 'Pas de connexion', F);
+    assert.deepEqual(await mis(), ['encours', 'book', 'euros']);
+    monde.potesCoupe = false;
+    await page.click(sw('euros'));
+    await calme();
+    assert.deepEqual([await mis(), await base()], [['encours', 'book'], [true, true, true, false]]);
+    assert.ok(!(await texte(page, F)).includes('Pas de connexion'), 'le message part avec le geste suivant');
+  }, BASE);
+
   scenario('publique : « Voir la suite » sans doublon, signaler sans compte, la modération ferme la page et son auteur le voit', async ({ page, monde, appareil }) => {
     const c = compte(monde, 'karim', saison(27)), mod = compte(monde, 'mod', [], { email: 'mod-' + Date.now() + '@exemple.fr' });
     const code = (await sim.geste(c, 'publier', { on: true, pseudo: 'Karim', couleur: 1, majeur: true, regles: REGLES })).pages[0].code, lien = sim.SITE + 'publique.html#' + code;
@@ -212,6 +278,9 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.click(F + ' [data-act=pg-apercu]');
     await voir(page, 'sur 8 paris réglés', '#bk-feuille');
     assert.equal(await page.locator('#bk-feuille [data-act=suite], #bk-feuille h1').count(), 0);
+    // Quand chaque pari est arrivé au serveur, lui seul le sait : l'aperçu le dit au lieu d'annoncer un nombre.
+    await voir(page, 'Ici, ta page dira combien de paris étaient sur ton compte avant leur match.', '#bk-feuille');
+    assert.equal(await page.locator('#bk-feuille .avant').count(), 0);
     await capture(page, '95-publique-apercu');
     await page.click('#bk-feuille [data-act=fclose]');
     await fermer(page);

@@ -127,15 +127,18 @@
   function autres(l) { return !l.length ? '' : '<details class="pub-d"><summary>' + (l.length > 1 ? 'Les ' + l.length + ' autres' : 'Le dernier') + ico('chev') + '</summary><ul class="pub-l">' + liste(l) + '</ul></details>'; }
   function moisDit(ym) { return C.nomMois(ym) + ' ' + String(ym).slice(0, 4); }
 
-  /** d : la réponse de la base ; o.apercu : dans l'outil (ni signalement, ni invitation à s'inscrire). */
+  /** d : la réponse de la base ; o.apercu : dans l'outil (ni signalement, ni invitation à s'inscrire) ;
+   *  o.heure === false : fait ici, sans savoir quand le SERVEUR a reçu chaque pari (essai gratuit, sans réseau…). On ne l'invente pas. */
   function rendu(d, o) {
+    var muet = !!o && o.heure === false, taire = function (c) { return Object.assign({}, c, { le: null, quand: null }); };
+    if (muet) d = Object.assign({}, d, { avant: 0, paris: d.paris.map(taire), encours: d.encours.map(taire) });
     var ap = o && o.apercu, T = ap ? 'h3' : 'h2', cur = (d.eur || {}).cur, qui = esc(d.pseudo || 'Ton pseudo'), peu = d.n < MIN_PCT, tete = ap ? 'h2' : 'h1';
     var h = '<section class="hero pub-h"><div class="pub-q">' + C.av({ pseudo: d.pseudo || '?', couleur: d.couleur || 0 }, 'm') + '<div><' + tete + '>' + qui + '</' + tete + '>' +
       '<p>' + (d.nom ? esc(d.nom) : 'Bankroll') + (d.depuis ? ' · depuis ' + C.nomMois(d.depuis).toLowerCase() + ' ' + d.depuis.slice(0, 4) : '') + '</p></div></div>';
     if (d.n) {
       h += '<div class="pub-v"><b class="hero-v ' + U.cls(d.u) + '">' + un(d.u, true) + '</b><span>' + (d.eur ? U.signMoney(d.eur.gain, cur) + ', ' : '') + 'sur ' + (d.n > 1 ? d.n + ' paris réglés' : '1 pari réglé') + '</span></div>' +
         (d.courbe.length > 1 ? courbe(d.courbe) : '') +
-        (d.n > d.importes ? '<p class="pub-a' + (d.avant ? '' : ' non') + '">' + ico(d.avant ? 'check' : 'clock') + '<span>' + (d.avant ? '<b>' + d.avant + NB + 'sur' + NB + d.n + '</b> ' + (d.avant > 1 ? 'enregistrés' : 'enregistré') + ' avant le match' : 'Aucun pari enregistré avant son match') + '</span></p>' : '');
+        (d.n > d.importes ? '<p class="pub-a' + (d.avant ? '' : ' non') + '">' + ico(d.avant ? 'check' : 'clock') + '<span>' + (d.avant ? '<b>' + d.avant + NB + 'sur' + NB + d.n + '</b> ' + (d.avant > 1 ? 'enregistrés' : 'enregistré') + ' avant le match' : muet ? 'Ici, ta page dira combien de paris étaient sur ton compte avant leur match.' : 'Aucun pari enregistré avant son match') + '</span></p>' : '');
     } else h += '<p class="pub-vide">' + (d.cours ? 'Aucun pari terminé pour l\'instant\u00a0: les résultats arrivent.' : 'Aucun pari pour l\'instant.') + '</p>';
     h += '</section>';
     if (d.n) {

@@ -663,7 +663,9 @@ essai('bankroll publique : rien d\'interdit ne sort, un pari caché ne se voit p
   await a.pari(regle('lost', { stake: 40, sel: { pick: 'Cache terminé' }, prive: true, sport: 'sport-vip.com' }));
   await a.pari({ sel: { pick: 'Sport inventé' }, sport: 'viens sur t.me/vip' });
   const code = codeDe(await a.fait('publier', { on: true }));
-  let d = await lirePage(code), t = JSON.stringify(d);
+  // Sans les heures : « 6.9 », la cote de clôture, se lirait dans « 10:46:06.9 ».
+  let d = await lirePage(code), t = JSON.stringify(d).replace(/"\d{4}-\d\d-\d\d[T ][^"]*"/g, '"une heure"');
+  assert.ok(t.includes('une heure') && !/\d:\d\d/.test(t), 'toutes les heures sont retirées');
   for (const x of ['Secret-Tipster', 'note-secrete', 'Strategie-secrete', 'intuition', 'forme', '987654', '2222', 'secret-style', 'oa:m', '6.9', a.id, a.id.slice(0, 8), '1234', 'Winamax', 'Betclic', 'EUR', 'Cache', 'pronos-vip', 'pub.example', 'sport-vip', 't.me', '"stake"', '"confidence"']) assert.ok(!t.includes(x), 'la page montre : ' + x);
   assert.deepEqual([d.n, d.caches, d.cours, d.u, d.eur], [2, 1, 4, -1.2, null], 'caché, mais compté');
   assert.deepEqual([d.encours.map(x => x.sel[0].pick).sort(), d.paris.map(x => x.sel[0].pick)], [['Sinner', 'Sport inventé', 'Visible en cours'], ['Visible terminé']]);

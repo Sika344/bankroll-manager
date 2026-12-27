@@ -3943,6 +3943,12 @@ essai('page publique : l\'aperçu ne montre ni note, ni source, ni journal, ni a
   assert.ok(h.includes('1 pari caché') && h.includes('1 autre'));
   const e = P.rendu(P.resumer(etat(paris), { euros: true, book: true, encours: false }));
   assert.ok(e.includes('Winamax') && e.includes('+20,00') && e.includes('garde ses paris en cours pour soi') && !/SECRE|PARI-CACHE/.test(e));
+  // L'heure qui compte est celle du serveur : l'appareil ne la connaît pas, l'aperçu d'un compte ne l'invente pas. Celui de l'exemple, si.
+  // (« Comment c'est compté », en bas, garde sa ligne sur « Avant match » : elle dit la règle, pas un nombre.)
+  const chiffres = heure => P.rendu(d, { apercu: true, heure }).replace(/<details class="card pub-d pub-r">[\s\S]*$/, ''), ex = chiffres(true), ap = chiffres(false);
+  assert.ok(/<b>6\u00a0sur\u00a06<\/b> enregistrés avant le match/.test(ex) && ex.includes('Avant match</span>') && /noté le/.test(ex));
+  assert.ok(ap.includes('Ici, ta page dira combien de paris étaient sur ton compte avant leur match.') && !/enregistré|Avant match|noté (le|hier|auj)/.test(ap), (/.{60}(enregistré|Avant match|noté ).{20}/.exec(ap) || [''])[0]);
+  eq([d.avant, d.paris[0].quand], [6, 'avant'], 'les chiffres comparés à ceux de la base ne changent pas');
   // Sous cinq paris : aucun pourcentage. Aucun pari : une phrase, pas des zéros.
   const peu = P.rendu(P.resumer(etat(paris.slice(0, 4))));
   assert.ok(peu.includes('à partir de 5 paris') && peu.includes('3/4') && !/yield [+−]/.test(peu));

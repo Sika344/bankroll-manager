@@ -10,6 +10,9 @@
      « publier »), jamais l'appareil : on n'affiche « Privée » ou « Publique »
      que si on le sait. Lu une fois par visite, et à chaque ouverture de la
      fenêtre ; ce qu'on savait la dernière fois est gardé (bk_pages_v1).
+   - Les gestes partent l'un après l'autre : deux touches rapides comptent
+     toutes les deux. Un interrupteur bouge sous le doigt, et revient si la
+     base refuse ; « Privée » et « Publique », eux, attendent sa réponse.
    - Essai gratuit et exemple : les paris ne quittent pas l'appareil, donc
      privée. L'aperçu, lui, marche partout : la même page, faite ici.
    - Base pas encore prête : tout est privé, et la fenêtre dit « bientôt ».
@@ -35,8 +38,8 @@
 
   /* ── Ce qu'on sait ────────────────────────────────────────────────────── */
   /** su : la base a répondu (ou l'avait fait la dernière fois). bientot : l'heure où elle a dit « pas encore ». */
-  function neuf(uid) { return { uid: uid, su: false, profil: null, pages: [], bientot: 0, exclu: false, at: 0, lit: null, essai: 0 }; }
-  var E = neuf(''), F = null;       // F : la fenêtre ouverte { bk, vue: '' | 'profil' | 'pseudo', en, erreur }
+  function neuf(uid) { return { uid: uid, su: false, profil: null, pages: [], bientot: 0, exclu: false, at: 0, lit: null, essai: 0, file: Promise.resolve(), tour: 0 }; }
+  var E = neuf(''), F = null;       // F : la fenêtre ouverte { bk, vue: '' | 'profil' | 'pseudo', en : gestes en route, voulu : ce qu'ils montrent ou cachent, vers : privée ou publique, erreur }
 
   function lireLS() { try { return JSON.parse(localStorage.getItem(CLE) || 'null'); } catch (_) { return null; } }
   function garder() {
@@ -77,10 +80,11 @@
     var la = E;
     if (!la.uid) return Promise.resolve();
     if (la.lit) return la.lit;
+    var tour = la.tour;
     la.essai = Date.now();
     return (la.lit = BK.Potes.porte('pages').then(function (r) { return r; }, function (e) { return e; }).then(function (r) {
       la.lit = null;
-      if (la !== E) return;
+      if (la !== E || la.tour !== tour) return;                  // un geste est parti entre-temps : c'est sa réponse qui compte
       var avant = signature();
       if (r instanceof Error) rater(r); else poser(r);
       if (signature() !== avant) redessiner();
@@ -95,7 +99,7 @@
   /** L'étiquette, la carte de Réglages et la fenêtre ouverte. */
   function redessiner() {
     if (BK.App && /^(dash|set)$/.test(BK.App.app.view)) BK.App.dessiner();
-    if (F && zone()) fenetre();
+    if (F && zone()) U.apresAppui(fenetre);
   }
 
   /* ── L'étiquette, à côté du solde ─────────────────────────────────────── */
@@ -126,7 +130,7 @@
   function voir(bk) {
     caler();
     if (bk === '*') { F = null; UI.modal('Qui voit tes bankrolls\u00a0?', '<div class="ops">' + lignes() + '</div>'); return; }
-    F = { bk: bk, vue: '', en: false, erreur: '' };
+    F = { bk: bk, vue: '', en: 0, voulu: {}, vers: null, erreur: '' };
     UI.modal(S.multi() ? 'Qui voit «\u00a0' + nomDe(bk) + '\u00a0»\u00a0?' : 'Qui voit ta bankroll\u00a0?', '<div data-z="pg"></div>');
     fenetre();
     if (E.uid && Date.now() - E.at > FRAIS) lire();
@@ -135,15 +139,16 @@
   function fenetre() {
     var z = zone(), a = document.activeElement, ici = z && a && z.contains(a) && a.dataset.act ? '[data-act="' + a.dataset.act + '"]' + (a.dataset.v ? '[data-v="' + a.dataset.v + '"]' : '') : '';
     if (!z || !F) return;
+    z.setAttribute('aria-busy', F.en > 0);
     if (F.vue && z.querySelector('form') && !F.neuf) return;       // on y écrit : rien ne bouge
     F.neuf = false;
     z.innerHTML = !E.uid ? localHTML() : F.vue ? profilHTML() : compteHTML();
     var b = ici && z.querySelector(ici);
     if (b) b.focus({ preventScroll: true });
   }
-  function choix(on, attend) {
+  function choix(on, clos) {
     var un = function (v, ic, t, s) {
-      return '<button type="button" data-act="pg-etat" data-v="' + v + '" aria-pressed="' + (on === !!v) + '"' + (attend || (v && E.bientot) ? ' disabled' : '') + '>' + ico(ic) + '<b>' + t + '</b><small>' + s + '</small></button>';
+      return '<button type="button" data-act="pg-etat" data-v="' + v + '" aria-pressed="' + (on === !!v) + '"' + (F.vers === !!v ? ' aria-busy="true"' : '') + (clos || (v && E.bientot) ? ' disabled' : '') + '>' + ico(ic) + '<b>' + t + '</b><small>' + s + '</small></button>';
     };
     var potes = BK.Potes.partageOuvert();
     return '<div class="vis-2" role="group" aria-label="Qui voit cette bankroll">' + un(0, 'lock', 'Privée', potes ? 'Toi, et tes potes dans tes groupes' : 'Toi seul') + un(1, 'globe', 'Publique', E.bientot ? 'Ouvre bientôt' : 'Avec le lien') + '</div>';
@@ -163,12 +168,12 @@
     if (E.exclu) return choix(false, true) + '<p class="acct-p">Ton accès aux pages publiques est coupé après un signalement. Tu penses que c\'est une erreur\u00a0? Écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>.</p>';
     if (x && x.fermee) return choix(false, true) + '<p class="acct-p">La page de cette bankroll a été fermée après un signalement. Tu penses que c\'est une erreur\u00a0? Écris à <a href="mailto:contact@matchup-tennis.fr">contact@matchup-tennis.fr</a>.</p>';
     if (!on) {
-      return choix(false, F.en) + err + (E.bientot ? '<p class="soon">' + ico('clock') + '<span><b>Les pages publiques ouvrent bientôt.</b> En attendant, regarde à quoi ressemblera la tienne.</span></p>' : '') +
+      return choix(false) + err + (E.bientot ? '<p class="soon">' + ico('clock') + '<span><b>Les pages publiques ouvrent bientôt.</b> En attendant, regarde à quoi ressemblera la tienne.</span></p>' : '') +
         '<p class="acct-p">' + MONTREE + '</p><div class="row-btns">' + bouton('pg-apercu', 'Voir un aperçu', 'btn btn-ghost') + '</div>' +
         (x ? '<p class="hint">Si tu la rouvres, elle garde le même lien. ' + bouton('pg-effacer', 'Effacer la page', 'lnk') + '</p>' : '');
     }
-    var m = x.montre || {}, u = lienDe(x.code);
-    return choix(true, F.en) + err +
+    var m = Object.assign({}, x.montre, F.voulu), u = lienDe(x.code);
+    return choix(true) + err +
       '<div class="lienbox"><span>' + esc(u) + '</span>' + bouton('pg-copier', ico('copy') + 'Copier', 'btn btn-primary btn-sm') + '</div>' +
       '<div class="deux">' + (navigator.share ? bouton('pg-partager', ico('send') + 'Envoyer') : '') + '<a class="btn btn-ghost" href="' + esc(u) + '" target="_blank" rel="noopener">Voir ma page</a></div>' +
       '<h4 class="st">Ce qu\'elle montre</h4><div class="ops">' +
@@ -189,10 +194,10 @@
 
   /** L'aperçu : la page telle qu'elle sera, faite avec les paris de l'appareil. */
   function apercu() {
-    var bk = F ? F.bk : '', x = page(bk), d = P.resumer(S.vue(bk), x && x.montre), p = E.profil || {};
+    var bk = F ? F.bk : '', x = page(bk), d = P.resumer(S.vue(bk), x && x.montre), p = E.profil || {}, exemple = S.mode === 'demo';
     d.pseudo = p.pseudo || 'Ton pseudo'; d.couleur = p.couleur || 0;
     if (S.multi()) d.nom = nomDe(bk);
-    UI.feuille('Aperçu de ta page', '<div class="pub-ap">' + P.rendu(d, { apercu: true }) + '</div>');
+    UI.feuille('Aperçu de ta page', '<div class="pub-ap">' + P.rendu(d, { apercu: true, heure: exemple }) + '</div>');
   }
 
   /* ── Gestes ───────────────────────────────────────────────────────────── */
@@ -201,20 +206,20 @@
     if (!S.pendingWrites()) return Promise.resolve();
     return Promise.race([Promise.resolve(S.flush()).catch(function () { /* dit ailleurs */ }), new Promise(function (r) { setTimeout(r, 8000); })]);
   }
-  /** Un geste sur la page : vrai si la base l'a fait. L'erreur est rendue par « rate ». */
+  /** Un geste sur la page, après ceux déjà en route : vrai si la base l'a fait. Un formulaire donne « rate », qui reçoit l'erreur ; il se ferme quand c'est fait. */
   function publier(p, rate) {
-    var la = E, f = F;
-    f.en = true; f.erreur = '';
+    var la = E, f = F, fini = function () { f.en--; if (!f.en) { f.voulu = {}; f.vers = null; } };
+    f.en++; la.tour++; f.erreur = '';
     if (!f.vue) fenetre();
-    return envoyer().then(function () { return BK.Potes.porte('publier', Object.assign({ bk: f.bk }, p)); }).then(function (r) {
-      f.en = false;
+    return (la.file = la.file.then(envoyer, envoyer).then(function () { return la === E ? BK.Potes.porte('publier', Object.assign({ bk: f.bk }, p)) : null; }).then(function (r) {
+      fini();
       if (la !== E) return false;
       poser(r);
-      if (F === f) { f.vue = ''; f.neuf = true; }
+      if (F === f && rate) { f.vue = ''; f.neuf = true; }
       redessiner();
       return true;
     }, function (e) {
-      f.en = false;
+      fini();
       if (la !== E) return false;
       rater(e);
       var t = DIT[e.code] || DIT.panne;
@@ -223,12 +228,13 @@
       redessiner();
       if (F !== f) UI.toast(t, 'err');
       return false;
-    });
+    }));
   }
   function etat(on) {
     if (!E.uid) { if (on) UI.toast(S.mode === 'demo' ? 'C\'est l\'exemple\u00a0: ferme-le pour publier ta bankroll.' : 'Il faut l\'abonnement\u00a0: tes paris doivent être sur ton compte.', 'info'); return; }
-    if (F.en || on === publique(F.bk)) return;
+    if (on === (F.vers == null ? publique(F.bk) : F.vers)) return;       // elle l'est, ou c'est déjà demandé
     if (on && !E.profil) { vue('profil'); return; }
+    F.vers = on;
     publier({ on: on }).then(function (ok) { if (ok) UI.toast(on ? 'Ta bankroll est publique ✓ Envoie le lien à qui tu veux.' : 'Ta bankroll est privée ✓ Le lien ne montre plus rien.', 'ok'); });
   }
   function onClick(e) {
@@ -239,20 +245,20 @@
       case 'voir': voir(d.bk); break;
       case 'etat': etat(d.v === '1'); break;
       case 'apercu': apercu(); break;
-      case 'relire': F.erreur = ''; lire().then(function () { if (!E.su && F) { F.erreur = DIT.reseau; fenetre(); } }); fenetre(); break;
+      case 'relire': F.erreur = ''; lire().then(function () { if (!E.su && F) { F.erreur = DIT.reseau; U.apresAppui(fenetre); } }); fenetre(); break;
       case 'retour': vue(''); break;
       case 'pseudo': vue('pseudo'); break;
       case 'montre':
-        if (F.en) break;
+        F.voulu[d.v] = d.on === '1';
         publier({ montre: (function (o) { o[d.v] = d.on === '1'; return o; })({}) });
         break;
       case 'copier': if (x) UI.copier(lienDe(x.code), b.parentNode.querySelector('span'), 'Lien copié ✓ Envoie-le à qui tu veux.'); break;
       case 'partager': if (x) navigator.share({ title: 'Ma bankroll', text: 'Mes paris, gagnés et perdus\u00a0:', url: lienDe(x.code) }).catch(function () { /* fermé */ }); break;
       case 'lien':
-        if (!F.en && confirm('Changer le lien\u00a0? Ceux qui ont l\'ancien ne verront plus ta page.')) publier({ lien: true }).then(function (ok) { if (ok) UI.toast('Nouveau lien ✓ L\'ancien ne marche plus.', 'ok'); });
+        if (confirm('Changer le lien\u00a0? Ceux qui ont l\'ancien ne verront plus ta page.')) publier({ lien: true }).then(function (ok) { if (ok) UI.toast('Nouveau lien ✓ L\'ancien ne marche plus.', 'ok'); });
         break;
       case 'effacer':
-        if (!F.en && confirm('Effacer cette page\u00a0? Le lien et ses réglages disparaissent pour de bon. Tes paris ne bougent pas.')) publier({ effacer: true }).then(function (ok) { if (ok) UI.toast('Page effacée ✓ Ta bankroll est privée.', 'ok'); });
+        if (confirm('Effacer cette page\u00a0? Le lien et ses réglages disparaissent pour de bon. Tes paris ne bougent pas.')) publier({ effacer: true }).then(function (ok) { if (ok) UI.toast('Page effacée ✓ Ta bankroll est privée.', 'ok'); });
         break;
     }
     return true;
