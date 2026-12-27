@@ -9,7 +9,8 @@
    2. le score : chaque ticket du match trouve son résultat
       (tests/unitaires.js compare aux vraies règles, js/settle.js) ;
    3. « où tu gagnes » : les onglets ;
-   4. le bouton qui revient en bas du téléphone.
+   4. entre potes : la scène se joue une fois, on peut rire avec eux ; privée ou publique ;
+   5. le bouton qui revient en bas du téléphone.
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -233,14 +234,33 @@
     if (!calme) uneFois(un('.ou-z', g), .35, function () { un('.ou-l.on', g).classList.add('trace'); });
   });
 
-  /* ── Trois gestes : le ticket sort quand on arrive dessus ──────────────── */
-  if (!calme && window.IntersectionObserver) tous('.gestes li').forEach(function (li) {
-    if (li.getBoundingClientRect().top < window.innerHeight) return;      // déjà à l'écran : rien ne disparaît
-    li.className = 'attend';
-    uneFois(un('.g-lu', li), .1, function () { li.className = 'sort'; });
+  /* ── Ce qui se joue une fois, quand on arrive dessus ───────────────────── */
+  /** el attend hors de l'écran (classe « attend »), puis se joue dès que « vu » se voit d'au moins cette part. */
+  function jouer(el, vu, part, classe) {
+    if (calme || !window.IntersectionObserver || el.getBoundingClientRect().top < window.innerHeight) return;      // déjà à l'écran : rien ne disparaît
+    el.classList.add('attend');
+    uneFois(vu, part, function () { el.classList.remove('attend'); el.classList.add(classe); });
+  }
+  // Trois gestes : le ticket sort.
+  tous('.gestes li').forEach(function (li) { jouer(li, un('.g-lu', li), .1, 'sort'); });
+
+  /* ── 4. Entre potes ────────────────────────────────────────────────────── */
+  jouer(un('.fil'), un('.fil'), .3, 'joue');
+  jouer(un('.rang'), un('.rang ol'), .4, 'joue');
+  un('.re').addEventListener('click', function () {
+    var on = this.getAttribute('aria-pressed') !== 'true', b = un('b', this);
+    this.setAttribute('aria-pressed', String(on));
+    b.textContent = +b.textContent + (on ? 1 : -1);
+  });
+  var voit = tous('.vis-b button');
+  voit.forEach(function (b, k) {
+    b.addEventListener('click', function () {
+      voit.forEach(function (x, i) { x.setAttribute('aria-pressed', String(i === k)); });
+      tous('.vis-z p').forEach(function (x, i) { x.className = i === k ? 'on' : ''; });
+    });
   });
 
-  /* ── 4. La barre du haut et le bouton du bas ───────────────────────────── */
+  /* ── 5. La barre du haut et le bouton du bas ───────────────────────────── */
   var haut = un('.haut'), colle = un('#colle'), caches = {};
   function filet() { haut.classList.toggle('colle-haut', (window.pageYOffset || 0) > 8); }
   window.addEventListener('scroll', filet, { passive: true });

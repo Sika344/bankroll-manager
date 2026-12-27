@@ -12,6 +12,8 @@
      données d'exemple (js/demo.js), fictives et signalées comme telles.
    - matchup : ce que rapportent les styles, les surfaces et les courts, calculé
      de la même façon sur une saison de tennis inventée (SAISON, ici).
+   - potes : un pari, sa réaction, son commentaire et le classement du mois du
+     groupe d'exemple de l'outil (js/potes-exemple.js), inventé lui aussi.
    Ces blocs sont écrits d'avance : la page s'affiche entière sans script.
    tests/unitaires.js vérifie qu'elle dit bien ce que l'outil lit et calcule.
    ════════════════════════════════════════════════════════════════════════ */
@@ -161,18 +163,44 @@ function matchup(BK) {
   return graphique(BK, d, AXES_MU, 'Exemple : N paris de tennis fictifs, ' + euros(BK, g.profit) + ' au total, comptés par l\'outil.');
 }
 
-const BLOCS = { ticket: tickets, gestes, decoupes, matchup };
+/* ── Entre potes : ce que dit Karim, ce qu'il a joué, où il en est ───────── */
+const VANTARD = 'karim', VANTARDISE = 'Les gars, ce mois-ci je suis injouable\u00a0🔥';
+/** Il faut autant de paris réglés dans le mois pour être classé (js/potes.js). */
+const CLASSE = +/\bvar MIN = (\d+);/.exec(fs.readFileSync(path.resolve(__dirname, '..', 'js', 'potes.js'), 'utf8'))[1];
+/** Le groupe d'exemple : ses gens, le pari de Karim avec ses commentaires, le classement. */
+function groupe(BK) {
+  const demander = (geste, p) => BK.PotesExemple.repondre(geste, p || {});
+  demander('etat');
+  const f = demander('fil'), carte = f.fil.find(c => c.u === VANTARD), gens = {};
+  f.groupe.membres.forEach(m => { gens[m.u] = m; });
+  return { gens, carte, com: demander('commentaires', { u: carte.u, id: carte.id }).com, rangs: demander('classement').lignes.filter(x => x.n >= CLASSE).sort((a, b) => b.y - a.y) };
+}
+function potes(BK) {
+  const { U, Cartes: C } = BK, { gens, carte: c, com, rangs } = groupe(BK), k = gens[VANTARD], rire = c.re.find(r => r.s === 'rire'), mot = com.filter(x => x.u === VANTARD).pop();
+  const ico = i => '<svg class="i" aria-hidden="true"><use href="#i-' + i + '"/></svg>';
+  const bulle = t => '        <p class="bulle" style="--c:' + C.COUL[k.couleur][0] + '">' + C.av(k) + '<span><b>' + U.esc(k.pseudo) + '</b> ' + U.esc(t) + '</span></p>\n';
+  return '\n      <div class="fil">\n' + bulle(VANTARDISE) +
+    '        <div class="fil-t">\n          <p class="fil-h"><b>' + U.esc(k.pseudo) + '</b><span>hier</span></p>\n' +
+    '          <p class="fil-p"><b>Combiné, ' + c.sel.length + ' lignes</b><span>' + C.un(c.mise) + ' à ' + U.odds(c.cote) + '</span></p>\n' +
+    '          <ul>' + c.sel.map(s => { const ok = s.result === 'won'; return '<li' + (ok ? '' : ' class="ko"') + '>' + ico(ok ? 'check' : 'non') + U.esc(s.pick) + '<span class="vh">, ' + (ok ? 'gagné' : 'perdu') + '</span></li>'; }).join('') + '</ul>\n' +
+    '          <p class="fil-r"><i>Perdu</i><em>' + C.un(c.gain, true) + '</em></p>\n        </div>\n' +
+    '        <button type="button" class="re" aria-pressed="false"><span class="vh">Réagir\u00a0: drôle, </span><span aria-hidden="true">😂</span> <b>' + rire.n + '</b></button>\n' + bulle(mot.t) + '      </div>\n' +
+    '      <div class="rang">\n        <h3>Classement du mois</h3>\n        <ol>\n' + rangs.map(r => '          <li' + (r.u === VANTARD ? ' class="lui"' : '') + '>' + C.av(gens[r.u]) + '<b>' + U.esc(gens[r.u].pseudo) + '</b><small>' + r.g + '/' + r.d + '<span> gagnés</span></small><em class="' + (r.y < 0 ? 'ko' : 'ok') + '">' + U.pct(r.y) + '</em></li>\n').join('') +
+    '        </ol>\n        <p>Au yield, dès ' + CLASSE + ' paris réglés dans le mois. Tous comptent, on ne trie pas.</p>\n      </div>\n      ';
+}
+
+const BLOCS = { ticket: tickets, gestes, decoupes, matchup, potes };
 /** Un bloc tel qu'il est écrit dans la page. */
 function dansLaPage(nom) {
   const s = fs.readFileSync(PAGE, 'utf8'), debut = '<!-- ' + nom + ' -->', a = s.indexOf(debut), b = s.indexOf('<!-- /' + nom + ' -->');
   return a === -1 || b === -1 ? null : { s, a: a + debut.length, b, bloc: s.slice(a + debut.length, b) };
 }
 
-module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, saison, dansLaPage };
+module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, saison, groupe, dansLaPage };
 
 if (require.main === module) {
   global.window = global;
-  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
+  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'potes-exemple'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
   Object.keys(BLOCS).forEach(nom => {
     const p = dansLaPage(nom), h = BLOCS[nom](global.BK);
     if (!p) throw new Error('index.html : repères « ' + nom + ' » introuvables');

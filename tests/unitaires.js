@@ -3797,7 +3797,7 @@ const lisible = h => h.replace(/<!--[\s\S]*?-->|<svg[\s\S]*?<\/svg>|<script[\s\S
 
 essai('page de vente : les tickets montrés sont ce que le site lit, les gains montrés sont ceux que le site compte', () => {
   const V = require('./vitrine.js'), { BK, ctx } = site();
-  vm.runInContext(page('js/demo.js'), ctx, { filename: 'demo.js' });
+  ['demo', 'potes-exemple'].forEach(f => vm.runInContext(page('js/' + f + '.js'), ctx, { filename: f + '.js' }));
   V.EXEMPLES.forEach(t => {
     const e = V.etapes(BK, t);
     eq(e.manque, [], t + ' : rien ne manque');
@@ -3808,6 +3808,11 @@ essai('page de vente : les tickets montrés sont ce que le site lit, les gains m
   // Les trois gestes : la capture, la phrase et la dictée montrées donnent bien le ticket montré ; chaque mot souligné est dans la phrase.
   eq(V.GESTES.map(x => V.compris(BK, x).join(' | ').replace(/\u00a0/g, ' ')), ['Basketball | Lakers | 1,90 | 10 €', 'Football | Arsenal | 1,95 | 20 €', 'Rugby | Toulouse | 1,90 | 10 €']);
   V.GESTES.forEach(x => (x.mots || []).forEach(m => assert.ok(x.phrase.includes(m), x.titre + ' : ' + m)));
+  // Entre potes : celui qui se vante a perdu son combiné pour une ligne, et finit dernier du classement ; tous ont assez de paris pour y être.
+  const pote = V.groupe(BK), nb = r => pote.carte.sel.filter(s => s.result === r).length;
+  eq([nb('won'), nb('lost'), pote.carte.gain], [pote.carte.sel.length - 1, 1, -pote.carte.mise]);
+  assert.ok(pote.rangs.length > 2 && pote.rangs.every(r => r.n >= potes().P.MIN), 'autant de paris réglés que l\'outil en demande');
+  assert.ok(pote.rangs[pote.rangs.length - 1].u === pote.carte.u && pote.rangs.filter(r => r.y < 0).length === 1, 'lui seul est en perte');
   // Les écrans montrés viennent du même exemple.
   const d = V.exemple(BK), g = BK.Stats.global(d);
   assert.ok(page('index.html').includes('bankroll de ' + BK.U.money(g.bankroll, 'EUR')), 'le solde de la capture : ' + BK.U.money(g.bankroll, 'EUR'));
