@@ -21,7 +21,7 @@
 <meta property="og:image" content="https://sika344.github.io/bankroll-manager/img/partage.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Un ticket de pari et la question « Sais-tu vraiment si tu es rentable ? »">
+<meta property="og:image:alt" content="Le bilan de 54 paris d'exemple, « Rentable », et la question « Sais-tu vraiment si tu es rentable ? »">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
@@ -30,8 +30,8 @@
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script src="js/avant.js?v=20261227b"></script>
-<link rel="stylesheet" href="css/accueil.css?v=20261227b">
+<script src="js/avant.js?v=20261227c"></script>
+<link rel="stylesheet" href="css/accueil.css?v=20261227c">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -60,20 +60,28 @@
   <div class="cadre">
     <a class="brand" href="./" aria-label="Bankroll Manager, accueil"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bankroll <b>Manager</b></span></a>
     <nav aria-label="Dans cette page"><a href="#noter">Comment ça marche</a><a href="#fonctions">Ce qu'il fait</a><a href="#entre-potes">Entre potes</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
-    <a class="lien-c non-connu" href="app.html#connexion">Se connecter</a>
+    <a class="lien-c non-connu" href="app.html#connexion">Se connecter</a><a class="lien-c si-connu" href="app.html">Mon suivi</a>
     <a class="btn btn-p btn-s non-connu" href="app.html#add">Essayer</a><a class="btn btn-p btn-s si-connu" href="app.html">Ouvrir mon suivi</a>
   </div>
 </header>
 
 <main id="contenu">
 
-  <!-- ── L'accroche, et le ticket qui s'imprime ─────────────────────────── -->
+  <!-- ── L'accroche : la question, la réponse (au téléphone), et le ticket qui s'imprime ── -->
   <section class="hero cadre">
     <div class="hero-t">
       <h1>Sais-tu vraiment <span class="ens">si tu es <b>rentable ?</b></span></h1>
-      <p class="chapo">Écris ton pari comme tu le dirais à un pote. Le ticket se remplit, ta bankroll se met à jour, et tu vois où tu gagnes et où tu perds.</p>
+      <p class="chapo">Écris ton pari comme à un pote. <span class="grand">Le ticket se remplit, ta bankroll se met à jour. </span>Tu vois ce qui te rapporte, et ce qui te coûte.</p>
+      <!-- bilan -->
+      <a class="bilan" href="app.html#exemple" aria-label="Ton bilan, un exemple : 54 paris, +33,49 €, rentable. Résultat (1N2) : +38,00 €. Handicap : −30,00 €. Ouvrir l'exemple"><div class="bilan-p">
+        <p class="bilan-h"><b>Ton bilan, 54 paris</b><span>Exemple<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></span></p>
+        <p class="bilan-v"><b>+33,49 €</b><i>Rentable</i></p>
+        <svg class="bilan-c" viewBox="0 0 326 76" preserveAspectRatio="none" aria-hidden="true"><path class="zero" d="M0 60.5H326"/><path d="M0 60.5L6 50.1L12.1 54.8L18.1 64.2L24.1 52.6L30.2 44.1L36.2 34.2L42.3 25.8L48.3 17.5L54.3 26.9L60.4 36.3L66.4 55.2L72.4 43.2L78.5 52.6L84.5 42L90.6 51.4L96.6 60.8L102.6 48.6L108.7 41L114.7 50.4L120.7 40.1L126.8 49.5L132.8 58.9L138.9 43.9L144.9 35.9L150.9 25.1L157 34.5L163 27.4L169 36.8L175.1 50.9L181.1 39.7L187.1 34L193.2 24.9L199.2 34.3L205.3 25.8L211.3 14.5L217.3 23.9L223.4 15.8L229.4 4L235.4 13.4L241.5 22.8L247.5 36.9L253.6 46.3L259.6 55.7L265.6 44.4L271.7 53.8L277.7 42.4L283.7 34.4L289.8 48.5L295.8 48.5L301.9 57.9L307.9 72L313.9 62.1L320 42.4L326 29"/></svg>
+        <ul><li class="ok">Résultat (1N2) <b>+38,00 €</b></li><li class="ko">Handicap <b>−30,00 €</b><svg viewBox="0 0 350 44" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M262 6C176 -1 44 0 15 10C-3 17 0 33 24 38C84 46 246 45 316 39C349 35 352 18 334 11C306 2 236 3 158 8"/></svg></li></ul>
+      </div></a>
+      <!-- /bilan -->
       <div class="hero-a" id="hero-a"><a class="btn btn-p btn-l non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-p btn-l si-connu" href="app.html">Ouvrir mon suivi</a><a class="btn btn-g btn-l" href="app.html#exemple">Voir un exemple</a></div>
-      <p class="petit">20 paris offerts, sans inscription ni carte bancaire.</p>
+      <p class="petit non-connu">20 paris offerts, sans inscription ni carte bancaire.</p>
     </div>
     <div class="imp" id="imp">
       <div class="imp-b">
@@ -438,6 +446,6 @@
 
 <div class="colle" id="colle" hidden><a class="btn btn-p non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-p si-connu" href="app.html">Ouvrir mon suivi</a></div>
 
-<script src="js/accueil.js?v=20261227b" defer></script>
+<script src="js/accueil.js?v=20261227c" defer></script>
 </body>
 </html>

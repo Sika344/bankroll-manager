@@ -3805,6 +3805,11 @@ essai('page de vente : les tickets montrés sont ce que le site lit, les gains m
     morceaux.forEach(k => assert.ok(e.fin[k] && e.des[k] > 0 && e.des[k] <= t.length, t + ' : ' + k));
   });
   Object.keys(V.BLOCS).forEach(nom => assert.equal(V.dansLaPage(nom).bloc, V.BLOCS[nom](BK), 'index.html, bloc « ' + nom + ' » : plus à jour, lancer node tests/vitrine.js'));
+  // Le bilan du haut de page : le gain de l'exemple, sa courbe pari après pari, et les deux bouts du premier découpage.
+  const r = V.resultat(BK), axe = V.decoupe(BK, V.exemple(BK), V.AXES[0]);
+  eq([r.suite.length - 1, +r.suite[r.suite.length - 1].toFixed(2)], [r.n, r.profit], 'la courbe finit sur le gain écrit');
+  eq([r.haut, r.bas], [axe[0], axe[axe.length - 1]]);
+  assert.ok(axe.every(x => x[2] <= r.haut[2] && x[2] >= r.bas[2]), 'le plus gros gain, la plus grosse perte');
   // Les trois gestes : la capture, la phrase et la dictée montrées donnent bien le ticket montré ; chaque mot souligné est dans la phrase.
   eq(V.GESTES.map(x => V.compris(BK, x).join(' | ').replace(/\u00a0/g, ' ')), ['Basketball | Lakers | 1,90 | 10 €', 'Football | Arsenal | 1,95 | 20 €', 'Rugby | Toulouse | 1,90 | 10 €']);
   V.GESTES.forEach(x => (x.mots || []).forEach(m => assert.ok(x.phrase.includes(m), x.titre + ' : ' + m)));

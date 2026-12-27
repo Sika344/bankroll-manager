@@ -279,13 +279,46 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
 
   scenario('vente : au premier écran, on lit ce que c\'est, on voit le bouton et « sans carte bancaire », barres du navigateur comprises', async ({ page }) => {
     await page_(page);
-    // Largeur, hauteur vraiment visible (Safari ou Chrome, barres affichées), et jusqu'où ça doit tenir.
-    const ECRANS = MOBILE ? [[390, 664, '#phrase'], [430, 739, '#phrase'], [412, 732, '#phrase'], [375, 553, '.hero .petit'], [360, 640, '.hero .petit'], [320, 568, '#hero-a .btn']] : [[1280, 720, '#imp'], [1440, 800, '#imp'], [1024, 700, '#hero-a .btn']];
+    // Largeur, hauteur vraiment visible (Safari ou Chrome, barres affichées, celle qui flotte au-dessus de la page comprise), et jusqu'où ça doit tenir.
+    const NOTE = '.hero .petit', ECRANS = MOBILE ? [[402, 677, NOTE], [440, 739, NOTE], [430, 739, NOTE], [412, 732, NOTE], [390, 664, NOTE], [393, 659, NOTE], [384, 640, NOTE], [375, 635, NOTE], [375, 553, NOTE], [360, 640, NOTE], [390, 600, NOTE], [320, 568, '#hero-a .btn']] : [[1280, 720, '#imp'], [1440, 800, '#imp'], [1024, 700, '#hero-a .btn']];
     for (const [w, h, sel] of ECRANS) {
       assert.deepEqual(await deborde(page, w, h), [], w + ' x ' + h);
-      const bas = await page.evaluate(s => { window.scrollTo(0, 0); return document.querySelector(s).getBoundingClientRect().bottom; }, sel);
-      assert.ok(bas <= h, w + ' x ' + h + ' : ' + sel + ' finit à ' + Math.round(bas));
+      const e = await page.evaluate(s => {
+        window.scrollTo(0, 0);
+        const y = x => document.querySelector(x).getBoundingClientRect(), t = document.querySelector('h1');
+        return { bas: y(s).bottom, titre: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)), bilan: y('.bilan'), texte: y('.chapo'), bouton: y('#hero-a .btn'), courbe: document.querySelector('.bilan-c').clientHeight };
+      }, sel);
+      assert.ok(e.bas <= h, w + ' x ' + h + ' : ' + sel + ' finit à ' + Math.round(e.bas));
+      assert.equal(e.titre, 2, w + ' x ' + h + ' : le titre tient sur deux lignes');
+      if (!MOBILE) { assert.equal(e.bilan.height, 0, 'sur grand écran, le ticket qui s\'imprime est à côté du titre'); continue; }
+      assert.ok(e.texte.bottom < e.bilan.top + 1 && e.bilan.bottom < e.bouton.top + 1, w + ' x ' + h + ' : rien ne se recouvre');
+      assert.ok(h < 613 ? e.courbe === 0 : e.courbe >= 40, w + ' x ' + h + ' : la courbe se lit ou s\'efface (' + e.courbe + ' px)');
     }
+  });
+
+  scenario('vente : au téléphone, le bilan répond au titre : les chiffres de l\'exemple, que l\'on ouvre en le touchant', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page_(page);
+    if (!MOBILE) { assert.equal(await page.locator('.bilan').isVisible(), false); return; }
+    // Il se pose, la courbe se dessine, le tampon tombe, le cercle se trace : la page n'en devient jamais plus large.
+    const anims = await page.evaluate(() => document.getAnimations().filter(a => a.effect.target.closest('.bilan')).map(a => [a.animationName, a.effect.getComputedTiming().endTime]).sort((a, b) => a[1] - b[1]));
+    assert.deepEqual(anims.map(a => a[0]), ['pose', 'trait', 'tamp', 'entoure']);
+    assert.ok(anims[3][1] <= 2400, 'tout est dit en ' + anims[3][1] + ' ms');
+    for (const t of [0, 60, 200, 700, 1260, 1330, 1500, 2000, 2400]) {
+      const large = await page.evaluate(ms => { document.getAnimations().filter(a => a.effect.target.closest('.bilan')).forEach(a => { a.pause(); a.currentTime = ms; }); return document.documentElement.scrollWidth - document.documentElement.clientWidth; }, t);
+      assert.equal(large, 0, 'à ' + t + ' ms');
+    }
+    const lu = nu(await page.innerText('.bilan')), dit = nu(await page.getAttribute('.bilan', 'aria-label'));
+    const [n, profit] = [/(\d+) paris/.exec(lu)[1], /[+−][\d ]+,\d\d €/.exec(lu)[0]], lignes = await page.$$eval('.bilan li', l => l.map(x => x.textContent));
+    assert.ok(/Rentable/.test(lu) && /^\+/.test(profit) && /Exemple/.test(lu), lu);
+    // Les deux lignes sont les deux bouts du graphique « où tu gagnes » de la page.
+    const bouts = await page.$$eval('#analyse .ou-l:first-of-type li', l => [l[0], l[l.length - 1]].map(x => x.textContent));
+    lignes.map(nu).forEach((l, i) => { const [nom, somme] = [l.replace(/ [+−].*/, ''), /[+−].*€/.exec(l)[0]]; assert.ok(nu(bouts[i]).includes(nom) && nu(bouts[i]).includes(somme), l + ' / ' + nu(bouts[i])); assert.ok(dit.includes(nom) && dit.includes(somme), dit); });
+    await page.tap('.bilan');
+    await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
+    await attendre(page, () => window.BK && BK.Store && BK.Store.mode === 'demo', null, 'l\'exemple ouvert');
+    await voir(page, profit, '#v-dash');
+    assert.equal(await page.evaluate(() => BK.Stats.global(BK.Store.state).nSettled), +n, 'autant de paris réglés');
   });
 
   scenario('vente : aucune page ne déborde, du plus petit téléphone au grand écran', async ({ page }) => {
@@ -398,6 +431,10 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page_(page);
     assert.equal(page.url(), SITE);
     assert.deepEqual(await boutons(), [false, true], 'des paris sur l\'appareil');
+    const verts = () => page.evaluate(() => [...document.querySelectorAll('.haut .btn-p, .hero .btn-p')].filter(e => e.offsetParent).map(e => e.textContent));
+    assert.deepEqual(await verts(), MOBILE ? ['Ouvrir mon suivi'] : ['Ouvrir mon suivi', 'Ouvrir mon suivi'], 'au téléphone, un seul bouton vert');
+    assert.equal(await page.locator('.haut').getByText('Mon suivi', { exact: true }).isVisible(), MOBILE, 'et un lien discret en haut');
+    assert.equal(await page.locator('.hero .petit').isVisible(), false, '« 20 paris offerts » ne s\'adresse pas à qui a déjà un suivi');
     await page.click('#hero-a .si-connu');
     await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
     await voir(page, 'Bankroll actuelle', '#v-dash .hero');

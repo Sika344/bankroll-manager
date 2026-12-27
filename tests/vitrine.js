@@ -3,6 +3,9 @@
 
      node tests/vitrine.js        réécrit les blocs marqués d'index.html
 
+   - bilan : la réponse à la question du titre. Ce qu'ont donné les paris
+     d'exemple : le gain, sa courbe, le type de pari qui rapporte le plus et
+     celui qui coûte le plus (les deux bouts du premier découpage de la page).
    - ticket : les tickets d'exemple, lus par le vrai moteur (js/phrase.js).
      Chaque morceau porte le nombre de lettres (data-p) auquel le site l'a
      compris : js/accueil.js n'a plus qu'à l'animer.
@@ -135,6 +138,30 @@ function graphique(BK, d, axes, note) {
     }).join('') + '        </div>\n        <p class="ou-n">' + note.replace('N', n) + '</p>\n        ';
 }
 
+/* ── Le bilan de l'accroche : rentable, ou pas ? ─────────────────────────── */
+const TRAIT = { l: 326, h: 76, bord: 4 };
+/** Un cercle au stylo rouge, d'un seul trait qui dépasse un peu son départ. */
+const ROUGE = 'M262 6C176 -1 44 0 15 10C-3 17 0 33 24 38C84 46 246 45 316 39C349 35 352 18 334 11C306 2 236 3 158 8';
+/** Les paris d'exemple : combien, ce qu'ils ont donné, le type de pari en tête et le dernier, et le gain après chaque pari. */
+function resultat(BK) {
+  const d = exemple(BK), g = BK.Stats.global(d), l = decoupe(BK, d, AXES[0]), suite = [0];
+  g.curve.filter(p => p.bet).forEach(p => suite.push(suite[suite.length - 1] + BK.Stats.betProfit(p.bet)));
+  return { n: g.nSettled, profit: +g.profit.toFixed(2), haut: l[0], bas: l[l.length - 1], suite };
+}
+function bilan(BK) {
+  const esc = BK.U.esc, r = resultat(BK), { l, h, bord } = TRAIT, bas = Math.min(...r.suite), haut = Math.max(...r.suite);
+  if (!(r.profit > 0 && r.haut[2] > 0 && r.bas[2] < 0)) throw new Error('le bilan montré est « rentable », avec un type de pari qui rapporte et un qui coûte');
+  const y = v => +(bord + (h - 2 * bord) * (1 - (v - bas) / (haut - bas))).toFixed(1), ligne = x => esc(x[0]) + ' <b>' + esc(euros(BK, x[2])) + '</b>';
+  const dit = x => esc(x[0]) + '\u00a0: ' + esc(euros(BK, x[2]));
+  return '\n      <a class="bilan" href="app.html#exemple" aria-label="Ton bilan, un exemple\u00a0: ' + r.n + ' paris, ' + esc(euros(BK, r.profit)) + ', rentable. ' + dit(r.haut) + '. ' + dit(r.bas) + '. Ouvrir l\'exemple"><div class="bilan-p">\n' +
+    '        <p class="bilan-h"><b>Ton bilan, ' + r.n + ' paris</b><span>Exemple<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></span></p>\n' +
+    '        <p class="bilan-v"><b>' + esc(euros(BK, r.profit)) + '</b><i>Rentable</i></p>\n' +
+    '        <svg class="bilan-c" viewBox="0 0 ' + l + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true"><path class="zero" d="M0 ' + y(0) + 'H' + l + '"/><path d="' +
+      r.suite.map((v, i) => (i ? 'L' : 'M') + +(l * i / (r.suite.length - 1)).toFixed(1) + ' ' + y(v)).join('') + '"/></svg>\n' +
+    '        <ul><li class="ok">' + ligne(r.haut) + '</li><li class="ko">' + ligne(r.bas) + '<svg viewBox="0 0 350 44" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="' + ROUGE + '"/></svg></li></ul>\n' +
+    '      </div></a>\n      ';
+}
+
 /* ── Avec MatchUp : ce que rapportent les styles, les surfaces, les courts ── */
 const AXES_MU = [{ nom: 'Style adverse', axe: 'styleAdv' }, { nom: 'Surface', axe: 'surface' }, { nom: 'Vitesse', axe: 'muSpeed' }];
 // Une saison inventée, toujours la même : un parieur à l'aise contre les contreurs et sur les courts lents, moins contre les gros serveurs.
@@ -189,14 +216,14 @@ function potes(BK) {
     '        </ol>\n        <p>Au yield, dès ' + CLASSE + ' paris réglés dans le mois. Tous comptent, on ne trie pas.</p>\n      </div>\n      ';
 }
 
-const BLOCS = { ticket: tickets, gestes, decoupes, matchup, potes };
+const BLOCS = { bilan, ticket: tickets, gestes, decoupes, matchup, potes };
 /** Un bloc tel qu'il est écrit dans la page. */
 function dansLaPage(nom) {
   const s = fs.readFileSync(PAGE, 'utf8'), debut = '<!-- ' + nom + ' -->', a = s.indexOf(debut), b = s.indexOf('<!-- /' + nom + ' -->');
   return a === -1 || b === -1 ? null : { s, a: a + debut.length, b, bloc: s.slice(a + debut.length, b) };
 }
 
-module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, saison, groupe, dansLaPage };
+module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, resultat, saison, groupe, dansLaPage };
 
 if (require.main === module) {
   global.window = global;
