@@ -981,6 +981,10 @@ details.more summary em{font-style:normal;font-weight:600;color:var(--s500);min-
 }
 @keyframes bkIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes bkUp{from{opacity:.5;transform:translateY(48px)}to{opacity:1;transform:none}}
+/* Un fichier de la page n'est pas arrivé (js/panne.js) : par-dessus tout, fenêtres comprises. */
+.bk-panne{position:fixed;z-index:850;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));max-width:600px;margin:0 auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px 16px;padding:14px 16px;
+  border-radius:18px;background:#24161a;border:1px solid rgba(248,113,113,.5);box-shadow:0 18px 40px -14px rgba(0,0,0,.8);color:var(--s300);font-size:14px;line-height:1.5;animation:bkIn .25s var(--ease)}
+.bk-panne p{flex:1 1 240px;margin:0}.bk-panne b{color:var(--txt)}.bk-panne>div{display:flex;gap:8px}
 /* Un message qui passe, jamais un bouton : l'appui va à ce qu'il y a dessous. */
 #bk-toasts{position:fixed;z-index:800;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(400px,calc(100vw - 32px));pointer-events:none}
 .toast{display:flex;align-items:center;gap:10px;padding:12px 16px 12px 14px;border-radius:16px;font-size:14px;font-weight:600;line-height:1.4;background:rgba(26,26,32,.94);
@@ -1088,6 +1092,8 @@ details.more summary em{font-style:normal;font-weight:600;color:var(--s500);min-
 .tr-s small{display:block;font-size:12.5px;font-weight:600;color:var(--s400)}
 .tr-s>i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,.075);color:var(--txt);font-style:normal;font-size:13px;font-weight:800;letter-spacing:-.02em}
 .tr-s>i .i{font-size:18px}
+/* Très petit téléphone : « MaBankroll » tient sur sa ligne. */
+@media(max-width:359.98px){.tr-src{gap:6px}.tr-s{gap:8px;padding:9px 8px;font-size:13.5px}.tr-s>i{width:30px;height:30px;border-radius:10px;font-size:12px}}
 .tr-s:hover{border-color:rgba(255,255,255,.24);color:var(--txt)}
 .tr-s:focus-visible{outline:2px solid var(--em);outline-offset:2px}
 .tr-s[aria-pressed="true"]{border-color:var(--em);background:rgba(74,222,128,.08);color:var(--txt)}

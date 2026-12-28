@@ -2378,6 +2378,40 @@ scenario('hors ligne : le site s\'ouvre sans réseau, avec ses paris, et en ajou
   await couper(ctx, monde, false);
 }, { sw: true });
 
+scenario('un fichier de la page perdu en route : elle se recharge seule, une fois ; s\'il manque encore, elle le dit ; une lecture qui plante se dit aussi', async ({ page, ctx }) => {
+  let perdu = 'une fois', ouvertures = 0;
+  page.on('request', q => { if (q.isNavigationRequest() && q.frame() === page.mainFrame()) ouvertures++; });
+  await ctx.route(u => u.pathname.endsWith('/js/titres.js'), r => {
+    if (!perdu) return r.fallback();
+    if (perdu === 'une fois') perdu = '';
+    return r.abort('connectionreset');
+  });
+  // Une seconde de coupure : rien à faire, la fenêtre demandée s'ouvre quand même.
+  await page.goto(APP + '#transfert', { waitUntil: 'commit' });
+  await voir(page, 'D\'où viennent tes paris ?', '#bk-modal');
+  await attendre(page, () => !!BK.Titres, null, 'l\'outil en entier');
+  assert.deepEqual([ouvertures, await page.locator('.bk-panne').count()], [2, 0]);
+  // Le fichier manque pour de bon : dit une fois, jamais de rechargement en boucle.
+  perdu = 'toujours'; ouvertures = 0;
+  await page.goto('about:blank');
+  await page.goto(APP, { waitUntil: 'commit' });
+  await voir(page, 'La page n\'est pas arrivée en entier.', '.bk-panne');
+  await attendre(page, () => BK.Auth && BK.Auth.ready, null, 'le reste de l\'outil');
+  assert.deepEqual([ouvertures, await deborde(page)], [2, []]);
+  await capture(page, 'panne');
+  await page.click('.bk-panne .btn-ghost');
+  assert.equal(await page.locator('.bk-panne').count(), 0);
+  // Une vraie lecture, dans cet état : dite, la fenêtre n'attend pas sans fin.
+  await importerFichier(page, 'paris.csv', csvExcel());
+  await voir(page, 'Je n\'arrive pas à lire ce fichier.', '#bk-modal');
+  // Rechargée à la main, le fichier revenu : tout marche.
+  perdu = '';
+  await page.reload({ waitUntil: 'load' });
+  await attendre(page, () => window.BK && BK.Titres && BK.Auth && BK.Auth.ready, null, 'outil rechargé');
+  await importerFichier(page, 'paris.csv', csvExcel());
+  await voir(page, 'Importer', APERCU + ' button[type=submit]');
+});
+
 scenario('hors ligne avec un compte : paris affichés et ajoutés sans réseau, envoyés au retour', async ({ page, ctx, monde }) => {
   const c = monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true },
     paris: [sim.pari(1), sim.pari(2)], reglages: { initialBankroll: 400, currency: 'EUR', initialized: true } });

@@ -3932,7 +3932,7 @@ essai('icônes : chaque page porte celles que ses scripts dessinent', () => {
 
 essai('page publique : une page légère, qui ne parle qu\'à la base et ne touche pas à l\'appareil', () => {
   const h = page('publique.html'), csp = /Content-Security-Policy" content="([^"]+)"/.exec(h)[1], { BK } = site();
-  eq(scriptsDe('publique.html'), ['config', 'core', 'sports', 'cartes', 'publique', 'page-publique'].map(x => 'js/' + x + '.js'));
+  eq(scriptsDe('publique.html'), ['panne', 'config', 'core', 'sports', 'cartes', 'publique', 'page-publique'].map(x => 'js/' + x + '.js'));
   assert.ok(csp.startsWith("default-src 'none'; script-src 'self'; ") && csp.includes('connect-src ' + BK.CONF.SB_URL + ';') && !/unsafe-eval|script-src[^;]*unsafe-inline|\*/.test(csp), csp);
   assert.ok(/<meta name="robots" content="noindex">/.test(h), 'jamais dans un moteur de recherche');
   const js = page('js/page-publique.js') + page('js/publique.js') + page('js/cartes.js');

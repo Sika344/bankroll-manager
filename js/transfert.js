@@ -140,15 +140,23 @@
     quitterExemple();
     if (l.every(image)) { ui().closeModal(); BK.App.go('add'); return BK.Add.capture(l); }
     lecture(l.length > 1 ? 'Lecture de tes ' + l.length + ' fichiers…' : 'Lecture de ton fichier…');
-    return Promise.all(l.map(function (f) { return T.lire(f).catch(function (e) { return { nom: f.name || 'fichier', erreur: e }; }); })).then(function (src) {
+    return Promise.all(l.map(function (f) {
+      return Promise.resolve(f).then(function (x) { return T.lire(x); }).catch(function (e) { return { nom: f.name || 'fichier', erreur: e }; });
+    })).then(function (src) {
       var bons = src.filter(function (s) { return s.feuilles; });
       // Une sauvegarde de ce site : reprise telle quelle, sans aperçu ni limite.
       var repris = src.filter(function (s) { return s.json; }).map(function (s) { return restaurer(s.json); }).length;
       var dit = src.filter(function (s) { return s.erreur; }).map(function (s) {
-        return '<b>' + esc(s.nom) + '</b> : ' + esc(s.erreur.image ? 'c\'est une image. Pour des captures d\'écran, prends « Mon bookmaker ».' : s.erreur.message || 'fichier illisible');
+        return '<b>' + esc(s.nom) + '</b> : ' + esc(s.erreur.image ? 'c\'est une image. Pour des captures d\'écran, prends « Mon bookmaker ».' : s.erreur.name === 'TypeError' ? 'fichier illisible' : s.erreur.message || 'fichier illisible');
       }).join('<br>');
       if (bons.length) preparer(bons, dit); else if (dit) accueil(dit); else if (repris) ui().closeModal();
-    });
+    }).catch(rate);
+  }
+  /** La lecture s'est arrêtée net (une forme de fichier jamais vue) : c'est dit, la fenêtre n'attend pas sans fin. */
+  function rate(err) {
+    console.warn('[bk] transfert', err);
+    A = null;
+    if (!document.getElementById('bk-modal').hidden) accueil('<b>Je n\'arrive pas à lire ce fichier.</b> Recharge la page et réessaie. Si ça recommence, exporte-le en CSV, ou écris à contact@matchup-tennis.fr en disant de quelle appli il vient.');
   }
   function restaurer(json) {
     try { ui().toast(pl(S.importData(json), 'pari importé', 'paris importés') + ' ✓', 'ok'); }
@@ -157,11 +165,13 @@
 
   /* ── 2. L'aperçu ──────────────────────────────────────────────────────── */
   function preparer(src, dit) {
-    var l = I.tableaux(src);
-    if (!l.length) { accueil((dit ? dit + '<br>' : '') + '<b>' + esc(src[0].nom) + '</b> : je n\'y trouve aucun tableau de paris.'); return; }
-    A = { l: l, dit: dit || '', bk: S.bkParDefaut(), faits: {}, tour: 0 };
-    choisir(0);
-    apercu();
+    try {
+      var l = I.tableaux(src);
+      if (!l.length) { accueil((dit ? dit + '<br>' : '') + '<b>' + esc(src[0].nom) + '</b> : je n\'y trouve aucun tableau de paris.'); return; }
+      A = { l: l, dit: dit || '', bk: S.bkParDefaut(), faits: {}, tour: 0 };
+      choisir(0);
+      apercu();
+    } catch (err) { rate(err); }
   }
   function choisir(i) {
     var t = A.l[i];
@@ -190,6 +200,8 @@
       return true;
     });
   }
+  /** calculer, dont la moindre erreur se rattrape (.catch(rate)). */
+  function relu(avance) { return new Promise(function (ok) { ok(calculer(avance)); }); }
   function cellules(k) { var c = A.carte[k]; return c == null ? [] : A.t.donnees.map(function (l) { return l[c]; }); }
   /** Des mises de 0,5 à 5, et rien qui dise si ce sont des euros : peut-être des unités. */
   function petites(r) {
@@ -365,7 +377,7 @@
   }
   function apercu() {
     var n = A.t.donnees.length, t0 = Date.now(), body = lecture('Je lis tes ' + pl(n, 'ligne') + '…'), a = A;
-    calculer(function (fait, sur) {
+    relu(function (fait, sur) {
       if (sur < 200 || Date.now() - t0 < 250) return;
       var b = body.querySelector('.tr-barre');
       if (!b) return;
@@ -375,7 +387,7 @@
     }).then(function (ok) {
       // La fenêtre fermée pendant la lecture : elle ne se rouvre pas.
       if (ok && A === a && document.contains(body) && body.querySelector('.tr-lit')) ui().modal('Vérifie, puis importe', monter);
-    });
+    }).catch(rate);
   }
   function monter(body) {
     var plusieurs = A.l.length > 1;
@@ -399,7 +411,7 @@
   }
   function relire(form) {
     form.querySelector('button[type=submit]').disabled = true;
-    calculer().then(function (ok) { if (ok && document.contains(form)) peindre(form); });
+    relu().then(function (ok) { if (ok && document.contains(form)) peindre(form); }).catch(rate);
   }
   function changer(form, c) {
     var k = c.dataset.c, v = c.value;
