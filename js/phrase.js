@@ -392,7 +392,11 @@
     // « Humbert moins 4,5 jeux » (le signe, dicté) : un handicap, ou un total selon la taille de la ligne.
     else if ((m = Q.prend(new RegExp('\\b(plus|moins) ' + q + u + '(?![\\w.])')))) a('ligne', m, { line: m[1] === 'plus' ? +m[2] : -m[2], u: m[3] || '' });
     else if ((m = Q.prend(new RegExp('([+-]) ?de ' + q + u + '(?![\\w.])')))) a('total', m, sensDe(m[1] === '+', m[2], m[3]));
-    else if ((m = Q.prend(new RegExp('(?:\\bhandicap ?:? ?)?\\(?([+-]) ?' + q + '\\)?' + u + '(?![\\w.])'), function (x) { return /handicap/.test(x[0]) || !/[\d.] ?$/.test(Q.p.slice(0, x.index)); }))) {
+    else if ((m = Q.prend(new RegExp('(?:\\bhandicap ?:? ?)?\\(?([+-]) ?' + q + '\\)?' + u + '(?![\\w.])'), function (x) {
+      // « 6-4,5 » n'en est pas un ; « Cloud9 -1,5 », « Schalke 04 -1,5 » : le chiffre est dans le nom.
+      var av = Q.p.slice(0, x.index);
+      return /handicap/.test(x[0]) || !/[\d.] ?$/.test(av) || (/\d $/.test(av) && /^[+-]\d+[.,]\d/.test(x[0]));
+    }))) {
       // « +2,5 buts », « -2,5 buts » : le total du match, comme on l'écrit partout. « -1,5 but » reste un handicap.
       if (/^(?:but|goal)/.test(m[3] || '') && m[2] % 1 && !/handicap/.test(m[0]) && +m[2] >= (m[1] === '+' ? 1.5 : 2.5)) a('total', m, sensDe(m[1] === '+', m[2], m[3]));
       else a('ligne', m, { line: +(m[1] + m[2]), u: m[3] || '', dit: /handicap/.test(m[0]) });

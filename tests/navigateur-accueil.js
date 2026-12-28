@@ -246,6 +246,29 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     assert.deepEqual((await rangs('#v-potes .rg-l:not(.peu)', ['.qui b', '.qui span', '.y'])).map(([qui, n, y]) => [qui, n.replace(/^(\d+) gagnés? sur (\d+).*/, '$1/$2'), y]), montre);
   });
 
+  scenario('vente : « Change d\'appli », la feuille s\'imprime, le compte est bon ; le bouton ouvre le transfert, qui propose les mêmes applis', async ({ page }) => {
+    await page_(page);
+    const S = '#historique', vu = s => page.$eval(s, x => getComputedStyle(x).visibility === 'visible' && +getComputedStyle(x).opacity === 1);
+    assert.equal(await vu(S + ' .ve-t'), false, 'le ticket attend qu\'on arrive');
+    await page.locator(S + ' .ve').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await attendre(page, () => { const e = document.querySelector('.ve'); return e.classList.contains('joue') && e.getAnimations({ subtree: true }).every(a => a.playState === 'finished'); }, null, 'la scène jouée');
+    for (const s of ['.ve-l', '.ve-t', '.ve-c i']) assert.equal(await vu(S + ' ' + s), true, s);
+    // Les deux profits sont le même, le tampon tient dans le ticket, et le ticket ne cache pas les premières lignes de la feuille.
+    const dd = (await page.$$eval(S + ' .ve-t dd', l => l.map(x => x.textContent))).map(nu);
+    assert.ok(dd.length === 2 && dd[0] === dd[1] && /^\+\d/.test(dd[0]), dd.join(' / '));
+    assert.equal(await page.$eval(S + ' .ve', z => { const r = s => z.querySelector(s).getBoundingClientRect(), i = r('.ve-c i'), t = r('.ve-t'), p = z.querySelectorAll('.ve-l p')[4].getBoundingClientRect();
+      return i.bottom < t.bottom - 6 && i.left > t.left && i.right < t.right && p.bottom < t.top + 8; }), true, 'rien ne se marche dessus');
+    // Le bouton vert de la section est à l'écran : celui du bas du téléphone s'efface.
+    await page.locator(S + ' .btn').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await attendre(page, () => !document.querySelector('#colle').classList.contains('on'), null, 'un seul bouton vert à la fois');
+    const citees = nu(await page.locator(S + ' dd').nth(2).textContent()).split(' : ')[0].split(', ');
+    await page.click(S + ' .btn');
+    await page.waitForURL(APP + '#transfert', { timeout: T });
+    await voir(page, 'D\'où viennent tes paris', '#bk-modal');
+    const noms = (await page.$$eval('#bk-modal .tr-s span', l => l.map(x => x.firstChild.textContent))).map(nu);
+    assert.ok(citees.length > 2 && citees.every(x => noms.includes(x)), citees.join(' / ') + ' dans ' + noms.join(' / '));
+  });
+
   scenario('vente : « où tu gagnes » change de découpage sans que la page bouge ; les questions s\'ouvrent ; les liens du haut mènent au bon endroit', async ({ page }) => {
     await page_(page);
     const h = await page.evaluate(() => document.documentElement.scrollHeight);

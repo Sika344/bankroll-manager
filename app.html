@@ -32,7 +32,7 @@
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=20261227c">
+<link rel="stylesheet" href="css/style.css?v=20261228a">
 </head>
 <body>
 <svg class="bk-sprite" aria-hidden="true" focusable="false">
@@ -141,55 +141,59 @@
   </div>
 </div>
 <div id="bk-toasts" aria-live="polite"></div>
-<input type="file" data-z="import" hidden accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json,text/csv,text/comma-separated-values,text/tab-separated-values,text/plain,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/json">
+<input type="file" data-z="import" hidden multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods,.json,.xml,.htm,.html,text/csv,text/comma-separated-values,text/tab-separated-values,text/plain,text/html,text/xml,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.oasis.opendocument.spreadsheet,application/json">
 
 <!-- « defer » partout : le navigateur les demande tous ensemble et les exécute dans cet ordre. Sans lui, à cause du
      Content-Security-Policy écrit dans la page, il n'en demande qu'un à la fois : 4 secondes d'attente au téléphone au lieu d'une. -->
 <script defer src="vendor/supabase.min.js"></script>
 <script defer src="vendor/chart.umd.min.js"></script>
-<script defer src="js/config.js?v=20261227c"></script>
-<script defer src="js/core.js?v=20261227c"></script>
-<script defer src="js/sports.js?v=20261227c"></script>
-<script defer src="js/markets.js?v=20261227c"></script>
-<script defer src="js/tournois.js?v=20261227c"></script>
-<script defer src="js/abandon.js?v=20261227c"></script>
-<script defer src="js/settle.js?v=20261227c"></script>
-<script defer src="js/stats.js?v=20261227c"></script>
-<script defer src="js/cartes.js?v=20261227c"></script>
-<script defer src="js/publique.js?v=20261227c"></script>
-<script defer src="js/mu.js?v=20261227c"></script>
-<script defer src="js/finaux.js?v=20261227c"></script>
-<script defer src="js/passes.js?v=20261227c"></script>
-<script defer src="js/resultats.js?v=20261227c"></script>
-<script defer src="js/prog.js?v=20261227c"></script>
-<script defer src="js/auth.js?v=20261227c"></script>
-<script defer src="js/store.js?v=20261227c"></script>
-<script defer src="js/styles.js?v=20261227c"></script>
-<script defer src="js/liens.js?v=20261227c"></script>
-<script defer src="js/form.js?v=20261227c"></script>
-<script defer src="js/ui.js?v=20261227c"></script>
-<script defer src="js/score.js?v=20261227c"></script>
-<script defer src="js/bilan.js?v=20261227c"></script>
-<script defer src="js/soldes.js?v=20261227c"></script>
-<script defer src="js/regles.js?v=20261227c"></script>
-<script defer src="js/outils.js?v=20261227c"></script>
-<script defer src="js/fiche.js?v=20261227c"></script>
-<script defer src="js/profil.js?v=20261227c"></script>
-<script defer src="js/pdf.js?v=20261227c"></script>
-<script defer src="js/rapport.js?v=20261227c"></script>
-<script defer src="js/noms.js?v=20261227c"></script>
-<script defer src="js/phrase.js?v=20261227c"></script>
-<script defer src="js/dictee.js?v=20261227c"></script>
-<script defer src="js/express.js?v=20261227c"></script>
-<script defer src="js/add.js?v=20261227c"></script>
-<script defer src="js/demo.js?v=20261227c"></script>
-<script defer src="js/ocr.js?v=20261227c"></script>
-<script defer src="js/import.js?v=20261227c"></script>
-<script defer src="js/vitrine.js?v=20261227c"></script>
-<script defer src="js/pwa.js?v=20261227c"></script>
-<script defer src="js/potes-exemple.js?v=20261227c"></script>
-<script defer src="js/potes.js?v=20261227c"></script>
-<script defer src="js/partage.js?v=20261227c"></script>
-<script defer src="js/app.js?v=20261227c"></script>
+<script defer src="js/config.js?v=20261228a"></script>
+<script defer src="js/core.js?v=20261228a"></script>
+<script defer src="js/sports.js?v=20261228a"></script>
+<script defer src="js/markets.js?v=20261228a"></script>
+<script defer src="js/tournois.js?v=20261228a"></script>
+<script defer src="js/abandon.js?v=20261228a"></script>
+<script defer src="js/settle.js?v=20261228a"></script>
+<script defer src="js/stats.js?v=20261228a"></script>
+<script defer src="js/cartes.js?v=20261228a"></script>
+<script defer src="js/publique.js?v=20261228a"></script>
+<script defer src="js/mu.js?v=20261228a"></script>
+<script defer src="js/finaux.js?v=20261228a"></script>
+<script defer src="js/passes.js?v=20261228a"></script>
+<script defer src="js/resultats.js?v=20261228a"></script>
+<script defer src="js/prog.js?v=20261228a"></script>
+<script defer src="js/auth.js?v=20261228a"></script>
+<script defer src="js/store.js?v=20261228a"></script>
+<script defer src="js/styles.js?v=20261228a"></script>
+<script defer src="js/liens.js?v=20261228a"></script>
+<script defer src="js/form.js?v=20261228a"></script>
+<script defer src="js/ui.js?v=20261228a"></script>
+<script defer src="js/score.js?v=20261228a"></script>
+<script defer src="js/bilan.js?v=20261228a"></script>
+<script defer src="js/soldes.js?v=20261228a"></script>
+<script defer src="js/regles.js?v=20261228a"></script>
+<script defer src="js/outils.js?v=20261228a"></script>
+<script defer src="js/fiche.js?v=20261228a"></script>
+<script defer src="js/profil.js?v=20261228a"></script>
+<script defer src="js/pdf.js?v=20261228a"></script>
+<script defer src="js/rapport.js?v=20261228a"></script>
+<script defer src="js/noms.js?v=20261228a"></script>
+<script defer src="js/phrase.js?v=20261228a"></script>
+<script defer src="js/dictee.js?v=20261228a"></script>
+<script defer src="js/express.js?v=20261228a"></script>
+<script defer src="js/add.js?v=20261228a"></script>
+<script defer src="js/demo.js?v=20261228a"></script>
+<script defer src="js/ocr.js?v=20261228a"></script>
+<script defer src="js/tableau.js?v=20261228a"></script>
+<script defer src="js/colonnes.js?v=20261228a"></script>
+<script defer src="js/titres.js?v=20261228a"></script>
+<script defer src="js/import.js?v=20261228a"></script>
+<script defer src="js/transfert.js?v=20261228a"></script>
+<script defer src="js/vitrine.js?v=20261228a"></script>
+<script defer src="js/pwa.js?v=20261228a"></script>
+<script defer src="js/potes-exemple.js?v=20261228a"></script>
+<script defer src="js/potes.js?v=20261228a"></script>
+<script defer src="js/partage.js?v=20261228a"></script>
+<script defer src="js/app.js?v=20261228a"></script>
 </body>
 </html>

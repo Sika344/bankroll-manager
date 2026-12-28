@@ -1,415 +1,28 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Bankroll Manager — import d'un tableur (BK.Import)
+   Bankroll Manager — reprendre l'historique d'ailleurs (BK.Import)
 
-   CSV (Excel, Google Sheets, LibreOffice, exports d'autres outils) et
-   classeurs Excel .xlsx lus directement, DANS le navigateur : le fichier ne
-   quitte pas l'appareil.
-   - Colonnes reconnues toutes seules (français / anglais), corrigeables dans
-     l'aperçu avant d'importer ; ligne d'en-tête trouvée même sous un titre.
-   - Dates françaises, ISO, américaines, numéros de série Excel ; nombres
-     « 1 234,50 € » ; cotes décimales, fractionnaires (5/2), américaines (+150).
-   - Statut lu (« Gagné », « W », « Remboursé »…), sinon déduit du profit ou
-     du gain ; combinés : une ligne « A + B » (export de ce site) ou plusieurs
-     lignes au même n° de ticket.
-   - Chaque pari importé a un identifiant tiré de son contenu : importer deux
-     fois le même fichier n'ajoute rien.
+   L'export d'une autre appli de suivi, un classeur Excel, un tableau collé :
+   lu DANS le navigateur (js/tableau.js), le fichier ne quitte pas l'appareil.
+   Les colonnes sont reconnues toutes seules (js/colonnes.js), les intitulés
+   aussi (js/titres.js) ; tout se vérifie et se corrige dans l'aperçu.
+
+   - L'argent du fichier fait foi : un profit qui ne colle pas à mise × cote
+     (cote boostée, commission, ligne remboursée) est repris tel quel. Le total
+     affiché ici est celui du fichier, à comparer avec l'ancienne appli.
+   - Mises en unités ou en % : converties (une unité vaut tant), profits compris.
+   - Statut lu, sinon déduit du profit ou du gain ; date écrite une seule fois
+     pour plusieurs paris, dates sans année, plusieurs feuilles (un onglet par
+     mois), combinés sur une ou plusieurs lignes.
+   - Chaque pari a un identifiant tiré de son contenu : le même fichier déposé
+     deux fois n'ajoute rien, et un pari encore en cours prend son résultat.
+   - Un transfert (« lot ») s'annule d'un geste, même des jours plus tard.
+
+   Aucun accès au DOM : la fenêtre qui guide d'une appli à l'autre, l'aperçu et
+   l'annulation sont dans js/transfert.js.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var U = BK.U, esc = U.esc;
-  var MAX_LIGNES = 20000;
-
-  /* ── Champs du site et noms de colonnes reconnus ──────────────────────── */
-  // [clé, libellé, noms de colonnes (minuscules, sans accents ni ponctuation)]
-  var CHAMPS = [
-    ['date', 'Date', ['date', 'jour', 'date du pari', 'date pari', 'date match', 'date du match', 'date evenement', 'date de l evenement', 'event date', 'bet date', 'placed', 'date placed', 'placed at', 'date heure', 'datetime', 'day', 'match date']],
-    ['event', 'Événement', ['evenement', 'evenements', 'event', 'events', 'match', 'matchs', 'rencontre', 'affiche', 'fixture', 'game', 'teams', 'equipes']],
-    ['pick', 'Sélection', ['selection', 'selections', 'choix', 'pari', 'paris', 'prono', 'pronostic', 'pronostics', 'pick', 'picks', 'bet', 'tip', 'mise sur', 'pari joue']],
-    ['market', 'Marché', ['marche', 'marches', 'market', 'markets', 'type de pari', 'type pari', 'bet type', 'market type', 'categorie de pari']],
-    ['odds', 'Cote', ['cote', 'cotes', 'odds', 'odd', 'cote prise', 'cote totale', 'total odds', 'price', 'cote jouee', 'cote du pari', 'cote decimale', 'decimal odds']],
-    ['stake', 'Mise', ['mise', 'mises', 'stake', 'stakes', 'montant', 'montant mise', 'montant de la mise', 'mise eur', 'mise en euros', 'amount', 'wager', 'risk', 'stake eur']],
-    ['status', 'Statut', ['statut', 'resultat', 'resultats', 'result', 'results', 'issue', 'etat', 'outcome', 'status', 'w l', 'gagne perdu', 'verdict', 'resultat du pari']],
-    ['profit', 'Profit', ['profit', 'profits', 'benefice', 'benef', 'net', 'p l', 'pl', 'gain net', 'resultat net', 'profit perte', 'profit loss', 'plus value', 'pnl', 'p&l', 'bilan', 'gain perte', 'gains pertes', 'perte gain']],
-    ['payout', 'Gain (retour)', ['gain', 'gains', 'retour', 'retours', 'return', 'returns', 'payout', 'gain brut', 'montant gagne', 'rapport', 'paiement', 'gains bruts']],
-    ['sport', 'Sport', ['sport', 'sports', 'discipline']],
-    ['comp', 'Compétition', ['competition', 'competitions', 'compet', 'championnat', 'ligue', 'league', 'tournoi', 'tournament', 'competition league', 'division', 'coupe']],
-    ['home', 'Équipe 1 / domicile', ['domicile', 'equipe 1', 'equipe a', 'equipe domicile', 'home', 'home team', 'team 1', 'joueur 1', 'player 1', 'participant 1']],
-    ['away', 'Équipe 2 / extérieur', ['exterieur', 'equipe 2', 'equipe b', 'equipe exterieur', 'away', 'away team', 'team 2', 'joueur 2', 'player 2', 'participant 2', 'visiteur']],
-    ['book', 'Bookmaker', ['bookmaker', 'bookmakers', 'book', 'bookie', 'operateur', 'site', 'sportsbook', 'site de paris']],
-    ['closing', 'Cote de clôture', ['cote de cloture', 'cloture', 'cote cloture', 'closing', 'closing odds', 'closing line', 'clv odds', 'cote finale']],
-    ['cash', 'Montant du cash-out', ['cash out', 'cashout', 'montant cash out', 'cash out amount', 'montant du cash out']],
-    ['live', 'Live', ['live', 'en direct', 'in play', 'inplay', 'direct']],
-    ['freebet', 'Freebet', ['freebet', 'freebets', 'free bet', 'pari gratuit', 'bonus']],
-    ['boost', 'Cote boostée', ['boost', 'boosts', 'cote boostee', 'boosted', 'boostee']],
-    ['tipster', 'Tipster', ['tipster', 'tipsters', 'pronostiqueur', 'conseil', 'source du prono']],
-    ['notes', 'Notes', ['notes', 'note', 'commentaire', 'commentaires', 'comment', 'comments', 'remarque', 'remarques', 'analyse']],
-    ['ticket', 'N° de ticket', ['id', 'ticket', 'n ticket', 'no ticket', 'n de ticket', 'numero', 'numero de ticket', 'ref', 'reference', 'bet id', 'id pari', 'ticket id', 'betslip', 'coupon']],
-    ['type', 'Simple / combiné', ['type', 'simple combine', 'type de ticket', 'formule', 'ticket type', 'simple ou combine']],
-    ['tags', 'Stratégies', ['strategies', 'strategie', 'strategy', 'tags', 'tag', 'etiquette', 'etiquettes', 'label', 'labels']],
-    ['cashback', 'Cashback', ['cashback', 'cash back', 'montant cashback', 'montant rembourse']],
-    ['conf', 'Confiance', ['confiance', 'confidence', 'niveau de confiance', 'etoiles']],
-    ['proba', 'Ta proba (%)', ['ma proba', 'proba', 'probabilite', 'ma probabilite', 'probability', 'proba estimee', 'estimated probability']]
-  ];
-  var LIB = {};
-  CHAMPS.forEach(function (c) { LIB[c[0]] = c[1]; });
-
-  function cle(s) {
-    return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9&]+/g, ' ').trim();
-  }
-
-  /* ── CSV ──────────────────────────────────────────────────────────────── */
-  function decouper(ligne, sep) {
-    var out = [], champ = '', guil = false;
-    for (var i = 0; i < ligne.length; i++) {
-      var c = ligne[i];
-      if (guil) {
-        if (c === '"') { if (ligne[i + 1] === '"') { champ += '"'; i++; } else guil = false; } else champ += c;
-      } else if (c === '"' && champ === '') guil = true;
-      else if (c === sep) { out.push(champ); champ = ''; } else champ += c;
-    }
-    out.push(champ);
-    return out;
-  }
-  /** Séparateur : celui qui donne le même nombre de colonnes (au moins 2) au
-   *  plus de lignes du début du fichier. */
-  function separateur(texte) {
-    var lignes = texte.split(/\r\n|\n|\r/).filter(function (l) { return l.trim(); }).slice(0, 12);
-    var meilleur = ';', note = -1;
-    [';', '\t', ',', '|'].forEach(function (s) {
-      var n = lignes.map(function (l) { return decouper(l, s).length; });
-      var max = Math.max.apply(null, n.concat([0]));
-      if (max < 2) return;
-      var x = n.filter(function (k) { return k === max; }).length * 1000 + max;
-      if (x > note) { note = x; meilleur = s; }
-    });
-    return meilleur;
-  }
-  function lireCSV(texte) {
-    texte = String(texte || '').replace(/^\uFEFF/, '');
-    var sep = separateur(texte), lignes = [], ligne = [], champ = '', guil = false;
-    for (var i = 0; i < texte.length; i++) {
-      var c = texte[i];
-      if (guil) {
-        if (c === '"') { if (texte[i + 1] === '"') { champ += '"'; i++; } else guil = false; } else champ += c;
-      } else if (c === '"' && champ === '') guil = true;
-      else if (c === sep) { ligne.push(champ); champ = ''; } else if (c === '\n' || c === '\r') {
-        if (c === '\r' && texte[i + 1] === '\n') i++;
-        ligne.push(champ); ligne.n = lignes.length + 1; lignes.push(ligne); ligne = []; champ = '';
-        if (lignes.length > MAX_LIGNES) break;
-      } else champ += c;
-    }
-    if (champ !== '' || ligne.length) { ligne.push(champ); ligne.n = lignes.length + 1; lignes.push(ligne); }
-    // Lignes vides retirées ; chaque ligne garde son numéro (l.n) pour les messages.
-    return { sep: sep, lignes: lignes.filter(function (l) { return l.some(function (x) { return String(x).trim(); }); }) };
-  }
-
-  /** Octets d'un fichier texte → texte. Excel enregistre souvent ses CSV en
-   *  Windows-1252 (« CSV (séparateur : point-virgule) ») : lu en UTF-8, chaque
-   *  accent deviendrait « � » et « Événement », « Gagné » ne seraient plus reconnus. */
-  function decoder(buf) {
-    var o = new Uint8Array(buf);
-    if (o[0] === 0xFF && o[1] === 0xFE) return new TextDecoder('utf-16le').decode(o.subarray(2));
-    if (o[0] === 0xFE && o[1] === 0xFF) return new TextDecoder('utf-16be').decode(o.subarray(2));
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(o); } catch (_) { return new TextDecoder('windows-1252').decode(o); }
-  }
-
-  /* ── Excel (.xlsx) : un zip de fichiers XML ───────────────────────────── */
-  /** Le navigateur sait-il décompresser un .xlsx (« deflate-raw ») ? */
-  function lecteurZip() {
-    try { return typeof DecompressionStream !== 'undefined' && !!new DecompressionStream('deflate-raw'); } catch (_) { return false; }
-  }
-  function gonfler(octets) {
-    var flux = new Blob([octets]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Response(flux).arrayBuffer().then(function (b) { return new Uint8Array(b); });
-  }
-  function dezipper(buf, voulu) {
-    var d = new DataView(buf), n = buf.byteLength, fin = -1, dec = new TextDecoder('utf-8');
-    for (var i = n - 22; i >= Math.max(0, n - 65557); i--) if (d.getUint32(i, true) === 0x06054b50) { fin = i; break; }
-    if (fin < 0) return Promise.reject(new Error('fichier Excel illisible'));
-    var total = d.getUint16(fin + 10, true), p = d.getUint32(fin + 16, true), taches = [], out = {};
-    for (var k = 0; k < total && d.getUint32(p, true) === 0x02014b50; k++) {
-      var meth = d.getUint16(p + 10, true), taille = d.getUint32(p + 20, true);
-      var ln = d.getUint16(p + 28, true), lx = d.getUint16(p + 30, true), lc = d.getUint16(p + 32, true), loc = d.getUint32(p + 42, true);
-      var nom = dec.decode(new Uint8Array(buf, p + 46, ln));
-      p += 46 + ln + lx + lc;
-      if (!voulu(nom)) continue;
-      var debut = loc + 30 + d.getUint16(loc + 26, true) + d.getUint16(loc + 28, true);
-      var brut = new Uint8Array(buf, debut, taille);
-      taches.push((meth === 0 ? Promise.resolve(brut) : meth === 8 ? gonfler(brut) : Promise.resolve(null))
-        .then(function (nm) { return function (o) { out[nm] = o; }; }(nom)));
-    }
-    return Promise.all(taches).then(function () { return out; });
-  }
-  function doc(octets) {
-    return octets ? new DOMParser().parseFromString(new TextDecoder('utf-8').decode(octets), 'application/xml') : null;
-  }
-  function tous(noeud, nom) { return noeud ? Array.prototype.slice.call(noeud.getElementsByTagNameNS('*', nom)) : []; }
-  function texteDe(noeud) { return tous(noeud, 't').map(function (t) { return t.textContent; }).join(''); }
-  function colonne(ref) {
-    var m = /^([A-Z]+)/.exec(ref || ''), n = 0;
-    if (!m) return -1;
-    for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64;
-    return n - 1;
-  }
-  /** Format de nombre qui affiche une date (jour, mois, année, heure). */
-  function formatDate(id, code) {
-    if ((id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)) return true;
-    if (!code) return false;
-    var c = String(code).replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
-    return /[dmyh]/i.test(c) && !/^[#0.,%\s?E+-]*$/.test(c);
-  }
-  /** Numéro de série Excel → « AAAA-MM-JJ » (« AAAA-MM-JJ HH:MM » avec l'heure). */
-  function serie(x) {
-    var t = Math.round((x - 25569) * 86400e3), dt = new Date(t);
-    if (!isFinite(t)) return '';
-    var j = dt.toISOString();
-    return x % 1 ? j.slice(0, 10) + ' ' + j.slice(11, 16) : j.slice(0, 10);
-  }
-  function lireXLSX(buf) {
-    return dezipper(buf, function (nom) { return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(nom); })
-      .then(function (f) {
-        if (!f['xl/workbook.xml']) throw new Error('ce n\'est pas un classeur Excel (.xlsx)');
-        var partages = tous(doc(f['xl/sharedStrings.xml']), 'si').map(texteDe);
-        var st = doc(f['xl/styles.xml']), codes = {};
-        tous(st, 'numFmt').forEach(function (x) { codes[x.getAttribute('numFmtId')] = x.getAttribute('formatCode'); });
-        var xfs = tous(tous(st, 'cellXfs')[0], 'xf').map(function (x) { var id = +x.getAttribute('numFmtId') || 0; return formatDate(id, codes[id]); });
-        var liens = {};
-        tous(doc(f['xl/_rels/workbook.xml.rels']), 'Relationship').forEach(function (r) {
-          var t = r.getAttribute('Target') || '';
-          liens[r.getAttribute('Id')] = t.charAt(0) === '/' ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '');
-        });
-        return tous(doc(f['xl/workbook.xml']), 'sheet').map(function (s) {
-          var rid = s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || s.getAttribute('r:id');
-          return { nom: s.getAttribute('name') || 'Feuille', lignes: feuille(doc(f[liens[rid]]), partages, xfs) };
-        }).filter(function (x) { return x.lignes.length; });
-      });
-  }
-  function feuille(d, partages, xfs) {
-    var lignes = [], rang = 0;
-    tous(d, 'row').forEach(function (row) {
-      if (lignes.length > MAX_LIGNES) return;
-      var l = [], suivante = 0;
-      rang = +row.getAttribute('r') || rang + 1;
-      l.n = rang;
-      Array.prototype.forEach.call(row.childNodes, function (c) {
-        if (c.localName !== 'c') return;
-        var col = c.getAttribute('r') ? colonne(c.getAttribute('r')) : suivante;
-        suivante = col + 1;
-        var t = c.getAttribute('t'), v = tous(c, 'v')[0], brut = v ? v.textContent : '', val = '';
-        if (t === 's') val = partages[+brut] || '';
-        else if (t === 'inlineStr') val = texteDe(tous(c, 'is')[0]);
-        else if (t === 'b') val = brut === '1' ? 'oui' : 'non';
-        else if (t === 'str' || t === 'e') val = brut;
-        else if (brut !== '' && isFinite(+brut)) val = xfs[+c.getAttribute('s') || 0] ? serie(+brut) : +brut;
-        l[col] = val;
-      });
-      for (var i = 0; i < l.length; i++) if (l[i] == null) l[i] = '';
-      if (l.some(function (x) { return String(x).trim(); })) lignes.push(l);
-    });
-    return lignes;
-  }
-
-  /* ── Valeurs ──────────────────────────────────────────────────────────── */
-  function nombre(v) {
-    if (typeof v === 'number') return isFinite(v) ? v : null;
-    var s = String(v == null ? '' : v).trim();
-    if (!s || s === '-' || s === '—') return null;
-    var neg = /^\(.*\)$/.test(s) || /^[-−–]/.test(s);
-    s = s.replace(/[()\s\u00a0\u202f€$£%'’]|eur\b|usd\b|u$/gi, '').replace(/^[+−–-]/, '');
-    var pt = s.lastIndexOf('.'), vg = s.lastIndexOf(',');
-    if (pt !== -1 && vg !== -1) s = pt > vg ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
-    else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
-    else if ((s.match(/,/g) || []).length > 1) s = s.replace(/,/g, '');
-    else s = s.replace(',', '.');
-    if (!/^\d*\.?\d+$/.test(s)) return null;
-    var n = parseFloat(s);
-    return neg ? -n : n;
-  }
-  /** Cote décimale, fractionnaire (« 5/2 », « evens ») ou américaine (« +150 »). */
-  function cote(v) {
-    if (typeof v === 'number') return v > 1 && v < 1000 ? v : null;
-    var s = String(v == null ? '' : v).trim().replace(/\s/g, '');
-    if (!s) return null;
-    if (/^(evs?|evens|egalite)$/i.test(s)) return 2;
-    var f = /^(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)$/.exec(s);
-    if (f) { var q = nombre(f[2]); return q ? +(1 + nombre(f[1]) / q).toFixed(3) : null; }
-    var us = /^([+-])(\d{3,})$/.exec(s);
-    if (us) { var a = +us[2]; return +(us[1] === '+' ? 1 + a / 100 : 1 + 100 / a).toFixed(3); }
-    var n = nombre(s);
-    return n != null && n > 1 && n < 1000 ? n : null;
-  }
-  var MOIS = { jan: 1, janv: 1, janvier: 1, january: 1, fev: 2, fevr: 2, fevrier: 2, feb: 2, february: 2, mar: 3, mars: 3, march: 3,
-    avr: 4, avril: 4, apr: 4, april: 4, mai: 5, may: 5, juin: 6, jun: 6, june: 6, juil: 7, juillet: 7, jul: 7, july: 7,
-    aou: 8, aout: 8, aug: 8, august: 8, sep: 9, sept: 9, septembre: 9, september: 9, oct: 10, octobre: 10, october: 10,
-    nov: 11, novembre: 11, november: 11, dec: 12, decembre: 12, december: 12 };
-  function jma(a, m, j) {
-    if (a < 100) a += 2000;
-    if (a < 2000 || a > 2100 || m < 1 || m > 12 || j < 1 || j > 31) return null;
-    var dt = new Date(Date.UTC(a, m - 1, j));
-    return dt.getUTCMonth() === m - 1 ? dt.toISOString().slice(0, 10) : null;
-  }
-  /** Date lue → « AAAA-MM-JJ », ou null. ordre : 'jm' (21/12, défaut) ou 'mj' (12/21). */
-  function date(v, ordre) {
-    if (typeof v === 'number') return v > 20000 && v < 80000 ? serie(v).slice(0, 10) : null;
-    var s = String(v == null ? '' : v).trim();
-    if (!s) return null;
-    if (/^\d{5}(\.\d+)?$/.test(s)) return date(+s);
-    var m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
-    if (m) return jma(+m[1], +m[2], +m[3]);
-    m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/.exec(s);
-    if (m) return ordre === 'mj' ? jma(+m[3], +m[1], +m[2]) : jma(+m[3], +m[2], +m[1]);
-    var c = cle(s);
-    m = /^(?:[a-z]+ )?(\d{1,2})(?:er)? ([a-z]+) (\d{2,4})/.exec(c);
-    if (m && MOIS[m[2]]) return jma(+m[3], MOIS[m[2]], +m[1]);
-    m = /^(?:[a-z]+ )?([a-z]+) (\d{1,2}) (\d{4})/.exec(c);
-    if (m && MOIS[m[1]]) return jma(+m[3], MOIS[m[1]], +m[2]);
-    return null;
-  }
-  /** Ordre jour/mois d'une colonne : un premier nombre > 12 → jour d'abord ;
-   *  un second > 12 → mois d'abord ; sinon jour d'abord (fichiers français). */
-  function ordreDates(valeurs) {
-    var o = ordreVu(valeurs);
-    return o.mj && !o.jm ? 'mj' : 'jm';
-  }
-  /** Ce que les dates « 21/12 » d'une colonne disent de leur ordre :
-   *  {jm, mj} (un nombre > 12 vu en 1re / 2e place), {dm} : au moins une
-   *  date de cette forme. Sans jm ni mj, l'ordre est une supposition. */
-  function ordreVu(valeurs) {
-    var o = { jm: false, mj: false, dm: false };
-    valeurs.forEach(function (v) {
-      var m = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/.exec(String(v == null ? '' : v).trim());
-      if (!m) return;
-      o.dm = true;
-      if (+m[1] > 12) o.jm = true;
-      if (+m[2] > 12) o.mj = true;
-    });
-    return o;
-  }
-  function oui(v) { return /^(oui|o|yes|y|true|vrai|1|x|✓|✔|live)$/i.test(String(v == null ? '' : v).trim()); }
-
-  var STATUTS = {
-    won: ['gagne', 'gagnee', 'gagnant', 'won', 'win', 'winner', 'ok', 'victoire', 'valide', 'reussi', 'passe'],
-    lost: ['perdu', 'perdue', 'perdant', 'lost', 'lose', 'loss', 'ko', 'defaite', 'perte', 'rate', 'echec'],
-    void: ['rembourse', 'remboursee', 'annule', 'annulee', 'void', 'push', 'refund', 'refunded', 'cancelled', 'canceled', 'nul', 'rembourse nul'],
-    halfwon: ['demi gagne', '1 2 gagne', 'half won', 'half win', 'mi gagne', 'moitie gagne', 'semi gagne'],
-    halflost: ['demi perdu', '1 2 perdu', 'half lost', 'half loss', 'mi perdu', 'moitie perdu', 'semi perdu'],
-    pending: ['en cours', 'en attente', 'attente', 'pending', 'open', 'ouvert', 'a venir', 'non joue', 'live', 'running', 'unsettled'],
-    cashout: ['cash out', 'cashout', 'encaisse', 'vendu', 'cash']
-  };
-  var STAT = {};
-  Object.keys(STATUTS).forEach(function (k) { STATUTS[k].forEach(function (x) { STAT[x] = k; }); });
-  /** Lettres seules (« G / P / R », « W / L / P », « V / D ») : l'alphabet de
-   *  la colonne dit de quelle langue il s'agit. */
-  function lettres(valeurs) {
-    var vu = {};
-    valeurs.forEach(function (v) { var c = cle(v); if (c.length === 1) vu[c] = 1; });
-    if (vu.w || vu.l) return { w: 'won', l: 'lost', p: 'void', v: 'void', d: 'void', h: 'halfwon' };
-    if (vu.g) return { g: 'won', p: 'lost', r: 'void', n: 'void', a: 'void', e: 'pending' };
-    if (vu.v && vu.d) return { v: 'won', d: 'lost', n: 'void', r: 'void' };
-    return { g: 'won', w: 'won', p: 'lost', l: 'lost', r: 'void', v: 'void', n: 'void' };
-  }
-  function statut(v, alpha) {
-    var c = cle(String(v == null ? '' : v).replace(/½/g, '1/2 '));
-    if (!c) return null;
-    if (STAT[c]) return STAT[c];
-    if (c.length === 1) return alpha[c] || null;
-    var trouve = null;
-    Object.keys(STAT).some(function (x) { if (x.length > 3 && (c.indexOf(x) === 0)) { trouve = STAT[x]; return true; } return false; });
-    return trouve;
-  }
-
-  var SPORTS = { foot: 'Football', soccer: 'Football', 'football americain': 'Football US', 'american football': 'Football US', nfl: 'Football US',
-    basket: 'Basketball', 'basket ball': 'Basketball', nba: 'Basketball', 'ice hockey': 'Hockey', 'hockey sur glace': 'Hockey', nhl: 'Hockey',
-    'rugby union': 'Rugby', 'rugby a xv': 'Rugby', 'rugby league': 'Rugby', 'rugby a xiii': 'Rugby', ufc: 'MMA', 'arts martiaux mixtes': 'MMA',
-    esport: 'eSport', esports: 'eSport', 'e sport': 'eSport', 'formula 1': 'F1', 'formule 1': 'F1', 'table tennis': 'Tennis de table',
-    'ping pong': 'Tennis de table', darts: 'Fléchettes', flechettes: 'Fléchettes', volley: 'Volleyball', 'volley ball': 'Volleyball',
-    mlb: 'Baseball', hand: 'Handball', velo: 'Cyclisme', cycling: 'Cyclisme', boxing: 'Boxe', atp: 'Tennis', wta: 'Tennis' };
-  var PAR_COMP = null;
-  /** Compétition → sport, d'après les compétitions connues de chaque sport. */
-  function sportDeComp(comp) {
-    if (!PAR_COMP) {
-      PAR_COMP = {};
-      BK.Sports.LIST.forEach(function (sp) { (BK.Sports.info(sp).comps || []).forEach(function (c) { if (!PAR_COMP[cle(c)]) PAR_COMP[cle(c)] = sp; }); });
-    }
-    var c = cle(comp);
-    if (!c) return null;
-    if (PAR_COMP[c]) return PAR_COMP[c];
-    if (/\b(atp|wta|itf|challenger|open|grand chelem|roland|wimbledon|us open)\b/.test(c)) return 'Tennis';
-    if (/\b(nba|euroleague|euroligue|betclic elite|pro a)\b/.test(c)) return 'Basketball';
-    if (/\b(top 14|pro d2|champions cup|six nations|6 nations|super rugby)\b/.test(c)) return 'Rugby';
-    if (/\b(nhl|khl)\b/.test(c)) return 'Hockey';
-    if (/\b(ufc|bellator|pfl)\b/.test(c)) return 'MMA';
-    if (/\b(ligue 1|ligue 2|premier league|liga|serie a|bundesliga|champions league|ligue des champions|europa|eredivisie|coupe de france|fa cup)\b/.test(c)) return 'Football';
-    return null;
-  }
-  function sportDe(v, comp) {
-    var c = cle(v), sp = c ? BK.Sports.canon(String(v).trim()) || SPORTS[c] : null;
-    if (sp === BK.Sports.MULTI) { sp = null; c = ''; }   // « Multi-sports » : le sport de chaque ligne vient de sa compétition
-    return sp || sportDeComp(comp) || (c ? String(v).trim().slice(0, 40) : null);
-  }
-  function typeDe(v) {
-    var c = cle(v);
-    if (!c) return null;
-    if (/^(simple|single|seul)/.test(c)) return 'simple';
-    if (/^(combine|combo|multiple|accumulator|acca|parlay|double|triple)/.test(c)) return 'combine';
-    if (/^(systeme|system)/.test(c)) return 'systeme';
-    return null;
-  }
-
-  /* ── En-tête et correspondance des colonnes ───────────────────────────── */
-  function noteCol(h, syn) {
-    if (!h) return 0;
-    if (syn.indexOf(h) !== -1) return 3;
-    for (var i = 0; i < syn.length; i++) {
-      var s = syn[i];
-      if (s.length > 2 && (h.indexOf(s + ' ') === 0 || h.slice(-(s.length + 1)) === ' ' + s)) return 2;
-    }
-    for (var j = 0; j < syn.length; j++) if (syn[j].length > 3 && (' ' + h + ' ').indexOf(' ' + syn[j] + ' ') !== -1) return 1;
-    return 0;
-  }
-  /** Correspondance {champ: n° de colonne} d'une ligne d'en-tête. */
-  function carteDe(entete) {
-    var h = entete.map(cle), paires = [];
-    CHAMPS.forEach(function (c, ic) {
-      h.forEach(function (x, j) { var n = noteCol(x, c[2]); if (n) paires.push([n, ic, j]); });
-    });
-    // Les meilleures correspondances d'abord ; à égalité, l'ordre des champs.
-    paires.sort(function (a, b) { return b[0] - a[0] || a[1] - b[1] || a[2] - b[2]; });
-    var carte = {}, prise = {};
-    paires.forEach(function (p) {
-      var k = CHAMPS[p[1]][0];
-      if (carte[k] != null || prise[p[2]]) return;
-      carte[k] = p[2]; prise[p[2]] = 1;
-    });
-    return carte;
-  }
-  function noteCarte(c) {
-    return ['date', 'odds', 'stake'].filter(function (k) { return c[k] != null; }).length * 3 +
-      (c.event != null || c.pick != null || c.home != null ? 3 : 0) + Object.keys(c).length;
-  }
-  /** Colonne « type » : simple / combiné, ou en fait le marché (« 1N2 »,
-   *  « Over/Under »…) ; et l'inverse. Lu sur les valeurs. */
-  function ajuster(carte, donnees) {
-    var vals = function (k) { return donnees.slice(0, 60).map(function (l) { return l[carte[k]]; }).filter(function (x) { return String(x == null ? '' : x).trim(); }); };
-    if (carte.type != null && carte.market == null) {
-      var v = vals('type');
-      if (v.length && v.filter(typeDe).length < v.length / 2) { carte.market = carte.type; delete carte.type; }
-    } else if (carte.market != null && carte.type == null) {
-      var w = vals('market');
-      if (w.length && w.filter(typeDe).length >= w.length / 2) { carte.type = carte.market; delete carte.market; }
-    }
-    return carte;
-  }
-  /** Ligne d'en-tête : celle des 15 premières qui reconnaît le plus de colonnes. */
-  function entete(lignes) {
-    var meilleure = 0, note = -1;
-    lignes.slice(0, 15).forEach(function (l, i) {
-      var n = noteCarte(carteDe(l));
-      if (n > note) { note = n; meilleure = i; }
-    });
-    return meilleure;
-  }
+  var U = BK.U, C = BK.Colonnes, T = BK.Tableau, cle = C.cle, plein = C.plein;
 
   /* ── Conversion des lignes en paris ───────────────────────────────────── */
   /** Même jour, mêmes lignes, même cote, même mise, même bookmaker : le même
@@ -420,17 +33,101 @@
       (+o).toFixed(2), (U.num(b.stake) || 0).toFixed(2), cle(b.bookmaker || 'Autre')].join('#');
   }
   function cellule(l, carte, k) { var i = carte[k]; return i == null || i < 0 ? '' : l[i] == null ? '' : l[i]; }
-  function txt(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 200); }
+  // L'export de ce site met une apostrophe devant « +1,5 » (sinon Excel y voit une formule) : retirée.
+  function txt(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().replace(/^'(?=[=+\-@])/, '').slice(0, max || 200); }
 
-  /** Statut, cote et cash-out d'un pari d'après ce que dit le fichier. */
+  var TOTAL = /^(?:(?:sous |grand )?tota(?:l|ux)|bilan|moyennes?|sommes?|sum|average|roi|yield|rendement|cumul|reports?|resume|recap|solde)\b/;
+  var COMBI = /^(?:(?:le|mon|un) )?(?:combi|combine|combo|parlay|multiple|multi|accumulator|acca|accu|systeme|ticket|double|triple)\b/;
+  // Le résultat du match, dit de mille façons : le choix suffit.
+  var VAINQUEUR = /^(?:1n2|1x2|money ?line|ml|match winner|winner|h2h|head to head|match result|(?:full time )?result|ftr?|match odds|match|to win|win|vainqueur(?: du match)?|resultat(?: du match| final)?|victoire|gagnant|face a face|duel|simple|single)$/;
+
+  /** Une colonne de tickets réunit les lignes d'un même combiné ; un numéro
+   *  qui revient à des dates différentes (un compte, un sport) n'en est pas une. */
+  function tickets(lignes, carte) {
+    if (carte.ticket == null) return null;
+    var par = {}, faux = 0, multiples = 0, nums = [];
+    lignes.forEach(function (l) { var t = '_' + txt(cellule(l, carte, 'ticket'), 60); if (t !== '_') (par[t] || (par[t] = [])).push(l); });
+    Object.keys(par).forEach(function (t) {
+      var g = par[t], j = {};
+      if (/^_\d{1,6}$/.test(t)) nums.push(+t.slice(1));
+      if (g.length < 2) return;
+      multiples++;
+      g.forEach(function (l) { var d = cle(cellule(l, carte, 'date')); if (d) j[d] = 1; });
+      if (Object.keys(j).length > 1 || g.length > 40) faux++;
+    });
+    if (multiples && faux > multiples * 0.2) return null;
+    // « 1, 2, 3… » : un compteur, qui change d'un export à l'autre. Il ne dit rien du pari.
+    var compteur = nums.length === Object.keys(par).length && nums.length > 0 && Math.max.apply(null, nums) - Math.min.apply(null, nums) < nums.length * 1.5;
+    return { compteur: compteur };
+  }
+  /** Les lignes, pari par pari : un même ticket réuni, les totaux, les titres et les lignes vides passés. */
+  function grouper(lignes, carte, tete, ct) {
+    var out = [], par = {}, avecTicket = tickets(lignes, carte), tt = tete.map(cle), dernier = null, report = '', passees = 0;
+    lignes.forEach(function (l, i) {
+      var remplies = l.filter(plein), ev = plein(cellule(l, carte, 'event')) || plein(cellule(l, carte, 'pick')) || plein(cellule(l, carte, 'home'));
+      var mise = C.montant(cellule(l, carte, 'stake')) > 0, c = ct(l), j = cellule(l, carte, 'date'), x = { l: l, n: i, j: j };
+      if (tt.length && l.filter(function (v, k) { return tt[k] && cle(v) === tt[k]; }).length >= 3) { passees++; return; }   // l'en-tête, répété
+      if (TOTAL.test(cle(remplies[0])) && !(ev && mise && c)) { passees++; return; }
+      if (!mise && !c && (!ev || remplies.length < 2)) {
+        // Un jour écrit seul, au-dessus de ses paris.
+        var seul = remplies.length < 3 && remplies.filter(C.estDate)[0];
+        if (seul) { report = seul; dernier = null; }
+        if (seul || !ev) { passees++; return; }
+      }
+      if (plein(j)) { if (C.quand(j)) report = j; } else if (plein(report)) { x.j = report; x.reprise = true; }
+      var t = avecTicket ? '_' + txt(cellule(l, carte, 'ticket'), 60) : '_';
+      if (t !== '_' && par[t]) { par[t].push(x); return; }
+      // Les lignes d'un combiné, sous le combiné : sans mise à elles.
+      if (t === '_' && ev && !mise && dernier && dernier.combi && (!plein(j) || cle(j) === cle(dernier[0].j))) { dernier.push(x); return; }
+      var g = [x];
+      g.combi = C.typeDe(cellule(l, carte, 'type')) === 'combine' || COMBI.test(cle(cellule(l, carte, 'event') || cellule(l, carte, 'pick')));
+      out.push(g); dernier = g;
+      if (t !== '_') par[t] = g;
+    });
+    return { groupes: out, passees: passees, compteur: !!avecTicket && avecTicket.compteur, tickets: !!avecTicket };
+  }
+
+  /**
+   * En quoi sont les montants : '€', 'u' (unités) ou '%' (de la bankroll). Dit
+   * par l'en-tête ou les cases ; ou par le calcul : des pertes toujours k fois
+   * plus grosses que la mise, c'est une mise en unités de k €. choix : {u, vaut}
+   * réglé dans l'aperçu. → {u, vaut, f: {champ: multiplicateur, 0 : inutilisable}}
+   */
+  function unites(lignes, carte, tete, ct, choix, defaut) {
+    var ch = ['stake', 'profit', 'payout', 'perte', 'cash', 'cashback', 'possible'], m = {}, r = [];
+    ch.forEach(function (k) { m[k] = carte[k] == null ? '' : C.uniteDe(tete[carte[k]], lignes.slice(0, 300).map(function (l) { return cellule(l, carte, k); })); });
+    lignes.forEach(function (l) {
+      var s = C.montant(cellule(l, carte, 'stake')), p = C.montant(cellule(l, carte, 'profit')), g = carte.profit == null ? C.montant(cellule(l, carte, 'payout')) : null, c = ct(l);
+      if (!(s > 0)) return;
+      if (p) r.push(p < 0 ? -p / s : c > 1 ? p / (s * (c - 1)) : 0); else if (g > 0 && c > 1) r.push(g / (s * c));
+    });
+    r = r.filter(function (x) { return x > 0; }).sort(function (a, b) { return a - b; });
+    var med = r[r.length >> 1] || 0, stable = r.length >= 3 && r.filter(function (x) { return Math.abs(x / med - 1) < 0.03; }).length >= r.length * 0.6;
+    var rapport = stable && Math.abs(med - 1) > 0.05 ? +med.toFixed(2) : 0;
+    var u = choix && choix.u || (m.stake === 'u' || m.stake === '%' ? m.stake : m.stake === '' && rapport > 1.5 ? 'u' : '€');
+    if (typeof defaut === 'function') defaut = defaut(u);
+    var vaut = u === '€' ? 1 : choix && choix.vaut > 0 ? choix.vaut : rapport > 0 ? rapport : defaut > 0 ? defaut : 10;
+    var f = {};
+    ch.forEach(function (k) {
+      f[k] = u === '€' ? (!choix && k !== 'stake' && (m[k] === 'u' || m[k] === '%') ? 0 : 1)
+        : k !== 'stake' && (m[k] === '€' || (rapport > 0 && m[k] === '')) ? 1 : vaut;
+    });
+    return { u: u, vaut: vaut, lue: m.stake === 'u' || m.stake === '%' || rapport > 1.5, calculee: rapport > 1.5 ? rapport : 0, f: f };
+  }
+
+  /** Statut, cote et cash-out d'un pari d'après ce que dit le fichier. Un
+   *  profit écrit fait foi : la cote réglée s'y plie (r.reglee). */
   function issue(o) {
-    var st = o.statut, mise = o.mise, c = o.cote, pr = o.profit, g = o.gain, tol = Math.max(0.02, mise * 0.01), r = { statut: st, cote: c, cash: o.cash, deduit: false };
+    var st = o.statut, mise = o.mise, c = o.cote, pr = o.profit, g = o.gain, tol = Math.max(0.02, mise * 0.01);
+    var r = { statut: st, cote: c, cash: o.cash > 0 ? o.cash : null, deduit: false, reglee: null, freebet: o.freebet, ecart: null };
     var proche = function (a, b) { return Math.abs(a - b) <= tol; };
     if (pr == null && g != null && st !== 'pending') {
       // Une colonne « gain » avec des négatifs est un profit.
       if (g < 0) pr = g; else pr = g - (o.freebet ? 0 : mise);
       if (!st && g === 0) pr = -mise;
+      if (g === 0 && (st === 'void' || st === 'won' || st === 'halfwon' || st === 'cashout')) pr = null;   // rien d'écrit
     }
+    if (!st && r.cash && !(pr != null && pr !== 0 && !proche(mise + pr, r.cash))) { st = 'cashout'; r.deduit = true; }
     if (!st && pr != null) {
       r.deduit = true;
       if (Math.abs(pr) < 0.005) st = o.freebet ? 'lost' : 'void';
@@ -441,328 +138,551 @@
         else { st = 'cashout'; r.cash = +(mise + pr).toFixed(2); }
       } else if (proche(pr, -mise)) st = 'lost';
       else if (proche(pr, -mise / 2)) st = 'halflost';
-      else { st = 'cashout'; r.cash = +(mise + pr).toFixed(2); }
+      else if (pr > -mise) { st = 'cashout'; r.cash = +(mise + pr).toFixed(2); }
+      else { st = 'lost'; r.ecart = 'perte plus grosse que la mise'; }
     }
-    if (st === 'won' && !r.cote && pr != null && pr > 0) r.cote = +(1 + pr / mise).toFixed(3);
-    if (st === 'cashout' && r.cash == null) r.cash = pr != null ? +(mise + pr).toFixed(2) : g;
+    if (st === 'won' && !r.cote && pr > 0) r.cote = +(1 + pr / mise).toFixed(3);
+    if (st === 'cashout') { if (r.cash == null) r.cash = pr != null ? +(mise * (o.freebet ? 0 : 1) + pr).toFixed(2) : g; }
+    else if (pr != null && st && st !== 'pending') {
+      var a = { won: r.cote ? mise * (r.cote - 1) : null, lost: o.freebet ? 0 : -mise, 'void': 0, halfwon: r.cote ? mise * (r.cote - 1) / 2 : null, halflost: o.freebet ? 0 : -mise / 2 }[st];
+      if (a != null && Math.abs(pr - a) > 0.0015) {
+        // L'arrondi de la cote (−120 : 1,833) n'est pas un écart à signaler.
+        r.arrondi = Math.abs(pr - a) <= Math.max(0.011, mise * 0.0051);
+        if (st === 'won' && pr > 0) r.reglee = 1 + pr / mise;
+        else if (st === 'halfwon' && pr > 0) r.reglee = 1 + 2 * pr / mise;
+        else if (st === 'void' && pr > 0 && r.cote) { st = 'won'; r.reglee = 1 + pr / mise; }
+        else if (st === 'lost' && pr === 0) r.freebet = true;                       // perdu sans perdre sa mise
+        else if (pr < 0 && pr > -mise && !proche(pr, a)) { st = proche(pr, -mise / 2) ? 'halflost' : 'cashout'; r.cash = st === 'cashout' ? +(mise + pr).toFixed(2) : null; }
+        else if (!proche(pr, a)) r.ecart = pr < -mise ? 'perte plus grosse que la mise' : 'le profit écrit ne va pas avec « ' + (U.STATUS[st] || [st])[0] + ' »';
+      }
+    }
     r.statut = st || 'pending';
+    if (r.statut !== 'cashout') r.cash = null;
     return r;
+  }
+  function gagne(b) { return BK.Stats.betProfit(b); }
+
+  /* ── Ce qu'une ligne parie : son match, son choix, son marché ─────────── */
+  /** Le marché d'un choix écrit à part de son match (« Over/Under | O2.5 », « Moneyline | PSG »), ou null. */
+  function marche(m, p, a, b, sport) {
+    function lu(x, y) {
+      var mk = BK.Markets.parseAny(x, y, a, b, sport);
+      return mk && BK.Markets.valid(mk) ? mk : null;
+    }
+    var c = cle(m), tout = cle(m + ' ' + p), k, s;
+    // « PSG DNB », « PSG remboursé si nul » : pas une simple victoire.
+    if (/\b(?:dnb|draw no bet|rembourse si (?:match )?nul)\b/.test(tout)) {
+      s = lu('', String(p).replace(/[([]?\s*(?:\bdnb\b|\bdraw no bet\b|rembours[ée]e? si (?:match )?nul)\s*[)\]]?/i, ' ').trim());
+      return s && (s.side === 'A' || s.side === 'B') ? { type: 'dnb', side: s.side } : null;
+    }
+    var gagnant = !c || VAINQUEUR.test(c);
+    k = lu(m, p) || (gagnant && c ? lu('', p) : null);
+    if (!k) {
+      var q = BK.Titres ? BK.Titres.traduire(p) : p;
+      if (/^(?:btts|gg ?ng|both teams? to score|both to score)\b/.test(c)) k = lu('BTTS', q);
+      else if (/\b(?:spread|handicap|ah|hcp|hdp|run line|puck line)\b/.test(c)) k = lu('Handicap', q);
+      else if (/^(?:totals?|over under|under over|o u|ou|plus moins)$/.test(c)) k = lu('Total', q);
+      else k = lu(gagnant ? '' : m, q);
+    }
+    // « 1 », « 2 » dans un sport sans match nul.
+    if (!k && gagnant && /^[12]$/.test(cle(p)) && (s = lu('', a)) && s.type === 'winner') k = { type: 'winner', side: cle(p) === '1' ? 'A' : 'B' };
+    // Le nom exact d'un camp, même quand il ressemble à autre chose (« Arsenal U21 ») ou à l'autre camp (« Cerundolo F. »).
+    if (!k && gagnant && cle(a) !== cle(b) && (cle(p) === cle(a) || cle(p) === cle(b))) k = { type: (s = lu('', '1')) && s.type === 'res' ? 'res' : 'winner', side: cle(p) === cle(a) ? 'A' : 'B' };
+    if (k && !BK.Markets.valid(k)) k = null;
+    return k && !(BK.Titres && BK.Titres.partiel(k, tout)) ? k : null;
+  }
+
+  var SEPARE = [/ \+ /, /\s*[\r\n]+\s*/, /\s+\|\s+/, /\s*;\s*/, /\s*•\s*/], SEPARE_MATCHS = SEPARE.concat([/\s+\/\s+/]), SEPARE_COMBI = SEPARE_MATCHS.concat([/,\s+/]);
+  /** « Lens - Lille », mais pas « ATP Masters 1000 - Paris », ni « Lens -1,5 ». */
+  function estMatch(t) { var s = BK.Sports.sides(t); return !!s && !/^[\d.,]+(?:\s*(?:jeux|games|sets?|points?|pts|buts?|goals?))?$/i.test(s[1]) && !C.sportDe('', s[0]); }
+  /** Un choix, pas un second match : « Foo », « Foo -1,5 », mais pas « Foo - Bar ». */
+  function estChoix(t) { var s = BK.Sports.sides(t); return plein(t) && (!s || /^[\d.,]/.test(s[1])); }
+  /** Le choix nomme-t-il un des camps ? « Foo », « Foo -1 », « 1N2 Foo » ; debut : par son nom entier. */
+  function nomme(p, camps, debut) {
+    var c = cle(p).replace(/^(?:1n2|1x2|ml|vainqueur|gagnant|victoire(?: de)?)\s+/, '');
+    return camps.some(function (n) {
+      n = cle(n);
+      return n.length > 1 && (c === n || c.indexOf(n + ' ') === 0 || (!debut && c.length > 2 && (n.indexOf(c + ' ') === 0 || n.slice(-c.length - 1) === ' ' + c)));
+    });
+  }
+  /** Un match et rien d'autre : ni choix, ni second match. */
+  function propre(e) { return !/ \+ |[|;:\n→⇒]/.test(e) && !!BK.Sports.sides(e); }
+  /** p parle de ce match : il nomme un camp, ou c'est un pari connu (« over 2.5 », « BTTS », « 1 »). Un score seul peut être le résultat. */
+  function parle(e, p, sp) {
+    var s = propre(e) && estMatch(e) && !/,\s/.test(e) && BK.Sports.sides(e);
+    if (!s || BK.Sports.sides(s[1]) || !estChoix(p) || /:/.test(p) || /^\s*\d+\s*[-:]\s*\d+\s*$/.test(p)) return false;
+    return nomme(p, s) || !!marche('', p, s[0], s[1], BK.Sports.LIST.indexOf(sp) !== -1 && sp !== 'Autre' ? sp : 'Football');
+  }
+  var COUPES = [/\s*(?:=>|->|→|⇒)\s*/g, /\s*[\r\n]+\s*/g, /\s+\|\s+/g, /\s+\/\s+/g, /[,;]\s+/g, /\s+[-–—]\s+/g], PRENOM = /^(?:real|atletico|deportivo|sporting|racing|inter|union|club|olympique|stade|[a-z]{1,3}|1 fc)$/;
+  /**
+   * Le match et le choix écrits dans une même case, sans connaître aucun nom : « Foo - Bar : Foo », « Foo -1 (Foo - Bar) »,
+   * « Foo - Bar → Foo », « Foo - Bar Foo », « Foo bat Bar ». → {event, pick, comp}, ou null dans le doute.
+   */
+  function couper(t, sp) {
+    var tag = /^[([]([^()[\]]{2,60})[)\]]\s*[:-]?\s*(?=\S)/.exec(t), comp = tag ? tag[1].trim() : '', m, r, k, x, l, s, mots, fin;
+    if (tag) t = t.slice(tag[0].length);
+    // « Ligue 1 : Foo - Bar : Foo ».
+    if ((m = /^([^:]+?)\s*:\s+(.+)$/.exec(t)) && !BK.Sports.sides(m[1]) && BK.Sports.sides(m[2]) && C.sportDe('', m[1])) { comp = comp || m[1].trim(); t = m[2]; }
+    function oui(e, p) { return { event: e.trim(), pick: p.trim(), comp: comp }; }
+    function si(e, p) { return parle(e, p, sp) ? oui(e, p) : null; }
+    // « Ligue 1 | Foo - Bar | Foo ».
+    if ((m = /^([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+)$/.exec(t)) && !BK.Sports.sides(m[1]) && parle(m[2], m[3], sp)) { comp = comp || m[1].trim(); return oui(m[2], m[3]); }
+    if ((m = /^(.+?)\s*:\s+([^:]+)$/.exec(t))) {
+      if (propre(m[1]) && estChoix(m[2])) return oui(m[1], m[2]);
+      if ((r = si(m[2], m[1]))) return r;
+    }
+    if ((m = /^(.+?)\s*[([]([^()[\]]+)[)\]]$/.exec(t)) && (r = si(m[2], m[1]) || si(m[1], m[2]))) return r;
+    if ((m = /^((?:(?:over|under|plus de|moins de)\s?\d+(?:[.,]\d+)?|[ou]\s?\d+[.,]\d+)(?:\s+(?:goals?|buts?|points?|pts|games?|jeux|sets?|runs?))?)\s+([^\d\s-].*)$/i.exec(t)) && (r = si(m[2], m[1]))) return r;
+    if ((m = /^(\D+?)\s+(?:bat|gagne contre|beats|to beat)\s+(\D+)$/i.exec(t)) && !BK.Sports.sides(m[1]) && !BK.Sports.sides(m[2])) return oui(m[1] + ' - ' + m[2], m[1]);
+    s = BK.Sports.sides(t);
+    if (!s) return null;
+    for (k = 0; k < COUPES.length; k++) {
+      for (l = [], COUPES[k].lastIndex = 0; (x = COUPES[k].exec(t));) l.push([x.index, x.index + x[0].length]);
+      if (l.length && (r = si(t.slice(0, l[l.length - 1][0]), t.slice(l[l.length - 1][1])) || si(t.slice(l[0][1]), t.slice(0, l[0][0])))) return r;
+    }
+    // « Foo - Bar Foo » : rien ne les sépare.
+    for (mots = s[1].split(' '), k = 1; k < mots.length; k++) {
+      x = mots.slice(0, k).join(' '); fin = mots.slice(k).join(' ');
+      if (!PRENOM.test(cle(x)) && nomme(fin, [s[0], x], true) && estChoix(fin) && !/:/.test(fin) && t.slice(-fin.length) === fin && propre(t.slice(0, -fin.length))) return oui(t.slice(0, -fin.length), fin);
+    }
+    // « Foo ML Foo vs Bar », « Bar +3,5 Foo vs Bar » : le choix d'abord.
+    for (l = s[0].split(' '), k = l.length - 1; k > 0; k--) {
+      x = l.slice(0, k).join(' '); fin = cle(x.replace(/\s+(?:ml|moneyline|wins?|gagne|vainqueur|[+\-−]\d+(?:[.,]\d+)?)$/i, ''));
+      if (t.indexOf(x) === 0 && fin && (fin === cle(l.slice(k).join(' ')) || fin === cle(s[1])) && propre(t.slice(x.length))) return oui(t.slice(x.length), x);
+    }
+    // « Foo - Bar over 2,5 », « Foo - Bar BTTS » (« Foo - Atletico Foo » n'est qu'un match).
+    for (k = 1; k < mots.length; k++) {
+      x = mots.slice(0, k).join(' '); fin = mots.slice(k).join(' ');
+      if (t.slice(-fin.length) === fin && !nomme(fin, [s[0], x]) && (r = si(t.slice(0, -fin.length).trim(), fin))) return r;
+    }
+    return null;
+  }
+  /** Le lecteur d'intitulés (js/titres.js), cru seulement s'il a gardé le match écrit : « Atletico Mineiro » n'est pas l'Atlético Madrid. */
+  function relire(t, sp, x) {
+    var l = x.lire(t, sp), c = l || x.releve ? couper(t, sp) : null, r, s, k, sec, ordre;
+    if (x.releve && c) x.lire(c.event + ' : ' + c.pick, sp);
+    if (!l) return null;
+    // « Knicks ML », puis « Knicks vs Heat » à la ligne : un seul pari, pas deux.
+    if (l.length > 1) return c ? null : l;
+    r = l[0];
+    // « Nacional - Atletico Nacional » tout court : un match, pas un pari sur le premier.
+    sec = !c && r.mk && /^(?:res|winner)$/.test(r.mk.type) && !/[\d:(|]/.test(t) && estMatch(t);
+    if ((c || sec) && !(ordre = BK.Titres.fidele(r.event, c ? c.event : t, r.sport))) return null;
+    // Le lecteur hésite sur le pari, ou se trompe de camp (« Bar ML Foo vs Bar ») : le choix, lu à part, tranche.
+    s = c && BK.Sports.sides(c.event); k = s && marche('', c.pick, s[0], s[1], r.sport);
+    if (k && !BK.Titres.partie(k, cle(c.event)) && (!r.mk || (k.type === r.mk.type && /^[AB]$/.test(k.side) && (k.side === r.mk.side) !== (ordre === 1)))) return [Object.assign({}, r, { event: c.event, pick: c.pick, mk: k })];
+    // Le pari reste en toutes lettres ; « (mi-temps) », écrit avec le match, y reste aussi.
+    if (c && !r.mk) return [Object.assign({}, r, { event: BK.Titres.partie({}, cle(c.event)) ? c.event : r.event, pick: c.pick })];
+    return l;
+  }
+  /** Une ligne du fichier → ses sélections [{event, pick, market, sportTxt, comp, odds, lu}], et .brut : ce qui y est écrit. x : {lire, sport…}. */
+  function legsDe(l, carte, x) {
+    function brut(k, max) { return String(cellule(l, carte, k)).replace(/[ \t\u00a0\u202f]+/g, ' ').trim().replace(/^'(?=[=+\-@])/, '').slice(0, max || 600); }
+    var ev = brut('event'), pk = brut('pick'), dom = txt(cellule(l, carte, 'home'), 80), ext = txt(cellule(l, carte, 'away'), 80);
+    if (!ev && dom && ext) ev = dom + ' - ' + ext;
+    var out = legsDits(l, carte, x, ev, pk, brut('market', 240));
+    out.brut = cle(ev) + '>' + cle(pk || ev);
+    return out;
+  }
+  function legsDits(l, carte, x, ev, pk, mk) {
+    var spt = txt(cellule(l, carte, 'sport'), 240), cp = txt(cellule(l, carte, 'comp'), 480);
+    // « Combiné 3 » d'un côté, le détail de l'autre.
+    if (ev && pk && COMBI.test(cle(ev)) && !BK.Sports.sides(ev)) ev = '';
+    else if (ev && pk && COMBI.test(cle(pk)) && !BK.Sports.sides(pk)) pk = '';
+    var un = function (e, p, m, k, n) {
+      function part(t) { var ts = t.split(' + '); return n > 1 && ts.length === n ? ts[k].trim() : t; }
+      return { event: txt(e, 200), pick: txt(p, 200), market: txt(m, 120), sportTxt: part(spt).slice(0, 120), comp: (n > 1 && part(cp) === cp && cp.indexOf(' + ') !== -1 ? '' : part(cp)).slice(0, 120), odds: null, lu: null };
+    };
+    var seps = x.combi ? SEPARE_COMBI : SEPARE, i, E, P, M;
+    if (ev && pk && cle(ev) !== cle(pk)) {
+      // « A + B » dans chaque colonne : la k-ième partie de l'une va avec la k-ième de l'autre.
+      for (i = 0; i < seps.length; i++) {
+        E = ev.split(seps[i]).filter(plein); P = pk.split(seps[i]).filter(plein); M = mk.split(seps[i]);
+        if (E.length > 1 && E.length === P.length) return E.map(function (e, k) { return un(e, P[k], M.length === E.length ? M[k] : '', k, E.length); });
+      }
+      return [un(ev, pk, mk, 0, 1)];
+    }
+    var t = ev || pk, sp = C.sportDe(spt, cp), connu = !sp || BK.Sports.LIST.indexOf(sp) !== -1;
+    if (!t) return [];
+    var seul = un(t, pk, mk, 0, 1);
+    /** Le match d'un côté, le choix de l'autre, même quand aucun nom n'est connu. */
+    function range(s, e) {
+      var c = x.releve ? null : couper(e, sp);
+      if (c) { s.event = txt(c.event, 200); s.pick = txt(c.pick, 200); s.comp = s.comp || txt(c.comp, 120); }
+      return s;
+    }
+    if (!connu) return [range(seul, t)];
+    // Tout dans une case : le lecteur d'intitulés dit s'il y a un pari ou plusieurs.
+    var lu = relire(t, sp, x), coupe = !x.simple && morceaux(x.combi ? SEPARE_COMBI : SEPARE_MATCHS, true);
+    // « Lens - Lille / Nice - Brest » : un match par morceau, même si le lecteur n'y voit qu'un pari.
+    if (coupe && !(lu && lu.length > 1 && lu.length !== coupe.length && lu.length !== 2 * coupe.length)) return coupe;
+    if (lu && !(x.simple && lu.length > 1)) {
+      return lu.map(function (r, k) {
+        var s = lu.length > 1 ? un(r.event || r.pick, r.pick, '', k, lu.length) : seul;
+        s.lu = r;
+        return s;
+      });
+    }
+    return !x.simple && !couper(t, sp) && morceaux(seps, false) || [range(seul, t)];
+
+    /** Les sélections d'une case coupée à ses séparateurs, ou null ; matchs : un match dans chaque morceau. */
+    function morceaux(liste, matchs) {
+      function deux(l, e, k) { if (k % 2) l.push(couper(l.pop() + '\n' + e, sp)); else l.push(e); return l; }
+      for (var i = 0; i < liste.length; i++) {
+        var E = t.split(liste[i]).filter(plein), D = matchs && E.length > 3 && E.length % 2 === 0 && !E.every(estMatch) ? E.reduce(deux, []) : [null];
+        // « Knicks ML », « Knicks vs Heat », « Lakers ML », « Lakers vs Celtics » : le choix et son match, à la ligne.
+        if (D.every(Boolean)) E = D.map(function (d) { return d.event + ' : ' + d.pick; });
+        if (E.length < 2 || E.length > 30 || (matchs && !E.every(estMatch))) continue;
+        var lus = E.map(function (e) { return relire(e, sp, x); });
+        // Un morceau qui n'est ni un match ni un pari : ce n'est pas une liste de sélections.
+        if (!E.every(function (e, k) { return (lus[k] && lus[k].length === 1) || BK.Sports.sides(e); })) continue;
+        return E.map(function (e, k) { var s = un(e, '', '', k, E.length); s.lu = lus[k] && lus[k].length === 1 ? lus[k][0] : null; return s.lu ? s : range(s, e); });
+      }
+      return null;
+    }
+  }
+  /** La sélection telle que le site la range : un marché reconnu compte dans l'analyse par équipe, joueur, type de pari. */
+  function selection(s, compBet, x) {
+    var sp = C.sportDe(s.sportTxt, s.comp || compBet), camps = BK.Sports.sides(s.event), r = s.lu, mk = null;
+    var sel = { event: s.event, pick: s.pick || s.event, market: s.market, odds: s.odds, sport: sp, comp: s.comp || compBet };
+    function avecSport(y) {
+      var k = camps && y && (s.pick || s.market) ? s.pick ? marche(s.market, s.pick, camps[0], camps[1], y) : marche('', s.market, camps[0], camps[1], y) : null;
+      return k && BK.Titres && BK.Titres.partie(k, cle(s.event)) ? null : k;
+    }
+    if (!r) mk = avecSport(sp);
+    if (!s.vide && !r && !mk && s.event && s.pick && s.pick !== s.event && (!sp || BK.Sports.LIST.indexOf(sp) !== -1)) {
+      var m = VAINQUEUR.test(cle(s.market)) ? '' : s.market;
+      r = x.lire(s.event + ' : ' + (m ? m + ' ' : '') + s.pick, sp);
+      r = r && r.length === 1 ? r[0] : null;
+      // Le match est écrit à part : lu autrement (« HT - Toulouse », « Atletico Mineiro » pris pour l'Atlético Madrid), il ne compte pas.
+      if (r && camps && !BK.Titres.fidele(r.event, s.event, r.sport)) r = null;
+      if (r && !r.mk) { sel.sport = sp || r.sport; r = null; }
+    }
+    if (mk) sel.mk = mk;
+    else if (r) {
+      sel.sport = sp || r.sport;
+      if (r.comp && !sel.comp) sel.comp = r.comp;
+      if (r.mk) { sel.mk = r.mk; sel.event = r.event; if (!s.market || r !== s.lu) sel.market = ''; }
+      else { sel.event = r.event || sel.event; sel.pick = r.pick || sel.pick; sel.market = r.market || sel.market; }
+      if (!sel.odds && r.odds) sel.odds = r.odds;
+    }
+    // Aucun indice sur le sport : celui choisi dans l'aperçu.
+    if (!sel.sport) {
+      sel.libre = true;
+      if (x.sport) { sel.sport = x.sport; if (!sel.mk && (mk = avecSport(x.sport))) sel.mk = mk; }
+    }
+    return sel;
+  }
+
+  /** Ce que compte une colonne d'argent, vu sur les paris dont on connaît la cote et le résultat :
+   *  'profit' (net, pertes en négatif), 'net' (gain net des seuls gagnés), 'retour' (mise comprise),
+   *  'absolu' (la perte écrite sans son signe), 'possible' (écrit même quand c'est perdu). */
+  function genreArgent(lignes, val, mise, ct, st, estGain) {
+    var n = { neg: 0, ret: 0, net: 0, pot: 0, abs: 0, zero: 0, perdus: 0 };
+    lignes.forEach(function (l) {
+      var x = val(l), m = mise(l), c = ct(l), t = Math.max(0.02, m * 0.01);
+      if (x == null || !(m > 0)) return;
+      function vaut(a) { return Math.abs(x - a) <= t; }
+      if (x < 0) n.neg++;
+      else if (st(l) === 'lost') {
+        n.perdus++;
+        if (x === 0) n.zero++; else if (c && (vaut(m * c) || vaut(m * (c - 1)))) n.pot++; else if (vaut(m)) n.abs++;
+      } else if (x > 0 && c) { if (vaut(m * c)) n.ret++; else if (vaut(m * (c - 1))) n.net++; }
+    });
+    var majorite = n.perdus / 2;
+    var g = n.neg ? 'profit' : n.pot > majorite ? 'possible' : n.abs > majorite ? 'absolu' : estGain ? (n.net > n.ret ? 'net' : 'retour') : n.ret > n.net ? 'retour' : n.zero > majorite ? 'net' : 'profit';
+    return { genre: g, retour: n.ret > n.net };
   }
 
   /**
    * lignes : lignes de données (sans l'en-tête) ; carte : {champ: colonne} ;
-   * o : {ordre, existants: Set d'identifiants, premiere: n° de la 1re ligne}.
-   * → {paris, erreurs: [{ligne, raison}], deja, deduits}
+   * o : {entete, ordre: 'jm'|'mj', an: année de la date la plus récente quand
+   * elles n'en ont pas, unite: {u, vaut}, vautDefaut (ou une fonction de l'unité), sport: celui des paris
+   * qui n'en disent aucun, mots: {mot du fichier: statut} traduits à la main, existants: les paris déjà là (Map identifiant → pari ; ou un Set
+   * d'identifiants, avec contenus: Map contenu → combien), premiere: n° de la 1re ligne,
+   * releve: [] pour ne faire que la liste des intitulés à lire}.
+   * → {paris: à ajouter, maj: ceux du site qui prennent leur résultat [{id, patch}], lus: tous,
+   * erreurs: [{ligne, raison}], ecarts, deja, deduits, ordre…}
    */
   function convertir(lignes, carte, o) {
     o = o || {};
-    var ordre = o.ordre || ordreDates(lignes.map(function (l) { return cellule(l, carte, 'date'); }));
-    var alpha = lettres(lignes.map(function (l) { return cellule(l, carte, 'status'); }));
-    // Colonne « gain » : avec des pertes négatives, c'est un profit ; sans, un
-    // retour (mise comprise) ou un gain net, d'après ce que les montants des
-    // paris gagnants valent (mise × cote, ou mise × (cote − 1)).
-    var modeGain = null;
-    if (carte.payout != null && carte.profit == null) {
-      var neg = false, ret = 0, net = 0;
-      lignes.forEach(function (l) {
-        var gg = nombre(cellule(l, carte, 'payout')), m = nombre(cellule(l, carte, 'stake')), c = cote(cellule(l, carte, 'odds'));
-        if (gg == null) return;
-        if (gg < 0) neg = true;
-        if (!(gg > 0 && m > 0 && c)) return;
-        var t = Math.max(0.02, m * 0.01);
-        if (Math.abs(gg - m * c) <= t) ret++; else if (Math.abs(gg - m * (c - 1)) <= t) net++;
-      });
-      modeGain = neg ? 'profit' : net > ret ? 'net' : 'retour';
+    var tete = o.entete || [], livres = U.books(BK.Store.state.settings);
+    function col(k) { return carte[k] == null ? [] : lignes.map(function (l) { return cellule(l, carte, k); }); }
+    var us = C.americaines(col('odds')), usF = C.americaines(col('closing'));
+    function ct(l) { return C.cote(cellule(l, carte, 'odds'), us); }
+    var ordre = o.ordre || C.ordreDates(col('date').concat(col('fin')));
+    var lireStatut = C.lecteurStatut(col('status'), carte.status == null ? '' : tete[carte.status]), mots = o.mots || {};
+    // Deux colonnes à cocher, « Gagné | Perdu » : ni l'une ni l'autre, c'est en cours.
+    var croix = carte.perte != null && C.cochee(col('perte')), gagneCoche = croix && C.cochee(col('status'));
+    function st(l) {
+      var v = cellule(l, carte, 'status');
+      if (croix && C.oui(cellule(l, carte, 'perte'))) return 'lost';
+      return gagneCoche ? (C.oui(v) ? 'won' : null) : mots[cle(v)] || lireStatut(v);
     }
-    var cont = o.contenus ? new Map(o.contenus) : null;
-    var groupes = [], parTicket = {}, erreurs = [], vus = {}, paris = [], deja = 0, deduits = 0;
-    lignes.forEach(function (l, i) {
-      var t = txt(cellule(l, carte, 'ticket'), 60);
-      if (t && parTicket[t]) parTicket[t].push({ l: l, n: i }); else { var g = [{ l: l, n: i }]; groupes.push(g); if (t) parTicket[t] = g; }
+    var suivis = col('status').filter(plein).length >= lignes.length * 0.6;   // la colonne est tenue : une case vide, c'est « en cours »
+    var un = unites(lignes, carte, tete, ct, o.unite, o.vautDefaut);
+    if (croix) un.f.perte = 0;
+    function mt(l, k) { var f = un.f[k], n = f ? C.montant(cellule(l, carte, k)) : null; return n == null || f === 1 ? n : +(n * f).toFixed(2); }
+    function mis(l) { return mt(l, 'stake'); }
+    var gP = genreArgent(lignes, function (l) { return mt(l, 'profit'); }, mis, ct, st, false), gG = genreArgent(lignes, function (l) { return mt(l, 'payout'); }, mis, ct, st, true);
+    var gX = genreArgent(lignes, function (l) { return mt(l, 'possible'); }, mis, ct, function () { return null; }, true);
+    if (!gX.retour && carte.possible != null) gX.retour = !/\b(?:profit|benefice|to win|net|gain possible)\b/.test(cle(tete[carte.possible])) && col('possible').length > 0 && !lignes.some(function (l) { var x = mt(l, 'possible'), m = mis(l); return x != null && m > 0 && x < m; });
+    /** {pr: profit net, g: retour} qu'une colonne dit d'un pari, selon son genre. */
+    function dit(x, genre, s, mise) {
+      if (x == null) return {};
+      if (genre.genre === 'profit') return { pr: x };
+      if (genre.genre === 'absolu') return { pr: s === 'lost' && x > 0 ? -x : x };
+      if (genre.genre === 'net') return x > 0 ? { pr: x } : s ? {} : { pr: -mise };
+      if (genre.genre === 'retour') return { g: x };
+      return s === 'won' || s === 'halfwon' ? genre.retour ? { g: x } : { pr: x } : {};
+    }
+    function lire1(t, sp) { if (o.releve) { o.releve.push([t, sp]); return null; } return BK.Titres ? BK.Titres.lire(t, sp) : null; }
+    function lire(t, sp) { return lire1(t, sp) || (!sp && o.sport ? lire1(t, o.sport) : null); }
+
+    var gr = grouper(lignes, carte, tete, ct);
+    var r = { paris: [], maj: [], erreurs: [], ecarts: [], deja: 0, deduits: 0, ajustes: 0, reprises: 0, sansSport: 0, sansNom: 0, passees: gr.passees, sansAn: 0, an: null, inconnus: {}, ordre: ordre, unites: un, lus: [], fichier: { n: 0, profit: 0, site: 0 }, depart: null };
+    // Dates sans année : retrouvées dans l'ordre du fichier.
+    var jours = gr.groupes.map(function (g) { return C.quand(g[0].j, ordre, g[0].l.an); });
+    var ans = C.annees(jours.map(function (q) { return q && q.jm ? q.jm : null; }), o.an);
+    jours = jours.map(function (q, i) {
+      if (!q || !q.jm) return q;
+      r.sansAn++;
+      if (r.an == null || ans[i] > r.an) r.an = ans[i];
+      return C.quand(gr.groupes[i][0].j, ordre, ans[i]);
     });
-    groupes.forEach(function (g) {
-      var l0 = g[0].l, num = l0.n || (o.premiere || 2) + g[0].n, err = function (r) { erreurs.push({ ligne: num, raison: r }); };
-      var d = date(cellule(l0, carte, 'date'), ordre);
-      if (!d) return err(String(cellule(l0, carte, 'date')).trim() ? 'date illisible (« ' + txt(cellule(l0, carte, 'date'), 30) + ' »)' : 'pas de date');
-      var mise = nombre(cellule(l0, carte, 'stake'));
-      if (!(mise > 0)) return err(String(cellule(l0, carte, 'stake')).trim() ? 'mise illisible (« ' + txt(cellule(l0, carte, 'stake'), 20) + ' »)' : 'pas de mise');
+    var echelle = col('conf').reduce(function (a, v) { return Math.max(a, C.nombre(v) || 0); }, 0), surUn = !col('proba').some(function (v) { return C.nombre(v) > 1; });
+    // « Réglé le » : un match fini après minuit reste au jour du pari.
+    var regle = carte.fin != null && /\b(?:regle|reglement|settled?|settlement|graded|closed|resultat|fin)\b/.test(cle(tete[carte.fin]));
+    var vus = {}, sens = 0, avant = '', infos = [];
+
+    gr.groupes.forEach(function (g, ig) {
+      var x0 = g[0], l0 = x0.l, num = l0.n || (o.premiere || 2) + x0.n, ou = { ligne: num };
+      if (l0.f) ou.feuille = l0.f;
+      function note(liste, raison) { liste.push(Object.assign({ raison: raison }, ou)); }
+      function err(raison) { note(r.erreurs, raison); }
+      var q = jours[ig], d = q && q.jour, brutMise = cellule(l0, carte, 'stake');
+      if (!d) return err(plein(x0.j) ? 'date illisible (« ' + txt(x0.j, 30) + ' »)' : 'pas de date');
+      var type = C.typeDe(cellule(l0, carte, 'type')), mise = mis(l0), free = C.oui(cellule(l0, carte, 'freebet')) || /\bfree ?bet\b/i.test(brutMise + ' ' + cellule(l0, carte, 'type'));
+      // Freebet noté avec une mise de 0 : retrouvée par son gain.
+      if (mise === 0 && mt(l0, 'profit') > 0 && ct(l0)) { free = true; mise = +(mt(l0, 'profit') / (ct(l0) - 1)).toFixed(2); }
+      if (!(mise > 0)) return err(!plein(brutMise) ? 'pas de mise' : mise === 0 ? 'mise à 0' : 'mise illisible (« ' + txt(brutMise, 20) + ' »)');
       var compBet = txt(cellule(l0, carte, 'comp'), 240);
       if (compBet.indexOf(' + ') !== -1) compBet = '';   // une compétition par ligne du combiné
       compBet = compBet.slice(0, 120);
-      // Lignes du pari : une par ligne du ticket, ou « A + B » sur une seule ligne.
-      var legs = [];
-      g.forEach(function (x) {
-        var ev = txt(cellule(x.l, carte, 'event'), 200), pk = txt(cellule(x.l, carte, 'pick'), 200), mk = txt(cellule(x.l, carte, 'market'), 120);
-        var dom = txt(cellule(x.l, carte, 'home'), 80), ext = txt(cellule(x.l, carte, 'away'), 80);
-        if (!ev && dom && ext) ev = dom + ' - ' + ext;
-        var spt = txt(cellule(x.l, carte, 'sport'), 120), cp = txt(cellule(x.l, carte, 'comp'), 240);
-        var evs = ev.split(' + '), pks = pk.split(' + '), mks = mk.split(' + '), sps = spt.split(' + '), cps = cp.split(' + ');
-        var n = g.length === 1 && evs.length > 1 && (pks.length === evs.length || !pk) ? evs.length : 1;
-        // « A + B » : la k-ième part de chaque colonne quand elle en a autant.
-        var part = function (t, ts, k) { return n > 1 && ts.length === n ? ts[k].trim() : t; };
-        for (var k = 0; k < n; k++) {
-          legs.push({ event: n > 1 ? evs[k].trim() : ev, pick: n > 1 ? (pks[k] || '').trim() : pk, market: n > 1 ? (mks.length === n ? mks[k].trim() : '') : mk,
-            odds: g.length > 1 ? cote(cellule(x.l, carte, 'odds')) : null, sportTxt: part(spt, sps, k), comp: part(cp, cps, k).slice(0, 120) });
-        }
+
+      // Le combiné sur sa ligne, ses sélections dessous : la première ligne n'en est pas une.
+      var chapeau = g.length > 1 && g.combi && !BK.Sports.sides(txt(cellule(l0, carte, 'event') || cellule(l0, carte, 'pick'))), lg = chapeau ? g.slice(1) : g, legs = [], ecrit = [];
+      lg.forEach(function (x) {
+        var ls = legsDe(x.l, carte, { lire: lire, releve: !!o.releve, simple: type === 'simple' && g.length === 1, combi: type === 'combine' || type === 'systeme' });
+        ecrit.push(ls.brut);
+        if (lg.length > 1 && ls.length > 1) ls = ls.slice(0, 1);
+        ls.forEach(function (s) { if (lg.length > 1) s.odds = ct(x.l); legs.push(s); });
       });
-      if (!legs.some(function (s) { return s.event || s.pick; })) return err('ni événement ni sélection');
-      var coteTot = g.length > 1 ? null : cote(cellule(l0, carte, 'odds'));
-      if (g.length > 1) {
-        var ct = legs.map(function (s) { return s.odds; });
-        if (ct.every(function (x) { return x > 1; })) coteTot = +ct.reduce(function (a, x) { return a * x; }, 1).toFixed(3);
-        // Cote sur la seule première ligne du ticket : c'est la cote totale.
-        else if (ct[0] > 1 && ct.slice(1).every(function (x) { return !x; })) { coteTot = ct[0]; legs.forEach(function (s) { s.odds = null; }); }
+      // Un suivi sans le nom des matchs : l'argent, la cote et le sport comptent quand même.
+      if (!legs.some(function (s) { return s.event || s.pick; })) {
+        r.sansNom++;
+        legs = [{ event: 'Match non précisé', pick: txt(cellule(l0, carte, 'market'), 120) || 'Pari', market: '', sportTxt: txt(cellule(l0, carte, 'sport'), 120), comp: '', odds: null, lu: null, vide: true }];
       }
+      var coteTot = chapeau || lg.length < 2 ? ct(l0) : null;
+      if (lg.length > 1) {
+        var cs = legs.map(function (s) { return s.odds; }), prod = cs.every(function (x) { return x > 1; }) ? +cs.reduce(function (a, x) { return a * x; }, 1).toFixed(3) : null;
+        var egales = prod && cs.every(function (x) { return x === cs[0]; }), p0 = mt(l0, 'profit') || (mt(l0, 'payout') || 0) - mise;
+        // La même cote répétée sur chaque ligne : celle du ticket.
+        if (egales && (cs.length > 2 || Math.abs(p0 - mise * (cs[0] - 1)) <= mise * 0.01)) { coteTot = coteTot || cs[0]; legs.forEach(function (s) { s.odds = null; }); }
+        else if (prod) coteTot = coteTot || prod;
+        // Cote sur la seule première ligne du ticket : c'est la cote totale.
+        else if (!coteTot && cs[0] > 1 && cs.slice(1).every(function (x) { return !x; })) { coteTot = cs[0]; legs.forEach(function (s) { s.odds = null; }); }
+      } else if (legs.length > 1) legs.forEach(function (s) { if (s.lu) s.odds = s.lu.odds || null; });
+
       // Montants du ticket : écrits sur sa première ligne, ou répétés sur chacune.
-      var premier = function (k) { for (var i = 0; i < g.length; i++) { var n = nombre(cellule(g[i].l, carte, k)); if (n != null) return n; } return null; };
-      var prTot = premier('profit'), gTot = premier('payout'), cash = premier('cash'), cb = premier('cashback');
-      // Le profit de l'export de ce site compte déjà le cashback : on le retire pour lire le résultat du pari.
-      if (cb > 0 && prTot != null) prTot = +(prTot - cb).toFixed(2);
+      function premier(k) { for (var i = 0; i < g.length; i++) { var n = mt(g[i].l, k); if (n != null) return n; } return null; }
       // Statut : le même sur toutes les lignes = celui du ticket ; des statuts
       // différents = un par sélection (le combiné est réglé comme sur le site).
-      var sts = g.map(function (x) { return statut(cellule(x.l, carte, 'status'), alpha); }), connus = sts.filter(Boolean);
-      var stTxt = connus.length && connus.every(function (s) { return s === connus[0]; }) ? connus[0] : null;
-      var parLigne = g.length > 1 && connus.length && !stTxt, agg = null;
+      var sts = lg.map(function (x) { return st(x.l); }), connus = sts.filter(Boolean), stTxt = chapeau ? st(l0) : connus.length && connus.every(function (s) { return s === connus[0]; }) ? connus[0] : null;
+      var parLigne = lg.length > 1 && connus.length > 0 && !(stTxt && !chapeau), agg = null;
       if (parLigne) {
         legs.forEach(function (s, k) { s.result = sts[k] || 'pending'; });
-        agg = BK.Settle.aggregate({ betType: 'combine' }, legs.map(function (s) { return { result: s.result, odds: s.odds }; }));
+        if (!stTxt) agg = BK.Settle.aggregate({ betType: 'combine' }, legs.map(function (s) { return { result: s.result, odds: s.odds }; }));
         if (agg) stTxt = agg.status;
       }
-      if (modeGain === 'profit') { prTot = gTot; gTot = null; }
-      else if (modeGain === 'net' && gTot != null) { prTot = gTot > 0 ? gTot : stTxt ? null : -mise; gTot = null; }
-      var free = oui(cellule(l0, carte, 'freebet'));
-      var is = issue({ statut: stTxt, mise: mise, cote: coteTot, profit: prTot, gain: gTot, cash: cash, freebet: free });
-      if (is.deduit) deduits++;
+      var mot = gagneCoche ? '' : txt(cellule(l0, carte, 'status'), 40);
+      var a = dit(premier('profit'), gP, stTxt, mise), b2 = a.pr == null && a.g == null ? dit(premier('payout'), gG, stTxt, mise) : {};
+      var pr = a.pr, gain = a.g != null ? a.g : b2.g, cash = premier('cash'), cb = premier('cashback'), poss = premier('possible');
+      if (pr == null) pr = b2.pr;
+      if (pr == null) pr = null;
+      if (gain == null) gain = null;
+      // Case du statut vide dans une colonne bien tenue, ou profit pas encore écrit : un gain annoncé n'est pas un gain.
+      if (!stTxt && !mot && gain != null && (suivis || (carte.profit != null && a.pr == null && !gain))) gain = null;
+      if (!stTxt && !mot && suivis && pr === 0) pr = null;
+      // « Gagné | Perdu » : la perte a sa colonne.
+      var perte = premier('perte');
+      if (perte && !(pr > 0) && !(gain > 0)) { pr = -Math.abs(perte); gain = null; }
+      // Le profit de l'export de ce site compte déjà le cashback : on le retire pour lire le résultat du pari.
+      if (cb > 0 && pr != null) pr = +(pr - cb).toFixed(2);
+      if (!stTxt && C.oui(cellule(l0, carte, 'cash')) && cash == null) stTxt = 'cashout';
+      if (!coteTot && poss > 0) coteTot = +((gX.retour ? poss / mise : 1 + poss / mise)).toFixed(3);
+      if (!(coteTot > 1)) coteTot = null;
+      var is = issue({ statut: stTxt, mise: mise, cote: coteTot, profit: pr, gain: gain, cash: cash, freebet: free });
+      // Un mot qui n'est pas compris, et rien d'autre pour dire le résultat : à traduire dans l'aperçu.
+      if (!stTxt && mot && is.statut === 'pending') r.inconnus[mot] = (r.inconnus[mot] || 0) + 1;
       if (!is.cote && (is.statut === 'pending' || is.statut === 'won' || is.statut === 'halfwon')) return err('pas de cote');
-      var book = txt(cellule(l0, carte, 'book'), 40);
-      var books = U.books(BK.Store.state.settings), bk = books.find(function (b) { return cle(b) === cle(book); }) || book;
+      if (is.statut === 'cashout' && !(is.cash >= 0)) return err('cash-out sans montant');
+      if (is.deduit) r.deduits++;
+      if (is.ecart) note(r.ecarts, is.ecart);
+      if (is.reglee && !is.arrondi) r.ajustes++;
+      if (x0.reprise) r.reprises++;
+
+      var bk = C.bookDe(txt(cellule(l0, carte, 'book'), 40), livres), f = C.quand(cellule(l0, carte, 'fin'), ordre, +d.slice(0, 4)), fin = f && f.jour && f.jour > d && !(regle && U.dayDiff(d, f.jour) < 2) ? f.jour : d;
       var sels = legs.map(function (s) {
-        var sp = sportDe(s.sportTxt, s.comp || compBet);
-        var sel = { event: s.event, pick: s.pick || s.event, market: s.market, odds: s.odds, sport: sp, comp: s.comp || compBet };
-        var camps = BK.Sports.sides(s.event);
-        if (camps && sp) {
-          var mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], sp);
-          if (mk && BK.Markets.valid(mk)) sel.mk = mk;
-        }
+        var sel = selection(s, compBet, { lire: lire, sport: o.sport });
         if (legs.length === 1) { sel.odds = is.cote; if (['won', 'lost', 'void', 'halfwon', 'halflost'].indexOf(is.statut) !== -1) sel.result = is.statut; }
         else if (parLigne) sel.result = s.result;
         else if (is.statut === 'won' || is.statut === 'void') sel.result = is.statut;
         return sel;
       });
-      var ferme = is.statut !== 'pending';
+      if (sels.some(function (s) { return s.libre; })) r.sansSport++;
+      sels.forEach(function (s) { delete s.libre; });
+      var ferme = is.statut !== 'pending', cf = C.nombre(String(cellule(l0, carte, 'conf')).replace(/\s*\/\s*(?:5|10|100)\s*$/, '')) || (String(cellule(l0, carte, 'conf')).match(/[★⭐]/g) || []).length || null, pb = C.nombre(cellule(l0, carte, 'proba'));
       var bet = {
-        betDate: d, eventDate: d, bookmaker: bk || 'Autre', stake: mise, totalOdds: is.cote,
-        betType: typeDe(cellule(l0, carte, 'type')) || (sels.length > 1 ? 'combine' : 'simple'),
-        status: is.statut, settledAt: ferme ? d + 'T21:00:00.000Z' : null,
+        betDate: d, eventDate: fin, bookmaker: bk || 'Autre', stake: mise, totalOdds: is.cote,
+        betType: type || (sels.length > 1 ? 'combine' : 'simple'),
+        status: is.statut, settledAt: ferme ? fin + 'T21:00:00.000Z' : null,
         cashoutAmount: is.statut === 'cashout' ? is.cash : null,
-        settledOdds: agg && agg.odds && is.statut === 'won' ? agg.odds : null,
-        closingOdds: cote(cellule(l0, carte, 'closing')),
-        isLive: oui(cellule(l0, carte, 'live')), isFreebet: free, isBoost: oui(cellule(l0, carte, 'boost')),
-        tipster: txt(cellule(l0, carte, 'tipster'), 60) || undefined, notes: txt(cellule(l0, carte, 'notes'), 2000),
+        settledOdds: !ferme ? null : is.reglee ? +is.reglee.toFixed(6) : agg && agg.odds && is.statut === 'won' ? agg.odds : null,
+        closingOdds: C.cote(cellule(l0, carte, 'closing'), usF),
+        isLive: C.oui(cellule(l0, carte, 'live')), isFreebet: !!is.freebet, isBoost: C.oui(cellule(l0, carte, 'boost')),
+        tipster: txt(cellule(l0, carte, 'tipster'), 60) || undefined, notes: String(cellule(l0, carte, 'notes')).trim().replace(/^'(?=[=+\-@])/, '').slice(0, 2000),
         source: 'import', manualLock: ferme, selections: sels,
         tags: txt(cellule(l0, carte, 'tags'), 300).split(/[,;|]/), cashback: cb > 0 ? cb : null,
-        confidence: nombre(cellule(l0, carte, 'conf')), estimatedProb: nombre(cellule(l0, carte, 'proba'))
+        confidence: cf && +(cf / (echelle > 10 ? 20 : echelle > 5 ? 2 : 1)).toFixed(2), estimatedProb: pb && surUn ? +(pb * 100).toFixed(2) : pb
       };
-      if (bet.status === 'cashout' && !(bet.cashoutAmount >= 0)) return err('cash-out sans montant');
-      // Identifiant tiré du contenu : le même pari importé deux fois reste un seul pari.
-      var empreinte = [d, sels.map(function (s) { return cle(s.event) + '>' + cle(s.pick); }).join('|'), is.cote, mise, cle(bk), txt(cellule(l0, carte, 'ticket'), 60)].join('#');
+      // Identifiant tiré de ce qui est ÉCRIT dans le fichier : le même pari importé deux
+      // fois reste un seul pari, même si ce site a appris entre-temps à mieux le lire.
+      var ticket = gr.compteur ? '' : txt(cellule(l0, carte, 'ticket'), 60);
+      var empreinte = [d, ecrit.join('|'), is.cote, C.montant(brutMise), cle(bk), ticket].join('#');
       vus[empreinte] = (vus[empreinte] || 0) + 1;
       bet.id = 'imp-' + U.hash(empreinte + '#' + vus[empreinte]);
-      // Déjà là : même identifiant (fichier déjà importé), ou même contenu
-      // (export de ce site). Chaque pari présent n'en écarte qu'un.
-      var kc = cleContenu(bet), nc = cont ? cont.get(kc) || 0 : 0;
-      if ((o.existants && o.existants.has(bet.id)) || nc > 0) { deja++; if (nc > 0) cont.set(kc, nc - 1); return; }
-      paris.push(bet);
-    });
-    return { paris: paris, erreurs: erreurs, deja: deja, deduits: deduits, ordre: ordre };
-  }
 
-  /* ── Lecture du fichier ───────────────────────────────────────────────── */
-  function lire(fichier) {
-    var nom = String(fichier.name || ''), ext = (/\.([a-z0-9]+)$/i.exec(nom) || [])[1];
-    ext = ext ? ext.toLowerCase() : '';
-    if (ext === 'xls' || ext === 'ods' || ext === 'numbers') {
-      return Promise.reject(new Error('format .' + ext + ' non lu : enregistre ton fichier au format .xlsx ou .csv (Fichier → Enregistrer sous)'));
+      // Le compte du fichier, à comparer avec celui du site.
+      var dit0 = pr != null ? pr : gain != null && ferme ? gain - (is.freebet ? 0 : mise) : null;
+      if (ferme && dit0 != null) { r.fichier.n++; r.fichier.profit += dit0 + (cb > 0 ? cb : 0); r.fichier.site += gagne(bet); }
+      r.lus.push(bet);
+      if (avant && d !== avant) sens += d > avant ? 1 : -1;
+      avant = d;
+      infos.push({ bet: bet, heure: q.heure, solde: mt0(l0, 'solde') });
+    });
+    function mt0(l, k) { return carte[k] == null ? null : C.montant(cellule(l, carte, k)); }
+
+    // Dans une même journée, l'ordre du fichier est gardé (l'heure, quand elle est écrite).
+    var parJour = {};
+    infos.forEach(function (x, i) { x.i = sens < 0 ? -i : i; if (x.bet.settledAt) (parJour[x.bet.eventDate] || (parJour[x.bet.eventDate] = [])).push(x); });
+    Object.keys(parJour).forEach(function (j) {
+      if (parJour[j].length < 2) return;
+      parJour[j].sort(function (a, b) { return a.heure && b.heure && a.heure !== b.heure ? (a.heure < b.heure ? -1 : 1) : a.i - b.i; })
+        .forEach(function (x, k) { x.bet.settledAt = j + 'T21:' + new Date(Math.min(3599, k) * 1000).toISOString().slice(14, 19) + '.000Z'; });
+    });
+    trier(r, o);
+    r.depart = depart(infos, sens);
+    r.fichier.profit = +r.fichier.profit.toFixed(2); r.fichier.site = +r.fichier.site.toFixed(2);
+    return r;
+  }
+  /** Les paris lus : à ajouter, déjà là, ou en cours ici et réglés dans le fichier. Le même pari se
+   *  reconnaît à son identifiant (fichier déjà importé) ou à son contenu (export de ce site) ;
+   *  chaque pari du site n'en écarte qu'un, ceux reconnus à leur identifiant d'abord. */
+  function trier(r, o) {
+    var la = o.existants || new Map(), fiches = !!la.get, par = new Map(), vus = {};
+    if (o.contenus) o.contenus.forEach(function (n, k) { par.set(k, new Array(n).fill(null)); });
+    else if (fiches) la.forEach(function (b) { var k = cleContenu(b); if (!par.has(k)) par.set(k, []); par.get(k).push(b); });
+    function sortir(b, lui) {
+      var l = par.get(cleContenu(b));
+      if (!lui && !(l && l.length)) l = par.get(cleContenu(BK.Store.normalizeBet(b)));
+      if (!l || !l.length) return undefined;
+      return l.splice(lui ? Math.max(0, l.indexOf(b)) : 0, 1)[0];
     }
-    if (ext === 'xlsx' || ext === 'xlsm') {
-      if (!lecteurZip()) return Promise.reject(new Error('ce navigateur ne lit pas les fichiers Excel : mets-le à jour, ou enregistre ton fichier au format .csv'));
-      return fichier.arrayBuffer().then(lireXLSX).then(function (f) {
-        if (!f.length) throw new Error('classeur vide');
-        return { nom: nom, feuilles: f };
-      });
+    function present(b, x) {
+      if (x && x.status === 'pending' && b.status !== 'pending') r.maj.push({ id: x.id, patch: resultat(b, x) }); else r.deja++;
     }
-    return fichier.arrayBuffer().then(function (buf) {
-      var t = decoder(buf);
-      if (/^\s*[{[]/.test(t)) {
-        var j = null;
-        try { j = JSON.parse(t); } catch (_) { /* pas du JSON : lu comme un tableur */ }
-        if (j) return { nom: nom, json: Array.isArray(j) ? { bets: j } : j };
-      }
-      var c = lireCSV(t);
-      if (!c.lignes.length) throw new Error('fichier vide');
-      return { nom: nom, sep: c.sep, feuilles: [{ nom: nom, lignes: c.lignes }] };
+    r.lus.forEach(function (b) {
+      if (!la.has(b.id)) return;
+      var x = fiches ? la.get(b.id) : null;
+      vus[b.id] = 1;
+      sortir(x || b, x);
+      present(b, x);
+    });
+    r.lus.forEach(function (b) {
+      if (vus[b.id]) return;
+      var x = par.size ? sortir(b) : undefined;
+      if (x === undefined) r.paris.push(b); else present(b, x);
     });
   }
+  /** Ce que le fichier apprend sur un pari noté ici, encore en cours : son résultat, rien d'autre. */
+  function resultat(b, x) {
+    var p = { status: b.status, settledAt: b.settledAt, settledOdds: b.settledOdds, cashoutAmount: b.cashoutAmount, cashback: b.cashback || x.cashback, manualLock: true };
+    if (b.selections.length === x.selections.length) p.selections = x.selections.map(function (s, i) { return Object.assign({}, s, { result: b.selections[i].result || s.result }); });
+    return p;
+  }
 
-  /* ── Aperçu et import ─────────────────────────────────────────────────── */
-  var A = null;   // état de l'aperçu ouvert
+  /** La bankroll d'avant le premier pari, d'après une colonne « Bankroll » qui suit les paris un à un ; sinon null. */
+  function depart(infos, sens) {
+    var l = infos.filter(function (x) { return x.solde != null && x.bet.settledAt; }), n = 0, apres = 0, avant = 0;
+    if (l.length < 3) return null;
+    if (sens < 0) l.reverse();
+    for (var i = 1; i < l.length; i++) {
+      var e = l[i].solde - l[i - 1].solde;
+      n++;
+      if (Math.abs(e - gagne(l[i].bet)) < 0.02) apres++;
+      if (Math.abs(e - gagne(l[i - 1].bet)) < 0.02) avant++;
+    }
+    var d = apres >= n * 0.7 ? l[0].solde - gagne(l[0].bet) : avant >= n * 0.7 ? l[0].solde : null;
+    return d > 0 ? +d.toFixed(2) : null;
+  }
 
-  function preparer(src) {
-    // Feuille la plus prometteuse : la mieux reconnue, puis la plus longue.
-    var meilleure = 0, note = -1;
-    src.feuilles.forEach(function (f, i) {
-      var n = noteCarte(carteDe(f.lignes[entete(f.lignes)] || [])) * 100000 + f.lignes.length;
-      if (n > note) { note = n; meilleure = i; }
-    });
-    A = { src: src, feuille: -1, ordre: null, bk: BK.Store.bkParDefaut() };
-    choisirFeuille(meilleure);
+  /* ── Les tableaux d'un ou de plusieurs fichiers ───────────────────────── */
+  /** L'année qu'annonce un nom (« Paris 2025 »), sauf si c'est le jour d'un export (« export-2026-12-28 »). */
+  function anDe(nom) {
+    var m = /(?:^|\D)(20[0-4]\d)(?!\d|[-_. ]?(?:0\d|1[0-2])(?!\d)|[-_. ]?(?:0\d|1[0-2])[-_. ]?[0-3]\d)/.exec(String(nom || ''));
+    return m ? +m[1] : null;
   }
-  function choisirFeuille(i) {
-    var f = A.src.feuilles[i];
-    A.feuille = i;
-    A.h = entete(f.lignes);
-    A.entete = f.lignes[A.h] || [];
-    A.donnees = f.lignes.slice(A.h + 1);
-    A.carte = ajuster(carteDe(A.entete), A.donnees);
-    A.ordre = null;
-    A.ordreMain = false;
-  }
-  function calculer() {
-    var bets = BK.Store.state.bets, ex = new Set(bets.map(function (b) { return b.id; })), cont = new Map();
-    bets.forEach(function (b) { var k = cleContenu(b); cont.set(k, (cont.get(k) || 0) + 1); });
-    A.res = convertir(A.donnees, A.carte, { ordre: A.ordre, existants: ex, contenus: cont, premiere: A.h + 2 });
-    if (!A.ordre) A.ordre = A.res.ordre;
-    return A.res;
-  }
-  function nomCol(j) {
-    var l = '', n = j + 1;
-    while (n > 0) { var m = (n - 1) % 26; l = String.fromCharCode(65 + m) + l; n = Math.floor((n - 1) / 26); }
+  /** Ce qu'il manque pour faire des paris : 'date', 'stake', 'odds' (sauf si un gain la dit). */
+  function manque(carte) {
+    var l = ['date', 'stake'].filter(function (k) { return carte[k] == null; });
+    if (['odds', 'possible', 'profit', 'payout'].every(function (k) { return carte[k] == null; })) l.push('odds');
     return l;
   }
-  var REQUIS = { date: 1, stake: 1, odds: 1 };
-  function selectHTML(k) {
-    var opts = '<option value="">— aucune —</option>' + A.entete.map(function (h, j) {
-      var t = String(h == null ? '' : h).trim();
-      return '<option value="' + j + '"' + (A.carte[k] === j ? ' selected' : '') + '>' + esc(nomCol(j) + (t ? ' · ' + t.slice(0, 40) : '')) + '</option>';
-    }).join('');
-    return '<label class="f"><span>' + esc(LIB[k]) + (REQUIS[k] ? ' *' : '') + '</span><select data-c="' + k + '">' + opts + '</select></label>';
-  }
-  function apercuHTML() {
-    var r = calculer(), S = BK.Store;
-    var lignesP = r.paris.slice(0, 5).map(function (b) {
-      var s0 = b.selections[0], quoi = b.selections.length > 1 ? 'Combiné · ' + b.selections.length + ' sélections' : (s0.pick && s0.pick !== s0.event ? s0.pick + ' · ' : '') + (s0.event || '');
-      return '<tr><td class="i-d">' + esc(U.fdate(b.eventDate)) + '</td><td class="i-s">' + esc(b.selections.length > 1 ? BK.Sports.ofBet(b.selections) || '' : s0.sport || '') + '</td><td class="imp-quoi">' + esc(quoi) +
-        '</td><td class="num i-c">' + (b.totalOdds ? U.odds(b.totalOdds) : '—') + '</td><td class="num i-m">' + esc(U.money(b.stake)) + '</td><td class="i-st">' + esc((U.STATUS[b.status] || [b.status])[0]) + '</td></tr>';
-    }).join('');
-    // Ordre jour / mois demandé seulement quand les dates ne le disent pas
-    // (aucun nombre > 12), ou quand il a déjà été changé à la main.
-    var vu = ordreVu(A.donnees.map(function (l) { return cellule(l, A.carte, 'date'); }));
-    var ambigu = vu.dm && (A.ordreMain || !(vu.jm || vu.mj));
-    return '<div class="imp-bilan">' +
-      '<span class="chip c-val">✓ ' + r.paris.length + ' pari' + (r.paris.length > 1 ? 's' : '') + ' prêt' + (r.paris.length > 1 ? 's' : '') + '</span>' +
-      (r.deja ? '<span class="chip">↺ ' + r.deja + ' déjà là (ignoré' + (r.deja > 1 ? 's' : '') + ')</span>' : '') +
-      (r.erreurs.length ? '<span class="chip c-warn">⚠ ' + r.erreurs.length + ' ligne' + (r.erreurs.length > 1 ? 's' : '') + ' écartée' + (r.erreurs.length > 1 ? 's' : '') + '</span>' : '') + '</div>' +
-      (ambigu ? '<label class="f imp-ordre"><span>Les dates sont écrites</span><select data-c="ordre"><option value="jm"' + (A.ordre === 'jm' ? ' selected' : '') + '>jour / mois (21/12)</option><option value="mj"' + (A.ordre === 'mj' ? ' selected' : '') + '>mois / jour (12/21)</option></select></label>' : '') +
-      (r.paris.length ? '<div class="imp-table"><table><thead><tr><th>Date</th><th>Sport</th><th>Pari</th><th class="num">Cote</th><th class="num">Mise</th><th>Statut</th></tr></thead><tbody>' + lignesP + '</tbody></table></div>' +
-        (r.paris.length > 5 ? '<p class="hint">… et ' + (r.paris.length - 5) + ' autre' + (r.paris.length - 5 > 1 ? 's' : '') + '.</p>' : '') : '') +
-      (r.deduits ? '<p class="hint">Statut déduit du profit ou du gain pour ' + r.deduits + ' pari' + (r.deduits > 1 ? 's' : '') + '.</p>' : '') +
-      (r.erreurs.length ? '<details class="imp-err"><summary>Pourquoi ' + (r.erreurs.length > 1 ? 'ces lignes sont écartées' : 'cette ligne est écartée') + '</summary><ul>' +
-        r.erreurs.slice(0, 12).map(function (e) { return '<li>Ligne ' + e.ligne + '\u00a0: ' + esc(e.raison) + '</li>'; }).join('') +
-        (r.erreurs.length > 12 ? '<li>… et ' + (r.erreurs.length - 12) + ' autre(s)</li>' : '') + '</ul></details>' : '') +
-      essaiHTML(r.paris.length);
-  }
-  /** Essai gratuit (sans abonnement, sur l'appareil) : paris encore permis, sinon Infinity. */
-  function place() {
-    var S = BK.Store, e = S.mode === 'device' ? S.essai() : null;
-    return e ? e.restants : Infinity;
-  }
-  function essaiHTML(n) {
-    var S = BK.Store, e = S.mode === 'device' ? S.essai() : null;
-    if (!e || !n) return '';
-    if (n <= e.restants) return '<p class="hint">Ces paris comptent dans ton essai gratuit (' + e.limite + ' paris).</p>';
-    var reste = n - e.restants, P = esc((BK.CONF && BK.CONF.PRIX) || '5\u00a0€/mois');
-    return '<div class="gate info imp-essai"><div class="gate-txt">' + (e.restants
-      ? 'Essai gratuit\u00a0: il te reste <b>' + e.restants + ' pari' + (e.restants > 1 ? 's' : '') + '</b>. L\'import prend ' + (e.restants > 1 ? 'tes ' + e.restants + ' paris les plus récents' : 'ton pari le plus récent') +
-        '\u00a0; abonne-toi pour importer ' + (reste > 1 ? 'les ' + reste + ' autres' : 'l\'autre') + ' et analyser tout ton historique.'
-      : 'Ton essai gratuit est complet (' + e.limite + ' paris). Abonne-toi pour importer tes <b>' + n + ' pari' + (n > 1 ? 's' : '') + '</b> et analyser tout ton historique.') +
-      '</div><div class="gate-cta"><button type="button" class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + P + '</button></div></div>';
-  }
-  function majApercu(form) {
-    form.querySelector('[data-z=imp-apercu]').innerHTML = apercuHTML();
-    var n = Math.min(A.res.paris.length, place()), b = form.querySelector('button[type=submit]');
-    b.textContent = n ? 'Importer ' + n + ' pari' + (n > 1 ? 's' : '') : A.res.paris.length ? 'Essai gratuit complet' : 'Rien à importer';
-    b.disabled = !n;
-    form.querySelector('[data-z=imp-reconnues]').textContent = Object.keys(A.carte).length;
-  }
-  function formHTML() {
-    var f = A.src.feuilles, src = A.src;
-    var feuilles = f.length > 1 ? ' · feuille <select data-c="feuille">' + f.map(function (x, i) { return '<option value="' + i + '"' + (i === A.feuille ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('') + '</select>' : '';
-    return '<form class="impform" data-form="import-tableur">' +
-      '<p class="imp-src">📄 <b>' + esc(src.nom) + '</b>' + feuilles + ' · ' + A.donnees.length + ' ligne' + (A.donnees.length > 1 ? 's' : '') + '</p>' +
-      '<details class="imp-cols"><summary>Colonnes reconnues\u00a0: <b data-z="imp-reconnues">' + Object.keys(A.carte).length + '</b> · vérifier ou corriger</summary>' +
-      '<div class="imp-grid">' + CHAMPS.map(function (c) { return selectHTML(c[0]); }).join('') + '</div></details>' +
-      '<div class="imp-apercu" data-z="imp-apercu"></div>' +
-      // Plusieurs bankrolls : où vont les paris (l'affichée par défaut).
-      (BK.Store.multi() ? '<label class="f imp-bk"><span>Dans la bankroll</span><select data-c="bk">' + BK.Store.bankrolls().map(function (b) {
-        return '<option value="' + esc(b.id) + '"' + (b.id === A.bk ? ' selected' : '') + '>' + esc(b.nom) + '</option>';
-      }).join('') + '</select></label>' : '') +
-      '<div class="form-end"><button class="btn btn-ghost" type="button" data-act="mclose">Annuler</button><button class="btn btn-primary" type="submit">Importer</button></div></form>';
-  }
-  function monter(body) {
-    body.innerHTML = formHTML();
-    var form = body.querySelector('form');
-    form.addEventListener('change', function (e) {
-      var k = e.target.dataset && e.target.dataset.c;
-      if (!k) return;
-      if (k === 'feuille') { choisirFeuille(+e.target.value); monter(body); return; }
-      if (k === 'bk') { A.bk = e.target.value; return; }
-      if (k === 'ordre') { A.ordre = e.target.value; A.ordreMain = true; }
-      else {
-        var v = e.target.value === '' ? null : +e.target.value;
-        // Une colonne ne sert qu'un champ : elle quitte l'ancien.
-        Object.keys(A.carte).forEach(function (x) { if (A.carte[x] === v && x !== k) delete A.carte[x]; });
-        if (v == null) delete A.carte[k]; else A.carte[k] = v;
-        form.querySelectorAll('select[data-c]').forEach(function (s) {
-          var c = s.dataset.c;
-          if (c !== 'feuille' && c !== 'ordre') s.value = A.carte[c] == null ? '' : String(A.carte[c]);
-        });
-      }
-      majApercu(form);
+  /**
+   * sources : [{nom, feuilles}] (js/tableau.js) → les tableaux à proposer, le plus
+   * prometteur d'abord : [{nom, entete, donnees, h, carte, pret, dans}]. Des feuilles aux
+   * mêmes colonnes (un onglet par mois, un fichier par année) sont réunies ;
+   * dans : les noms de celles qu'un tableau contient.
+   */
+  function tableaux(sources) {
+    var l = [], par = {};
+    sources.forEach(function (s, i) {
+      s.feuilles.forEach(function (f) {
+        var x = C.reconnaitre(f.lignes), nom = s.feuilles.length > 1 ? (sources.length > 1 ? s.nom + ' · ' : '') + f.nom : s.nom, an = anDe(f.nom) || anDe(s.nom);
+        if (!x.donnees.length) return;
+        x.nom = nom; x.dans = [nom]; x.fichier = i;
+        x.pret = !manque(x.carte).length;
+        x.donnees.forEach(function (y) { y.f = nom; y.an = an; });
+        x.signe = x.entete.map(cle).join('|').replace(/\|+$/, '') + '#' + Object.keys(x.carte).sort().map(function (k) { return k + x.carte[k]; });
+        l.push(x);
+        if (x.pret) (par['_' + x.signe] || (par['_' + x.signe] = [])).push(x);
+      });
     });
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var paris = A.res.paris;
-      if (!paris.length) return;
-      if (enregistrer({ bets: paris }, true, A.bk)) {
-        BK.UI.closeModal();
-        if (BK.App) BK.App.go('hist');
-      }
+    Object.keys(par).forEach(function (k) {
+      var g = par[k];
+      if (g.length < 2) { g.forEach(function (x) { x.donnees.forEach(function (y) { delete y.f; }); }); return; }
+      var fichiers = g.every(function (x) { return x.fichier !== g[0].fichier || x === g[0]; });
+      l.push({ nom: (g.length === l.length ? (fichiers ? 'Les ' : 'Toutes les ') : '') + g.length + (fichiers ? ' fichiers' : ' feuilles') + (g.length === l.length ? '' : ' réunies'), h: g[0].h, entete: g[0].entete, carte: g[0].carte, pret: true,
+        donnees: [].concat.apply([], g.map(function (x) { return x.donnees; })), dans: g.map(function (x) { return x.nom; }) });
     });
-    majApercu(form);
-  }
-
-  /** Enregistre les paris et le dit. tableur : l'essai gratuit s'applique
-   *  (une sauvegarde JSON de ce site, elle, entre toujours en entier). */
-  function enregistrer(obj, tableur, bk) {
-    try {
-      var n = BK.Store.importData(obj, tableur ? { essai: true, bk: bk } : undefined), refus = (BK.Store.lastImport && BK.Store.lastImport.refuses) || 0;
-      BK.UI.toast(n + ' pari' + (n > 1 ? 's importés' : ' importé') + ' ✓' +
-        (refus ? ' Essai gratuit\u00a0: abonne-toi pour importer ' + (refus > 1 ? 'les ' + refus + ' autres.' : 'l\'autre.') : ''), refus ? 'warn' : 'ok');
-      return true;
-    } catch (err) { BK.UI.toast('Import impossible\u00a0: ' + (err.message || 'fichier illisible'), 'err'); return false; }
-  }
-
-  /** Fichier choisi : tableur (CSV, .xlsx) → aperçu ; sauvegarde JSON → importée. */
-  function ouvrir(fichier) {
-    return lire(fichier).then(function (src) {
-      if (src.json) { enregistrer(src.json); return; }
-      preparer(src);
-      BK.UI.modal('Importer tes paris', monter);
-    }).catch(function (err) { BK.UI.toast('Import impossible\u00a0: ' + (err.message || 'fichier illisible'), 'err'); });
+    return l.sort(function (a, b) { return b.pret - a.pret || (a.pret ? b.donnees.length - a.donnees.length : C.noteCarte(b.carte) - C.noteCarte(a.carte)); });
   }
 
   BK.Import = {
-    ouvrir: ouvrir, lire: lire, decoder: decoder, cleContenu: cleContenu, lireCSV: lireCSV, lireXLSX: lireXLSX, carteDe: carteDe, ajuster: ajuster, entete: entete, convertir: convertir,
-    nombre: nombre, cote: cote, date: date, statut: statut, lettres: lettres, sportDe: sportDe, CHAMPS: CHAMPS
+    convertir: convertir, tableaux: tableaux, manque: manque, cleContenu: cleContenu, cellule: cellule, marche: marche,
+    // Le détail, chez les deux fichiers dont c'est le métier.
+    decoder: T.decoder, lireCSV: T.lireCSV, lire: T.lire, carteDe: C.carteDe, ajuster: C.ajuster, entete: C.entete,
+    nombre: C.nombre, cote: C.cote, date: C.date, statut: C.statut, lettres: C.lettres, sportDe: C.sportDe, CHAMPS: C.CHAMPS
   };
 })(window.BK = window.BK || {});

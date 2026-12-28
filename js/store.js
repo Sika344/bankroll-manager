@@ -53,6 +53,7 @@
   var U = BK.U;
   var LOT = 200;
   var RESULTS = ['pending', 'won', 'lost', 'void', 'halfwon', 'halflost'];
+  var LOT_RX = /^[a-z0-9]{6,12}$/;
   var STATUSES = ['pending', 'won', 'lost', 'halfwon', 'halflost', 'void', 'cashout'];
   var ID_RX = /^[A-Za-z0-9_-]{6,64}$/;
   var BKID_RX = /^b[a-z0-9]{5,15}$/;          // id d'une bankroll en plus
@@ -77,7 +78,8 @@
         bankrolls: [], nomPrincipale: '',
         // Unité : une somme fixe (unitValue), un % (unitPct) de la bankroll de départ, qui ne bouge plus ('depart'), ou de celle du moment ('pct').
         unitMode: 'fixe', unitPct: 1,
-        maxExposurePct: null, maxBetsDay: null
+        maxExposurePct: null, maxBetsDay: null,
+        lots: {}                                // de combien chaque transfert a fait reculer la bankroll de départ (departLot)
       },
       bets: [],
       mvts: []
@@ -150,6 +152,9 @@
     if (o.unitMode === 'depart' && U.num(o.initialBankroll) > 0) o.unitValue = +(U.num(o.initialBankroll) * o.unitPct / 100).toFixed(2);
     var me = U.num(o.maxExposurePct); o.maxExposurePct = me > 0 ? Math.min(100, +me.toFixed(1)) : null;
     var mj = U.num(o.maxBetsDay); o.maxBetsDay = mj >= 1 ? Math.min(99, Math.round(mj)) : null;
+    var lo = o.lots && typeof o.lots === 'object' ? o.lots : {};
+    o.lots = {};
+    Object.keys(lo).filter(function (k) { return LOT_RX.test(k) && isFinite(lo[k]) && +lo[k]; }).sort().slice(-20).forEach(function (k) { o.lots[k] = +(+lo[k]).toFixed(2); });
     return o;
   }
 
@@ -292,6 +297,8 @@
     // Mode potes (js/potes.js) : caché à mes potes ; et « Je l'ai aussi », le pari d'origine (uid/id).
     if (b.prive === true) bet.prive = true;
     if (COPIE_RX.test(String(b.copie || ''))) bet.copie = String(b.copie);
+    // Le transfert qui l'a apporté (js/transfert.js) : annulable en bloc.
+    if (LOT_RX.test(String(b.lot || ''))) bet.lot = String(b.lot);
     // Stratégies et étiquettes (js/regles.js) : gardées par leur nom.
     var tags = cleanTags(b.tags);
     if (tags.length) bet.tags = tags;
@@ -864,14 +871,19 @@
   /** Ajoute au compte les paris de l'appareil (proposition acceptée). */
   function mergeDevice() {
     if (S.mode !== 'cloud') return 0;
-    var add = nouveaux(S.device.bets, S.state.bets);
-    putMany(add);
-    putMvts(nouveaux(S.device.mvts, S.state.mvts));
+    var add = nouveaux(S.device.bets, S.state.bets), mv = nouveaux(S.device.mvts, S.state.mvts);
     if (!S.state.settings.initialized && S.device.settings.initialized) {
       S.state.settings = cleanSettings(S.device.settings);
       persist();
       enqueue({ op: 'set', data: S.state.settings });
+    } else {
+      // Un compte déjà réglé garde ses réglages ; les bankrolls où ces paris sont rangés le suivent.
+      var ici = (S.state.settings.bankrolls || []).map(function (b) { return b.id; }), sert = add.concat(mv).map(function (x) { return x.bk; });
+      var plus = (S.device.settings.bankrolls || []).filter(function (b) { return ici.indexOf(b.id) === -1 && sert.indexOf(b.id) !== -1; });
+      if (plus.length) saveSettings({ bankrolls: (S.state.settings.bankrolls || []).concat(plus) });
     }
+    putMany(add);
+    putMvts(mv);
     // Ils vivent maintenant sur le compte : l'appareil n'en garde pas de
     // seconde copie (sinon on les proposerait à nouveau, ou une version
     // périmée réapparaîtrait après la déconnexion).
@@ -1192,16 +1204,42 @@
     return out.length;
   }
 
-  function deleteBet(id) {
+  function deleteBet(id) { deleteMany([id]); }
+  /** Enlève des paris en une seule passe. → combien. */
+  function deleteMany(liste) {
     guard();
-    S.state.bets = S.state.bets.filter(function (b) { return b.id !== id; });
+    var ids = new Set(liste), avant = S.state.bets.length;
+    S.state.bets = S.state.bets.filter(function (b) { return !ids.has(b.id); });
     if (S.mode === 'device') S.device = S.state;
-    // Le freebet qu'il avait utilisé redevient disponible.
-    var libres = S.state.mvts.filter(function (m) { return m.type === 'freebet' && m.betId === id; })
+    // Le freebet qu'un pari avait utilisé redevient disponible.
+    var libres = S.state.mvts.filter(function (m) { return m.type === 'freebet' && m.betId && ids.has(m.betId); })
       .map(function (m) { return normalizeMvt(Object.assign({}, m, { betId: null })); });
     if (libres.length) putMvts(libres); else persist();
-    enqueue({ op: 'del', id: id });
+    enqueueMany(liste.map(function (id) { return { op: 'del', id: id }; }));
     emit('delete');
+    return avant - S.state.bets.length;
+  }
+
+  /** Les transferts encore là, le plus récent d'abord : [{lot, n, t: quand (ms)}]. */
+  function lots() {
+    var par = {};
+    S.state.bets.forEach(function (b) { if (b.lot) par[b.lot] = (par[b.lot] || 0) + 1; });
+    return Object.keys(par).map(function (k) { return { lot: k, n: par[k], t: parseInt(k, 36) }; }).sort(function (a, b) { return b.t - a.t; });
+  }
+  /** Annule un transfert : ses paris s'en vont, les autres restent, et la bankroll de départ revient où elle était. */
+  function annulerLot(lot) {
+    var l = S.state.bets.filter(function (b) { return b.lot === lot; }), d = (S.state.settings.lots || {})[lot];
+    if (!l.length) return 0;
+    var bk = bkDe(l[0]), n = deleteMany(l.map(function (b) { return b.id; }));
+    if (d) departLot(lot, bk, Math.max(0, depart(bk) - d));
+    return n;
+  }
+  function depart(bk) { return (bankrolls().find(function (b) { return b.id === (bk || ''); }) || {}).initial || 0; }
+  /** La bankroll de départ, recalculée par un transfert (js/transfert.js) : l'écart est gardé, pour revenir en arrière. */
+  function departLot(lot, bk, montant) {
+    var s = S.state.settings, l = Object.assign({}, s.lots), m = +(+montant).toFixed(2);
+    l[lot] = (l[lot] || 0) + m - depart(bk);
+    saveSettings(bk ? { lots: l, bankrolls: (s.bankrolls || []).map(function (b) { return b.id === bk ? Object.assign({}, b, { initial: m }) : b; }) } : { lots: l, initialBankroll: m });
   }
 
   function saveSettings(patch) {
@@ -1425,7 +1463,7 @@
     mergeDevice: mergeDevice, mergeLater: mergeLater, mergeDismissed: mergeDismissed,
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,
-    addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet,
+    addBet: addBet, updateBet: updateBet, applyPatches: applyPatches, applyUserPatches: applyUserPatches, deleteBet: deleteBet, lots: lots, annulerLot: annulerLot, departLot: departLot,
     addMvt: addMvt, addMvts: addMvts, updateMvt: updateMvt, deleteMvt: deleteMvt, vraisMvts: vraisMvts,
     fiches: fiches, saveFiche: saveFiche, renommerTag: renommerTag, cleTag: cleTag,
     saveSettings: saveSettings, resetAll: resetAll, exportData: exportData, importData: importData, pause: pause, startPause: startPause,

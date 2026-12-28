@@ -83,11 +83,14 @@
       '<div class="dz-ico">' + ico('camera') + '</div><div class="dz-main">Glisse ta capture ici</div>' +
       '<div class="dz-sub">ou touche pour la choisir · ou colle-la avec Ctrl+V · plusieurs tickets acceptés</div>' +
       '<input type="file" accept="image/*" multiple hidden data-z="file"></div>' +
-      '<div data-z="ocrstatus" class="ocrstatus"></div></div><div data-z="ocrres"></div></div>' +
+      '<div data-z="ocrstatus" class="ocrstatus"></div></div><div class="card ocr-tous" data-z="ocrtous" hidden><div class="ot-t"></div><div class="ot-b"></div>' +
+      '<label class="f ot-d" hidden><span></span><input type="date" data-z="ocrdate"></label></div><div data-z="ocrres"></div></div>' +
       '<div data-pane="manual" hidden><div class="card"><div class="card-h"><h3>' + ico('edit') + 'Saisie à la main</h3>' +
       '<span class="hint" data-z="manhint"></span></div><div data-z="manual"></div></div></div>' +
-      '<div data-z="essai" hidden></div><div data-z="pause" hidden></div>';
+      '<div data-z="essai" hidden></div><div data-z="pause" hidden></div>' +
+      '<p class="empty-imp" data-z="transfert" hidden>Tout un historique à reprendre\u00a0? <button type="button" class="lnk" data-act="transfert">Transfère-le d\'un coup</button> depuis une autre appli ou un tableur.</p>';
     el.dataset.ready = '1';
+    el.querySelector('[data-z=ocrtous]').addEventListener('change', function (e) { if (e.target.dataset.z === 'ocrdate') tousDater(e.target.value); });
     bindDrop();
   }
 
@@ -124,6 +127,7 @@
       return;
     }
     ze.hidden = true; ze.innerHTML = '';
+    el.querySelector('[data-z=transfert]').hidden = !BK.Store.canWrite() || enPause();
     if (!BK.Store.canWrite()) {
       el.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = true; });
       var ro = el.querySelector('[data-z=ro]');
@@ -156,10 +160,11 @@
 
   /** Essai gratuit terminé : l'offre à la place des formulaires. */
   function essaiFini(e) {
-    var P = esc(BK.CONF.PRIX || '5\u00a0€/mois'), user = BK.Auth && BK.Auth.user;
+    var P = esc(BK.CONF.PRIX || '5\u00a0€/mois'), user = BK.Auth && BK.Auth.user, att = BK.Transfert.attente();
     return '<div class="card paycard"><h3>Ton essai gratuit est terminé</h3>' +
       '<p>Tes ' + e.utilises + ' paris restent là : consulte-les, règle-les, exporte-les. Pour ajouter les suivants, abonne-toi : ' +
       'paris illimités, synchronisés sur tous tes appareils, ' + P + ' sans engagement.</p>' +
+      (att ? '<p><b>' + pl(att.n, 'pari de ton historique t\'attend', 'paris de ton historique t\'attendent') + '</b> sur cet appareil : ' + (att.n > 1 ? 'ils entrent' : 'il entre') + ' d\'un geste dès que tu t\'abonnes.</p>' : '') +
       '<div class="row-btns"><button class="btn btn-primary" data-act="subscribe" data-raison="essai">S\'abonner · ' + P + '</button>' +
       (user ? '' : '<button class="btn btn-ghost" data-act="paywall-login">J\'ai déjà un compte</button>') + '</div>' +
       '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p></div>';
@@ -523,9 +528,14 @@
     var el = z(), status = el.querySelector('[data-z=ocrstatus]'), res = el.querySelector('[data-z=ocrres]');
     var book = el.querySelector('[data-z=ocrbook]').value || null;
     A.ocrBusy = true;
-    status.innerHTML = '<span class="spin"></span> <span data-z="ocrmsg">Lecture…</span>';
+    status.innerHTML = '<span class="spin"></span> <span data-z="ocrmsg">Lecture…</span>' + (imgs.length > 1 ? '<div class="tr-barre"><i></i></div>' : '');
+    if (imgs.length > 1) status.scrollIntoView({ behavior: 'smooth', block: 'center' });
     try {
-      var r = await BK.Ocr.analyze(imgs, function (m) { var x = status.querySelector('[data-z=ocrmsg]'); if (x) x.textContent = m; }, { forcedBook: book });
+      var r = await BK.Ocr.analyze(imgs, function (m, f) {
+        var x = status.querySelector('[data-z=ocrmsg]'), i = status.querySelector('.tr-barre i');
+        if (x) x.textContent = m;
+        if (i && f != null) i.style.width = Math.round(f * 100) + '%';
+      }, { forcedBook: book });
       if (mu()) {
         await BK.MU.load();
         // Un ticket déjà réglé, ou d'un jour passé : son match est peut-être parmi ceux des derniers jours.
@@ -535,33 +545,136 @@
       status.innerHTML = !r.coupes ? '' : '<div class="hint">' + (r.coupes > 1
         ? r.coupes + ' tickets coupés en haut des captures : leurs matchs ne sont pas visibles, ils n\'ont pas été lus. Fais des captures où ils sont en entier.'
         : 'Un ticket coupé en haut de la capture : son match n\'est pas visible, il n\'a pas été lu. Fais une capture où il est en entier.') + '</div>';
+      if (r.rates.length) {
+        status.innerHTML += '<div class="warnline">' + (r.rates.length > 1 ? r.rates.length + ' captures n\'ont pas pu être lues (n<sup>os</sup> ' + r.rates.slice(0, 12).map(function (i) { return i + 1; }).join(', ') + ')' : 'La capture n<sup>o</sup> ' + (r.rates[0] + 1) + ' n\'a pas pu être lue') +
+          '. Reprends-' + (r.rates.length > 1 ? 'les' : 'la') + ', les autres sont là.</div>';
+      }
+      doubles(r.bets);
       res.innerHTML = '';
-      r.bets.forEach(function (d, i) { detected(res, d, r.previews[d._img != null ? d._img : i], i, r.bets.length); });
-      res.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      A.tickets = r.bets.map(function (d, i) { return detected(res, d, r.previews[d._img != null ? d._img : i], i, r.bets.length); });
+      A.lus = r.bets.length;
+      A.mis = 0;
+      el.querySelector('[data-z=ocrdate]').value = '';
+      el.querySelector('[data-z=ocrdate]').max = U.today();
+      tousMaj();
+      (el.querySelector('[data-z=ocrtous]').hidden ? res : el.querySelector('[data-z=ocrtous]')).scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       status.innerHTML = '<div class="warnline">' + esc(e.message || 'Lecture impossible') + '</div>';
     } finally { A.ocrBusy = false; }
   }
 
+  /* ── Plusieurs tickets lus : tout un historique en captures ───────────────
+     Une ligne par pari, à déplier pour corriger ; un seul bouton enregistre
+     tous ceux qui sont complets, d'un même geste (annulable en bloc). */
+  function restants() { return (A.tickets || []).filter(function (t) { return t.box.isConnected && !t.fait; }); }
+  function complets() { return restants().filter(function (t) { return t.bon; }); }
+  function pl(n, un, des) { return n + '\u00a0' + (n > 1 ? des : un); }
+  /** Relit un ticket : sa ligne, et ce qui l'empêche d'entrer avec les autres. */
+  function relu(t) {
+    var raw = t.form.brut(), b = BK.Store.normalizeBet(raw), C = BK.Cartes, dit = t.form.manque();
+    // Déjà joué, sans date lisible : il compterait aujourd'hui.
+    t.sansDate = regle(raw) && !raw.eventDate;
+    if (!dit && t.sansDate) dit = 'Il manque sa date';
+    if (t.d._partiel && !(raw.stake > 0)) dit = 'Ticket coupé : il manque sa mise';
+    else if (t.d._empty && !t.touche) dit = 'Lecture partielle : à compléter';
+    if (t.d._double) dit = 'Vu sur deux captures : gardé une seule fois';
+    else if (t.deja) dit = 'Déjà enregistré ?';
+    t.bon = !dit;
+    t.ligne.innerHTML = '<span class="flag" aria-hidden="true">' + BK.Sports.icon(BK.Sports.canon(b.sport) || 'Autre') + '</span>' +
+      '<span class="det-q"><b>' + esc(C.title(b)) + '</b><small>' + esc([C.sub(b), raw.eventDate ? U.fdate(raw.eventDate).replace(' ', '\u00a0') : ''].filter(Boolean).join(' · ')) + '</small>' + (dit ? '<em>' + esc(dit) + '</em>' : '') + '</span>' +
+      '<span class="det-v">' + (b.totalOdds > 1 ? '<b>@' + U.odds(b.totalOdds) + '</b>' : '') + (b.stake > 0 ? '<small>' + esc(U.money(b.stake, BK.Store.state.settings.currency)) + '</small>' : '') + C.badge(b.status) + '</span>' + ico('arrow');
+  }
+  function plier(t, ouvert) {
+    t.corps.hidden = !ouvert;
+    t.ligne.setAttribute('aria-expanded', String(ouvert));
+    if (!ouvert) { relu(t); tousMaj(); }
+  }
+  /** Le bandeau : ce qui est prêt, ce qui manque, et le bouton. */
+  function tousMaj() {
+    var c = z().querySelector('[data-z=ocrtous]'), l = restants();
+    if (!c) return;
+    c.hidden = !(A.lus > 1) || (!l.length && !A.mis);
+    if (c.hidden) return;
+    var ok = l.filter(function (t) { return t.bon; }).length, dbl = l.filter(function (t) { return t.d._double || t.deja; }).length, sd = l.filter(sansDate).length, d = c.querySelector('.ot-d');
+    var a = l.length - ok - dbl, dit = [a && ok ? pl(ok, 'complet', 'complets') : '', a ? a + ' à compléter plus bas' : '', dbl ? pl(dbl, 'doublon laissé de côté', 'doublons laissés de côté') : ''].filter(Boolean).join(', ');
+    c.querySelector('.ot-t').innerHTML = '<b>' + (A.mis ? '✓ ' + pl(A.mis, 'pari enregistré', 'paris enregistrés') : pl(A.lus, 'pari lu', 'paris lus')) + '</b><span class="hint">' + (dit ? dit + '.' : ok ? 'Tous complets : jette un œil, puis enregistre.' : '') + '</span>';
+    c.querySelector('.ot-b').innerHTML = ok ? '<button type="button" class="btn btn-primary" data-act="ocr-tous">' + (ok > 1 ? 'Enregistrer les ' + ok + ' paris' : 'Enregistrer le pari complet') + '</button>'
+        : A.mis ? '<button type="button" class="btn btn-ghost" data-act="ocr-voir">Voir mes paris</button>' : '';
+    // Le champ reste en place : la roulette de date d'un iPhone donne un jour à chaque cran.
+    d.hidden = !sd;
+    d.firstChild.textContent = sd > 1 ? sd + ' paris terminés sans date lisible : quel jour ?' : 'Un pari terminé sans date lisible : quel jour ?';
+  }
+  function sansDate(t) { return (t.sansDate || t.commune) && !t.d._double && !t.deja; }
+  /** Le même jour pour tous les paris terminés dont la date n'était pas lisible. */
+  function tousDater(jour) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || jour > U.today()) return;
+    restants().filter(sansDate).forEach(function (t) {
+      var x = t.box.querySelector('[name=eventDate]');
+      if (x) { x.value = jour; t.commune = true; relu(t); }
+    });
+    tousMaj();
+  }
+  function tousEnregistrer(b) {
+    var S = BK.Store, e = S.mode === 'device' ? S.essai() : null, mis = 0;
+    // Les plus récents d'abord si l'essai gratuit ne les prend pas tous ; enregistrés du plus ancien au plus récent.
+    var l = complets().map(function (t) { return { t: t, raw: t.form.brut() }; }).sort(function (x, y) { return String(y.raw.eventDate || '9').localeCompare(String(x.raw.eventDate || '9')); });
+    var pris = l.slice(0, e ? e.restants : l.length);
+    b.disabled = true;
+    l.forEach(function (x) {
+      var w = x.raw;
+      Object.assign(w, { id: x.t.id, source: 'ocr' });
+      if (w.status === 'pending') return;
+      w.manualLock = true;
+      // Déjà joué : il compte au jour du match, pas au jour où il est recopié.
+      if (w.eventDate && w.eventDate < U.today()) { w.settledAt = w.eventDate + 'T21:00:00.000Z'; if (!w.betDate || w.betDate > w.eventDate) w.betDate = w.eventDate; }
+    });
+    var bk = S.bkParDefaut();
+    try {
+      var r = BK.Transfert.ensemble(bk, function (lot) {
+        pris.slice().reverse().forEach(function (x) { x.raw.lot = lot; BK.Passes.ajouter(x.raw); x.t.fait = true; mis++; });
+      });
+    } catch (err) { BK.UI.toast(err.message || 'Enregistrement impossible', 'err'); }
+    // Les autres attendent l'abonnement sur cet appareil.
+    var refus = l.slice(pris.length);
+    refus.forEach(function (x) { x.t.fait = true; });
+    A.mis += mis;
+    // Les doublons ont servi : il ne reste que ce qui est à compléter.
+    A.tickets.forEach(function (t) { if (t.fait || t.d._double || t.deja) t.box.remove(); });
+    tousMaj();
+    if (!r) return;
+    r.refus = refus.length;
+    r.garde = refus.length > 0 && BK.Transfert.garder('', refus.map(function (x) { return S.normalizeBet(x.raw); }), bk);
+    r.reste = restants().length;
+    // Des paris déjà joués : leur bilan, et la bankroll remise d'aplomb. Des paris en cours : un mot suffit.
+    if (r.refus || r.paris.some(function (p) { return p.status !== 'pending'; })) BK.Transfert.fait(r);
+    else BK.UI.toast(pl(mis, 'pari enregistré', 'paris enregistrés') + ' ✓', 'ok');
+    if (BK.App) BK.App.autoSettle(true);
+  }
+
   /**
-   * Ticket lu déjà dans la liste ? Même mise, même cote, même nombre de
-   * lignes, même match (dans un sens ou dans l'autre), même jour s'il est
-   * lu : les captures de « Mes paris » se chevauchent d'une fois sur l'autre.
+   * Le même pari ? Même mise, même cote, même nombre de lignes, même match
+   * (dans un sens ou dans l'autre), même jour s'il est lu.
    * Sans l'affiche (« Sinner gagne », « Mbappé buteur ») : le même nom.
+   * coupe : la mise de l'un n'est pas visible ; alors, le même choix en toutes lettres.
    */
-  function dejaLa(d) {
+  function pareil(d, b, coupe) {
     function noms(s) { return BK.Sports.sides(s.event) || [s.mk && s.mk.player || s.event].filter(Boolean); }
-    var s0 = d.selections && d.selections[0], c = s0 ? noms(s0) : [];
-    if (!c.length || !(d.stake > 0) || !BK.Prog || !BK.Prog.memeCamp) return null;
-    var m = BK.Prog.memeCamp, cote = d.totalOdds || s0.odds;
-    return BK.Store.state.bets.find(function (b) {
-      if (Math.abs(b.stake - d.stake) > 0.005 || b.selections.length !== d.selections.length) return false;
-      if (cote && b.totalOdds && Math.abs(b.totalOdds - cote) > Math.max(0.011, cote * 0.005)) return false;
-      if (d.eventDate && b.eventDate && d.eventDate !== b.eventDate) return false;
-      var x = noms(b.selections[0]);
-      if (x.length < 2 || c.length < 2) return c.some(function (p) { return x.some(function (q) { return m(p, q); }); });
-      return (m(c[0], x[0]) && m(c[1], x[1])) || (m(c[0], x[1]) && m(c[1], x[0]));
-    }) || null;
+    var s0 = d.selections && d.selections[0], x0 = b.selections && b.selections[0], c = s0 ? noms(s0) : [];
+    if (!c.length || !x0 || !BK.Prog || !BK.Prog.memeCamp) return false;
+    var m = BK.Prog.memeCamp, cote = d.totalOdds || s0.odds, autre = b.totalOdds || x0.odds;
+    if (coupe ? U.normName(s0.pick) !== U.normName(x0.pick) || !s0.pick : !(d.stake > 0) || !(Math.abs(b.stake - d.stake) <= 0.005) || b.selections.length !== d.selections.length) return false;
+    if (cote && autre && Math.abs(autre - cote) > Math.max(0.011, cote * 0.005)) return false;
+    if (d.eventDate && b.eventDate && d.eventDate !== b.eventDate) return false;
+    var x = noms(x0);
+    if (x.length < 2 || c.length < 2) return c.some(function (p) { return x.some(function (q) { return m(p, q); }); });
+    return (m(c[0], x[0]) && m(c[1], x[1])) || (m(c[0], x[1]) && m(c[1], x[0]));
+  }
+  /** Ticket lu déjà dans la liste ? Les captures de « Mes paris » se chevauchent d'une fois sur l'autre. */
+  function dejaLa(d) { return BK.Store.state.bets.find(function (b) { return pareil(d, b); }) || null; }
+  /** Deux captures d'une même série se chevauchent aussi : le ticket vu deux fois ne compte qu'une ; coupé sur l'une, c'est l'entier qui reste. */
+  function doubles(l) {
+    l.forEach(function (d) { if (d._partiel) d._double = l.some(function (x) { return x._img !== d._img && !x._partiel && pareil(d, x, true); }); });
+    l.forEach(function (d, i) { if (!d._double) d._double = l.slice(0, i).some(function (x) { return x._img !== d._img && !x._double && !x._partiel === !d._partiel && pareil(d, x); }); });
   }
 
   function regle(d) { return ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1; }
@@ -598,10 +711,11 @@
       var c = hit.card, mk = BK.Markets.parse(s.market, s.pick, c.pa, c.pb) || { type: 'other' };
       return { mu: BK.MU.snapshot(c), mk: mk, odds: s.odds, market: mk.type === 'other' ? [s.market, s.pick].filter(Boolean).join(' : ') : '' };
     });
-    var deja = dejaLa(d);
+    var deja = dejaLa(d), serie = n > 1;
     var box = document.createElement('div');
-    box.className = 'card detected';
-    box.innerHTML = '<div class="det-h">' + (preview ? '<img src="' + preview + '" alt="Capture ' + (i + 1) + '">' : '') +
+    box.className = 'card detected' + (serie ? ' serie' : '');
+    // En série : une ligne, qui se déplie sur la capture et le formulaire.
+    box.innerHTML = (serie ? '<button type="button" class="det-r" data-act="ocr-plier" aria-expanded="false"></button>' : '') + '<div class="det-c"' + (serie ? ' hidden' : '') + '><div class="det-h">' + (preview ? '<img src="' + preview + '" alt="Capture ' + (i + 1) + '">' : '') +
       '<div class="det-t"><b>Ticket ' + (n > 1 ? (i + 1) + '/' + n : 'lu') + '</b>' +
       (d._empty ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
       (d._partiel ? ' <span class="badge b-amber">Ticket coupé</span>' : '') +
@@ -611,28 +725,39 @@
       (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + (sels.some(function (s) { return s.mu && s.mu.passe; }) ? ' à un match MatchUp. ' : ' au programme MatchUp. ') : '') +
       (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
       (!linked && !linkedP && (mu() || progOk()) ? 'Aucun match du programme reconnu : tu peux en relier un à la main. ' : '') +
-      'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div>';
+      'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div></div>';
     root.appendChild(box);
-    BK.Form.mount(box.querySelector('[data-z=f]'), {
+    var t = { box: box, d: d, id: U.uid(), touche: false, deja: !!deja, ligne: box.querySelector('.det-r'), corps: box.querySelector('.det-c') };
+    t.form = BK.Form.mount(box.querySelector('[data-z=f]'), {
       selections: sels, bookmaker: d.bookmaker || '', stake: d.stake, totalOdds: d.totalOdds,
       isLive: d.isLive, isFreebet: d.isFreebet, isBoost: d.isBoost, baseOdds: d.baseOdds,
       status: ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1 ? d.status : 'pending',
       cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || (sels[0].ev && sels[0].ev.day) || '',
-      betDate: BK.Passes.jourMax(sels) || '', competition: d.competition || '', source: 'ocr'
+      betDate: BK.Passes.jourMax(sels) || (fini && d.eventDate && d.eventDate < U.today() ? d.eventDate : ''), competition: d.competition || '', source: 'ocr'
     }, {
       full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), progPicker: choix(), toast: BK.UI.toast,
-      cancelLabel: 'Ignorer ce ticket', onCancel: function () { box.remove(); },
+      cancelLabel: 'Ignorer ce ticket', onCancel: function () { box.remove(); tousMaj(); },
       onSave: function (raw) {
         raw.source = 'ocr';
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
         var bet = noter(raw, function (b) {
           return b.status === 'pending' && b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul après le match' : '';
         });
+        t.fait = true;
         box.innerHTML = '<div class="saved">✓ Pari enregistré</div>';
+        tousMaj();
         // Match déjà joué : réglé tout de suite si le score est connu.
         if (bet.selections.some(function (s) { return s.ev; }) && BK.App) BK.App.autoSettle(true);
       }
     });
+    if (serie) {
+      relu(t);
+      // Corrigé : la ligne et le bandeau suivent.
+      var attend = null, suit = function (e) { t.touche = true; if (e.target.name === 'eventDate') t.commune = false; clearTimeout(attend); attend = setTimeout(function () { if (!t.fait && box.isConnected) { relu(t); tousMaj(); } }, 250); };
+      box.addEventListener('input', suit);
+      box.addEventListener('change', suit);
+    }
+    return t;
   }
 
   /* ── Saisie à la main ─────────────────────────────────────────────────── */
@@ -724,6 +849,9 @@
     if (act === 'tpick') { tpick(b.dataset); return true; }
     if (act === 'slip-clear') { A.slip = null; slip(); return true; }
     if (act === 'pause-note') { A.pauseNote = true; render(); return true; }
+    if (act === 'ocr-tous') { tousEnregistrer(b); return true; }
+    if (act === 'ocr-voir') { BK.App.go('hist'); window.scrollTo(0, 0); return true; }
+    if (act === 'ocr-plier') { var tk = restants().find(function (t) { return t.ligne === b; }); if (tk) plier(tk, tk.corps.hidden); return true; }
     if (act === 'slip-scroll') { $('bk-slip').scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
     return false;
   }
@@ -744,7 +872,15 @@
   }
 
   /** Une image collée dans la saisie express : l'onglet Capture la lit. */
-  function capture(list) { A.mode = 'ocr'; A.modeAuto = false; render(); return files(list); }
+  /** Des captures choisies dans « Transférer mon historique » : des paris déjà joués, même pendant une pause. */
+  function capture(list) {
+    var e = BK.Store.mode === 'device' ? BK.Store.essai() : null;
+    if (e && e.plein) { BK.UI.paywall('essai'); return Promise.resolve(); }
+    A.mode = 'ocr'; A.modeAuto = false;
+    if (enPause()) A.pauseNote = true;
+    render();
+    return files(list);
+  }
 
   BK.Add = { A: A, render: render, reprendre: reprendre, prog: prog, tous: tous, onClick: onClick, onInput: onInput, linkPicker: linkPicker, noter: noter, lien: lien, choix: choix, dejaLa: dejaLa, capture: capture, _detected: detected };
 })(window.BK = window.BK || {});

@@ -149,9 +149,10 @@
         '<div class="gate-cta">' + (S.notice.type !== 'err' && S.reason === 'lapsed' ? '<button class="btn btn-primary btn-sm" data-act="subscribe">Me réabonner</button>' : '') +
         (S.notice.busy ? '' : '<button class="btn btn-ghost btn-sm" data-act="notice-ok">OK</button>') + '</div></div>';
     }
-    var e = S.mode === 'device' && !(S.notice && S.notice.busy) ? S.essai() : null;
+    var e = S.mode === 'device' && !(S.notice && S.notice.busy) ? S.essai() : null, att = BK.Transfert.attente();
     if (e && e.plein) {
       html += '<div class="gate warn"><div class="gate-txt"><b>Essai gratuit terminé : tes ' + e.utilises + ' paris sont enregistrés.</b> Ils restent consultables, réglables et exportables. ' +
+        (att ? (att.n > 1 ? 'Les <b>' + att.n + ' autres</b> de ton historique t\'attendent' : '<b>L\'autre</b> pari de ton historique t\'attend') + ' sur cet appareil. ' : '') +
         'Pour ajouter les suivants (illimités, synchronisés sur tous tes appareils) : ' + esc(prix()) + ', sans engagement.</div>' +
         '<div class="gate-cta"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner</button>' +
         (BK.Auth && BK.Auth.user ? '' : '<button class="btn btn-ghost btn-sm" data-act="paywall-login">J\'ai un compte</button>') + '</div></div>';
@@ -165,9 +166,10 @@
         (caps().mu ? '' : ' Les paris 🎾 reliés au programme et leur lecture MatchUp montrent ce qu\'ajoute MatchUp Premium.') + '</div>' +
         '<div class="gate-cta"><button class="btn btn-primary btn-sm" data-act="demo-stop">Commencer avec mes paris</button></div></div>';
     }
-    if (S.mode === 'cloud' && S.offers.merge > 0) {
-      var n = S.offers.merge;
-      html += '<div class="gate"><div class="gate-txt"><b>' + n + ' pari' + (n > 1 ? 's' : '') + ' enregistré' + (n > 1 ? 's' : '') + ' sur cet appareil</b> en dehors de ton compte. ' +
+    if (S.mode === 'cloud' && (S.offers.merge > 0 || att)) {
+      var n = S.offers.merge + (att ? att.n : 0);
+      html += '<div class="gate"><div class="gate-txt"><b>' + n + ' pari' + (n > 1 ? 's' : '') + ' ' + (att ? (n > 1 ? 't\'attendent' : 't\'attend') : 'enregistré' + (n > 1 ? 's' : '')) + ' sur cet appareil</b>' +
+        (att ? ' : ' + (S.offers.merge ? 'ceux de ton essai et ' : '') + 'le reste de ton historique. ' : ' en dehors de ton compte. ') +
         (S.mergeDismissed() ? '' : 'Les ajouter à ton compte pour les retrouver partout ?') + '</div>' +
         '<div class="gate-cta"><button class="btn btn-primary btn-sm" data-act="merge">Les ajouter à mon compte</button>' +
         (S.mergeDismissed() ? '' : '<button class="btn btn-ghost btn-sm" data-act="merge-later">Plus tard</button>') + '</div></div>';
@@ -442,13 +444,12 @@
 
     if (attendCompte()) { z.innerHTML = attente(); return; }
     if (!St.state.bets.length && writable()) {
-      var importer = '<p class="empty-imp">Tu suivais déjà tes paris dans un tableur ou une autre appli\u00a0? <button type="button" class="lnk" data-act="import">Importe ton fichier</button> (Excel, CSV)\u00a0: les colonnes sont reconnues toutes seules.</p>';
       z.innerHTML = alerts(gTous) + '<div class="empty"><div class="empty-ico">' + ico(caps().mu ? 'tennis' : 'wallet') + '</div><h3>Aucun pari pour l\'instant</h3>' +
         '<p>' + (caps().mu ? 'Ajoute ton premier pari en deux touches depuis le programme tennis du jour (joueurs, tournoi et horaire pré-remplis), en une phrase, en photo de ton ticket, ou à la main, tous sports : football, basket, rugby, hockey, MMA…'
           : 'Ajoute ton premier pari en une phrase (« Sinner bat Ruud, 20\u00a0€ à 1,85 »), en photo de ton ticket ou à la main, tous sports.') + '</p>' +
         '<div class="empty-cta"><button class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button>' +
         '<button class="btn btn-ghost" data-act="demo">Voir un exemple</button></div>' +
-        importer + '</div>' +
+        BK.Transfert.porteHTML() + '</div>' +
         // Un visiteur : ce que l'outil lui apprendra. (Un abonné le sait déjà.)
         (caps().acces ? '' : BK.Vitrine.apprend() + BK.Vitrine.matchup()) + raccourcis();
       // Soldes notés avant le premier pari : la carte reste là (pas l'invitation).
@@ -610,7 +611,7 @@
     if (!S.bets.length) {
       z.innerHTML = '<div class="empty"><div class="empty-ico">' + ico('history') + '</div><h3>Ton historique est vide</h3>' +
         '<p>Chaque pari ajouté arrive ici : dans « En cours » jusqu\'au résultat, puis dans « Terminés ».</p>' +
-        (writable() ? '<div class="empty-cta"><button type="button" class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button></div>' : '') + '</div>';
+        (writable() ? '<div class="empty-cta"><button type="button" class="btn btn-primary" data-act="go" data-view="add">' + ico('plus') + 'Ajouter un pari</button></div>' + BK.Transfert.porteHTML() : '') + '</div>';
       return;
     }
     var books = Array.from(new Set(S.bets.map(function (b) { return b.bookmaker; }).filter(Boolean))).sort();
@@ -632,7 +633,7 @@
         '<select class="fsel" data-h="auto" aria-label="Règlement"><option value="">Tous les règlements</option><option value="1">Réglés tout seuls</option><option value="0">Réglés à la main</option></select>' +
         '</div><div class="hdates hide" data-z="hdates"><label>Du <input type="date" data-h="de" value="' + esc(H.de) + '"></label><label>au <input type="date" data-h="a" value="' + esc(H.a) + '"></label></div></div>' +
         '<div class="hfav" data-z="hfav"></div><div class="hist-l"><div class="hist-count" data-z="count"></div>' +
-        '<div class="hist-r"><button type="button" class="lnk hide" data-act="hexport" title="Enregistrer ces paris dans un fichier (Excel, CSV)">Exporter</button>' +
+        '<div class="hist-r"><button type="button" class="lnk hide" data-act="transfert" title="Reprendre des paris d\'une autre appli ou d\'un tableur">Importer</button><button type="button" class="lnk hide" data-act="hexport" title="Enregistrer ces paris dans un fichier (Excel, CSV)">Exporter</button>' +
         '<label class="htri"><span>Trier</span><select data-h="tri" aria-label="Trier les paris"></select></label></div></div><div data-z="list"></div></div>';
     }
     // Un statut « en attente » d'avant les sous-onglets : c'est l'onglet En cours.
@@ -731,6 +732,7 @@
     dernier = list;
     z.querySelector('.htri').classList.toggle('hide', list.length < 2 && !H.tri);
     z.querySelector('[data-act=hexport]').classList.toggle('hide', tab === 'cours' || !list.length);
+    z.querySelector('[data-act=transfert]').classList.toggle('hide', tab === 'cours' || !writable());
     // Refait à chaque changement d'onglet : l'iPhone ignore « hidden » sur une option.
     var tri = z.querySelector('.htri select');
     if (tri.dataset.tab !== tab) {
@@ -1466,6 +1468,9 @@
     var intro = raison === 'essai' && e
       ? '<p class="acct-p">Tes ' + e.utilises + ' paris enregistrés restent là : tu peux les consulter, les régler, les exporter. Pour ajouter les suivants :</p>'
       : '<p class="acct-p">Garde un suivi complet de tes paris, ' + (S.annuel() ? 'dès ' + esc((BK.CONF && BK.CONF.PRIX_AN_MOIS) || '3,25\u00a0€/mois') : 'pour ' + esc(prix())) + ' :</p>';
+    // Un transfert que l'essai gratuit n'a pas pris en entier : rien n'est à refaire.
+    var att = BK.Transfert.attente();
+    if (att) intro += '<p class="acct-p"><b>' + att.n + ' pari' + (att.n > 1 ? 's' : '') + ' de ton historique</b> ' + (att.n > 1 ? 't\'attendent' : 't\'attend') + ' sur cet appareil : ' + (att.n > 1 ? 'ils entrent' : 'il entre') + ' d\'un geste une fois abonné.</p>';
     var cgv = '<label class="cgv"><input type="checkbox" name="cgv"> <span>J\'accepte les <a href="' + esc(L.cgv) + '" target="_blank" rel="noopener">conditions générales de vente</a> ' +
       'et je demande que l\'abonnement commence tout de suite. Je garde 14 jours pour changer d\'avis et être remboursé.</span></label>';
     var an = S.annuel();
@@ -1576,15 +1581,16 @@
       '<div class="card" id="bk-abo"><div class="card-h"><h3>' + ico('user') + 'Compte et abonnement</h3></div><div class="acct-box">' + accountHTML() + '</div></div>' +
       (BK.Potes ? BK.Potes.carteReglages() : '') +
       (BK.PWA ? BK.PWA.carte() : '') +
-      '<div class="card"><div class="card-h"><h3>' + ico('data') + 'Tes données</h3></div>' +
+      '<div class="card" id="bk-donnees"><div class="card-h"><h3>' + ico('data') + 'Tes données</h3></div>' +
       '<p class="hint">' + esc(donnees) + '</p>' +
+      (w ? BK.Transfert.porteHTML() + BK.Transfert.lotsHTML() : '') +
       '<div class="row-btns">' +
       '<button class="btn btn-ghost btn-sm" data-act="export-json">' + ico('download') + 'Sauvegarde (JSON)</button>' +
       '<button class="btn btn-ghost btn-sm" data-act="export-csv">' + ico('file') + 'Export CSV (Excel)</button>' +
-      (w ? '<button class="btn btn-ghost btn-sm" data-act="import">' + ico('upload') + 'Importer (Excel, CSV, JSON)</button>' : '') +
+      (w ? '<button class="btn btn-ghost btn-sm" data-act="import">' + ico('undo') + 'Reprendre une sauvegarde</button>' : '') +
       (w ? '<button class="btn btn-danger btn-sm" data-act="reset">Tout effacer</button>' : '') +
-      '</div><p class="hint">L\'import lit les classeurs Excel (.xlsx), les fichiers CSV (Excel, Google Sheets, autres outils de suivi) et les sauvegardes JSON de ce site, ancienne version comprise. ' +
-      'Les colonnes sont reconnues toutes seules et tu vérifies avant d\'importer. Le fichier est lu sur ton appareil\u00a0: seuls les paris sont enregistrés, comme ceux que tu saisis.</p></div>' +
+      '</div><p class="hint">Ta sauvegarde (JSON) reprend tout, ancienne version du site comprise. Un transfert lit les exports des autres applis et les tableurs (CSV, Excel, OpenDocument)\u00a0: ' +
+      'tu vérifies avant d\'importer. Les fichiers sont lus sur ton appareil\u00a0: seuls les paris sont enregistrés, comme ceux que tu saisis.</p></div>' +
       '<div class="card rg"><div class="card-h"><h3>' + ico('info') + 'Jouer reste un jeu</h3></div>' +
       '<p>Ce site t\'aide à suivre tes paris ; il ne prédit rien. Aucune analyse ne garantit un gain, et une bonne période peut être suivie d\'une mauvaise. ' +
       'Ne mise que ce que tu peux te permettre de perdre. Besoin d\'en parler ? <a href="https://www.joueurs-info-service.fr/" target="_blank" rel="noopener">Joueurs Info Service</a> — 09 74 75 13 13 (appel non surtaxé).</p></div>';
@@ -1679,6 +1685,6 @@
     favDetail: favDetail, fdAxe: fdAxe, fdTri: fdTri, fdPlus: fdPlus, fdLigne: fdLigne, setAnaTab: setAnaTab, setAnaVue: setAnaVue, setMuTab: setMuTab, setMuFam: setMuFam,
     settings: settingsView, accountHTML: accountHTML, loginModal: loginModal, compteModal: compteModal, accountModal: accountModal, paywall: paywall,
     modal: modal, closeModal: closeModal, chart: chart, calGo: calGo, prixDe: prixDe, quand: quand, pauseModal: pauseModal,
-    scopeBar: scopeBar, bankrollModal: bankrollModal
+    scopeBar: scopeBar, bankrollModal: bankrollModal, sansDepart: sansDepart
   };
 })(window.BK = window.BK || {});

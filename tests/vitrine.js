@@ -17,6 +17,9 @@
      de la même façon sur une saison de tennis inventée (SAISON, ici).
    - potes : un pari, sa réaction, son commentaire et le classement du mois du
      groupe d'exemple de l'outil (js/potes-exemple.js), inventé lui aussi.
+   - transfert : un fichier d'ailleurs, inventé (il ne vient d'aucune appli), lu
+     par le vrai import (js/import.js) : combien de paris, et le profit écrit
+     dans le fichier à côté de celui que l'outil compte.
    Ces blocs sont écrits d'avance : la page s'affiche entière sans script.
    tests/unitaires.js vérifie qu'elle dit bien ce que l'outil lit et calcule.
    ════════════════════════════════════════════════════════════════════════ */
@@ -216,18 +219,49 @@ function potes(BK) {
     '        </ol>\n        <p>Au yield, dès ' + CLASSE + ' paris réglés dans le mois. Tous comptent, on ne trie pas.</p>\n      </div>\n      ';
 }
 
-const BLOCS = { bilan, ticket: tickets, gestes, decoupes, matchup, potes };
+/* ── Il vient d'une autre appli : son fichier, et ce qu'il devient ici ───── */
+// Treize mois de paris inventés, toujours les mêmes : [match, pari, cote habituelle].
+const AFFICHES = [['PSG - Lyon', 'PSG', 1.55], ['Lens - Lille', 'Lens', 2.1], ['Real - Betis', 'Real', 1.4], ['Arsenal - Chelsea', 'Arsenal', 1.95], ['Marseille - Nice', 'Nice', 3.1],
+  ['Sinner - Zverev', 'Sinner', 1.62], ['Alcaraz - Ruud', 'Alcaraz', 1.3], ['Fils - Rublev', 'Fils', 2.05], ['Lakers - Celtics', 'Celtics', 1.75], ['Spurs - Rockets', 'Spurs', 1.9],
+  ['Toulouse - Toulon', 'Toulouse', 1.45], ['Bayern - Dortmund', 'Bayern', 1.65], ['Monaco - Rennes', 'Monaco', 1.85], ['Swiatek - Gauff', 'Gauff', 2.35]];
+const IMPRIMEES = 7;
+/** Le fichier : une ligne par pari, W ou L, comme en écrivent les applis de suivi. */
+function fichier(BK) {
+  let g = 46 * 7919;
+  const de = n => (g = g * 16807 % 2147483647) % n, l = ['date;match;pari;cote;mise;res;profit'], fr = v => String(v).replace('.', ',');
+  for (let i = 0; i < 312; i++) {
+    const [match, pari, base] = AFFICHES[de(AFFICHES.length)], cote = +(base + (de(7) - 3) * 0.05).toFixed(2), mise = [10, 10, 15, 20, 25][de(5)], gagne = de(1000) < 1000 / cote;
+    const [a, m, j] = BK.U.addDays('2025-11-23', Math.floor(i * 1.26)).split('-');
+    l.push([j + '/' + m + '/' + a.slice(2), match, pari, cote.toFixed(2).replace('.', ','), mise, gagne ? 'W' : 'L', fr(gagne ? +(mise * (cote - 1)).toFixed(2) : -mise)].join(';'));
+  }
+  return l;
+}
+/** Le même fichier passé par l'import de l'outil. */
+function transfere(BK) {
+  const l = fichier(BK), t = BK.Import.tableaux([{ nom: 'export.csv', feuilles: [{ nom: 'export', lignes: BK.Tableau.lireCSV(l.join('\n')).lignes }] }])[0], r = BK.Import.convertir(t.donnees, t.carte, { entete: t.entete });
+  const jours = r.paris.map(b => b.eventDate).sort(), mois = Math.round(BK.U.dayDiff(jours[0], jours[jours.length - 1]) / 30.44);
+  return { l, n: r.paris.length, mois, ecartes: r.erreurs.length, la: r.fichier.profit, ici: r.fichier.site, compares: r.fichier.n };
+}
+function transfert(BK) {
+  const esc = BK.U.esc, r = transfere(BK), m = v => esc(euros(BK, v));
+  if (r.ecartes || r.compares !== r.n || Math.abs(r.la - r.ici) > 0.004 || r.n !== r.l.length - 1) throw new Error('le compte n\'est pas bon : ' + JSON.stringify(Object.assign({}, r, { l: 0 })));
+  return '\n      <div class="ve-l" aria-hidden="true">' + [r.l[0]].concat(r.l.slice(-IMPRIMEES)).map(x => '<p>' + esc(x) + '</p>').join('') + '</div>\n' +
+    '      <div class="ve-o"><div class="ve-t">\n        <p class="tk-h"><b>Transfert</b><span>Exemple</span></p>\n        <p class="ve-n"><b>' + r.n + ' paris</b><span>' + r.mois + ' mois</span></p>\n' +
+    '        <dl><div><dt>Profit dans l\'autre appli</dt><dd>' + m(r.la) + '</dd></div><div><dt>Profit ici</dt><dd>' + m(r.ici) + '</dd></div></dl>\n        <p class="ve-c"><i>Le compte est bon</i></p>\n      </div></div>\n      ';
+}
+
+const BLOCS = { bilan, ticket: tickets, gestes, decoupes, matchup, potes, transfert };
 /** Un bloc tel qu'il est écrit dans la page. */
 function dansLaPage(nom) {
   const s = fs.readFileSync(PAGE, 'utf8'), debut = '<!-- ' + nom + ' -->', a = s.indexOf(debut), b = s.indexOf('<!-- /' + nom + ' -->');
   return a === -1 || b === -1 ? null : { s, a: a + debut.length, b, bloc: s.slice(a + debut.length, b) };
 }
 
-module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, resultat, saison, groupe, dansLaPage };
+module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, resultat, saison, groupe, transfere, dansLaPage };
 
 if (require.main === module) {
   global.window = global;
-  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'potes-exemple'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
+  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'potes-exemple', 'profil', 'tableau', 'colonnes', 'titres', 'import'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
   Object.keys(BLOCS).forEach(nom => {
     const p = dansLaPage(nom), h = BLOCS[nom](global.BK);
     if (!p) throw new Error('index.html : repères « ' + nom + ' » introuvables');

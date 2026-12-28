@@ -260,6 +260,9 @@
     });
   });
 
+  /* ── Il vient d'une autre appli : la feuille s'imprime, le ticket tombe dessus, le compte est bon. ── */
+  jouer(un('.ve'), un('.ve-t'), .25, 'joue');
+
   /* ── 5. La barre du haut et le bouton du bas ───────────────────────────── */
   var haut = un('.haut'), colle = un('#colle'), caches = {};
   function filet() { haut.classList.toggle('colle-haut', (window.pageYOffset || 0) > 8); }
@@ -267,9 +270,9 @@
   filet();
   if (colle && window.IntersectionObserver) {
     colle.hidden = false;
-    // Un vrai bouton est déjà à l'écran (l'accroche, les prix, la fin), ou le visiteur écrit : celui-ci s'efface.
-    var maj = function () { var o = caches.a || caches.b || caches.c || doc.activeElement === champ; colle.classList.toggle('on', !o); };
-    [['a', '.hero'], ['b', '.tarifs'], ['c', '.fin']].forEach(function (x) {
+    // Un vrai bouton est déjà à l'écran (l'accroche, le transfert, les prix, la fin), ou le visiteur écrit : celui-ci s'efface.
+    var maj = function () { var o = caches.a || caches.b || caches.c || caches.d || doc.activeElement === champ; colle.classList.toggle('on', !o); };
+    [['a', '.hero'], ['b', '.tarifs'], ['c', '.fin'], ['d', '.venir .btn']].forEach(function (x) {
       caches[x[0]] = x[0] === 'a';
       new IntersectionObserver(function (l) { caches[x[0]] = l[l.length - 1].isIntersecting; maj(); }).observe(un(x[1]));
     });

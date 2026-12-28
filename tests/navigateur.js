@@ -980,8 +980,12 @@ scenario('visiteur : capture d\'un ticket NBA façon appli de bookmaker, sombre,
   assert.deepEqual(lu.map(x => [x.mise, x.partiel, x.lignes.length]), [['10', 0, 1], ['5', 0, 2], ['10', 0, 2]]);
   assert.deepEqual(lu[0].lignes[0].slice(0, 3).concat(lu[0].lignes[0].slice(4)), ['Basketball', 'p_pts', 'LeBron James', 'over', '24,5', '1,85']);
   await capture(page, '36b-ticket-nba-lu', '#v-add .card.detected');
-  // Enregistré tel quel, sans rien retoucher : les trois.
-  for (let i = 0; i < 3; i++) { await page.click('#v-add .card.detected:nth-child(' + (i + 1) + ') form button[type=submit]'); await voir(page, 'Pari enregistré', '#v-add .card.detected:nth-child(' + (i + 1) + ')'); }
+  // Enregistrés tels quels, sans rien retoucher : les trois, d'un geste.
+  assert.match(await texte(page, '#v-add [data-z=ocrtous]'), /3 paris lus Tous complets/);
+  await page.click('#v-add [data-act=ocr-tous]');
+  await voir(page, '3 paris enregistrés ✓', '#bk-toasts');
+  await voir(page, '✓ 3 paris enregistrés', '#v-add [data-z=ocrtous]');
+  assert.equal(await page.locator('#v-add .card.detected').count(), 0);
   const paris = await page.evaluate(() => BK.Store.state.bets.map(b => [b.betType, b.stake, b.totalOdds, b.selections.map(s => [s.sport, s.event, BK.Markets.describe(s.mk, (BK.Sports.sides(s.event) || [])[0], (BK.Sports.sides(s.event) || [])[1], s.sport).pick].join(' | '))]).sort((a, b) => a[2] - b[2]));
   assert.deepEqual(paris, [
     ['simple', 10, 1.85, ['Basketball | Los Angeles Lakers - Golden State Warriors | LeBron James : plus de 24,5 points']],
@@ -1058,9 +1062,14 @@ scenario('abonné : capture de « Mes paris » — un pari par ticket, ticket co
     ['Ticket 1/4', '30', 1, 1, 'Winamax'], ['Ticket 2/4', '10', 1, 1, 'Winamax'], ['Ticket 3/4', '5', 2, 2, 'Winamax'], ['Ticket 4/4', '', 1, 1, 'Winamax']
   ], 'un pari par ticket, chaque ligne reliée au programme');
   assert.deepEqual(lu.map(x => x.badges), [[], [], [], ['Ticket coupé']]);
+  // Une ligne par ticket : elle dit ce qui manque, et s'ouvre d'un doigt.
+  assert.match(await texte(page, '#v-add [data-z=ocrtous]'), /4 paris lus 3 complets, 1 à compléter plus bas/);
+  await voir(page, 'Ticket coupé : il manque sa mise', '#v-add .card.detected:nth-child(4) .det-r');
+  await page.click('#v-add .card.detected:nth-child(4) .det-r');
   await voir(page, 'complète la mise, ou ignore ce ticket', '#v-add .card.detected:nth-child(4)');
   await capture(page, '36-mes-paris-ticket-coupe', '#v-add .card.detected:nth-child(4)');
   // Le premier est enregistré, le coupé ignoré.
+  await page.click('#v-add .card.detected:nth-child(1) .det-r');
   await page.click('#v-add .card.detected:nth-child(1) form button[type=submit]');
   await voir(page, 'Pari enregistré', '#v-add .card.detected:nth-child(1)');
   await page.click('#v-add .card.detected:nth-child(4) form [data-act=cancel]');
@@ -1069,6 +1078,8 @@ scenario('abonné : capture de « Mes paris » — un pari par ticket, ticket co
   // Même capture relue le lendemain : le ticket déjà enregistré est signalé, pas les autres.
   lu = await lire();
   assert.deepEqual(lu.map(x => x.badges), [['Déjà enregistré ?'], [], [], ['Ticket coupé']]);
+  assert.match(await texte(page, '#v-add [data-z=ocrtous]'), /2 complets, 1 à compléter plus bas, 1 doublon laissé de côté/);
+  await page.click('#v-add .card.detected:nth-child(1) .det-r');
   await voir(page, 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste', '#v-add .card.detected:nth-child(1)');
   await capture(page, '37-mes-paris-deja-enregistre', '#v-add .card.detected:nth-child(1) .det-h');
 });
@@ -2432,31 +2443,34 @@ scenario('compte qui ne répond pas : dit clairement (jamais « Aucun pari »), 
 scenario('import d\'un tableur : CSV d\'Excel (Windows-1252, titre, lignes fautives), aperçu corrigeable, essai gratuit respecté, réimport sans doublon', async ({ page }) => {
   await ouvrir(page);
   // Depuis l'accueil vide : le vrai bouton ouvre le sélecteur de fichier.
-  const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.click('#v-dash .empty-imp [data-act=import]')]);
+  await page.click('#v-dash [data-act=transfert]');
+  const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.click('#bk-modal [data-t=fichier]')]);
   await choix.setFiles({ name: 'Mes paris 2026.csv', mimeType: 'text/csv', buffer: csvExcel() });
-  await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
+  await voir(page, 'Vérifie, puis importe', '#bk-modal [data-z=mtitle]');
   assert.match(await texte(page, APERCU + ' .imp-src'), /Mes paris 2026\.csv · 27 lignes/);
   assert.equal(await texte(page, APERCU + ' [data-z=imp-reconnues]'), '9', 'les 9 colonnes reconnues, accents compris (Windows-1252)');
   assert.equal(await texte(page, APERCU + ' .imp-bilan'), '✓ 25 paris prêts ⚠ 2 lignes écartées');
   await page.click(APERCU + ' .imp-err summary');
   assert.match(await texte(page, APERCU + ' .imp-err'), /Ligne 11\s?: date illisible \(« 31\/02\/2026 »\) Ligne 30\s?: pas de cote/);
   const apercu = await texte(page, APERCU + ' .imp-table');
-  assert.match(apercu, /1 nov\. Football Paris Saint-Germain · Paris Saint-Germain - Olympique Lyonnais 1,50 10,00 € Gagné/);
+  assert.match(apercu, /21 nov\. Football Paris Saint-Germain · Paris Saint-Germain - Olympique Lyonnais 2,10 10,00 € Gagné/);
   assert.equal(await page.locator(APERCU + ' select[data-c=ordre]').count(), 0, 'jours > 12 : l\'ordre jour / mois n\'est pas demandé');
   assert.match(apercu, /Hockey New York Rangers/);
   assert.match(await texte(page, APERCU + ' .imp-essai'), /il te reste 20 paris\. L'import prend tes 20 paris les plus récents\s?; abonne-toi pour importer les 5 autres/);
   assert.equal(await texte(page, APERCU + ' button[type=submit]'), 'Importer 20 paris');
   // Correspondance corrigée à la main : la colonne quitte son ancien champ.
-  await page.click(APERCU + ' .imp-cols summary');
+  await page.click(APERCU + ' .imp-cols > summary');
+  await page.click(APERCU + ' .imp-plus > summary');
   await page.selectOption(APERCU + ' select[data-c=notes]', '8');
   assert.equal(await page.inputValue(APERCU + ' select[data-c=book]'), '', 'colonne I retirée du bookmaker');
   await page.selectOption(APERCU + ' select[data-c=notes]', '');
   await page.selectOption(APERCU + ' select[data-c=book]', '8');
-  await page.click(APERCU + ' .imp-cols summary');
+  await page.click(APERCU + ' .imp-cols > summary');
   await capture(page, '28-import-apercu', '#bk-modal .bk-mbox', true);
   await page.click(APERCU + ' button[type=submit]');
-  await voir(page, '20 paris importés ✓', '#bk-toasts');
-  await voir(page, 'abonne-toi pour importer les 5 autres', '#bk-toasts');
+  await voir(page, '20 paris importés', '#bk-modal .tr-fait');
+  assert.match(await texte(page, '#bk-modal .tr-fait'), /Ton essai gratuit prend tes 20 paris les plus récents\. Les 5 autres t'attendent sur cet appareil/);
+  await page.click('#bk-modal .tr-fait [data-t=voir][data-v=hist]');
   await attendre(page, () => document.getElementById('bk-modal').hidden && !document.getElementById('v-hist').hidden, null, 'historique affiché');
   const p = await page.evaluate(() => BK.Store.state.bets.map(b => [b.eventDate, b.sport, b.bookmaker, b.status, b.totalOdds, b.selections[0].mk ? b.selections[0].mk.type : '']).sort());
   assert.equal(p.length, 20);
@@ -2493,13 +2507,14 @@ scenario('import d\'un classeur Excel (.xlsx) : bonne feuille, dates et cases à
     ] }
   ]);
   await importerFichier(page, 'Paris.xlsx', xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
-  assert.equal(await page.inputValue(APERCU + ' select[data-c=feuille]'), '1', 'la feuille des paris, pas le bilan');
+  await voir(page, 'Vérifie, puis importe', '#bk-modal [data-z=mtitle]');
+  assert.match(await texte(page, APERCU + ' .imp-src'), /^Paris 2026 · 4 lignes/, 'la feuille des paris, pas le bilan');
   assert.equal(await texte(page, APERCU + ' .imp-bilan'), '✓ 3 paris prêts ⚠ 1 ligne écartée');
   await page.click(APERCU + ' .imp-err summary');
   assert.match(await texte(page, APERCU + ' .imp-err'), /Ligne 8\s?: date illisible \(« pas une date »\)/);
   await page.click(APERCU + ' button[type=submit]');
-  await voir(page, '3 paris importés ✓', '#bk-toasts');
+  await voir(page, '3 paris importés', '#bk-modal .tr-fait');
+  await page.click('#bk-modal [data-act=mclose]');
   const lu = await page.evaluate(() => BK.Store.state.bets.map(b => [b.eventDate, b.status, b.isLive, b.selections[0].pick, JSON.stringify(b.selections[0].mk)]).sort());
   assert.deepEqual(lu, [
     ['2026-11-01', 'won', true, 'PSG ou nul', '{"type":"dc","dc":"1X","deduced":true}'],
@@ -2539,10 +2554,12 @@ scenario('import d\'un classeur Excel (.xlsx) : bonne feuille, dates et cases à
   await page.click('#v-set [data-act=reset]');
   await attendre(page, () => !BK.Store.state.bets.length, null, 'tout effacé');
   await importerFichier(page, dl.suggestedFilename(), csv);
-  await voir(page, '✓ 8 paris prêts', APERCU);
+  await voir(page, 'Importer 8 paris', APERCU);
   assert.equal(await page.locator(APERCU + ' .imp-err').count(), 0, 'aucune ligne écartée');
+  await voir(page, 'Même profit que dans ton fichier', APERCU);
   await page.click(APERCU + ' button[type=submit]');
-  await voir(page, '8 paris importés ✓', '#bk-toasts');
+  await voir(page, '8 paris importés', '#bk-modal .tr-fait');
+  await page.click('#bk-modal [data-act=mclose]');
   assert.deepEqual(await bilan(), avant);
   // Réimporté une fois de plus : rien de neuf.
   await importerFichier(page, dl.suggestedFilename(), csv);
@@ -2662,12 +2679,29 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
     BK.Store.state.bets.slice().forEach(b => BK.Store.deleteBet(b.id));
     BK.Store.state.settings.bankrolls.slice().forEach(b => BK.Store.deleteBankroll(b.id));
   });
+  await onglet(page, 'dash');
+  await page.click('#v-dash [data-act=transfert]');
+  await verifier('transfert, accueil');
+  for (const s of await page.$$eval('#bk-modal [data-t=src]', l => l.map(x => x.dataset.s))) {
+    await page.click('#bk-modal [data-t=src][data-s=' + s + ']');
+    if (s === 'captures') await page.click('#bk-modal .tr-rgpd summary');
+    await verifier('transfert, ' + s);
+  }
+  await fermer();
   await importerFichier(page, 'Suivi des paris de la saison 2026-2027 (version finale corrigée).csv', csvExcel());
-  await voir(page, 'Importer tes paris', '#bk-modal [data-z=mtitle]');
-  await page.click(APERCU + ' .imp-cols summary');
+  await voir(page, 'Vérifie, puis importe', '#bk-modal [data-z=mtitle]');
+  await page.click(APERCU + ' .imp-cols > summary');
+  await page.click(APERCU + ' .imp-plus > summary');
   await page.click(APERCU + ' .imp-err summary');
   await verifier('aperçu d\'un import');
+  await page.click(APERCU + ' button[type=submit]');
+  await voir(page, '20 paris importés', '#bk-modal .tr-fait');
+  await verifier('import fait');
   await fermer();
+  await onglet(page, 'set');
+  await page.locator('#bk-donnees [data-act=lot-annuler]').waitFor({ state: 'visible', timeout: T });
+  await verifier('réglages, un transfert à annuler');
+  await page.evaluate(() => { BK.Store.lots().forEach(l => BK.Store.annulerLot(l.lot)); BK.Transfert.oublier(); });
   // Paris tous sports aux noms longs, puis la saisie des scores (retirés ensuite : l'essai compte 20 paris plus bas).
   await page.evaluate(() => {
     const t = BK.U.today();
@@ -2776,6 +2810,9 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
 
 /* ── La page de vente, la porte d'entrée, l'outil sans pari ─────────────── */
 require('./navigateur-accueil')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, seConnecter, horsLignePret, couper, deborde });
+
+/* ── Transférer son historique depuis une autre appli ───────────────────── */
+require('./navigateur-transfert')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, seConnecter, bankrollDeDepart, importerFichier, APERCU, deborde });
 
 /* ── Calculateur, black list, stratégies, journal, profil ───────────────── */
 require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, histOnglets, seConnecter, capture, importerFichier, APERCU, deborde });

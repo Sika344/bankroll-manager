@@ -30,7 +30,7 @@
   // Résolu au premier usage (pas au chargement : le banc Node lit ce fichier
   // sans document).
   const base = () => new URL('vendor/tesseract-5.1.1/', document.baseURI).href;
-  let libPromise = null, worker = null, statusCb = null, statusPrefix = '';
+  let libPromise = null, worker = null, statusCb = null, statusPrefix = '', rang = 0, total = 1;
 
   function loadLib() {
     if (window.Tesseract) return Promise.resolve();
@@ -97,7 +97,7 @@
         gzip: false,
         workerBlobURL: false,
         logger: m => {
-          if (m.status === 'recognizing text' && statusCb) statusCb(`${statusPrefix}Lecture du ticket… ${Math.round(m.progress * 100)} %`);
+          if (m.status === 'recognizing text' && statusCb) statusCb(statusPrefix || `Lecture du ticket… ${Math.round(m.progress * 100)} %`, (rang + m.progress) / total);
         },
         errorHandler: e => console.warn('[bk/ocr]', e)
       }), g.p]);
@@ -497,6 +497,8 @@
   function propre(raw) {
     let L = String(raw || '').replace(/[\u202f\u00a0]/g, ' ').split(/\n/).map(l => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
     L = L.filter((l, i) => !barre(l, i) && !navigation(l)).map(sansIcone).filter(l => /[A-Za-zÀ-ÿ\d]/.test(l));
+    // « PSG - Lyon * 05/12 21:00 » : la puce mal lue, ou absente ; la date garde sa ligne au lieu de se perdre.
+    L = L.reduce((r, l) => { const s = sansDate(l); return r.concat(s !== l && enAffiche(s) ? [l.slice(s.length).trim(), s] : [l]); }, []);
     L = recoller(L.reduce((r, l) => r.concat(puces(l)), [])).reduce((r, l) => r.concat(tirets(l)), []);
     L = L.reduce((r, l) => {
       // L'heure devant l'affiche, la cote derrière : chacune sur sa ligne.
@@ -512,8 +514,9 @@
   function parseText(raw, opts = {}) { return lire(propre(raw), opts); }
 
   const MOIS = { janv: 0, févr: 1, fevr: 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, août: 7, aout: 7, sept: 8, oct: 9, nov: 10, déc: 11, dec: 11 };
-  /** Le jour du match écrit sur le ticket. L'année manque presque toujours : c'est celle qui le met le plus près d'aujourd'hui (« 03/01 » lu fin décembre). */
-  function jourDuMatch(lines, today) {
+  /** Le jour du match écrit sur le ticket. L'année manque presque toujours : c'est celle qui le met le plus près d'aujourd'hui (« 03/01 » lu fin décembre) ;
+   *  gagné ou perdu, il a déjà été joué (« 28/06 » lu fin décembre : juin dernier, pas juin prochain). */
+  function jourDuMatch(lines, today, joue) {
     // « Pari placé le 24/12 » : le jour du pari ; « 18/25 » seul sur sa ligne : l'avancement d'un pari.
     // « Système 2/3 », « 1/8 de finale » n'en sont pas non plus.
     const l = lines.filter(x => !/plac[ée]|pris le|enregistr|valid[ée] le|date du pari/i.test(x)).map(x => x.replace(/(syst[èe]mes?\W*)\d+\s*\/\s*\d+/i, '$1').replace(/\b1\/(?:2|4|8|16|32|64)(?=\s*(?:de\s+)?finales?|\s*$)/i, '')), t = l.join('\n').toLowerCase();
@@ -522,7 +525,7 @@
     const pose = (j, m, a) => {
       if (m < 0 || m > 11 || j < 1 || j > 31) return null;
       const y0 = today.getFullYear(), y = a != null ? [a < 100 ? a + 2000 : a] : [y0, y0 - 1, y0 + 1];
-      const d = y.map(x => new Date(x, m, j, 12)).filter(x => x.getMonth() === m).sort((p, q) => Math.abs(p - today) - Math.abs(q - today))[0];
+      const d = y.map(x => new Date(x, m, j, 12)).filter(x => x.getMonth() === m && (a != null || !joue || x - today < 864e5)).sort((p, q) => Math.abs(p - today) - Math.abs(q - today))[0];
       return d ? localISO(d) : null;
     };
     const seuils = (t.match(/\d+(?=\s*(?:\+|ou plus|points|pts|rebonds|passes))/g) || []);
@@ -536,7 +539,21 @@
     return n ? pose(+n[1], MOIS[n[2]], n[3] ? +n[3] : null) : null;
   }
 
+  const MISE_TOTALE = /mise\s+totale[^0-9€]{0,15}(\d[\d ]*[.,]?\d*)\s*€/i, MISE = /mise[^0-9€]{0,15}(\d[\d ]*[.,]?\d*)\s*€/i;
+  const GAINS = /gains?(?:\s+(?:potentiels?|éventuels?|possibles?|nets?))?[^0-9€]{0,12}(\d[\d ]*[.,]?\d*)\s*€/i;
+  /** « Points du joueur 185 » : la virgule de la cote n'a pas été lue. Les gains divisés par la mise le prouvent ;
+   *  sinon, un intitulé de marché suivi du seul nombre qui puisse être la cote de ce ticket. */
+  function virgule(text) {
+    const L = text.split('\n'), m = text.match(MISE_TOTALE) || text.match(MISE), g = text.match(GAINS), r = m && g ? num(g[1]) / num(m[1]) : 0;
+    const l = L.map((x, i) => { const y = /^(.*[^\s\d.,+−–-]) ([1-9]\d{2})$/.exec(x); return y && !/€|mise|gains?/i.test(x) ? { i, t: y[1], n: y[2] } : null; }).filter(Boolean);
+    const x = l.find(y => r >= 1.01 && Math.abs(y.n / 100 - r) < 0.006) ||
+      (l.length === 1 && MARKET_HINT.test(l[0].t) && !/\b(?:de|plus|moins)$/i.test(l[0].t) && !/\d[.,]\d{2}(?![\d ]*€)/.test(text) ? l[0] : null);
+    if (x) L[x.i] = x.t + ' ' + x.n[0] + ',' + x.n.slice(1);
+    return L.join('\n');
+  }
+
   function lire(text, opts) {
+    text = virgule(text);
     const today = opts.today ? new Date(opts.today + 'T12:00:00') : new Date();
     const low = text.toLowerCase();
     const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
@@ -552,9 +569,9 @@
 
     /* montants */
     // Système : « mise par combinaison » puis « mise totale » → la totale.
-    const mStake = low.match(/mise\s+totale[^0-9€]{0,15}(\d[\d ]*[.,]?\d*)\s*€/i) || low.match(/mise[^0-9€]{0,15}(\d[\d ]*[.,]?\d*)\s*€/i);
+    const mStake = low.match(MISE_TOTALE) || low.match(MISE);
     let stake = mStake ? num(mStake[1]) : null;
-    const mGain = low.match(/gains?(?:\s+(?:potentiels?|éventuels?|possibles?|nets?))?[^0-9€]{0,12}(\d[\d ]*[.,]?\d*)\s*€/i);
+    const mGain = low.match(GAINS);
     let gains = mGain ? num(mGain[1]) : null;
 
     /* flags */
@@ -955,7 +972,7 @@
     return {
       bookmaker, sport, competition, betType, selections, totalOdds, stake,
       isLive, isFreebet, isBoost, baseOdds, status, cashoutAmount,
-      eventDate: jourDuMatch(lines, today), betDate: null,
+      eventDate: jourDuMatch(lines, today, status === 'won' || status === 'lost'), betDate: null,
       _engine: 'ocr', _empty: empty
     };
   }
@@ -1039,28 +1056,42 @@
   }
 
   /* ── API principale ───────────────────────────────────────────────────── */
+  /**
+   * Rend {bets, previews, coupes, rates} ; rates : le rang des captures pas lues.
+   * Une capture à la fois : des dizaines d'images agrandies tenues ensemble
+   * font tomber l'onglet d'un téléphone. Une image abîmée n'arrête pas les
+   * autres ; un moteur absent ou muet, si (ce qui est déjà lu est gardé).
+   */
   async function analyze(files, onStatus, opts = {}) {
+    const bets = [], previews = [], rates = [];
+    let coupes = 0, echec = null;
     statusCb = onStatus || null;
+    total = files.length;
     try {
-      const preps = [];
-      for (const f of files) preps.push(prep(await loadImage(f)));
-      const previews = preps.map(p => p.preview);
-      const w = await getWorker();
-      const bets = [];
-      let coupes = 0;
-      for (let i = 0; i < preps.length; i++) {
-        statusPrefix = files.length > 1 ? `Ticket ${i + 1}/${files.length} — ` : '';
-        onStatus && onStatus(`${statusPrefix}Lecture du ticket… 0 %`);
-        const g = garde(90000, 'lecture');
-        let data;
-        try { ({ data } = await Promise.race([w.recognize(preps[i].canvas), g.p])); }
-        catch (e) { throw messageEchec(e); }
-        finally { g.off(); }
-        const lus = parseAll(data.text || '', { colorCandidates: preps[i].colorCandidates, forcedBook: opts.forcedBook, today: opts.today });
-        lus.forEach(b => { b._img = i; bets.push(b); });
-        coupes += lus.coupes || 0;
+      for (rang = 0; rang < total; rang++) {
+        statusPrefix = total > 1 ? `Je lis ta capture ${rang + 1} sur ${total}…` : '';
+        statusCb && statusCb(statusPrefix || 'Lecture du ticket… 0 %', rang / total);
+        let p = null, moteur = false;
+        try {
+          p = prep(await loadImage(files[rang]));
+          moteur = true;
+          const w = await getWorker(), g = garde(90000, 'lecture');
+          let data;
+          try { ({ data } = await Promise.race([w.recognize(p.canvas), g.p])); }
+          catch (e) { moteur = /^timeout|wasm|webassembly|aborted\(/i.test(String(e && e.message || e)); throw messageEchec(e); }
+          finally { g.off(); }
+          const lus = parseAll(data.text || '', { colorCandidates: p.colorCandidates, forcedBook: opts.forcedBook, today: opts.today });
+          previews[rang] = p.preview;
+          lus.forEach(b => { b._img = rang; bets.push(b); });
+          coupes += lus.coupes || 0;
+        } catch (e) {
+          echec = e;
+          rates.push(rang);
+          if (moteur) { while (++rang < total) rates.push(rang); }
+        } finally { if (p) p.canvas.width = p.canvas.height = 0; }
       }
-      return { bets, previews, coupes };
+      if (!bets.length && echec) throw echec;
+      return { bets, previews, coupes, rates };
     } finally {
       statusCb = null; statusPrefix = '';
     }

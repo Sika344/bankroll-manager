@@ -54,7 +54,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'store', 'styles', 'import', 'ocr', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee']) {
+  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -3818,6 +3818,12 @@ essai('page de vente : les tickets montrés sont ce que le site lit, les gains m
   eq([nb('won'), nb('lost'), pote.carte.gain], [pote.carte.sel.length - 1, 1, -pote.carte.mise]);
   assert.ok(pote.rangs.length > 2 && pote.rangs.every(r => r.n >= potes().P.MIN), 'autant de paris réglés que l\'outil en demande');
   assert.ok(pote.rangs[pote.rangs.length - 1].u === pote.carte.u && pote.rangs.filter(r => r.y < 0).length === 1, 'lui seul est en perte');
+  // D'une autre appli : chaque ligne du fichier montré est reprise, et le profit compté ici est la somme de la colonne « profit » du fichier.
+  const tr = V.transfere(BK), somme = tr.l.slice(1).reduce((s, x) => s + Math.round(+x.split(';')[6].replace(',', '.') * 100), 0) / 100;
+  eq([tr.ecartes, tr.n, tr.compares, +tr.la.toFixed(2), +tr.ici.toFixed(2)], [0, tr.l.length - 1, tr.l.length - 1, somme, somme]);
+  // Les applis citées sur la page sont celles que l'outil propose.
+  const noms = BK.Transfert.SOURCES.map(x => x.nom), citees = /Une appli de suivi<\/dt><dd>([^:<]*?)[\s\u00a0]*:/.exec(page('index.html'))[1].split(', ');
+  assert.ok(citees.length > 2 && citees.every(x => noms.includes(x)), citees.join(' / '));
   // Les écrans montrés viennent du même exemple.
   const d = V.exemple(BK), g = BK.Stats.global(d);
   assert.ok(page('index.html').includes('bankroll de ' + BK.U.money(g.bankroll, 'EUR')), 'le solde de la capture : ' + BK.U.money(g.bankroll, 'EUR'));
@@ -3865,7 +3871,7 @@ essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
 essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne manque et rien ne vient d\'ailleurs', () => {
   const C = site().BK.CONF, app = page('js/app.js'), portes = /var PORTES = \{([\s\S]*?)\n {2}\};/.exec(app)[1].match(/^ {4}(\w+):/gm).map(x => x.trim().slice(0, -1));
   const vues = eval(/var VIEWS = (\[[^\]]*\])/.exec(app)[1]), versions = new Set();
-  eq(portes.sort(), ['abonnement', 'compte', 'connexion', 'exemple', 'resilier']);
+  eq(portes.sort(), ['abonnement', 'compte', 'connexion', 'exemple', 'resilier', 'transfert']);
   ['index.html', 'app.html', 'resilier.html', 'cgv.html', 'publique.html'].forEach(f => {
     const h = page(f), ids = new Set([...h.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]));
     assert.equal(ids.size, [...h.matchAll(/\sid="([^"]+)"/g)].length, f + ' : un identifiant en double');
@@ -4027,6 +4033,8 @@ essai('CGV : la version affichée, celle du paiement et celle gardée sont la m�
 
 // Les résultats de tous les sports : leurs essais, dans leur fichier.
 require('./unitaires-resultats')({ essai, site, eq, brut, affiche });
+// Le transfert d'un historique venu d'ailleurs, dans le sien.
+require('./unitaires-transfert')({ essai, site, eq, brut });
 
 (async () => {
   let ok = 0;

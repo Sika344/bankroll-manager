@@ -69,6 +69,7 @@
     compte: function () { UI.compteModal(); },
     abonnement: function () { UI.paywall(''); },
     exemple: exemple,
+    transfert: function () { BK.Transfert.ouvrir(); },
     // Résilier : le portail de paiement s'il y a un abonnement ; sinon la connexion, ou l'état du compte.
     resilier: function () {
       if (BK.Caps.abonne) ouvrirPortail();
@@ -450,7 +451,12 @@
             UI.toast(BK.Caps.acces ? 'Abonnement actif ✓' : 'Pas encore d\'abonnement actif sur ce compte. Il peut falloir une minute après le paiement.', BK.Caps.acces ? 'ok' : 'info');
           }, function (err) { UI.toast(messageAbo(err), 'err'); });
           break;
-        case 'merge': { var n = S.mergeDevice(); UI.toast(n + ' pari' + (n > 1 ? 's ajoutés' : ' ajouté') + ' à ton compte ✓', 'ok'); break; }
+        case 'merge': {
+          // Les paris de l'essai, et la suite d'un transfert qui attendait l'abonnement.
+          var n = S.offers.merge ? S.mergeDevice() : 0;
+          if (!BK.Transfert.reprendre(n) && n) UI.toast(n + ' pari' + (n > 1 ? 's ajoutés' : ' ajouté') + ' à ton compte ✓', 'ok');
+          break;
+        }
         case 'merge-later': S.mergeLater(); renderAll(); break;
         case 'copy': { var c = S.copyAccount(); UI.toast(c + ' pari' + (c > 1 ? 's copiés' : ' copié') + ' sur cet appareil ✓', 'ok'); break; }
         case 'copy-later': S.copyLater(); renderAll(); break;
@@ -497,11 +503,14 @@
         case 'export-json': download('bankroll-' + U.today() + '.json', JSON.stringify(S.exportData(), null, 2), 'application/json'); break;
         case 'export-csv': exportCSV(); break;
         case 'import': { var f = document.querySelector('[data-z=import]'); if (f) f.click(); break; }
+        // Reprendre l'historique d'une autre appli, et revenir en arrière (js/transfert.js).
+        case 'transfert': BK.Transfert.ouvrir(); break;
+        case 'lot-annuler': BK.Transfert.annuler(b.dataset.lot, +b.dataset.n); break;
         case 'reset': {
           var partout = S.mode === 'cloud';
           if (!confirm('Effacer TOUS tes paris et réglages ? C\'est définitif.')) break;
           if (!confirm(partout ? 'Dernière confirmation : tout effacer, sur ton compte et tous tes appareils ?' : 'Dernière confirmation : tout effacer de cet appareil ? (pense à exporter avant)')) break;
-          S.resetAll().then(function () { UI.toast('Tout a été effacé', 'info'); }, function (err) { UI.toast(err.message || 'Effacement impossible', 'err'); });
+          S.resetAll().then(function () { BK.Transfert.oublier(); UI.toast('Tout a été effacé', 'info'); }, function (err) { UI.toast(err.message || 'Effacement impossible', 'err'); });
           break;
         }
         case 'mclose': UI.closeModal(); break;
@@ -671,19 +680,10 @@
       return;
     }
     if (e.target && e.target.matches && e.target.matches('[data-z=import]')) {
-      var file = e.target.files && e.target.files[0];
+      // Copiés avant d'être oubliés du champ (sinon, rechoisir le même fichier ne ferait rien).
+      var choisis = Array.prototype.slice.call(e.target.files || []);
       e.target.value = '';
-      if (!file) return;
-      // Tableur (CSV, Excel) : aperçu avant import ; sauvegarde JSON : importée.
-      if (BK.Import) { BK.Import.ouvrir(file); return; }
-      var rd = new FileReader();
-      rd.onload = function () {
-        try {
-          var n = S.importData(JSON.parse(rd.result));
-          UI.toast(n + ' pari' + (n > 1 ? 's importés' : ' importé') + ' ✓', 'ok');
-        } catch (err) { UI.toast('Import impossible : ' + (err.message || 'fichier illisible'), 'err'); }
-      };
-      rd.readAsText(file);
+      BK.Transfert.recevoir(choisis);
       return;
     }
     onInput(e);

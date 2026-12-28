@@ -347,9 +347,10 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.evaluate(() => BK.Store.resetAll());
     await attendre(page, () => !BK.Store.state.bets.length, null, 'tout effacé');
     await importerFichier(page, dl.suggestedFilename(), csv);
-    await voir(page, '✓ 8 paris prêts', APERCU);
+    await voir(page, 'Importer 8 paris', APERCU);
     await page.click(APERCU + ' button[type=submit]');
     await attendre(page, () => BK.Store.state.bets.length === 8, null, 'paris revenus');
+    await page.click('#bk-modal [data-act=mclose]');
     assert.deepEqual(await lire(), avant);
     // Accueil : la courbe sur 7 jours, 30 jours… et ce que la période a rapporté.
     await onglet(page, 'dash');

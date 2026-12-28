@@ -1028,6 +1028,8 @@
       draft: d,
       render: render,
       envoyer: envoyer,
+      /** Le pari tel qu'il est rempli, complet ou non. */
+      brut: function () { snapshotInputs(); return collect(); },
       lire: lireJoueurs,
       /** Ce que le formulaire dit de ce pari : % de la bankroll, gain, alertes (HTML) ; et ce qui lui manque. */
       aide: function () { return el.querySelector('[data-z=aid]').innerHTML; },
