@@ -386,6 +386,34 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
     assert.ok(lus.every(y => y.scores.length <= 12));
   });
 
+  essai('ticket NBA lu avant que le site ait ces matchs : rien à relier, et il le dit ; dès qu\'il les a, le pari retrouve son match et se règle', async () => {
+    const feuille = { n: 'Jalen Green', e: 'B', min: 35, pts: 27, reb: 4, pd: 3, p3: 4 };
+    const x = siteMonde([sim.rencontre('basketball', 1, 'NBA', 'Toronto Raptors', 'Phoenix Suns', -3, { st: 'f', score: [101, 110], fiche: { joueurs: [feuille] } }), sim.rencontre('basketball', 2, 'NBA', 'Utah Jazz', 'Miami Heat', -3, { st: 'f', score: [99, 98], fiche: { joueurs: [] } })],
+      { sports: [], caps: { acces: true } }), { S, L, P, R, BK, U } = x;
+    const mk = { type: 'p_pts', player: 'Jalen Green', ou: 'over', line: 24.5 }, pris = new Date(Date.now() - 2.5 * H).toISOString();
+    const note = (event, o) => S.addBet(Object.assign({ createdAt: pris, betDate: P.paris(Date.parse(pris)).jour, eventDate: P.paris(Date.now() - 3 * H).jour, stake: 8, totalOdds: 2, bookmaker: 'Autre', source: 'ocr', selections: [{ sport: 'Basketball', event, mk, odds: 2 }] }, o)).id;
+    const deux = note('Toronto Raptors - Phoenix Suns'), code = note('PHX Suns - TOR Raptors'), une = note('Toronto Raptors'), lui = note('Jalen Green'), autre = note('Boston Celtics');
+    const de = id => S.state.bets.find(b => b.id === id), lie = id => (de(id).selections[0].ev || {}).id || '';
+    await P.load();
+    eq([P.couvre('Basketball'), L.promet(de(deux).selections[0], de(deux))], [false, false]);
+    eq((await L.passer()).length, 0);
+    // Le serveur se met à suivre le basket : les paris déjà notés, sans y toucher.
+    BK.Store.access.scores = ['Basketball'];
+    eq([P.couvre('Basketball'), P.couvre('Football')], [true, false]);
+    await L.passer();
+    eq([deux, code, une, lui, autre].map(lie), ['as:basketball:1', 'as:basketball:1', 'as:basketball:1', '', ''], 'un nom de joueur, une équipe qui n\'a pas joué : rien');
+    await R.lireFiches(R.fiches(S.state.bets));
+    S.applyPatches(P.refresh(S.state.bets).map(({ id, patch }) => ({ id, patch })));
+    eq([deux, code, une, lui].map(id => [de(id).status, (de(id).selections[0].settle || {}).score]), [['won', 'Jalen Green : 27 points'], ['won', 'Jalen Green : 27 points'], ['won', 'Jalen Green : 27 points'], ['pending', undefined]]);
+  });
+
+  essai('programme : un serveur qui n\'a encore jamais rien relevé n\'en a pas ; un jour sans match, si', async () => {
+    const etat = async data => { const x = site(() => ({ status: 200, data }), { ESSAI: 1000 }); x.BK.Caps = { account: true, acces: true, mu: true, premium: true }; x.BK.Store.boot(null); await x.BK.Prog.load(); return [x.BK.Prog.etat(), x.BK.Prog.state.absent]; };
+    eq(await etat({ v: 1, at: null, events: [] }), ['absent', true]);
+    eq(await etat({ bets: [] }), ['absent', true]);
+    eq(await etat({ v: 1, at: '2026-12-28T10:00:00.000Z', events: [] }), ['pret', false]);
+  });
+
   essai('ce qui est annoncé tient : la ligne du ticket, l\'attente, et ce que le site ne pourra pas régler', async () => {
     const l = [sim.rencontre('football', 1, 'Ligue 1', 'Paris Saint Germain', 'Marseille', 2), sim.rencontre('basketball', 2, 'NBA', 'Utah Jazz', 'Miami Heat', 3), sim.rencontre('rugby', 3, 'Top 14', 'Castres', 'Pau', 3)], x = siteMonde(l, { sports: ['Football', 'Basketball', 'Rugby'], caps: { acces: true } }), { P, R, M, S, BK } = x;
     BK.Form = { when: ev => ev.day + ' à ' + ev.time, lireJoueur() {}, autoJoueur: (mk, seul) => (seul ? 'seul' : 'geste') };

@@ -83,7 +83,7 @@ function creerMonde() {
     mouvements: true,      // false : serveur d'avant le 21/12, qui rend les mouvements des bookmakers
                            // (data.kind 'mvt') mêlés aux paris, dans « bets »
     programme: undefined,  // matchs de ?programme=1 : tableau, fonction (relue à chaque lecture),
-                           // undefined = matchsTousSports(), null = serveur d'avant le programme
+                           // undefined = matchsTousSports(), null = serveur d'avant le programme, 'jamais' = rien encore relevé
     lecturesProgramme: 0,
     tennis: [],            // lectures de ?tennis=… : {uid, jours} ; les résultats sont ceux que m.cartes pose (resultats())
     refusTennis: 0,        // ses n prochaines lectures arrêtées avant d'arriver
@@ -381,7 +381,7 @@ async function apiBankroll(route, m) {
     let evs;
     try { evs = typeof m.programme === 'function' ? m.programme() : m.programme || matchsTousSports(); }
     catch (_) { return rep(500, { error: 'erreur' }); }
-    return rep(200, { v: 1, at: new Date().toISOString(), events: evs });
+    return rep(200, Array.isArray(evs) ? { v: 1, at: new Date().toISOString(), events: evs } : { v: 1, at: null, events: [] });
   }
   if (req.method() === 'GET') {
     const lignes = Array.from(c.paris.values()).map(d => ({ id: d.id, data: d, updated_at: d.updatedAt || null }));

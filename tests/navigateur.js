@@ -994,6 +994,45 @@ scenario('visiteur : capture d\'un ticket NBA façon appli de bookmaker, sombre,
   ]);
 });
 
+scenario('abonné : ticket d\'un match NBA en cours — un seul pari, son match, sa mise ; pas encore de basket sur le site : il le dit, sans bouton « Relier » ; quand il en a, le pari se règle seul', async ({ page, ctx, monde }) => {
+  const t = await ctx.newPage(), D = '#v-add .card.detected', f = D + ' form ';
+  await t.setViewportSize({ width: 1000, height: 160 });
+  await t.setContent(require('./tickets').direct([{ titre: '8.00€ Simple', choix: [['Jalen Green - Plus de 24.5', 'Points']], score: [['TOR Raptors', 8], ['PHX Suns', 12]], ecarte: true, retour: '15.20€', cash: 'Cash Out 7.50€' }], 1000));
+  const image = await t.screenshot({ fullPage: true, scale: 'device' });
+  await t.close();
+  monde.programme = 'jamais';
+  const c = await abonneProgramme(page, monde, 'nba@exemple.fr');
+  await page.click('#v-add .modes [data-mode=ocr]');
+  await page.setInputFiles('#v-add [data-z=file]', { name: 'direct.png', mimeType: 'image/png', buffer: image });
+  await page.locator(D).first().waitFor({ state: 'visible', timeout: 60000 });
+  assert.deepEqual([await page.locator(D).count(), await page.locator(f + '.leg').count()], [1, 1], 'un seul pari');
+  assert.deepEqual(await page.evaluate(q => ['[data-f=sport]', '[data-f=comp]', '[data-f=event]', '[data-f=type]', '[data-f=player]', '[data-f=ou]', '[data-f=line]', '[data-f=odds]', '[name=stake]'].map(k => document.querySelector(q + k).value), f),
+    ['Basketball', 'NBA', 'Toronto Raptors - Phoenix Suns', 'p_pts', 'Jalen Green', 'over', '24,5', '', '8']);
+  await voir(page, 'Basketball : le site n\'a pas encore ces matchs, il n\'y a rien à relier.', D);
+  assert.equal(await page.locator(f + '[data-act=leg-prog], ' + f + '[data-act=add-prog]').count(), 0, 'pas de bouton sans issue');
+  await capture(page, '36c-ticket-en-direct', D);
+  // La cote n'est pas sur le ticket : elle est demandée, pas inventée.
+  await page.selectOption(f + 'select[name=bookmaker]', 'Bet365');
+  await page.click(f + 'button[type=submit]');
+  await voir(page, 'Indique la cote de ton pari', '#bk-toasts');
+  assert.equal(await page.evaluate(() => BK.Store.state.bets.length), 0, 'rien d\'enregistré sans cote');
+  await page.fill(f + '[data-f=odds]', '1,90');
+  await page.click(f + 'button[type=submit]');
+  await attendre(page, () => BK.Store.state.bets.length === 1 && BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'pari noté');
+  // Le serveur se met à suivre le basket : le pari déjà noté retrouve son match, puis se règle.
+  let fini = false;
+  monde.monde = () => [sim.rencontre('basketball', 1, 'NBA', 'Toronto Raptors', 'Phoenix Suns', -1.5, fini ? { st: 'f', score: [101, 110], fiche: { joueurs: [{ n: 'Jalen Green', e: 'B', min: 35, pts: 27, reb: 4, pd: 3, p3: 4 }] } } : { st: 'j' })];
+  await page.reload();
+  await attendre(page, () => BK.Store.state.bets.length === 1 && !!BK.Store.state.bets[0].selections[0].ev, null, 'match retrouvé');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'match envoyé au compte');
+  fini = true;
+  await page.reload();
+  await attendre(page, () => BK.Store.state.bets.length === 1 && BK.Store.state.bets[0].status === 'won', null, 'réglé tout seul');
+  await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'résultat envoyé au compte');
+  const p = Array.from(c.paris.values())[0];
+  assert.deepEqual([p.source, p.stake, p.totalOdds, p.status, p.selections[0].ev.id, p.selections[0].settle.score], ['ocr', 8, 1.9, 'won', 'as:basketball:1', 'Jalen Green : 27 points']);
+});
+
 scenario('abonné : photo de ticket reliée toute seule au programme tous sports, réglée au score final', async ({ page, ctx, monde }) => {
   // Ticket Winamax « à l'envers » du programme (Marseille reçoit sur le ticket) ; Paris SG gagne.
   const t = await ctx.newPage();

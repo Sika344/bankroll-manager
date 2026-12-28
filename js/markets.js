@@ -535,7 +535,7 @@
   // Trois buts, « plus de 2 essais »… : pas de marché pour ça (sauf au handball, où l'on compte les buts).
   var PLUSIEURS = /(?:\b(?:3|trois|4|quatre) ?\+?|(?:plus|moins) de (?:2|deux)) ?(?:buts|essais|(?:touchdowns|tds)(?! (?:a la |de |par la )passe))\b/;
   var REB_PAS = new RegExp(REB + ET + PAS + '|' + PAS + ET + REB);
-  var DECOR = /\b(?:(?:d'un |du |de |des |par (?:un|le) )?(?:joueurs?|lanceurs?)|nombre(?: total)?|total|inscrits?|reussis?|realises?|performances?|statistiques?|stats?|matchs?|rencontre|temps reglementaire|prolongations?|prol|inclus(?:es?)?|comprises?|compris|hors|a tout moment|n'importe quand|pendant|dans|durant|au cours|oui|yes|asiatiques?|alternatifs?|principal|and|or|anytime|to score|player)\b/g;
+  var DECOR = /\b(?:(?:d'un |du |de |des |par (?:un|le) )?(?:joueurs?|lanceurs?)|nombre(?: total)?|total|inscrits?|reussis?|realises?|performances?|statistiques?|stats?|matchs?|rencontre|temps reglementaire|prolongations?|prol|inclus(?:es?)?|comprises?|compris|hors|a tout moment|n'importe quand|pendant|dans|durant|au cours|oui|yes|asiatiques?|alternatifs?|principal|and|or|anytime|to score|players?|scored|props?)\b/g;
   // Un mot qui n'est pas d'un nom de personne : le pari dit autre chose, on ne devine pas.
   var PAS_UN_NOM = /(?:^|[\s'-])(?:non|aucune?|personne|autres?|domicile|exterieur|equipes?|nul|tou(?:s|tes)|csc|remplacant|gagn\w+|vainqueur|victoire|buteurs?|marqueurs?|passeurs?|penalty|tete|coup|franc|pied|surface|banc|et|ou|avec|sans|pas|handicap|resultat|mise|cote|simple|combine|premiere?|deux|chaque|saison|contre|vs|que|qui|plus|moins|buts?|essais?|points?|tirs?|cadres?|cartons?|corners?|fautes?|passes?|touchdowns?|yards?|sets?|maps?|temps|over|under)(?=$|[\s'-])/;
   var PARTICULE = /^(?:de|da|do|dos|das|di|del|della|der|den|van|von|ter|ten|el|al|bin|ben|ibn|la|le|st\.?|y|e|jr\.?|sr\.?)$/;
@@ -560,6 +560,7 @@
   function nomDe(s, libre, esport) {
     var c = s.match(/^([^,]+), ?([^,]+)$/);
     if (c) s = c[2] + ' ' + c[1];                                    // « Mbappé, Kylian »
+    s = s.replace(/^(\S.*\S) \1$/, '$1');                            // « Jalen Green Jalen Green » : écrit sur deux lignes du ticket
     if (s.length < 2 || s.length > 40 || /[@#€$%&+*=<>!?"«»,_]/.test(s) || (/\d/.test(s) && !esport)) return null;
     var mots = s.split(' '), petit = s === s.toLowerCase();
     if (mots.length > 5 || (petit && !((libre || esport) && mots.length <= 3))) return null;
@@ -604,7 +605,7 @@
     }
     if (!type) return null;
     var mk = { type: type }, compteur = !!JOUEUR[type].unite, libre = !compteur || /\bjoueur\b/.test(t);
-    ote(/plus ?\/ ?moins|plus ou moins|over ?\/ ?under/g);
+    ote(/plus ?\/ ?moins|plus ou moins|over ?\/ ?under|\bo ?\/ ?u\b/g);
     if (type === 'p_reb' || type === 'p_ast') { if (REB_PAS.test(t)) return null; }
     ote(new RegExp(o.source, 'g'));
     if (compteur) {
@@ -729,6 +730,13 @@
 
   // Ce qu'un total de match peut dire en plus de son chiffre.
   var MOTS_TOTAL = /\b(?:\d+|plus|moins|over|under|de|du|des|dans|sur|au|aux|en|le|la|les|et|total|totaux|nombre|match|rencontre|partie|equipes?|buts?|goals?|points?|pts|jeux|sets?|maps?|frames?|manches?|runs?|rounds?|inscrits?|marques?|prolongations?|prol|incluses?|inclus|comprises?|compris|hors|temps|reglementaire|asiatiques?|cote)\b/g;
+  /** Une personne dans ce choix (« Jalen Green + de 24,5 », « J. Green »), qui n'est aucun des deux camps ? Alors ce n'est pas le total du match. */
+  function quelquUn(t, pa, pb) {
+    var camps = ' ' + U.normName(pa) + ' ' + U.normName(pb) + ' ', rx = /(?:^|[\s(–-])([A-ZÀ-Ý](?:\.|[a-zà-ÿ'’]+(?:-[A-ZÀ-Ý]?[a-zà-ÿ'’]+)?))[\s]?([A-ZÀ-Ý][A-Za-zà-ÿ'’-]{2,})/g, x;
+    var neuf = function (w) { w = U.normName(w); return !!w.replace(MOTS_TOTAL, ' ').trim() && !w.split(' ').some(function (y) { return camps.indexOf(' ' + y + ' ') !== -1; }); };
+    while ((x = rx.exec(String(t || '')))) { if (neuf(x[2]) && (x[1].length === 2 || neuf(x[1]))) return true; rx.lastIndex = x.index + x[0].length - x[2].length; }
+    return false;
+  }
   // Une équipe et l'un de ces mots, sans libellé de marché : le pari n'est pas « elle gagne ».
   var PAS_GAGNE = /\b(?:encaisse\w*|marque\w*|mene\w*|ouvre\w*|perd\w*|ne|n'\w+|pas|sans|jamais|aucun\w*|buts?|points?|jeux|sets?|corners?|cartons?|tirs?|penalt\w+|expuls\w+|premiere?s?|1ere?|1er|dernier\w*|au moins|exact\w*|qualifi\w+|elimin\w+|champion\w*|titre|podium|releg\w+|descend\w*|monte\w*|invaincu\w*|clean ?sheet|meilleur\w*|plus|moins|over|under|pair|impair|handicap|ecart|mi-?temps|quart-?temps|periode|prolongations?|par)\b/;
   /**
@@ -789,6 +797,9 @@
       var who = mSide === 'A' || mSide === 'B' ? mSide : (side === 'A' || side === 'B') ? side : null;
       // Sans libellé, « Victor Wembanyama + de 3,5 » : un nom qui n'est pas un camp, donc pas le total du match.
       if (!m.trim() && U.normName(p).replace(MOTS_TOTAL, ' ').split(' ').some(function (w) { return w.length > 2 && (' ' + U.normName(pa) + ' ' + U.normName(pb) + ' ').indexOf(' ' + w + ' ') === -1; })) return null;
+      if (m.trim() && !who && quelquUn(pick, pa, pb)) return null;
+      // Au basket, un match dépasse toujours 75 points et une équipe 40 : au-dessous, c'est un joueur ou un quart-temps, à dire à la main.
+      if (ln != null && I.name === 'Basketball' && Math.abs(ln) < (who ? 40 : 75)) return null;
       // « Points de l'équipe à domicile » sans son nom : ce n'est pas le total du match.
       if (ln != null && (who || !/\bequipe\b|domicile|exterieur|visiteur/.test(m))) res = who ? { type: 'team_total', side: who, ou: ou, line: Math.abs(ln) } : { type: 'total', ou: ou, line: Math.abs(ln) };
     } else if (/1n2|1x2|resultat( du match| final)?|temps reglementaire/.test(m)) {

@@ -1362,6 +1362,55 @@ essai('capture : tickets NBA, foot, tennis — toutes les mises en page donnent 
   }
 });
 
+essai('capture : un pari sur un joueur, une équipe seule à côté : un seul pari, et son match ; la mise écrite dans le titre n\'est pas la cote', () => {
+  const { BK } = site(), T = 'Toronto Raptors', M = T + ' - Phoenix Suns', J = 'Jalen Green - Plus de 24.5';
+  const lire = t => BK.Ocr.parseAll(t, { today: '2026-12-28' }).map(d => [d.stake, d.totalOdds, d.selections.map(s => [s.event || '', s.pick, s.odds])]);
+  const un = (m, mise, cote, c) => [[mise, cote, [[m, J, c]]]];
+  eq(lire(`8.00€ Simple\nModifier le pari\n${J}\nPoints\nTOR Raptors 8 PHX Suns 12\n15.20€ Cash Out 7.50€`), un(M, 8, null, null));
+  // La deuxième équipe pas lue, ou lue ailleurs sur l'image, ou collée.
+  eq(lire(`8.00€ Simple\n${J}\nPoints\nTOR Raptors`), un(T, 8, null, null));
+  eq(lire(`8.00€ Simple\nTOR Raptors\n${J}\nPoints\nPHX Suns\n15.20€ Cash Out 7.50€`), un(M, 8, null, null));
+  eq(lire(`8.00€ Simple\n${J}\nPoints\nTOR Raptors PHXSuns`), un(M, 8, null, null));
+  // Une vraie cote reste une cote, même égale à la mise ; un montant sans intitulé près du cash out n'en est pas une.
+  eq(lire(`8.00€ Simple\n${J} 8.00\nPoints\nTOR Raptors\nRetour 64.00€ Cash Out 7.50€`), un(T, 8, 8, 8));
+  // Le choix rappelé en bas du ticket : toujours un seul pari.
+  eq(lire(`8.00€ Simple\n${J} 1.90\nPoints\nTOR Raptors PHX Suns\nJalen Green - Points Plus de 24.5`).map(x => [x[0], x[1], x[2].length]), [[8, 1.9, 1]]);
+  // Une équipe vraiment jouée à côté d'un joueur : le combiné garde ses deux choix.
+  eq(lire(`Combiné 2\nJalen Green + de 24,5\nPoints du joueur\n1,85\nToronto Raptors\nVainqueur du match\n1,50\nMise 5,00 €`)[0][2].length, 2);
+  // Trois tickets à la suite : trois paris, chacun sa mise.
+  eq(lire(`8.00€ Simple\nModifier le pari\n${J}\nPoints\nTOR Raptors 8 PHX Suns 12\n15.20€ Cash Out 7.50€\n5.00€ Double\nBoston Celtics 1.45\nVainqueur du match\nDenver Nuggets -4.5 1.90\nHandicap\n13.78€ Cash Out 4.10€\n10.00€ Simple\nPlus de 2.5 1.80\nNombre total de buts\nParis SG 1 Marseille 0\n18.00€ Cash Out 9.00€`)
+    .map(x => [x[0], x[2].length, x[2][0][0]]), [[8, 1, M], [5, 2, 'Boston Celtics'], [10, 1, 'Paris SG - Marseille']]);
+  // La ville en trois lettres : le club, et lui seul.
+  const club = t => BK.Noms.connus(t).filter(x => x.genre === 'camp').map(x => x.nom).join();
+  eq(['TOR Raptors', 'PHX Suns', 'GS Warriors', 'OKC Thunder', 'PHI 76ers', 'KC Chiefs', 'JAX Jaguars', 'TOR Suns', 'ABC Raptors', 'OM Marseille'].map(club),
+    [T, 'Phoenix Suns', 'Golden State Warriors', 'Oklahoma City Thunder', 'Philadelphia 76ers', 'Kansas City Chiefs', 'Jacksonville Jaguars', '', '', '']);
+  eq([['PHX Suns', 'Phoenix Suns'], ['TOR Raptors', T], ['PHX Suns', T]].map(x => BK.Prog.memeCamp(x[0], x[1])), [true, true, false]);
+  // Le nom d'un joueur dans le choix : ce n'est pas le total du match, quel que soit l'intitulé.
+  const mk = (m, p) => { const x = BK.Markets.parseAny(m, p, T, 'Phoenix Suns', 'Basketball'); return x && [x.type, x.player || null, x.line]; };
+  eq([mk('Points Scored', 'Jalen Green + de 24.5'), mk('Points', 'Jalen Green Jalen Green 25+'), mk('Total de points', '+ de 225,5'), mk('Total de points', '+ de 24,5')], [['p_pts', 'Jalen Green', 24.5], ['p_pts', 'Jalen Green', 24.5], ['total', null, 225.5], null]);
+});
+
+essai('capture : le tableau de score d\'un match en cours lu de travers (trait, « O » pour zéro, lettres collées, noms coupés sur deux lignes) donne toujours le match', () => {
+  const { BK } = site(), M = 'Toronto Raptors - Phoenix Suns';
+  const lire = (score, choix, bas) => BK.Ocr.parseAll(`10.00€ Simple\nModifier le pari\n${choix || 'Jalen Green + de 24.5'}\nPoints\n${score}\n${bas || '13.00€ Cash Out 9.00€'}`, { today: '2026-12-28' });
+  // Chaque ligne est ce que la vraie lecture d'image a rendu d'un ticket dessiné.
+  ['TORRaptors 102 | PHXSuns 98', 'TOR Raptors | PHX Suns', 'TOR Raptors O PHX Suns O', 'TOR Raptors 0 PHX Suns O0', 'TORRaptors O _PHXSuns O', 'ToRRaptors 8 PHX Suns 12', 'TOR RaptorsPHX Suns',
+    'TOR PHX\nRaptors 8 Suns 12', 'TOR PHX\nRaptors Suns 12', 'TOR PHX\nRaptors OSuns 0', 'TOR . PHX ;\nRaptors 102Suns 98', 'TOR PHX Suns 12\nRaptors 8', 'TOR . PHXSuns 98\nRaptors 102']
+    .forEach(x => eq(lire(x).map(d => [d.stake, d.totalOdds, d.selections.map(s => [s.event, s.pick])]), [[10, null, [[M, 'Jalen Green + de 24.5']]]], x));
+  // Deux équipes qui ne vont pas ensemble, ou un seul nom : rien d'inventé.
+  eq(['Raptors | Marseille', 'TOR PHX\nRaptors 1Œamns 98'].map(x => lire(x)[0].selections.map(s => s.event)), [[null], [null]]);
+  // La virgule de la cote pas lue : le ticket la prouve (mise × cote), sinon elle reste à écrire ; jamais dans le pari.
+  const cote = (choix, bas) => lire('TOR Raptors PHX Suns', choix, bas).map(d => [d.totalOdds, d.selections.map(s => s.pick)]);
+  eq(cote('Jalen Green + de 24.5 190', '19.00€ Cash Out 9.00€'), [[1.9, ['Jalen Green + de 24.5']]]);
+  eq(cote('Jalen Green 25+ 235', 'Retour 23.50€ Cash Out 9.00€'), [[2.35, ['Jalen Green 25+']]]);
+  eq(cote('Jalen Green 25+ 150', 'A7,50€ Cash Out 9.00€'), [[null, ['Jalen Green 25+']]]);
+  // Celle de la ligne : personne ne marque 245 points ; un quart-arrière lance bien à 245 yards.
+  eq(cote('Jalen Green + de 245 8.00'), [[8, ['Jalen Green + de 24,5']]]);
+  eq(BK.Ocr.parseAll('10.00€ Simple\nPatrick Mahomes + de 245 1.80\nYards à la passe\nKansas City Chiefs - Buffalo Bills', { today: '2026-12-28' })[0].selections.map(s => s.pick), ['Patrick Mahomes + de 245']);
+  // Un bouton lu comme deux noms n'est pas un deuxième pari.
+  [': Toeum 475 - ennouezs', 's paume e530 - measoerazs'].forEach(x => eq(lire('TOR Raptors | PHX Suns', '', x).map(d => d.selections.length), [1], x));
+});
+
 essai('capture : l\'écran remis au propre (onglets, logos, affiche coupée, deux équipes l\'une sous l\'autre, montants sous leurs intitulés)', () => {
   const { BK } = site(), P = t => BK.Ocr.propre(t).split('\n');
   const L = 'Los Angeles Lakers', W = 'Golden State Warriors', M = L + ' - ' + W;

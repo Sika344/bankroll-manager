@@ -35,9 +35,11 @@
   var JOURS = 14, AVANCE = 4, DUREE = 3 * 3600e3, TARD = 3600e3;
 
   /* ── Où et quand chercher ─────────────────────────────────────────────── */
+  /** Une équipe connue de ce sport : le seul nom écrit d'un pari sur un joueur peut aussi être le sien. */
+  function club(t, sport) { return BK.Noms.connus(t).some(function (x) { return x.genre === 'camp' && x.sport === sport; }); }
   /** Les camps écrits : [a, b], ou un seul nom [a] si le pari se comprend sans l'autre. null : rien à chercher. */
   function camps(s, sport) {
-    return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && !M.surJoueur(s.mk) ? [s.event] : null);
+    return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && (!M.surJoueur(s.mk) || club(s.event, sport)) ? [s.event] : null);
   }
   /** D'où viendrait le match de cette ligne : 'mu' (tennis, avec l'analyse MatchUp : Premium), 'fin' (tennis, l'affiche et le score :
    *  tout autre compte connecté), 'prog' (les autres sports), '' (rien à chercher). */

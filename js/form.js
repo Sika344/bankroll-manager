@@ -305,7 +305,7 @@
     var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
-      if (M.surJoueur(mk)) return '<div class="leg-auto">Ajoute le match' + exe + (BK.Resultats.promet(I.name, mk) ? ' : le site le retrouve et règle le pari tout seul' : ' pour le retrouver facilement') + '. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
+      if (M.surJoueur(mk) && !(un && seul)) return '<div class="leg-auto">Ajoute le match' + exe + (BK.Resultats.promet(I.name, mk) ? ' : le site le retrouve et règle le pari tout seul' : ' pour le retrouver facilement') + '. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
       return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul || BK.Resultats.promet(I.name, mk) ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : M.horsScore(mk) ? ', on sait de quel match il s\'agit. Tu le règles d\'un geste (Gagné / Perdu)</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
         : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
     }
@@ -481,6 +481,8 @@
       return o.length && o.every(function (x) { return x > 1; }) ? o.reduce(function (a, x) { return a * x; }, 1) : null;
     }
     function num(v) { return v == null ? '' : String(v).replace('.', ','); }
+    /** Y a-t-il un programme où choisir un match ? */
+    function programme() { return !!opts.progPicker && BK.Prog.etat() !== 'absent'; }
 
     /** Contexte des lignes saisies : sport par défaut, compétitions et joueurs
      *  déjà joués par sport (suggestions), compétition du pari édité. */
@@ -501,7 +503,7 @@
       var last = d.selections.filter(function (x) { return x.sport && !x.mu; }).pop();
       var sp = SP.canon(d.sport) && d.sport !== SP.MULTI ? SP.canon(d.sport) : null;
       return { sport: (last && SP.canon(last.sport)) || sp, comps: comps, joueurs: joueurs, fid: fid, comp: d.selections.length === 1 ? d.competition || '' : '',
-        prog: !!opts.progPicker && BK.Prog.etat() !== 'absent', pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1, bookmaker: d.bookmaker, isLive: d.isLive } };
+        prog: programme(), pari: { id: d.id, statut: opts.full ? d.status : '', combi: d.selections.length > 1, bookmaker: d.bookmaker, isLive: d.isLive } };
     }
     /** Match déjà joué : ses deux joueurs sont lus à part, et la ligne se complète sans que rien d'autre ne bouge. */
     function lireJoueurs() {
@@ -533,7 +535,7 @@
         '<div class="legs">' + d.selections.map(leg).join('') + '</div>' +
         '<div class="legs-add">' +
         (opts.linkPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-linked">' + ico('tennis') + 'Match MatchUp</button>' : '') +
-        (opts.progPicker ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-prog">' + ico('calendar') + 'Match du programme</button>' : '') +
+        (programme() ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-prog">' + ico('calendar') + 'Match du programme</button>' : '') +
         '<button type="button" class="btn btn-ghost btn-sm" data-act="add-free">' + ico('plus') + (d.selections.length ? 'Ligne (combiné)' : 'Ligne') + '</button>' +
         (d.selections.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="add-meme">' + ico('plus') + 'Même match</button>' : '') +
         (d.selections.length > 1 ? '<span class="hint">Combiné de ' + d.selections.length + ' lignes' + (memeMatch() ? ' : pour des paris sur un même match, mets la cote totale de ton ticket' : '') + '</span>' : '') +
@@ -1003,7 +1005,7 @@
       if (!raw.bookmaker || raw.bookmaker === '') return 'Choisis le bookmaker';
       var missing = raw.selections.some(function (s) { return !(s.odds > 1); });
       if (raw.selections.length > 1 && memeMatch() && !(raw.totalOdds > 1) && raw.status !== 'void') return 'Deux paris sur un même match : mets la cote totale de ton ticket';
-      if (missing && !(raw.totalOdds > 1) && raw.status !== 'void') return 'Indique la cote de chaque ligne (ou la cote totale)';
+      if (missing && !(raw.totalOdds > 1) && raw.status !== 'void') return raw.selections.length > 1 ? 'Indique la cote de chaque ligne (ou la cote totale)' : 'Indique la cote de ton pari';
       var jo = raw.selections.find(function (s) { return M.surJoueur(s.mk) && !M.valid(s.mk); });
       if (jo) {
         var nm = 'Complète le marché « ' + M.label(jo.mk.type, jo.sport) + ' » : ';
@@ -1058,6 +1060,10 @@
       count: function () { return d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick; }).length; }
     };
     render();
+    // Programme pas encore lu : s'il n'y en a pas, les boutons qui y mènent s'en vont.
+    if (opts.progPicker && BK.Prog.etat() === 'lecture') BK.Prog.agenda().then(function () {
+      if (!programme()) U.apresAppui(function () { el.querySelectorAll('[data-act=add-prog],[data-act=leg-prog]').forEach(function (b) { b.remove(); }); });
+    });
     return api;
   }
 

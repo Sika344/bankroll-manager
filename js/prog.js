@@ -143,8 +143,8 @@
       try {
         var data = await lire(force);
         if (state.uid !== uid) return state;          // compte changé pendant la lecture
-        if (!data || !Array.isArray(data.events)) {
-          // Serveur d'avant le programme (la même adresse rend les paris) : rien à montrer.
+        if (!data || !Array.isArray(data.events) || (!data.events.length && !data.at)) {
+          // Serveur d'avant le programme (la même adresse rend les paris), ou qui n'a encore jamais rien relevé : rien à montrer.
           state.absent = true; state.events = [];
         } else {
           state.absent = false;
@@ -217,6 +217,8 @@
     if (!state.at || (suivis && !lu && !R().muet())) return 'lecture';
     return lu ? 'pret' : suivis || state.error ? 'muet' : state.absent ? 'absent' : 'pret';
   }
+  /** Le site a-t-il des matchs de ce sport ? */
+  function couvre(sport) { return R().suit(sport) || visibles().some(function (e) { return e.sport === sport; }); }
   /** Un match qu'on peut encore jouer. */
   function jouable(e) { return !e.done && (!e.st || e.st === 'v' || e.st === 'j'); }
   /** Les compétitions déjà jouées : { « Football|Ligue 1 »: 1 }. */
@@ -557,8 +559,10 @@
     n.split(' ').forEach(function (w) {
       if (w) (MOT[w] || w).split(' ').forEach(function (x) { if (x.length > 1) tous.push(x); });
     });
+    var k = clubs(dit);
+    if (!k.length && !p && /^[A-Z]{2,4} [A-Z\d]/.test(nom)) k = BK.Noms.connus(nom).filter(function (q) { return q.genre === 'camp'; });      // « PHX Suns »
     if (++nLus > 12000) { lus = Object.create(null); nLus = 0; }                       // relus sans cesse : à chaque lettre de la saisie express, et mille matchs par jour
-    return (lus[nom] = { u: tous.filter(function (x) { return !vide(x); }), t: tous, k: clubs(dit), p: p, n: dit.split(' ').filter(function (x) { return /^\d+$/.test(x); }) });
+    return (lus[nom] = { u: tous.filter(function (x) { return !vide(x); }), t: tous, k: k, p: p, n: dit.split(' ').filter(function (x) { return /^\d+$/.test(x); }) });
   }
   /** Deux mots du même nom : égaux, l'un début de l'autre (lyon / lyonnais),
    *  l'un dans l'autre (gladbach), ou même racine (seville / sevilla). seul : a
@@ -826,7 +830,7 @@
 
   BK.Prog = {
     state: state, ok: ok, load: load, invalidate: invalidate, byId: byId, visibles: visibles, norm: norm, paris: paris,
-    tous: function () { return tous().l; }, gen: gen, agenda: agenda, etat: etat, aMontrer: aMontrer, jouable: jouable, miennes: miennes,
+    tous: function () { return tous().l; }, gen: gen, agenda: agenda, etat: etat, couvre: couvre, aMontrer: aMontrer, jouable: jouable, miennes: miennes,
     aPart: aPart, deResultats: deResultats,
     mkH2h: mkH2h, fromBtn: fromBtn, oddsFor: oddsFor, fairFor: fairFor, seed: seed, auto: auto, regleSeul: regleSeul,
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,

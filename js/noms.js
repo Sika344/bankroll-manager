@@ -188,7 +188,22 @@
   }
 
   var CONNUS = null;
-  /** Les noms publics qui s'écrivent exactement ainsi : nom, surnom, ou nom de famille d'un joueur. */
+  /** « TOR Raptors », « PHX Suns », « GS Warriors » : la ville en deux à quatre lettres devant le surnom, comme sur un tableau de score
+   *  américain. Les lettres se suivent dans le nom du club, la première commence les deux : « NY Giants » et « SF Giants » restent deux équipes. */
+  var EN_LIGUE = null, VILLES = { jax: 'jac', nola: 'no', philly: 'phi' };
+  function parSigle(t) {
+    var m = /^([A-Z]{2,4}) +([^ ].*)$/.exec(String(t || '').trim());
+    if (!m) return [];
+    if (!EN_LIGUE) EN_LIGUE = publics().filter(function (q) { return q.ligue; }).map(function (q) { return { q: q, n: U.normName(q.nom) }; });
+    var s = m[1].toLowerCase(), fin = ' ' + U.normName(m[2]);
+    s = VILLES[s] || s;
+    return EN_LIGUE.filter(function (x) {
+      if (x.n.charAt(0) !== s.charAt(0) || x.n.slice(-fin.length) !== fin) return false;
+      for (var i = 0, j = 0; i < x.n.length && j < s.length; i++) if (x.n.charAt(i) === s.charAt(j)) j++;
+      return j === s.length;
+    }).map(function (x) { return x.q; });
+  }
+  /** Les noms publics qui s'écrivent exactement ainsi : nom, surnom, ou nom de famille d'un joueur ; ou la ville en sigle et le surnom. */
   function connus(t) {
     if (!CONNUS) {
       CONNUS = Object.create(null);
@@ -198,7 +213,7 @@
         l.forEach(function (k) { if (k) (CONNUS[k] || (CONNUS[k] = [])).push(q); });
       });
     }
-    return CONNUS[U.normName(t)] || [];
+    return CONNUS[U.normName(t)] || parSigle(t);
   }
   /** « Los Angeles Lakers - Boston Celtics » → 'NBA' : la ligue américaine où les deux jouent, ou null. */
   function ligue(ev) {

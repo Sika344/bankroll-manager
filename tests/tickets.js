@@ -5,6 +5,7 @@
    affiche sur une ou deux lignes, cote à droite, « Mise Gains potentiels » puis les montants…).
    [nom, texte, ce que le site doit comprendre, sport, mise, cote] ; « libre » : gardé en toutes lettres, réglé à la main.
    dessin(corps, sombre) : le même ticket dessiné comme sur un téléphone, à photographier dans un vrai navigateur.
+   direct(tickets, largeur) : ceux d'un match en cours, en grand (la mise dans le titre, un tableau de score, le cash out à droite).
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 const L = 'Los Angeles Lakers', W = 'Golden State Warriors', M = L + ' - ' + W;
@@ -43,6 +44,14 @@ const TEXTES = [
   ['sans affiche', `Betclic\nSimple\nLeBron James + de 24,5\nPoints du joueur\n1,85\nMise 10,00€`, 'p_pts LeBron James over 24.5', 'Basketball', 10, 1.85],
   ['une équipe, sans affiche', `Betclic\nSimple\n${L}\nVainqueur du match\n1,85\nMise 10,00€`, 'winner A', 'Basketball', 10, 1.85],
   ['mise sans le mot', `Betclic\nSimple\n${L}\nVainqueur du match\n${M}\n1,85\n10,00 € 18,50 €`, 'winner A', 'Basketball', 10, 1.85],
+  // Match en cours : la mise dans le titre, « Modifier le pari », les deux équipes et leur score, le cash out. Ni affiche, ni « Mise », souvent pas de cote.
+  ['en direct, mise dans le titre', `8.00€ Simple\nModifier le pari\nJalen Green - Plus de 24.5\nPoints\nTOR Raptors 8 PHX Suns 12\n15.20€ Cash Out 7.50€`, 'p_pts Jalen Green over 24.5', 'Basketball', 8, null],
+  ['en direct, cote au bout du choix', `8.00€ Simple\nModifier/Ajouter au pari\nJalen Green 25+ 2.10\nPoints\nTOR Raptors\n8\nPHX Suns\n12\nQT1 07:42\nRetour 16.80€ Cash Out 7.50€`, 'p_pts Jalen Green over 24.5', 'Basketball', 8, 2.1],
+  ['en direct, cote rendue par le retour écrit', `8,00 € Simple\nModifier le pari\nJalen Green + de 24,5\nPoints\nTOR Raptors PHX Suns\nRetour 15,20 €\nCash Out 7,50 €`, 'p_pts Jalen Green over 24.5', 'Basketball', 8, 1.9],
+  ['en direct, une seule équipe lue, le signe € perdu', `8.00 Simple\nModifierlAjouter au pari\nJalen Green Plus de 24.5\nPoints\nTOR Raptors`, 'p_pts Jalen Green over 24.5', 'Basketball', 8, null],
+  ['en direct, en anglais', `€8.00 Single\nEdit Bet\nJalen Green - Over 24.5 1.90\nPoints\nTOR Raptors PHX Suns\nTo Return €15.20 Cash Out €7.50`, 'p_pts Jalen Green over 24.5', 'Basketball', 8, 1.9],
+  ['en direct, combiné', `5.00€ Double\nBoston Celtics 1.45\nVainqueur du match\nDenver Nuggets -4.5 1.90\nHandicap\n13.78€ Cash Out 4.10€`, 'winner A | hcp A -4.5', 'Basketball', 5, 2.75],
+  ['en direct, une équipe jouée', `10.00€ Simple\nModifier le pari\nTOR Raptors 1.85\nVainqueur du match\nTOR Raptors 56 PHX Suns 60\n18.50€ Cash Out 7.50€`, 'winner A', 'Basketball', 10, 1.85],
   // Bruits de l'écran
   ['barre du téléphone et onglets', `21:47 5G 87\nMes paris\nEn cours Terminés\nSimple\n${L}\nVainqueur du match\n1,85\n${M}\nNBA • Auj. à 01:30\nMise Gains potentiels\n10,00 € 18,50 €\nCash out 9,20 €\nAccueil Live Mes paris Compte`, 'winner A', 'Basketball', 10, 1.85],
   ['LA Lakers', `Betclic\nSimple\nLeBron James (LAL) + de 24,5\nPerformance du joueur - Points\nLA Lakers - Golden State Warriors\n1,85\n${P('10,00', '18,50')}`, 'p_pts LeBron James over 24.5', 'Basketball', 10, 1.85],
@@ -103,4 +112,18 @@ const dessin = (corps, sombre) => `<!doctype html><meta charset="utf-8"><meta na
   `<div class="st"><span>21:47</span><span>5G 87</span></div><div class="hd">Mes paris<div><span>En cours</span><span>Terminés</span></div></div>${corps}` +
   `<div class="nav"><span>Accueil</span><span>Live</span><span>Mes paris</span><span>Compte</span></div>`;
 
-module.exports = { TEXTES, ligne, carte, dessin, M };
+/* ── Le ticket d'un match en cours, tel qu'on le photographie sur un ordinateur ou en travers ─── */
+const STYLE_DIRECT = `*{box-sizing:border-box;margin:0;padding:0}body{background:#282828;font-family:Roboto,Arial,"Liberation Sans",sans-serif;color:#fff}
+.c{background:#383838;padding:10px 12px 12px}.c+.c{margin-top:10px}.t{color:#26ffbe;font-weight:700;font-size:13px;margin-bottom:8px}
+.m{background:#464646;color:#26ffbe;text-align:center;font-size:12px;font-weight:700;padding:7px;border-radius:2px;margin-bottom:10px}
+.s{display:flex;justify-content:space-between;font-size:13px;font-weight:700}.k{color:#ccc;font-size:12px;margin:3px 0 9px}
+.b{background:#464646;display:inline-flex;gap:26px;padding:6px 10px;font-size:12px;font-weight:700;border-radius:2px}.b i{font-style:normal;color:#ffdf1b;margin-left:10px}.b.l{display:flex;width:47%;gap:0}.b.l span{width:50%}
+.f{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px}.o{background:#126e51;color:#fff;border-radius:3px;padding:9px 34px;font-weight:700}`;
+/** o : { titre, modif, choix: [[choix, marché, cote]], score: [[équipe, points]], ecarte (équipes loin l'une de l'autre), retour, cash }. */
+const enCours = o => `<div class="c"><div class="t">${o.titre}</div><div class="m">${o.modif || 'Modifier le pari'}</div>` +
+  o.choix.map(([c, m, cote]) => `<div class="s"><span>${c}</span>${cote ? `<span>${cote}</span>` : ''}</div><div class="k">${m}</div>`).join('') +
+  (o.score ? `<div class="b${o.ecarte ? ' l' : ''}">${o.score.map(([n, p]) => `<span>${n}${p != null ? `<i>${p}</i>` : ''}</span>`).join('')}</div>` : '') +
+  `<div class="f"><span>&#9783;</span><span>${o.retour || ''}</span><span class="o">${o.cash}</span></div></div>`;
+const direct = (tickets, largeur) => `<!doctype html><meta charset="utf-8"><style>${STYLE_DIRECT}body{width:${largeur}px}</style>` + tickets.map(enCours).join('');
+
+module.exports = { TEXTES, ligne, carte, dessin, direct, M };

@@ -680,6 +680,12 @@
   function regle(d) { return ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1; }
   /** Ticket d'un match déjà joué : il est réglé, ou sa date est passée. Seulement du tennis, ou un sport pas reconnu. */
   function passe(d) { var sp = BK.Sports.canon(d.sport); return (regle(d) || (d.eventDate && d.eventDate < U.today())) && (!sp || sp === 'Tennis' || sp === BK.Sports.MULTI); }
+  /** Aucune ligne reliée : on peut en relier une à la main, ou ce sport n'a pas encore de matchs ici. */
+  function sansLien(sels) {
+    var l = sels.map(function (s) { return s.sport; }).filter(function (x, i, t) { return x && t.indexOf(x) === i; });
+    if (l.length ? l.some(function (x) { return (x === 'Tennis' && mu()) || BK.Prog.couvre(x); }) : BK.Prog.etat() === 'pret') return 'Aucun match du programme reconnu : tu peux en relier un à la main. ';
+    return l.length ? esc(l.join(', ')) + ' : le site n\'a pas encore ces matchs, il n\'y a rien à relier. Tu règles ce pari d\'un geste quand il est fini. ' : '';
+  }
   /** Ticket lu → brouillon : chaque ligne est cherchée dans le programme, puis, si le ticket est passé, parmi les matchs déjà joués. */
   function detected(root, d, preview, i, n) {
     var linked = 0, linkedP = 0;
@@ -724,7 +730,7 @@
       (d._partiel ? 'Le bas du ticket n\'est pas sur la capture : complète la mise, ou ignore ce ticket. ' : '') +
       (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + (sels.some(function (s) { return s.mu && s.mu.passe; }) ? ' à un match MatchUp. ' : ' au programme MatchUp. ') : '') +
       (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
-      (!linked && !linkedP && (mu() || progOk()) ? 'Aucun match du programme reconnu : tu peux en relier un à la main. ' : '') +
+      (!linked && !linkedP && (mu() || progOk()) ? sansLien(sels) : '') +
       'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div></div>';
     root.appendChild(box);
     var t = { box: box, d: d, id: U.uid(), touche: false, deja: !!deja, ligne: box.querySelector('.det-r'), corps: box.querySelector('.det-c') };
