@@ -114,7 +114,7 @@ Des fichiers servis tels quels et des liens relatifs partout : le site marche à
 - **Essayer une autre adresse** : `ADRESSE=https://exemple.fr/ node tests/navigateur.js`.
 - **Le jour du changement d'adresse** :
   1. côté MatchUp, ajouter la nouvelle dans `api/bankroll.js` (origines ET pages de retour) et `api/data/[file].js`. Sans ça, la connexion est acceptée mais le site dit « Ton compte ne répond pas » (vu avec le vrai serveur) ;
-  2. ici, les adresses `og:` d'`index.html` et de `publique.html`, et celle de `cgv.html` ;
+  2. ici, les adresses `og:` d'`index.html` et de `publique.html` ; dans `cgv.html`, l'adresse du site, l'hébergeur des pages et la liste des prestataires ;
   3. l'ancienne adresse renvoie à la nouvelle, avec la fin des liens (invitations, pages publiques) et les paris gardés sur l'appareil : un navigateur ne les partage pas entre deux adresses.
 
 ## Données
