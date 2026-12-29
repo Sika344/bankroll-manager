@@ -218,6 +218,35 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual([r.status, r.autoSettled, r.selections.map(s => s.settle.score)], ['won', true, ['Paris Saint Germain 2-1 Marseille, 1-0 à la mi-temps', 'Paris Saint Germain 2-1 Marseille, 11 corners']]);
   });
 
+  scenario('tout automatique : la liste « Aujourd\'hui » va jusqu\'au bout de la nuit — la NBA d\'une heure du matin et le tennis d\'Australie y sont, pas les matchs de demain soir', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    // Demain à cette heure-là, à Paris, quelle que soit l'heure où l'essai tourne.
+    const demain = h => new Date(jour(-1) + 'T' + h + ':00+01:00').toISOString();
+    const ev = (id, sport, comp, a, b, h) => ({ id: 'oa:' + id, sport, comp, key: comp, start: demain(h), a, b, odds: { h2h: [1.8, sport === 'Football' ? 3.6 : null, 2.1], n: 5, src: 'fr', at: null }, close: null, done: false, score: null });
+    monde.programme = () => [ev('nuit', 'Basketball', 'NBA', 'Dallas Mavericks', 'Miami Heat', '01:00'), ev('soir', 'Basketball', 'NBA', 'Boston Celtics', 'Chicago Bulls', '19:00'), ev('foot', 'Football', 'Ligue 1', 'Lyon', 'Lille', '21:00')];
+    monde.cartes = (f, l) => (f === 'matches' ? l.filter(e => /^A[12]$/.test(e.id)).map(e => Object.assign(e, { commence: demain(e.id === 'A1' ? '02:30' : '15:00') })) : f === 'matches_wta' ? [] : l);
+    monde.compte({ email: 'nuit@exemple.fr', premium: true, reglages: { initialBankroll: 1000, currency: 'EUR', initialized: true } });
+    await ouvrir(page);
+    await seConnecter(page, 'nuit@exemple.fr', 'secret12');
+    await attendre(page, () => BK.Caps.mu && BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte branché');
+    await onglet(page, 'add');
+    for (const [mode, acte, zone, nuit, soirs] of [['prog', 'day', 'plist', 'Lucas Martin', ['Jonas Berg']], ['tous', 'tday', 'tlist', 'Dallas Mavericks', ['Boston Celtics', 'Lyon']]]) {
+      const L = '#v-add [data-z=' + zone + ']', lu = async () => nu(await page.locator(L).innerText());
+      await page.click(`#v-add [data-act=mode][data-mode=${mode}]`);
+      await voir(page, nuit, L);
+      let t = await lu();
+      assert.match(t, /cette nuit/, mode);
+      soirs.forEach(n => assert.ok(!t.includes(n), n + ' : demain, pas aujourd\'hui'));
+      if (mode === 'tous') await capture(page, 'auto-9-nuit', '#v-add .modes');
+      await page.click(`#v-add [data-act=${acte}][data-day=tomorrow]`);
+      await voir(page, soirs[0], L);
+      t = await lu();
+      [nuit].concat(soirs).forEach(n => assert.ok(t.includes(n), n + ' : demain'));
+      assert.doesNotMatch(t, /cette nuit/, 'demain, la date se passe de précision');
+    }
+    await large(page, 'nuit');
+  });
+
   scenario('tout automatique : annulé, reporté, arrêté, combat nul, feuille jamais publiée — remboursé tout seul, ou à vérifier avec la raison', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
     const m = (sport, id, comp, a, b, x) => sim.rencontre(sport, id, comp, a, b, -30, x);

@@ -1002,6 +1002,12 @@ function siteProgramme(evenements, o) {
 }
 const juste = (t, i) => { const inv = t.map(x => (x ? 1 / x : 0)), s = inv.reduce((a, x) => a + x, 0); return 1 / (inv[i] / s); };
 
+essai('programme : « aujourd\'hui » va jusqu\'au bout de la nuit — la NBA d\'une heure du matin, pas le match de demain midi', () => {
+  const { BK } = site(), du = (day, time) => BK.U.duJour({ day, time }, '2026-12-31');
+  assert.deepEqual([du('2026-12-31', '21:00'), du('2026-12-31', ''), du('2027-01-01', '01:00'), du('2027-01-01', '07:59')], [true, true, true, true]);
+  assert.deepEqual([du('2027-01-01', '08:00'), du('2027-01-01', ''), du('2027-01-02', '01:00'), du('2026-12-30', '23:00')], [false, false, false, false]);
+});
+
 essai('programme : lecture (heure de Paris), accès requis, ancien serveur, panne', async () => {
   let evs = [evProg(), evProg({ id: 'oa:ete', start: '2026-07-01T18:30:00Z' }), evProg({ id: 'oa:nuit', start: '2026-12-20T23:30:00Z' }),
     evProg({ id: '', a: 'X' }), evProg({ id: 'oa:mauvais', start: 'demain' }), evProg({ id: 'oa:curling', sport: 'Curling' }),

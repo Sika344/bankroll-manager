@@ -89,6 +89,8 @@
     var d = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10) + n));
     return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
   }
+  /** Ce match est-il de ce jour-là ? La nuit qui suit compte avec : « ce soir » en Amérique ou en Australie, c'est déjà demain ici. x : {day, time}. */
+  function duJour(x, jour) { return x.day === jour || (x.day === addDays(jour, 1) && !!x.time && x.time < '08:00'); }
   function dayDiff(a, b) {
     var ta = Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10));
     var tb = Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10));
@@ -189,7 +191,7 @@
   BK.U = {
     JOURNAL: JOURNAL, SURFACES: SURFACES, STYLES: STYLES, apresAppui: apresAppui, rattraper: rattraper,
     esc: esc, uid: uid, num: num, money: money, signMoney: signMoney, pct: pct, odds: odds, fr: fr,
-    cls: cls, pcls: pcls, today: today, paris: paris, addDays: addDays, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
+    cls: cls, pcls: pcls, today: today, paris: paris, addDays: addDays, duJour: duJour, dayDiff: dayDiff, fdate: fdate, isoLocal: isoLocal,
     normName: normName, hash: hash, lastName: lastName, BOOKS: BOOKS, books: books, SPORTS: SPORTS, STATUS: STATUS
   };
 })(window.BK = window.BK || {});

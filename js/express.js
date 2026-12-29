@@ -576,6 +576,8 @@
     } finally { E.lot = false; }
     if (n) BK.UI.toast(n + ' pari' + (n > 1 ? 's enregistrés' : ' enregistré') + ' ✓', 'ok');
     rendre();
+    // Leurs tickets partis, la page raccourcit : sans ce retour, on resterait tout en bas, loin de la confirmation.
+    if (n && E.root.getBoundingClientRect().top < 0) E.root.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   /** Le premier trou : on y amène le doigt. */
   function viser(x, t) {

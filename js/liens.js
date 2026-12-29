@@ -85,8 +85,6 @@
     o.journees = Object.keys(vues).sort();
     return o;
   }
-  /** Ce jour-là ; « ce soir » en Amérique, c'est déjà demain ici. */
-  function leJour(x, jour) { return x.day === jour || (x.day === U.addDays(jour, 1) && !!x.time && x.time < '08:00'); }
 
   /* ── Tennis : les joueurs écrits et ceux du match ─────────────────────── */
   var joueur = F.joueur, memeJoueur = F.memeJoueur;
@@ -125,7 +123,7 @@
       if (d !== i && !l.some(function (x) { return memeCarte(x.c, c); })) l.push({ c: c, sens: d ? 1 : -1, jour: c.day });
     });
     if (!n[1]) {
-      var ce = l.filter(function (x) { return leJour(x.c, j.dit) && (j.dit !== j.note || x.c.start >= j.pris - DUREE); });
+      var ce = l.filter(function (x) { return U.duJour(x.c, j.dit) && (j.dit !== j.note || x.c.start >= j.pris - DUREE); });
       if (!ce.length && j.dit === j.note && lu && f[1] < U.today(now) && l.length === 1 && l[0].jour <= U.addDays(j.note, 1)) ce = l;
       return ce.length === 1 && !plusieurs(n[0], L) ? ce[0] : null;
     }
@@ -138,7 +136,7 @@
   /* ── Les autres sports ────────────────────────────────────────────────── */
   function equipe(n, j, sport, comp) {
     if (!n[1] && BK.Prog.plusieurs(n[0], sport)) return null;
-    var l = BK.Prog.candidats(n[0], n[1], sport, j.dit, U.addDays(j.dit, AVANCE)), ce = l.filter(function (x) { return leJour(x.e, j.dit); });
+    var l = BK.Prog.candidats(n[0], n[1], sport, j.dit, U.addDays(j.dit, AVANCE)), ce = l.filter(function (x) { return U.duJour(x.e, j.dit); });
     // Date laissée à celle de la saisie : les jours suivants aussi, si la compétition écrite est la même (championnat, puis coupe).
     if (!ce.length && n[1] && j.dit === j.note) {
       ce = l.filter(function (x) { return x.e.day > j.dit && x.e.day <= U.addDays(j.dit, AVANCE) && (!comp || comp === U.normName(x.e.comp)); });

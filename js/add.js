@@ -242,7 +242,7 @@
     var today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.q), now = Date.now();
     var cards = st.cards.filter(function (c) {
       if (!A.circ[c.circuit] || perime(c.start, now)) return false;
-      if (A.day === 'today' && c.day !== today) return false;
+      if (A.day === 'today' && !U.duJour(c, today)) return false;
       if (A.day === 'tomorrow' && c.day !== tom) return false;
       if (q && U.normName(c.pa + ' ' + c.pb + ' ' + c.tournament).indexOf(q) === -1) return false;
       return true;
@@ -359,7 +359,7 @@
       return;
     }
     var now = Date.now(), today = U.today(), tom = U.addDays(today, 1), q = U.normName(A.tq);
-    var jour = function (e) { return A.tday === 'all' || e.day === (A.tday === 'today' ? today : tom); };
+    var jour = function (e) { return A.tday === 'all' || (A.tday === 'today' ? U.duJour(e, today) : e.day === tom); };
     var evs = Pr.aMontrer(q, function (e) { return !perime(e.start, now); }).l;
     var sports = [];
     evs.forEach(function (e) { if (sports.indexOf(e.sport) === -1) sports.push(e.sport); });
@@ -387,13 +387,13 @@
           : 'Aucun match avec ces filtres.') + ' <button class="lnk" data-act="mode" data-mode="manual">Ajouter à la main</button></div>' + autres + tennis;
       return;
     }
-    var html = err + src + (avenir.length ? BK.Prog.groupsHTML(avenir.slice(0, LISTE_MAX), now, A.tday === 'all') +
+    var html = err + src + (avenir.length ? BK.Prog.groupsHTML(avenir.slice(0, LISTE_MAX), now, A.tday) +
       (trop > 0 ? '<div class="emptyline">Et ' + trop + ' autre' + (trop > 1 ? 's' : '') + ' : précise le nom de l\'équipe ou de la compétition.</div>' : '')
       : '<div class="emptyline">Plus de match à venir ' + (A.tday === 'tomorrow' ? 'demain' : 'aujourd\'hui') + ' avec ces filtres.' +
         (A.tday === 'today' && demain ? ' <button class="lnk" data-act="tday" data-day="tomorrow">Voir demain →</button>' : '') + '</div>');
     if (commences.length) {
       html += '<details class="started-box"' + (A.tStartedOpen ? ' open' : '') + '><summary>Déjà commencés · ' + commences.length +
-        ' match' + (commences.length > 1 ? 's' : '') + ' <span class="hint">(paris en live : tape ta cote)</span></summary>' + BK.Prog.groupsHTML(commences.slice(0, LISTE_MAX), now, A.tday === 'all') + '</details>';
+        ' match' + (commences.length > 1 ? 's' : '') + ' <span class="hint">(paris en live : tape ta cote)</span></summary>' + BK.Prog.groupsHTML(commences.slice(0, LISTE_MAX), now, A.tday) + '</details>';
     }
     list.innerHTML = html + autres + tennis;
     var det = list.querySelector('details.started-box');
@@ -421,7 +421,7 @@
     return groups.map(function (g) {
       var c = g.card, flag = window.tFlag ? window.tFlag(c.tournament, c.country) : '🎾';
       return '<div class="tgroup"><div class="thead"><span>' + flag + ' ' + esc(c.tournament) + '</span>' +
-        '<span class="tmeta">' + esc([c.tierLabel || BK.MU.CIRCUIT[c.circuit], BK.MU.surfaceLabel(c.surface, c.indoor)].concat(BK.Form.lieuMu(c), dates || A.day === 'all' ? U.fdate(c.day) : '').filter(Boolean).join(' · ')) + '</span></div>' +
+        '<span class="tmeta">' + esc([c.tierLabel || BK.MU.CIRCUIT[c.circuit], BK.MU.surfaceLabel(c.surface, c.indoor)].concat(BK.Form.lieuMu(c), dates || A.day === 'all' ? U.fdate(c.day) : A.day === 'today' && c.day !== U.today() ? 'cette nuit' : '').filter(Boolean).join(' · ')) + '</span></div>' +
         g.list.map(function (m) { return m.res ? joueRow(m) : matchRow(m, now); }).join('') + '</div>';
     }).join('');
   }

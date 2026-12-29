@@ -460,7 +460,7 @@
       (plus ? '<div class="obs mk2">' + plus + '</div>' : '') + '</div></div>';
   }
   /** Matchs groupés par compétition et par jour, dans l'ordre des horaires. */
-  function groupsHTML(list, now, jours) {
+  function groupsHTML(list, now, vue) {
     var groups = [], byKey = {};
     list.forEach(function (e) {
       var k = e.sport + '|' + e.comp + '|' + e.day;
@@ -470,7 +470,7 @@
     return groups.map(function (g) {
       var e = g.e;
       return '<div class="tgroup"><div class="thead"><span>' + SP().icon(e.sport) + ' ' + esc(e.comp) + '</span>' +
-        '<span class="tmeta">' + esc([e.comp === e.sport ? '' : e.sport, jours ? U.fdate(e.day) : ''].filter(Boolean).join(' · ')) + '</span></div>' +
+        '<span class="tmeta">' + esc([e.comp === e.sport ? '' : e.sport, vue === 'all' ? U.fdate(e.day) : vue === 'today' && e.day !== U.today() ? 'cette nuit' : ''].filter(Boolean).join(' · ')) + '</span></div>' +
         g.list.map(function (x) { return rowHTML(x, now); }).join('') + '</div>';
     }).join('');
   }

@@ -232,8 +232,13 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await dit(page, K, /Jannik Sinner.*Carlos Alcaraz.*Cote totale/);
     await page.click(K + ' .xp-f [data-xp=ok]');
     await attendre(page, () => BK.Store.state.bets.some(b => b.selections.length === 2 && b.totalOdds === 2.5), null, 'combiné');
+    // Toute la liste est enregistrée, la page raccourcit : l'écran remonte jusqu'à la confirmation, sous l'en-tête.
+    await ecrire(page, ['sinner bat paul 11€ 1,3 winamax', 'rune bat musetti 12€ 1,9 winamax', 'gauff bat rybakina 13€ 2,1 winamax'].join('\n'));
+    await page.click(X + ' [data-xp=tout]');
+    await attendre(page, () => BK.Store.state.bets.length === 8, null, 'toute la liste');
+    await attendre(page, () => { const r = document.querySelector('#v-add .xp-ok').getBoundingClientRect(); return r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom && r.bottom <= innerHeight; }, null, 'la confirmation à l\'écran');
     // L'essai gratuit : 20 paris. Le reste n'est ni perdu ni enregistré.
-    await page.evaluate(() => { for (let i = 0; i < 13; i++) BK.Store.addBet({ selections: [{ event: 'Match ' + i, pick: 'Équipe ' + i, odds: 1.9 }], stake: 10, bookmaker: 'Winamax' }); });
+    await page.evaluate(() => { for (let i = 0; i < 10; i++) BK.Store.addBet({ selections: [{ event: 'Match ' + i, pick: 'Équipe ' + i, odds: 1.9 }], stake: 10, bookmaker: 'Winamax' }); });
     await ecrire(page, ['sinner bat fritz 11€ 1,2', 'rune bat fils 12€ 1,9', 'gauff bat swiatek 13€ 2,1'].join('\n'));
     await page.click(X + ' [data-xp=tout]');
     await attendre(page, () => BK.Store.state.bets.length === 20, null, 'vingt paris');
