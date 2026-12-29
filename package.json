@@ -1,7 +1,7 @@
 {
   "name": "bankroll-manager",
   "private": true,
-  "description": "Site statique (GitHub Pages), sans étape de build : ce fichier ne sert qu'aux essais.",
+  "description": "Site statique (Vercel), sans étape de build : ce fichier ne sert qu'aux essais.",
   "scripts": {
     "test": "node tests/unitaires.js && node tests/potes.js && node tests/navigateur.js",
     "test:unitaires": "node tests/unitaires.js",

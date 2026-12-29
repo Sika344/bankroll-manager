@@ -2,7 +2,7 @@
    Bankroll Manager — le site change d'adresse (BK.Adresse)
 
    Le site est né sur GitHub Pages (ANCIENNE) ; il passe sous son nom de
-   domaine (NOUVELLE ; vide : pas encore). Les deux adresses servent les mêmes
+   domaine (NOUVELLE ; vide, rien ne bouge). Les deux adresses servent les mêmes
    fichiers : la page de vente et l'outil, ouverts à l'ancienne, passent à la
    nouvelle, au même endroit (onglet, invitation, retour de paiement).
 
@@ -21,7 +21,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var NOUVELLE = '';                            // https://…/, avec le « / » de la fin
+  var NOUVELLE = 'https://www.matchup-bankroll.fr/';
   var ANCIENNE = 'https://sika344.github.io';
   var MOT = '#demenage=', MAX = 80000;          // longueur d'adresse que tous les navigateurs acceptent
 

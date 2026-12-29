@@ -427,7 +427,7 @@ scenario('Premium : programme MatchUp chargé après connexion, Bankroll inclus,
   assert.equal(await page.locator('#v-add [data-act=tsport][data-s=Tennis]').count(), 0);
   await onglet(page, 'set');
   await voir(page, 'MatchUp Premium ✓', '#bk-abo');
-  assert.equal(await page.locator('#bk-abo [data-act=subscribe]').count(), 0);
+  assert.equal(await page.locator('#bk-abo [data-act=subscribe], #bk-abo a[href^=resilier]').count(), 0, 'Premium sans l\'abonnement : rien à acheter, rien à résilier ici');
   assert.match(await texte(page, '#bk-acct'), /premium/i);
   await page.evaluate(() => BK.UI.paywall());
   await voir(page, 'Ton compte a déjà l\'accès illimité ✓');
@@ -449,6 +449,7 @@ scenario('compte et abonnement : Premium qui paie aussi, résilié, prélèvemen
     await attendre(page, () => BK.Store.mode === 'cloud', null, 'synchro de ' + email);
     for (const t of attendus) await voir(page, t, '#bk-abo');
     await voir(page, bouton, '#bk-abo');
+    assert.equal(await page.locator('#bk-abo a[href="resilier.html#retractation"]').count(), 1, 'se rétracter : ' + email);
     assert.match(await texte(page, '#bk-acct'), new RegExp(etiquette, 'i'));
     if (email === 'resilie@exemple.fr') await capture(page, '08-compte-resilie', '#bk-abo');
     await page.click('#bk-abo [data-act=logout]');

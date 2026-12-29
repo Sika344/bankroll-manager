@@ -6,8 +6,8 @@
 
    ⚠️ La page n'autorise que ses propres scripts (CSP de index.html) :
    Tesseract est EMBARQUÉ dans vendor/tesseract-5.1.1/ (bibliothèque, worker,
-   cœur wasm, modèle français), en chemins RELATIFS à la page (le site vit
-   sous /bankroll-manager/ sur GitHub Pages). La CSP autorise
+   cœur wasm, modèle français), en chemins RELATIFS à la page (à l'ancienne
+   adresse, le site vit sous /bankroll-manager/). La CSP autorise
    'wasm-unsafe-eval' (compilation WebAssembly, rien d'autre). Le worker est
    chargé depuis son URL et non en « blob: » (workerBlobURL:false). Le modèle
    est servi décompressé (fra.traineddata, gzip:false).

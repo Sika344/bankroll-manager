@@ -1,15 +1,15 @@
 # 💰 Bankroll Manager
 
-Suivi de bankroll paris sportifs — site statique sur GitHub Pages, charte MatchUp Tennis, **à part de MatchUp**.
+Suivi de bankroll paris sportifs — site statique sur Vercel, charte MatchUp Tennis, **à part de MatchUp**.
 **20 paris offerts sans inscription, puis 5 €/mois ou 39 €/an sans engagement**, programme tous sports compris (un pari en deux touches). Avec un compte, même gratuit, **les paris se règlent tout seuls** après le match : le tennis, et neuf autres sports quand le serveur les suit. **Inclus dans MatchUp Premium**, qui y ajoute le programme tennis MatchUp et son analyse.
 
-**En ligne : https://sika344.github.io/bankroll-manager/**
+**En ligne : https://www.matchup-bankroll.fr/** (avant : https://sika344.github.io/bankroll-manager/, qui y renvoie)
 
 ## Cinq pages
 
 - **`index.html`, la page de vente** (`css/accueil.css`, `js/accueil.js`). Ce qui y montre l'outil est fait par l'outil : le bilan qui répond au titre (au téléphone), le ticket qui s'imprime, les trois gestes (photo, phrase, voix) et les deux graphiques « où tu gagnes, où tu perds » (tous sports, puis au tennis avec MatchUp), le pari et le classement « entre potes » (le groupe d'exemple), le fichier d'une autre appli et son « compte est bon » (inventé, relu par le vrai transfert) sont écrits d'avance par `node tests/vitrine.js` avec le vrai moteur de lecture et les vraies statistiques, les écrans et l'image de partage par `node tests/ecrans.js`. **À relancer si la lecture, les statistiques ou l'exemple changent** (les essais le disent). Elle s'affiche entière sans script et ne charge rien d'extérieur. Le visiteur peut y écrire son pari : il est lu dans son navigateur (les scripts de lecture ne se chargent qu'à ce moment-là) et l'attend, déjà rempli, dans l'outil.
 - **`app.html`, l'outil.** `app.html#add` ouvre un onglet ; `#connexion`, `#compte`, `#abonnement`, `#exemple` et `#resilier` ouvrent une fenêtre (`PORTES` de `js/app.js`).
-- **`resilier.html`, résilier ou se rétracter** (`js/resilier.js`) : pour un abonné, le portail Stripe en deux appuis ; sans se connecter, une demande écrite, relue et datée, qui part de l'e-mail du client. La page n'envoie rien elle-même : l'accusé de réception automatique demande une opération sur le serveur MatchUp, **à faire avant d'ouvrir les paiements**.
+- **`resilier.html`, résilier ou se rétracter** (`js/resilier.js`) : pour un abonné, le portail Stripe en deux appuis ; sans se connecter, une demande écrite, relue et datée, qui part de l'e-mail du client. On y va depuis Réglages → Compte et abonnement (un abonné seulement), la question « Comment je résilie ? » de la page de vente et les CGV ; **plus depuis les bas de page** (choix du 29/12/2026). Une fois l'abonnement en vente, la loi veut cet accès direct et facile (Code de la consommation, D215-1 et D221-5) : ne pas l'enlever de ces endroits-là. La page n'envoie rien elle-même : l'accusé de réception automatique demande une opération sur le serveur MatchUp, **à faire avant d'ouvrir les paiements**.
 - **`publique.html`, une bankroll rendue publique** (`js/publique.js`, `js/page-publique.js`) : `publique.html#CODE`, lue sans compte par qui a reçu le lien.
 - **`cgv.html`**, les conditions. Changer le texte = changer sa version (`BK.CONF.CGV` et les deux dates de la page ; un essai compare).
 
@@ -102,20 +102,20 @@ Le site parle directement à Supabase (clé publique + jeton du compte connecté
 - Résultats des autres sports : `api/bankroll-scores.js` (Vercel Cron, tous les quarts d'heure) les relève chez API-Sports selon `api/_bankroll-scores.js`, `api/bankroll.js` les sert sur `GET ?scores=football:2026-12-22,…&details=football:2026-12-22:1234,…` (tout compte connecté). Variable `APISPORTS_KEY` (compte gratuit, une clé pour les neuf sports). Sans clé, ou avec un serveur d'avant : `scores` vide ou absent dans l'état du compte, le site ne demande rien et n'annonce que le tennis.
 - **Le jour où les neuf sports sont suivis pour de vrai**, changer les phrases lues avant que le site sache ce que le serveur suit, et celles de la page de vente, qui ne parlent encore que du tennis : `grep -n "tennis se règlent\|paris de tennis\|[Tt]ennis réglé\|Le tennis peut\|Au tennis,\|tennis se règle" index.html js/*.js`. **À faire aussi avant de vendre** : la carte « 5 € » annonce le programme du jour, qui attend la même clé.
 - Variables Vercel : `STRIPE_BANKROLL_SECRET_KEY`, `STRIPE_BANKROLL_WEBHOOK_SECRET`. Sans elles, l'abonnement répond « pas encore ouvert » ; le reste marche.
-- `api/data/[file].js` et `api/bankroll.js` autorisent l'origine `https://sika344.github.io` (CORS) ; `api/bankroll.js` n'accepte que les pages de retour de paiement de ce site. **Un nom de domaine = l'ajouter dans ces deux fichiers**, sinon le navigateur bloque tout et Stripe ne revient pas (voir Hébergement).
+- `api/data/[file].js` et `api/bankroll.js` autorisent les adresses du site, avec et sans `www`, et l'ancienne (CORS) ; `api/bankroll.js` n'accepte que les pages de retour de paiement de ce site. **Une autre adresse = l'ajouter dans ces deux fichiers**, sinon le navigateur bloque tout et Stripe ne revient pas (voir Hébergement).
 - Mode d'emploi complet (Stripe, webhook, SQL, ordre de mise en ligne) : CLAUDE.md de MatchUp, §19undecies.
 
 ## Hébergement
 
 Des fichiers servis tels quels et des liens relatifs partout : le site marche à n'importe quelle adresse.
 
-- **Aujourd'hui** : GitHub Pages, branche `main`. GitHub ne l'autorise pas pour vendre.
-- **Demain** : son projet Vercel, `bankroll-manager`, créé le 29/12/2026, séparé de celui de MatchUp. Il republie `main` tout seul ; il lui manque son nom de domaine. `vercel.json` (ni installation ni construction, pages sans « .html » comme sur GitHub Pages, en-têtes, dix minutes de mémoire pour les fichiers) et `.vercelignore` (essais, SQL et notes ne sont pas servis). Construit et servi ici avec l'outil de Vercel, `vercel build`. Le serveur (comptes, paris, résultats, clés) reste celui de MatchUp.
+- **`https://www.matchup-bankroll.fr/`** (depuis le 29/12/2026) : son projet Vercel, `bankroll-manager`, séparé de celui de MatchUp. Il republie `main` tout seul ; une autre branche n'a qu'un aperçu, où la connexion ne marche pas (le serveur ne connaît que les adresses du site). Sans `www`, Vercel y renvoie. Garder `www` comme adresse principale : le navigateur range les paris d'un visiteur par adresse. `vercel.json` (ni installation ni construction, pages sans « .html » comme sur GitHub Pages, en-têtes, dix minutes de mémoire pour les fichiers) et `.vercelignore` (essais, SQL et notes ne sont pas servis). Construit et servi ici avec l'outil de Vercel, `vercel build`. Le serveur (comptes, paris, résultats, clés) reste celui de MatchUp.
 - **Essayer une autre adresse** : `ADRESSE=https://exemple.fr/ node tests/navigateur.js`.
-- **Le jour du changement d'adresse** :
+- **L'ancienne**, `https://sika344.github.io/bankroll-manager/` (GitHub Pages, branche `main`) : reste allumée pour les liens déjà donnés. Elle sert les mêmes fichiers, et `js/adresse.js` y emmène à la nouvelle. GitHub n'y autorise pas la vente.
+- **Changer encore d'adresse** :
   1. côté MatchUp, ajouter la nouvelle dans `api/bankroll.js` (origines ET pages de retour) et `api/data/[file].js`. Sans ça, la connexion est acceptée mais le site dit « Ton compte ne répond pas » (vu avec le vrai serveur) ;
   2. ici, `NOUVELLE` dans `js/adresse.js` ; un essai réclame alors ce qui la dit ailleurs : les adresses `og:` d'`index.html` et de `publique.html` ; dans `cgv.html`, l'adresse du site, l'hébergeur des pages et la liste des prestataires (nouvelle version du texte). Les essais du navigateur passent d'eux-mêmes à cette adresse ;
-  3. mettre en ligne **une fois que la nouvelle répond et que la connexion y marche**. GitHub Pages reste allumé : l'ancienne adresse sert les mêmes fichiers, et `js/adresse.js` y emmène à la nouvelle.
+  3. mettre en ligne **une fois que la nouvelle répond et que la connexion y marche**.
 - **Ce que fait `js/adresse.js`** : la page de vente et l'outil, ouverts à l'ancienne adresse, passent à la nouvelle au même endroit (onglet, invitation, retour de paiement). Les paris notés sans compte et leurs réglages voyagent avec la personne, après le « # » de l'adresse, qu'aucun serveur ne reçoit : un navigateur ne les partage pas entre deux adresses. Ils n'arrivent qu'une fois, sans rien remplacer ; l'essai gratuit ne repart pas de zéro. Qui avait un compte est invité à se reconnecter. On reste à l'ancienne adresse, cette fois-là, hors connexion, avec un envoi en attente, ou avec plus de paris qu'une adresse n'en porte (environ 80). Les pages publiques, `resilier.html` et `cgv.html` marchent aux deux adresses.
 
 ## Données

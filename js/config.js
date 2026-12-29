@@ -2,7 +2,7 @@
    Bankroll Manager — réglages du site (BK.CONF)
 
    Le site est À PART de MatchUp Tennis (dépôt Sika344/bankroll-manager,
-   GitHub Pages). Depuis le 20/12/2026 il est vendu 5 € par mois, et inclus
+   son projet Vercel). Depuis le 20/12/2026 il est vendu 5 € par mois, et inclus
    dans MatchUp Premium (comptes communs : même projet Supabase) :
      - sans abonnement : ESSAI paris gratuits sur l'appareil, sans compte ;
      - compte gratuit : l'essai, plus les paris réglés tout seuls : le tennis
@@ -46,7 +46,7 @@
     ECO_AN: '35\u00a0%',
     // Version des CGV (cgv.html) : envoyée au paiement quand la case est
     // cochée, gardée par le serveur. À changer avec le texte des CGV.
-    CGV: '2026-12-26',
+    CGV: '2026-12-29',
     // Version des règles du mode potes et des pages publiques (cgv.html#potes), gardée dans le profil de
     // chacun quand la case est cochée. À changer avec ce texte.
     POTES: '2026-12-26',

@@ -1384,13 +1384,15 @@
         '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p>';
     }
     var who = '<p class="acct-p">Connecté : <b>' + esc(A.user.email || '') + '</b></p>', etat = '', btns = [];
+    // Un abonné : se rétracter, à côté de « Gérer ou résilier » (Code de la consommation, article D221-5). Les bas de page n'y mènent pas.
+    var retract = '<p class="hint">Abonné depuis moins de 14 jours ? Tu peux <a href="resilier.html#retractation">renoncer au contrat ici</a> et être remboursé.</p>';
     if (C.premium) {
       etat = '<p class="acct-p"><span class="pos">MatchUp Premium ✓</span> · Bankroll Manager inclus</p>' +
         '<p class="hint">Paris illimités ' + (S.mode === 'cloud' ? 'et synchronisés sur tous tes appareils' : '(synchro entre appareils pas encore activée : tes paris restent sur cet appareil, exporte-les pour en changer)') +
         ', programme tennis MatchUp avec cotes et analyse, programme tous sports, paris réglés tout seuls (' + sportsAuto() + ').</p>';
       if (ab.actif) {
         etat += '<div class="alert">Tu paies aussi l\'abonnement Bankroll à ' + esc(prix()) + ' : il ne te sert à rien avec Premium. ' +
-          '<button class="lnk" data-act="portail">Le résilier</button></div>';
+          '<button class="lnk" data-act="portail">Le résilier</button></div>' + retract;
       }
     } else if (ab.actif) {
       var fin = jour(ab.fin);
@@ -1401,7 +1403,7 @@
             : fin ? (an ? 'Renouvellement le ' + esc(fin) + ' (' + esc(prixAn()) + ') : un e-mail te le rappelle avant.' : 'Prochain prélèvement le ' + esc(fin) + '.') : '') +
         ' Paris illimités, synchronisés sur tous tes appareils, programme tous sports et paris réglés tout seuls (' + sportsAuto() + ').</p>';
       btns.push('<button class="btn btn-ghost btn-sm" data-act="portail">' + (ab.resilie ? 'Reprendre mon abonnement' : ab.statut === 'past_due' ? 'Mettre ma carte à jour' : 'Gérer ou résilier') + '</button>');
-      etat += '<p class="hint">Le programme tennis MatchUp et son analyse (value, styles, vitesse du court, Elo, forme…) ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>';
+      etat += '<p class="hint">Le programme tennis MatchUp et son analyse (value, styles, vitesse du court, Elo, forme…) ne sont pas compris : ils sont dans <a href="' + esc(L.premium) + '" target="_blank" rel="noopener">MatchUp Premium ↗</a>, qui inclut aussi le Bankroll Manager.</p>' + retract;
     } else if (!ac.connu) {
       etat = '<p class="hint">' + (S.reason === 'unavailable' ? 'Compte connecté : l\'abonnement n\'est pas encore disponible sur ce site.' : '<span class="spin"></span> Vérification de ton abonnement…') + '</p>' + essaiTxt;
     } else {

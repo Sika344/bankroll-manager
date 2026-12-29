@@ -564,7 +564,9 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true } });
     monde.compte({ email: 'libre@exemple.fr' });
     await page_(page);
-    await page.click('.pied a[href="resilier.html"]');
+    assert.equal(await page.locator('footer a[href^="resilier"]').count(), 0, 'pas en bas de page');
+    await page.click('#questions summary:has-text("Comment je résilie")');
+    await page.click('#questions a[href="resilier.html"]');
     await voir(page, 'Résilier ou te rétracter', 'h1');
     await page.click('#resiliation a.btn');
     await page.waitForURL(u => u.href.startsWith(APP), { timeout: T });
@@ -578,6 +580,9 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.click('#retour');
     await page.waitForURL(APP + '#set', { timeout: T });
     await voir(page, 'Abonnement Bankroll Manager', '#bk-abo');
+    // Un abonné y trouve aussi de quoi se rétracter, sans chercher.
+    await page.click('#bk-abo a:has-text("renoncer au contrat ici")');
+    await page.waitForURL(SITE + 'resilier.html#retractation', { timeout: T });
     // Déjà connecté : la page de Stripe, tout de suite.
     await page_(page, 'resilier.html');
     await page.click('#resiliation a.btn');
