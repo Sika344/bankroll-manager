@@ -102,8 +102,20 @@ Le site parle directement à Supabase (clé publique + jeton du compte connecté
 - Résultats des autres sports : `api/bankroll-scores.js` (Vercel Cron, tous les quarts d'heure) les relève chez API-Sports selon `api/_bankroll-scores.js`, `api/bankroll.js` les sert sur `GET ?scores=football:2026-12-22,…&details=football:2026-12-22:1234,…` (tout compte connecté). Variable `APISPORTS_KEY` (compte gratuit, une clé pour les neuf sports). Sans clé, ou avec un serveur d'avant : `scores` vide ou absent dans l'état du compte, le site ne demande rien et n'annonce que le tennis.
 - **Le jour où les neuf sports sont suivis pour de vrai**, changer les phrases lues avant que le site sache ce que le serveur suit, et celles de la page de vente, qui ne parlent encore que du tennis : `grep -n "tennis se règlent\|paris de tennis\|[Tt]ennis réglé\|Le tennis peut\|Au tennis,\|tennis se règle" index.html js/*.js`. **À faire aussi avant de vendre** : la carte « 5 € » annonce le programme du jour, qui attend la même clé.
 - Variables Vercel : `STRIPE_BANKROLL_SECRET_KEY`, `STRIPE_BANKROLL_WEBHOOK_SECRET`. Sans elles, l'abonnement répond « pas encore ouvert » ; le reste marche.
-- `api/data/[file].js` et `api/bankroll.js` autorisent l'origine `https://sika344.github.io` (CORS) ; `api/bankroll.js` n'accepte que les pages de retour de paiement de ce site. **Un domaine personnalisé un jour = l'ajouter dans ces deux fichiers** (origines ET pages de retour), sinon le navigateur bloque tout et Stripe ne revient pas.
+- `api/data/[file].js` et `api/bankroll.js` autorisent l'origine `https://sika344.github.io` (CORS) ; `api/bankroll.js` n'accepte que les pages de retour de paiement de ce site. **Un nom de domaine = l'ajouter dans ces deux fichiers**, sinon le navigateur bloque tout et Stripe ne revient pas (voir Hébergement).
 - Mode d'emploi complet (Stripe, webhook, SQL, ordre de mise en ligne) : CLAUDE.md de MatchUp, §19undecies.
+
+## Hébergement
+
+Des fichiers servis tels quels et des liens relatifs partout : le site marche à n'importe quelle adresse.
+
+- **Aujourd'hui** : GitHub Pages, branche `main`. GitHub ne l'autorise pas pour vendre.
+- **Prêt pour Vercel**, dans un projet à lui, séparé de celui de MatchUp, où mettre son nom de domaine : `vercel.json` (ni installation ni construction, pages sans « .html » comme sur GitHub Pages, en-têtes, dix minutes de mémoire pour les fichiers) et `.vercelignore` (essais, SQL et notes ne sont pas servis). Construit et servi ici avec l'outil de Vercel, `vercel build`. Le serveur (comptes, paris, résultats, clés) reste celui de MatchUp.
+- **Essayer une autre adresse** : `ADRESSE=https://exemple.fr/ node tests/navigateur.js`.
+- **Le jour du changement d'adresse** :
+  1. côté MatchUp, ajouter la nouvelle dans `api/bankroll.js` (origines ET pages de retour) et `api/data/[file].js`. Sans ça, la connexion est acceptée mais le site dit « Ton compte ne répond pas » (vu avec le vrai serveur) ;
+  2. ici, les adresses `og:` d'`index.html` et de `publique.html`, et celle de `cgv.html` ;
+  3. l'ancienne adresse renvoie à la nouvelle, avec la fin des liens (invitations, pages publiques) et les paris gardés sur l'appareil : un navigateur ne les partage pas entre deux adresses.
 
 ## Données
 
@@ -125,6 +137,7 @@ node tests/navigateur.js transfert  # seulement le passage d'une autre appli à 
 node tests/navigateur.js essai   # seulement les scénarios dont le nom contient « essai »
 MOBILE=1 node tests/navigateur.js            # sur téléphone (iPhone 13)
 CAPTURES=/un/dossier node tests/navigateur.js # + captures des écrans clés
+ADRESSE=https://exemple.fr/ node tests/navigateur.js # le site sous une autre adresse
 ```
 
 Tout y est simulé par `tests/simulation.js` (api/bankroll avec son programme tous sports, ses résultats de tennis et ceux des neuf autres sports, api/data, api/h2h-paire, Supabase, pages Stripe, horaire.js et drapeaux.js réécrits au minimum) : rien ne sort sur le réseau, et chaque lecture de données MatchUp est comptée. Un essai raté dit aussi quelles demandes sont restées sans réponse. Un essai qui se sert de la base du mode potes le déclare (`{ base: true }`) : elle démarre avant lui, sinon elle fige tout le faux site en plein milieu. Chaque clic y dure 70 ms, comme un vrai doigt : un écran qui se redessine sous l'appui le perd, et l'essai le voit. Le site s'en garde : tout ce qui se redessine sur une réponse du réseau passe par `BK.U.apresAppui`, qui attend la fin de l'appui en cours. Le mode potes n'y est pas simulé : les appareils de plusieurs personnes parlent au vrai `sql/potes.sql`, installé dans une base embarquée (`tests/base.js` ; `PG_ESSAIS=postgres://…` pour un vrai serveur). Le scénario « mise en page » vérifie aussi, de 320 px à l'écran du test, qu'aucun bouton, champ ou texte ne sort de son cadre (essai, offre, connexion, chaque état du compte).

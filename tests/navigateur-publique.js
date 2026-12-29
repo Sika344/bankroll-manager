@@ -79,11 +79,11 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.evaluate(() => { BK.Store.addBet({ sport: 'Football', eventDate: BK.U.addDays(BK.U.today(), 3), selections: [{ sport: 'Football', event: 'Lyon - Metz', market: 'Vainqueur', pick: 'Lyon', odds: 1.5 }], stake: 10, bookmaker: 'Unibet' }); });
     await page.click(f + ' [type=submit]');
     const lien = await texte(page, F + ' .lienbox span');
-    assert.match(lien, /^https:\/\/sika344\.github\.io\/bankroll-manager\/publique\.html#[0-9a-f]{12}$/);
+    assert.match(lien.replace(sim.SITE, 'SITE/'), /^SITE\/publique\.html#[0-9a-f]{12}$/);
     assert.deepEqual(await presse(page), ['Publique']);
     assert.equal(await page.getAttribute(F + ' a[target=_blank]', 'href'), lien, '« Voir ma page »');
     await capture(page, '92-publique-ouverte', F);
-    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://sika344.github.io' });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sim.ORIGINE });
     await page.click(F + ' [data-act=pg-copier]');
     await voir(page, 'Lien copié ✓', '#bk-toasts');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), lien);

@@ -1,0 +1,5 @@
+# Ce qui ne sert pas au site : aucune page ne le lit, rien à montrer sous son nom de domaine.
+/tests
+/sql
+/README.md
+/package.json

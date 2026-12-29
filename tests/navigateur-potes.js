@@ -111,10 +111,10 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     assert.equal(await page.locator(V + ' article').count(), 2, 'les paris en cours, pas ceux réglés avant le groupe');
     await capture(page, '61-potes-groupe-neuf');
     // Le lien.
-    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://sika344.github.io' });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sim.ORIGINE });
     await page.click(V + ' .appel [data-act=pt-inviter]');
     const lien = await texte(page, F + ' .lienbox span');
-    assert.match(lien, /^https:\/\/sika344\.github\.io\/bankroll-manager\/app\.html#rejoindre-[0-9a-f]{12}$/);
+    assert.match(lien.replace(sim.APP, 'APP'), /^APP#rejoindre-[0-9a-f]{12}$/);
     await page.click(F + ' [data-act=pt-copier]');
     await voir(page, 'Lien copié ✓', '#bk-toasts');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), lien);
@@ -452,7 +452,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     await s.evaluate(() => { BK.Potes._etat().at = {}; document.dispatchEvent(new Event('visibilitychange')); });
     await voir(s, 'tu n\'en fais plus partie', '#bk-toasts');
     await voir(s, 'Crée ton groupe', V);
-    await s.fill(V + ' form[data-form=pt-rejoindre] [name=lien]', 'https://sika344.github.io/bankroll-manager/#rejoindre-' + g.code);
+    await s.fill(V + ' form[data-form=pt-rejoindre] [name=lien]', sim.SITE + '#rejoindre-' + g.code);
     await s.click(V + ' form[data-form=pt-rejoindre] button[type=submit]');
     await voir(s, 'Ce lien ne marche plus', V + ' form[data-form=pt-rejoindre]');
     // Lina quitte le groupe ; Karim le supprime, puis efface tout.

@@ -6,6 +6,8 @@
      node tests/navigateur.js              tous les scénarios
      node tests/navigateur.js essai        ceux dont le nom contient « essai »
      MOBILE=1 node tests/navigateur.js     sur un téléphone (iPhone 13)
+     ADRESSE=https://exemple.fr/ node tests/navigateur.js
+                                           le site sous une autre adresse
      CAPTURES=/un/dossier node tests/navigateur.js
                                            + captures d'écran des écrans clés
 
@@ -2402,7 +2404,7 @@ scenario('hors ligne : le site s\'ouvre sans réseau, avec ses paris, et en ajou
   // hors-ligne, l'ancienne effacée.
   const html = fs.readFileSync(path.join(__dirname, '..', 'app.html'), 'utf8');
   const v = /\?v=(\w+)/.exec(html)[1];
-  await ctx.route(u => u.pathname === '/bankroll-manager/app.html', route => monde.horsLigne ? route.abort('internetdisconnected')
+  await ctx.route(u => u.href.split(/[?#]/)[0] === APP, route => monde.horsLigne ? route.abort('internetdisconnected')
     : route.fulfill({ status: 200, body: html.split('?v=' + v).join('?v=29990101a'), headers: { 'content-type': 'text/html; charset=utf-8' } }));
   await page.reload({ waitUntil: 'load' });
   await attendre(page, () => window.BK && BK.Auth && BK.Auth.ready && [...document.scripts].some(e => /v=29990101a/.test(e.src)), null, 'nouvelle version servie');

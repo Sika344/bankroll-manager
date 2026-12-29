@@ -3,8 +3,10 @@
 
    Tout passe par context.route : rien ne sort sur le réseau. Le site est
    servi depuis ce dépôt sous son adresse réelle
-   (https://sika344.github.io/bankroll-manager/), et chaque service extérieur
-   est simulé ici :
+   (https://sika344.github.io/bankroll-manager/), ou sous une autre :
+     ADRESSE=https://exemple.fr/ node tests/navigateur.js
+   avec les en-têtes de l'hébergeur (vercel.json) et sans les fichiers qu'il
+   ne sert pas (.vercelignore). Chaque service extérieur est simulé ici :
      - matchup-tennis.fr/horaire.js et drapeaux.js : versions minimales
        écrites ici (ce dépôt public ne lit rien des fichiers de MatchUp) ;
      - matchup-tennis.fr/api/bankroll : accès, abonnement, paris, avec la
@@ -25,7 +27,10 @@ const path = require('path');
 const crypto = require('crypto');
 
 const RACINE = path.resolve(__dirname, '..');
-const SITE = 'https://sika344.github.io/bankroll-manager/', APP = SITE + 'app.html';   // la page de vente, l'outil
+const SITE = process.env.ADRESSE || 'https://sika344.github.io/bankroll-manager/', APP = SITE + 'app.html';   // la page de vente, l'outil
+const { origin: ORIGINE, pathname: DOSSIER } = new URL(SITE);
+const HEBERGEUR = JSON.parse(fs.readFileSync(path.join(RACINE, 'vercel.json'), 'utf8')).headers.map(x => [new RegExp('^' + x.source + '$'), x.headers]);
+const NON_SERVIS = fs.readFileSync(path.join(RACINE, '.vercelignore'), 'utf8').split('\n').filter(l => l[0] === '/');
 const SB_HOTE = 'jnthxdjcykkmgjjjivad.supabase.co';
 const STATUTS_ACTIFS = ['active', 'trialing', 'past_due'];
 const MARGE_MS = 3 * 24 * 3600e3;
@@ -321,17 +326,19 @@ function corpsDe(req) { try { return JSON.parse(req.postData() || 'null'); } cat
 
 function site(route) {
   const u = new URL(route.request().url());
-  let p = decodeURIComponent(u.pathname.replace(/^\/bankroll-manager\/?/, ''));
+  let p = decodeURIComponent(u.pathname.slice(DOSSIER.length));
   if (!p || p.endsWith('/')) p += 'index.html';
   const f = path.join(RACINE, p);
-  if (!f.startsWith(RACINE + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+  if (!f.startsWith(RACINE + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory() || NON_SERVIS.some(x => ('/' + p + '/').startsWith(x + '/'))) {
     return route.fulfill({ status: 404, body: 'introuvable' });
   }
-  return route.fulfill({ status: 200, body: fs.readFileSync(f), headers: { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' } });
+  const headers = { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' };
+  HEBERGEUR.forEach(([source, l]) => { if (source.test('/' + p)) l.forEach(x => { headers[x.key.toLowerCase()] = x.value; }); });
+  return route.fulfill({ status: 200, body: fs.readFileSync(f), headers });
 }
 
 function cors(req) {
-  return { 'access-control-allow-origin': req.headers().origin || 'https://sika344.github.io', 'access-control-allow-headers': 'Content-Type, Authorization',
+  return { 'access-control-allow-origin': req.headers().origin || ORIGINE, 'access-control-allow-headers': 'Content-Type, Authorization',
     'access-control-allow-methods': 'GET, POST, OPTIONS', 'content-type': 'application/json', vary: 'Origin, Authorization' };
 }
 
@@ -561,7 +568,7 @@ async function brancher(ctx, m) {
   await ctx.route('**/*', route => {
     if (m.horsLigne) return route.abort('internetdisconnected');
     const u = new URL(route.request().url());
-    if (u.host === 'sika344.github.io' && /^\/bankroll-manager(\/|$)/.test(u.pathname)) return site(route);
+    if (u.origin === ORIGINE && (u.pathname + '/').startsWith(DOSSIER)) return site(route);
     if (u.host === 'matchup-tennis.fr') {
       if (u.pathname === '/horaire.js') return route.fulfill({ status: 200, body: HORAIRE, headers: { 'content-type': 'application/javascript' } });
       if (u.pathname === '/drapeaux.js') return route.fulfill({ status: 200, body: DRAPEAUX, headers: { 'content-type': 'application/javascript' } });
@@ -588,4 +595,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, APP, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, APP, ORIGINE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

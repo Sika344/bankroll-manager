@@ -594,7 +594,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
   });
 
   scenario('vente : se rétracter ou résilier sans compte : la demande est écrite, relue, datée, et part de l\'e-mail du client', async ({ page, ctx }) => {
-    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://sika344.github.io' });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sim.ORIGINE });
     await page.clock.setFixedTime(new Date('2026-12-24T17:05:00+01:00'));
     await page_(page, 'cgv.html');
     await page.locator('a[href="resilier.html#retractation"]').first().click();

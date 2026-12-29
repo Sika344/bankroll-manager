@@ -3951,6 +3951,21 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
   assert.ok(/<meta name="robots" content="noindex">/.test(h) && /"start_url": "\.\/app\.html"/.test(page('manifest.webmanifest')));
 });
 
+essai('hébergement : Vercel sert tout ce que le site lit, et rien de ses coulisses', () => {
+  const h = JSON.parse(page('vercel.json')), vus = fs.readdirSync(RACINE, { withFileTypes: true }).filter(x => !/^\.|^node_modules$/.test(x.name));
+  const retires = page('.vercelignore').split('\n').filter(l => l && l[0] !== '#');
+  // Ni installation ni construction : les fichiers du dépôt, tels quels.
+  eq([h.framework, h.installCommand, h.buildCommand, h.outputDirectory], [null, '', '', '.']);
+  // Ce qui reste servi à la racine ; tests/simulation.js refuse aux pages ce qui est retiré.
+  eq(vus.map(x => x.name).filter(x => !retires.includes('/' + x) && !/^(package-lock|vercel)\.json$/.test(x)).sort(),
+    ['app.html', 'cgv.html', 'css', 'fonts', 'icons', 'img', 'index.html', 'js', 'manifest.webmanifest', 'publique.html', 'resilier.html', 'sw.js', 'vendor']);
+  // Une page s'ouvre aussi sans « .html », comme sur GitHub Pages : un lien déjà donné reste bon.
+  eq(h.rewrites, [{ source: '/:page(' + vus.map(x => x.name).filter(x => /\.html$/.test(x) && x !== 'index.html').map(x => x.slice(0, -5)).join('|') + ')', destination: '/:page.html' }]);
+  // Dix minutes de mémoire pour les fichiers ; jamais pour une page ni pour sw.js : une nouvelle version se voit tout de suite.
+  eq(h.headers.map(x => x.source), ['/(.*)', '/(' + vus.filter(x => x.isDirectory() && !retires.includes('/' + x.name)).map(x => x.name).join('|') + ')/(.*)']);
+  eq(h.headers.map(x => x.headers.map(y => y.key + ' : ' + y.value)), [['X-Content-Type-Options : nosniff', 'X-Frame-Options : DENY'], ['Cache-Control : public, max-age=600']]);
+});
+
 essai('scripts : aucun nom utilisé sans être défini', () => {
   // Une fonction déplacée d'un fichier à l'autre et oubliée quelque part ne se voit qu'au moment où on touche le bouton.
   const acorn = require('acorn'), portees = require('eslint-scope'), o = { ecmaVersion: 2022, sourceType: 'script' }, manque = [];
