@@ -17,7 +17,8 @@
 (function (BK) {
   'use strict';
   var U = BK.U, S = BK.Store, UI = BK.UI, esc = U.esc;
-  var VIEWS = ['dash', 'potes', 'add', 'hist', 'ana', 'set'];
+  var VIEWS = ['dash', 'hist', 'add', 'ana', 'set'], AVEC_POTES = BK.CONF.MODE_POTES;
+  if (AVEC_POTES) VIEWS.push('potes');
   var app = { view: 'dash', key: null, lastSettle: 0, raf: 0, retry: null, rates: 0, connexion: Promise.resolve(), retour: null, porte: null };
   // Lecture du compte ratée : secondes avant chaque nouvel essai (le dernier délai se répète).
   var ESSAIS = [2, 4, 8, 15, 30, 60];
@@ -48,8 +49,8 @@
     app.view = v;
     document.querySelectorAll('.bk-tabs [data-view]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.view === v)); });
     document.querySelectorAll('.bk-view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
-    // Téléphone : la barre du bas tient cinq onglets, Réglages est le bouton du haut.
-    $('bk-reglages').setAttribute('aria-pressed', String(v === 'set'));
+    // Mode potes, au téléphone : la barre du bas tient cinq onglets, Réglages est le bouton du haut.
+    if (AVEC_POTES) $('bk-reglages').setAttribute('aria-pressed', String(v === 'set'));
     // La bankroll de départ ne se demande que sur l'accueil : ailleurs, l'écran va droit au but.
     document.body.classList.toggle('bk-hors-accueil', v !== 'dash');
     document.body.classList.toggle('bk-chez-potes', v === 'potes');
@@ -83,7 +84,9 @@
   function exemple() { if (S.mode !== 'demo') S.startDemo(BK.Demo.build()); }
   /** L'adresse : un onglet (#hist), une porte (#connexion), ou une invitation du mode potes (#rejoindre-CODE). */
   function allerA(h) {
-    if (BK.Potes.invitation(h)) { go('potes'); window.scrollTo(0, 0); return; }
+    // Mode potes mis de côté : son onglet et ses invitations mènent à l'accueil, et le disent.
+    if (!AVEC_POTES && /^(?:potes$|rejoindre-)/.test(h)) { go('dash'); window.scrollTo(0, 0); UI.toast('Les groupes de potes sont fermés pour l\'instant.', 'info'); return; }
+    if (AVEC_POTES && BK.Potes.invitation(h)) { go('potes'); window.scrollTo(0, 0); return; }
     if (PORTES.hasOwnProperty(h)) {
       go('dash');
       window.scrollTo(0, 0);
@@ -705,6 +708,7 @@
   }
 
   function init() {
+    if (AVEC_POTES) BK.Potes.poser();
     document.addEventListener('click', onClick);
     document.addEventListener('submit', onSubmit);
     document.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT') onInput(e); });
@@ -753,7 +757,7 @@
     var venue = BK.Adresse.arrivee(), suite = location.hash.slice(1);
     var repris = S.boot(indiceCompte()), venus = venue ? S.emmenager(venue) : 0;
     allerA(suite);
-    if (venue && venue.compte && !app.porte && !/^rejoindre-/.test(suite)) app.porte = 'retrouver';
+    if (venue && venue.compte && !app.porte && !(AVEC_POTES && /^rejoindre-/.test(suite))) app.porte = 'retrouver';
     renderAll();
     if (repris) UI.toast(repris + ' pari' + (repris > 1 ? 's' : '') + ' de l\'ancienne version repris ✓', 'ok');
     if (venus) UI.toast('Le site a changé d\'adresse : ' + (venus > 1 ? 'tes ' + venus + ' paris t\'ont suivi' : 'ton pari t\'a suivi') + ' ✓', 'ok');

@@ -16,6 +16,10 @@
      js/potes-exemple.js, avec le même affichage.
    - Rien n'est lu pour qui n'a pas de groupe, sauf s'il ouvre l'onglet.
    - Pause choisie (Réglages) : le fil se tait aussi.
+   - Mis de côté (BK.CONF.MODE_POTES à false) : ni onglet, ni lecture des
+     groupes. Restent la porte et le profil, dont la page publique se sert
+     (js/partage.js), et les signalements, que le compte de la modération
+     trouve alors dans Réglages.
 
    Tout texte venu d'un pote (pseudo, pari, commentaire) passe par U.esc.
    ══════════════════════════════════════════════════════════════════════════ */
@@ -24,7 +28,7 @@
   var U = BK.U, S = BK.Store, UI = BK.UI, ST = BK.Stats, M = BK.Markets, esc = U.esc, ico = UI.ico;
   // La carte d'un pari, la pastille d'une personne : js/cartes.js, le même dessin que sur une page publique.
   var C = BK.Cartes, COUL = C.COUL, av = C.av, un = C.un, ilya = C.ilya, semaine = C.semaine, nomMois = C.nomMois, moment = C.moment, corpsPari = C.corps, titreDe = C.titreDe, courbe = C.courbe;
-  var NB = '\u00a0';
+  var NB = '\u00a0', OUVERT = !!BK.CONF.MODE_POTES;
   var ligneOp = UI.ligneOp, interrupteur = UI.interrupteur;
   var MIN = 10;                       // paris réglés dans le mois pour être classé
   var CLE = 'bk_potes_v1', CLE_INVIT = 'bk_invit_v1', CLE_ECARTS = 'bk_potes_ecarts_v1', CLE_ESSAI = 'bk_potes_essai_v1';
@@ -873,8 +877,7 @@
   }
   function moderation(p) {
     return appeler('moderation', p || {}).then(function (r) {
-      P.etat.signalements = r.signalements.length;
-      dessiner();
+      if (OUVERT) { P.etat.signalements = r.signalements.length; dessiner(); } else noterSig(r.signalements.length);
       if (!r.signalements.length) { if (p) UI.toast('Tout est traité ✓', 'ok'); UI.closeModal(); return; }
       UI.modal('Signalements', r.signalements.map(function (s) {
         var d = function (v, t, c) { return bouton('pt-dec', t, 'btn btn-sm ' + c, ' data-c="' + s.id + '" data-v="' + v + '"'); };
@@ -1060,11 +1063,65 @@
     return true;
   }
 
+  /* ── Mis de côté : les signalements, dans Réglages ────────────────────── */
+  var SIG = { uid: '', n: null, at: 0 };   // n : à traiter ; null : pas le compte de la modération, ou pas encore su
+  function sigDe() {
+    var A = BK.Auth || {}, uid = A.user && S.mode !== 'demo' ? A.user.id : '';
+    if (SIG.uid !== uid) { SIG = { uid: uid, n: null, at: 0 }; pointer(); }
+    return SIG;
+  }
+  /** « Es-tu de la modération ? » : demandé une seule fois par compte et par appareil, à la première ouverture de Réglages.
+      Pour elle, relu à chaque arrivée et à chaque passage dans Réglages. */
+  function relever() {
+    var la = sigDe(), su = la.uid && lireLS(CLE);
+    if (!la.uid || Date.now() - la.at < 5 * FRAIS || (su && su.uid === la.uid && su.etat && su.etat.signalements == null)) return;
+    la.at = Date.now();
+    appeler('etat').then(function (r) { if (la === SIG) noterSig(r.signalements == null ? null : r.signalements); }, function () { /* pas de réseau, base pas prête : la prochaine fois */ });
+  }
+  function noterSig(n) {
+    var avant = SIG.n;
+    SIG.n = n;
+    ecrireLS(CLE, { uid: SIG.uid, etat: { profil: null, groupes: [], signalements: n }, g: null, fil: null });
+    if (avant === n) return;
+    pointer();
+    if (BK.App && BK.App.app.view === 'set') BK.App.dessiner();
+  }
+  /** Un point sur l'onglet Réglages tant qu'il y a quelque chose à traiter. */
+  function pointer() {
+    var b = document.querySelector('.bk-tabs [data-view=set]'), z = b && b.querySelector('.tab-n');
+    if (z && !SIG.n) z.remove();
+    else if (b && !z && SIG.n) b.insertAdjacentHTML('beforeend', '<span class="tab-n rien"><span class="vh">un signalement à traiter</span></span>');
+  }
+  function carteModeration() {
+    relever();
+    if (sigDe().n == null) return '';
+    return '<div class="card" id="bk-mod"><div class="card-h"><h3>' + ico('alert') + 'Modération</h3></div><p class="hint">' + (SIG.n ? pl(SIG.n, 'signalement') + ' à traiter.' : 'Aucun signalement à traiter.') + '</p>' +
+      (SIG.n ? '<div class="row-btns">' + bouton('pt-mod', 'Regarder', 'btn btn-ghost btn-sm') + '</div>' : '') + '</div>';
+  }
+
   /* ── Appelé par le reste du site ──────────────────────────────────────── */
+  /** Au démarrage, mode potes ouvert : son onglet et sa vue après l'accueil, le « + » toujours au milieu ; et Réglages en
+      haut, dont il prend la place en bas de l'écran d'un téléphone. */
+  function poser() {
+    var barre = document.querySelector('.bk-tabs'), onglet = function (v) { return barre.querySelector('[data-view=' + v + ']'); };
+    onglet('dash').insertAdjacentHTML('afterend', '<button role="tab" data-view="potes" aria-selected="false">' + ico('users') + '<span class="tl">Potes</span><span class="ts">Potes</span><span class="tab-n" id="bk-potes-n" hidden></span></button>');
+    barre.insertBefore(onglet('add'), onglet('hist'));
+    document.getElementById('v-dash').insertAdjacentHTML('afterend', '<section class="bk-view potes" id="v-potes" role="tabpanel" hidden></section>');
+    document.getElementById('bk-acct').insertAdjacentHTML('afterend', '<button class="reglages" id="bk-reglages" data-act="go" data-view="set" type="button" aria-label="Réglages">' + ico('sliders') + '</button>');
+    document.body.classList.add('bk-avec-potes');
+  }
   /** Compte branché, changé ou quitté (js/app.js). Rien n'est lu pour qui n'a ni groupe ni invitation. */
   function auth() {
     var A = BK.Auth || {};
     if (A.ready && !A.user) ecrireLS(CLE, null);       // appareil partagé : le fil des potes part avec la session
+    if (!OUVERT) {
+      sigDe();
+      if (!A.ready) return;                            // on ne sait pas encore qui c'est
+      var su = A.user && lireLS(CLE), e = su && su.uid === A.user.id && su.etat;
+      if (e && e.signalements != null) relever();
+      else if (!e || e.profil || (e.groupes || []).length) ecrireLS(CLE, null);      // la copie du fil ne sert plus ici ; la base, elle, garde tout
+      return;
+    }
     if (INVIT) { INVIT.nom = ''; INVIT.erreur = ''; }
     caler();
     if (!P.ex && P.uid && !(S.pause && S.pause()) && (INVIT || (P.etat && ((P.etat.groupes || []).length || P.etat.signalements != null)))) lireEtat();
@@ -1103,6 +1160,7 @@
   function partageOuvert() { return !P.ex && S.mode === 'cloud' && ((P.etat || {}).groupes || []).some(function (g) { return g.partage; }); }
   /** Carte de Réglages, pour qui a un profil. */
   function carteReglages() {
+    if (!OUVERT) return carteModeration();
     caler();
     if (P.ex || !P.etat || !P.etat.profil || P.etat.profil.exclu) return '';
     return '<div class="card"><div class="card-h"><h3>' + ico('users') + 'Mode potes</h3></div><p class="hint">Tu y es <b>' + esc(P.etat.profil.pseudo) + '</b>. Choisis ce que tes potes voient de tes paris.</p>' +
@@ -1119,7 +1177,7 @@
     });
   });
 
-  BK.Potes = { render: render, ouvrir: ouvrir, onClick: onClick, onSubmit: onSubmit, auth: auth, paris: paris, invitation: invitation, partageOuvert: partageOuvert, carteReglages: carteReglages,
+  BK.Potes = { poser: poser, render: render, ouvrir: ouvrir, onClick: onClick, onSubmit: onSubmit, auth: auth, paris: paris, invitation: invitation, partageOuvert: partageOuvert, carteReglages: carteReglages,
     porte: porte, champsProfil: champsProfil, perime: perime,
     SIGNES: SIGNES, MIN: MIN, _memePari: memePari, _un: un, _ilya: ilya, _etat: function () { return P; }, _porte: function () { return PORTE; } };
 })(window.BK = window.BK || {});

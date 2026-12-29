@@ -247,8 +247,8 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await B.sql("select potes.nommer_moderateur('" + mod.email + "')");
     const m = await appareil();
     await entrer(m, mod);
-    await onglet(m, 'potes');
-    await m.click('#v-potes [data-act=pt-mod]');
+    await onglet(m, 'set');
+    await m.click('#bk-mod [data-act=pt-mod]');
     const fiche = F + ' .sig:has-text("Karim")';
     await voir(m, 'sa page publique', fiche);
     assert.equal(await m.getAttribute(fiche + ' a', 'href'), 'publique.html#' + code);
@@ -265,7 +265,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await fermer(a);
     await onglet(a, 'set');
     await voir(a, 'Fermée après un signalement', '#bk-pub');
-  }, BASE);
+  }, { base: true, potes: false });
 
   scenario('publique : base pas encore prête, réseau coupé — jamais « Publique » ni « Privée » sans le savoir, l\'aperçu marche quand même', async ({ page, ctx, monde, appareil }) => {
     monde.potes = false;

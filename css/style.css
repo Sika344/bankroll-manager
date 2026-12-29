@@ -1270,14 +1270,15 @@ details.more summary em{font-style:normal;font-weight:600;color:var(--s500);min-
 .empty-imp .lnk{padding:0}
 
 /* ══ Mode potes (js/potes.js) ════════════════════════════════════════════ */
-/* Barre du haut (téléphone) : Réglages, qui laisse sa place à Potes en bas. */
+/* Ouvert (BK.CONF.MODE_POTES), il se pose : un onglet de plus, et .bk-avec-potes sur la page.
+   Téléphone : Réglages laisse sa place à Potes en bas, et monte dans la barre du haut. */
 .reglages{display:none;flex:none;place-items:center;width:38px;height:38px;border-radius:12px;border:1px solid var(--border2);background:rgba(255,255,255,.045);box-shadow:var(--hi);color:var(--s300);font-size:18px;cursor:pointer}
 .reglages:hover{background:rgba(255,255,255,.085);color:var(--txt)}
 .reglages[aria-pressed="true"]{color:var(--em);border-color:var(--emline);background:var(--embg)}
 @media(max-width:759.98px){
   .reglages{display:grid}
-  .topbar-in{gap:10px}
-  .bk-tabs button[data-view=set]{display:none}
+  .bk-avec-potes .topbar-in{gap:10px}
+  .bk-avec-potes .bk-tabs button[data-view=set]{display:none}
 }
 /* Onglet : le nombre de réponses pour moi, ou un point s'il y a seulement du nouveau. */
 .bk-tabs button{position:relative}
@@ -1288,7 +1289,7 @@ details.more summary em{font-style:normal;font-weight:600;color:var(--s500);min-
   .tab-n.rien{top:7px;left:calc(50% + 9px)}
 }
 /* Tablette : six onglets tiennent avec les mots courts. */
-@media(min-width:760px) and (max-width:899.98px){.bk-tabs .tl{display:none}.bk-tabs .ts{display:inline}.bk-tabs button{padding:0 11px}}
+@media(min-width:760px) and (max-width:899.98px){.bk-avec-potes .bk-tabs .tl{display:none}.bk-avec-potes .bk-tabs .ts{display:inline}.bk-avec-potes .bk-tabs button{padding:0 11px}}
 
 .potes{max-width:680px;margin-inline:auto}
 /* Chez les potes : pas la barre de synchro. */

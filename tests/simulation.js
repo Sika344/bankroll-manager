@@ -29,7 +29,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const RACINE = path.resolve(__dirname, '..');
-const ANCIENNE = 'https://sika344.github.io/bankroll-manager/', NOUVELLE = /NOUVELLE = '([^']*)'/;
+const ANCIENNE = 'https://sika344.github.io/bankroll-manager/', NOUVELLE = /NOUVELLE = '([^']*)'/, MODE_POTES = /MODE_POTES: (?:true|false)/;
 const SITE = process.env.ADRESSE || NOUVELLE.exec(fs.readFileSync(path.join(RACINE, 'js', 'adresse.js'), 'utf8'))[1] || ANCIENNE;
 const APP = SITE + 'app.html', ORIGINE = new URL(SITE).origin;      // la page de vente est à SITE, l'outil à APP
 const HEBERGEUR = JSON.parse(fs.readFileSync(path.join(RACINE, 'vercel.json'), 'utf8')).headers.map(x => [new RegExp('^' + x.source + '$'), x.headers]);
@@ -101,6 +101,7 @@ function creerMonde() {
     lecturesScores: [],    // lectures de ?scores=…&details=… : {uid, scores: […], details: […]}
     refusScores: 0,        // ses n prochaines lectures arrêtées avant d'arriver
     potes: true,           // false : sql/potes.sql pas encore lancé (la porte n'existe pas)
+    modePotes: null,       // true, false : le mode potes ouvert, ou mis de côté ; null : comme dans js/config.js
     avantGeste: null,      // (geste, p, compte) : appelé avant chaque geste du mode potes (attendre, couper)
     apresGeste: null,      // pareil, la réponse prête mais pas encore partie (réponse en retard)
     surVerifier: null,     // (compte, n) : appelé à chaque op « verifier »
@@ -341,6 +342,7 @@ function site(route, chez, m) {
   HEBERGEUR.forEach(([source, l]) => { if (source.test('/' + p)) l.forEach(x => { headers[x.key.toLowerCase()] = x.value; }); });
   let body = fs.readFileSync(f);
   if (p === 'js/adresse.js' && m.nouvelle != null) body = String(body).replace(NOUVELLE, "NOUVELLE = '" + m.nouvelle + "'");
+  if (p === 'js/config.js' && m.modePotes != null) body = String(body).replace(MODE_POTES, 'MODE_POTES: ' + m.modePotes);
   return route.fulfill({ status: 200, body, headers });
 }
 
@@ -502,6 +504,8 @@ async function porte(corps, cl, moi, m, rep) {
   if (corps.geste === 'ouvert' && !BASE) return rep(200, {});     // un visiteur qui passe : la base des essais n'a pas à démarrer pour ça
   // Demandé pour l'étiquette « Privée / Publique » de tout compte abonné : personne n'a de page tant que la base n'a pas démarré.
   if (corps.geste === 'pages' && !BASE) return rep(200, { profil: null, pages: [] });
+  // Mode potes de côté : « es-tu de la modération ? », une fois par compte et par appareil. Non.
+  if (corps.geste === 'etat' && !BASE) return rep(200, { profil: null, groupes: [], signalements: null });
   // Démarrer la base fige ce programme, donc tout le faux site, une à dix secondes selon la machine : jamais au milieu d'un essai.
   if (!BASE) m.bloquees.push('potes/' + corps.geste + ' : cet essai se sert de la base, à déclarer { base: true }');
   await assurer(moi);

@@ -32,7 +32,7 @@
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=20261229a">
+<link rel="stylesheet" href="css/style.css?v=20261229b">
 </head>
 <body>
 <svg class="bk-sprite" aria-hidden="true" focusable="false">
@@ -97,7 +97,6 @@
     <a class="brand" href="#dash" data-act="go" data-view="dash" aria-label="Bankroll Manager, tableau de bord"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-n">Bankroll<b>Manager</b></span></a>
     <span class="brand-mu">inclus dans <b>MatchUp Premium</b></span>
     <button class="acct" id="bk-acct" data-act="account" type="button"><span class="acct-dot"></span>Compte</button>
-    <button class="reglages" id="bk-reglages" data-act="go" data-view="set" type="button" aria-label="Réglages"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
   </div>
 </header>
 
@@ -112,18 +111,16 @@
 
   <nav class="bk-tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-view="dash" aria-selected="true"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span class="tl">Tableau de bord</span><span class="ts">Accueil</span></button>
-    <button role="tab" data-view="potes" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span class="tl">Potes</span><span class="ts">Potes</span><span class="tab-n" id="bk-potes-n" hidden></span></button>
-    <button role="tab" data-view="add" aria-selected="false" class="tab-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="tl">Ajouter un pari</span><span class="ts">Ajouter</span></button>
     <button role="tab" data-view="hist" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg><span class="tl">Historique</span><span class="ts">Historique</span></button>
+    <button role="tab" data-view="add" aria-selected="false" class="tab-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="tl">Ajouter un pari</span><span class="ts">Ajouter</span></button>
     <button role="tab" data-view="ana" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span class="tl">Analyse</span><span class="ts">Analyse</span></button>
     <button role="tab" data-view="set" aria-selected="false"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span class="tl">Réglages</span><span class="ts">Réglages</span></button>
   </nav>
   <div id="bk-scope" hidden></div>
 
   <section class="bk-view" id="v-dash" role="tabpanel"></section>
-  <section class="bk-view potes" id="v-potes" role="tabpanel" hidden></section>
-  <section class="bk-view" id="v-add" role="tabpanel" hidden></section>
   <section class="bk-view" id="v-hist" role="tabpanel" hidden></section>
+  <section class="bk-view" id="v-add" role="tabpanel" hidden></section>
   <section class="bk-view" id="v-ana" role="tabpanel" hidden></section>
   <section class="bk-view" id="v-set" role="tabpanel" hidden></section>
 </main>
@@ -145,57 +142,57 @@
 
 <!-- « defer » partout : le navigateur les demande tous ensemble et les exécute dans cet ordre. Sans lui, à cause du
      Content-Security-Policy écrit dans la page, il n'en demande qu'un à la fois : 4 secondes d'attente au téléphone au lieu d'une. -->
-<script defer src="js/panne.js?v=20261229a"></script>
-<script defer src="js/adresse.js?v=20261229a"></script>
+<script defer src="js/panne.js?v=20261229b"></script>
+<script defer src="js/adresse.js?v=20261229b"></script>
 <script defer src="vendor/supabase.min.js"></script>
 <script defer src="vendor/chart.umd.min.js"></script>
-<script defer src="js/config.js?v=20261229a"></script>
-<script defer src="js/core.js?v=20261229a"></script>
-<script defer src="js/sports.js?v=20261229a"></script>
-<script defer src="js/markets.js?v=20261229a"></script>
-<script defer src="js/tournois.js?v=20261229a"></script>
-<script defer src="js/abandon.js?v=20261229a"></script>
-<script defer src="js/settle.js?v=20261229a"></script>
-<script defer src="js/stats.js?v=20261229a"></script>
-<script defer src="js/cartes.js?v=20261229a"></script>
-<script defer src="js/publique.js?v=20261229a"></script>
-<script defer src="js/mu.js?v=20261229a"></script>
-<script defer src="js/finaux.js?v=20261229a"></script>
-<script defer src="js/passes.js?v=20261229a"></script>
-<script defer src="js/resultats.js?v=20261229a"></script>
-<script defer src="js/prog.js?v=20261229a"></script>
-<script defer src="js/auth.js?v=20261229a"></script>
-<script defer src="js/store.js?v=20261229a"></script>
-<script defer src="js/styles.js?v=20261229a"></script>
-<script defer src="js/liens.js?v=20261229a"></script>
-<script defer src="js/form.js?v=20261229a"></script>
-<script defer src="js/ui.js?v=20261229a"></script>
-<script defer src="js/score.js?v=20261229a"></script>
-<script defer src="js/bilan.js?v=20261229a"></script>
-<script defer src="js/soldes.js?v=20261229a"></script>
-<script defer src="js/regles.js?v=20261229a"></script>
-<script defer src="js/outils.js?v=20261229a"></script>
-<script defer src="js/fiche.js?v=20261229a"></script>
-<script defer src="js/profil.js?v=20261229a"></script>
-<script defer src="js/pdf.js?v=20261229a"></script>
-<script defer src="js/rapport.js?v=20261229a"></script>
-<script defer src="js/noms.js?v=20261229a"></script>
-<script defer src="js/phrase.js?v=20261229a"></script>
-<script defer src="js/dictee.js?v=20261229a"></script>
-<script defer src="js/express.js?v=20261229a"></script>
-<script defer src="js/add.js?v=20261229a"></script>
-<script defer src="js/demo.js?v=20261229a"></script>
-<script defer src="js/ocr.js?v=20261229a"></script>
-<script defer src="js/tableau.js?v=20261229a"></script>
-<script defer src="js/colonnes.js?v=20261229a"></script>
-<script defer src="js/titres.js?v=20261229a"></script>
-<script defer src="js/import.js?v=20261229a"></script>
-<script defer src="js/transfert.js?v=20261229a"></script>
-<script defer src="js/vitrine.js?v=20261229a"></script>
-<script defer src="js/pwa.js?v=20261229a"></script>
-<script defer src="js/potes-exemple.js?v=20261229a"></script>
-<script defer src="js/potes.js?v=20261229a"></script>
-<script defer src="js/partage.js?v=20261229a"></script>
-<script defer src="js/app.js?v=20261229a"></script>
+<script defer src="js/config.js?v=20261229b"></script>
+<script defer src="js/core.js?v=20261229b"></script>
+<script defer src="js/sports.js?v=20261229b"></script>
+<script defer src="js/markets.js?v=20261229b"></script>
+<script defer src="js/tournois.js?v=20261229b"></script>
+<script defer src="js/abandon.js?v=20261229b"></script>
+<script defer src="js/settle.js?v=20261229b"></script>
+<script defer src="js/stats.js?v=20261229b"></script>
+<script defer src="js/cartes.js?v=20261229b"></script>
+<script defer src="js/publique.js?v=20261229b"></script>
+<script defer src="js/mu.js?v=20261229b"></script>
+<script defer src="js/finaux.js?v=20261229b"></script>
+<script defer src="js/passes.js?v=20261229b"></script>
+<script defer src="js/resultats.js?v=20261229b"></script>
+<script defer src="js/prog.js?v=20261229b"></script>
+<script defer src="js/auth.js?v=20261229b"></script>
+<script defer src="js/store.js?v=20261229b"></script>
+<script defer src="js/styles.js?v=20261229b"></script>
+<script defer src="js/liens.js?v=20261229b"></script>
+<script defer src="js/form.js?v=20261229b"></script>
+<script defer src="js/ui.js?v=20261229b"></script>
+<script defer src="js/score.js?v=20261229b"></script>
+<script defer src="js/bilan.js?v=20261229b"></script>
+<script defer src="js/soldes.js?v=20261229b"></script>
+<script defer src="js/regles.js?v=20261229b"></script>
+<script defer src="js/outils.js?v=20261229b"></script>
+<script defer src="js/fiche.js?v=20261229b"></script>
+<script defer src="js/profil.js?v=20261229b"></script>
+<script defer src="js/pdf.js?v=20261229b"></script>
+<script defer src="js/rapport.js?v=20261229b"></script>
+<script defer src="js/noms.js?v=20261229b"></script>
+<script defer src="js/phrase.js?v=20261229b"></script>
+<script defer src="js/dictee.js?v=20261229b"></script>
+<script defer src="js/express.js?v=20261229b"></script>
+<script defer src="js/add.js?v=20261229b"></script>
+<script defer src="js/demo.js?v=20261229b"></script>
+<script defer src="js/ocr.js?v=20261229b"></script>
+<script defer src="js/tableau.js?v=20261229b"></script>
+<script defer src="js/colonnes.js?v=20261229b"></script>
+<script defer src="js/titres.js?v=20261229b"></script>
+<script defer src="js/import.js?v=20261229b"></script>
+<script defer src="js/transfert.js?v=20261229b"></script>
+<script defer src="js/vitrine.js?v=20261229b"></script>
+<script defer src="js/pwa.js?v=20261229b"></script>
+<script defer src="js/potes-exemple.js?v=20261229b"></script>
+<script defer src="js/potes.js?v=20261229b"></script>
+<script defer src="js/partage.js?v=20261229b"></script>
+<script defer src="js/app.js?v=20261229b"></script>
 </body>
 </html>

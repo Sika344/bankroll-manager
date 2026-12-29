@@ -37,7 +37,8 @@ const ECHECS = path.join(os.tmpdir(), 'bankroll-essais');
 const scenarios = [];
 /** o.sw : le travailleur hors ligne (sw.js) peut s'installer ; bloqué
  *  ailleurs, pour que chaque scénario parte d'un navigateur neuf. */
-/** o : sw = avec le mode hors ligne ; base = avec la base du mode potes, démarrée avant. */
+/** o : sw = avec le mode hors ligne ; base = avec la base du mode potes, démarrée avant ; potes = true ou false, le mode
+ *  potes ouvert ou mis de côté (sinon, comme dans js/config.js). */
 function scenario(nom, fn, o) { scenarios.push({ nom, fn, o: o || {} }); }
 
 /* ── Outils ──────────────────────────────────────────────────────────────── */
@@ -57,7 +58,7 @@ async function voir(page, texte, dans) {
   return loc;
 }
 async function texte(page, sel) { return (await page.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim(); }
-/** Un onglet. Sur téléphone, la barre du bas en montre cinq : Réglages est le bouton du haut. */
+/** Un onglet. Mode potes ouvert, au téléphone : la barre du bas en montre cinq, Réglages est le bouton du haut. */
 async function onglet(page, vue) {
   const b = page.locator('.bk-tabs [data-view=' + vue + ']');
   await (vue !== 'set' || await b.isVisible() ? b : page.locator('#bk-reglages')).click();
@@ -2939,6 +2940,7 @@ require('./navigateur-publique')({ scenario, sim, assert, T, MOBILE, ouvrir, att
   const ko = [];
   for (const s of liste) {
     const monde = sim.creerMonde(), erreurs = [], ouverts = [], enCours = new Map();
+    if (s.o.potes != null) monde.modePotes = s.o.potes;
     /** Un navigateur neuf dans le même monde : l'appareil d'une autre personne. */
     const appareil = async () => {
       const c = await browser.newContext(Object.assign({}, reglage, { locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: s.o.sw ? 'allow' : 'block' }));

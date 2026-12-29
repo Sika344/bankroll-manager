@@ -30,16 +30,14 @@
 <link rel="preload" href="fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-tight-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script src="js/avant.js?v=20261229a"></script>
-<link rel="stylesheet" href="css/accueil.css?v=20261229a">
+<script src="js/avant.js?v=20261229b"></script>
+<link rel="stylesheet" href="css/accueil.css?v=20261229b">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.6 12h.1M12 12h.1M15.4 12h.1M8.6 16.5h.1M12 16.5h.1M15.4 16.5h.1"/></symbol>
   <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3.5 9.5 12 4.5l8.5 5"/><path d="M6 10.5v7M10 10.5v7M14 10.5v7M18 10.5v7M3.5 20h17"/></symbol>
@@ -49,17 +47,14 @@
   <symbol id="i-non" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8.5 4.5L12 13 3.5 8.5Z"/><path d="m3.5 13 8.5 4.5 8.5-4.5"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4.5 19.5 5.6 15 16 4.6a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L9 18.4Z"/><path d="M13 20h7"/></symbol>
-  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M11 17.5h2"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/></symbol>
-  <symbol id="i-tennis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6a8.5 8.5 0 0 1 0 12M18 6a8.5 8.5 0 0 0 0 12"/></symbol>
 </svg>
 <a class="saut" href="#contenu">Aller au contenu</a>
 
 <header class="haut">
   <div class="cadre">
     <a class="brand" href="./" aria-label="Bankroll Manager, accueil"><svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bk-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#bk-lg)"/><path d="M7.5 21.5 13 16l4 4 7.5-7.5" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 12.5h5.5V18" fill="none" stroke="#04170b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bankroll <b>Manager</b></span></a>
-    <nav aria-label="Dans cette page"><a href="#noter">Comment ça marche</a><a href="#fonctions">Ce qu'il fait</a><a href="#entre-potes">Entre potes</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
+    <nav aria-label="Dans cette page"><a href="#noter">Comment ça marche</a><a href="#analyse">Où tu gagnes</a><a href="#tennis">Avec MatchUp</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
     <a class="lien-c non-connu" href="app.html#connexion">Se connecter</a><a class="lien-c si-connu" href="app.html">Mon suivi</a>
     <a class="btn btn-p btn-s non-connu" href="app.html#add">Essayer</a><a class="btn btn-p btn-s si-connu" href="app.html">Ouvrir mon suivi</a>
   </div>
@@ -67,7 +62,7 @@
 
 <main id="contenu">
 
-  <!-- ── L'accroche : la question, la réponse (au téléphone), et le ticket qui s'imprime ── -->
+  <!-- ── L'accroche : la question, puis la réponse (au téléphone) ou le ticket qui s'imprime (plus large) ── -->
   <section class="hero cadre">
     <div class="hero-t">
       <h1>Sais-tu vraiment <span class="ens">si tu es <b>rentable ?</b></span></h1>
@@ -121,7 +116,6 @@
           <!-- /ticket --></div>
         <div class="imp-m" id="mien" hidden></div>
       </div>
-      <a class="fleche imp-l" href="app.html#exemple">Voir l'outil avec un exemple <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
     </div>
   </section>
 
@@ -129,7 +123,7 @@
   <section class="noter cadre" id="noter" aria-labelledby="noter-h">
     <div class="noter-t">
       <h2 id="noter-h">Marre de remplir tous tes paris à la main ?</h2>
-      <p>Montre-le, écris-le ou dis-le : c'est rempli.</p>
+      <p>Montre-le, écris-le ou dis-le : c'est rempli. Dans 20 sports, et pour tous tes sites de paris.</p>
     </div>
     <ul class="gestes"><!-- gestes -->
       <li>
@@ -151,64 +145,33 @@
         <dl class="g-lu"><div><dt>Rugby</dt><dd>Toulouse</dd></div><div><dt>Cote</dt><dd>1,90</dd></div><div><dt>Mise</dt><dd>10 €</dd></div></dl>
       </li>
       <!-- /gestes --></ul>
-    <p class="noter-f"><b>Et comprends vraiment tes résultats.</b> <span>Ce qui te rapporte, ce qui te coûte.</span> <a class="fleche" href="#analyse">Voir où tu gagnes <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
-  </section>
-
-  <!-- ── Tous les sports, tous les sites ────────────────────────────────── -->
-  <p class="bande"><span class="cadre"><b>Tous tes sports, tous tes sites de paris, un seul suivi.</b> Football, tennis, basket, rugby, hockey, hand, volley, foot US, baseball, MMA, boxe, fléchettes, snooker, padel, eSport, golf, F1, cyclisme.</span></p>
-
-  <!-- ── Un score règle tout ────────────────────────────────────────────── -->
-  <section class="terrain" id="score" aria-labelledby="score-h">
-    <div class="cadre">
-      <div class="terrain-t">
-        <h2 id="score-h">Un score, et tous tes paris du match sont réglés.</h2>
-        <p>Vainqueur, nombre de buts, handicap, les deux marquent : tu tapes le score final, chaque ticket trouve son résultat. <span class="nw">Change-le</span>, pour voir.</p>
-      </div>
-      <div class="tableau" role="group" aria-label="Score final">
-        <div class="eq"><b>Paris</b><div class="pas"><button type="button" data-but="A-" aria-label="Paris, un but de moins"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button><output data-v="A">2</output><button type="button" data-but="A+" aria-label="Paris, un but de plus"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
-        <div class="eq"><b>Marseille</b><div class="pas"><button type="button" data-but="B-" aria-label="Marseille, un but de moins"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button><output data-v="B">1</output><button type="button" data-but="B+" aria-label="Marseille, un but de plus"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
-      </div>
-      <ul class="billets" id="billets">
-        <li class="won" data-m="res" data-c="1.6"><small>Résultat</small><b>Paris gagne</b><span>10 € à 1,60</span><i>Gagné</i><em>+6,00 €</em></li>
-        <li class="won" data-m="total" data-c="1.75"><small>Nombre de buts</small><b>Plus de 2,5</b><span>10 € à 1,75</span><i>Gagné</i><em>+7,50 €</em></li>
-        <li class="won" data-m="btts" data-c="1.7"><small>Les deux marquent</small><b>Oui</b><span>10 € à 1,70</span><i>Gagné</i><em>+7,00 €</em></li>
-        <li class="void" data-m="ah" data-c="2.2"><small>Handicap asiatique</small><b>Paris −1</b><span>10 € à 2,20</span><i>Remboursé</i><em>0,00 €</em></li>
-      </ul>
-      <p class="somme" role="status">Sur ce match : <b id="somme" class="ok">+20,50 €</b></p>
-      <p class="tennis"><svg class="i" aria-hidden="true"><use href="#i-tennis"/></svg><span><b>Au tennis, tu ne tapes même rien.</b> Avec un compte gratuit, tes paris se règlent tout seuls au score final.</span></p>
-    </div>
   </section>
 
   <!-- ── Où tu gagnes, où tu perds ──────────────────────────────────────── -->
-  <section class="ou cadre" id="analyse" aria-labelledby="ou-h">
-    <div class="ou-t">
-      <h2 id="ou-h">Où tu gagnes. Où tu perds.</h2>
-      <p>Il y a peut-être un type de pari qui te coûte cher sans que tu le saches. Ici, il se voit au premier coup d'œil : par sport, compétition, cote, site, équipe, joueur, jour de la semaine.</p>
-      <a class="fleche" href="app.html#exemple">Ouvrir l'exemple complet <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-    </div>
-    <div class="ou-g"><!-- decoupes -->
+  <section class="sol ou" id="analyse" aria-labelledby="ou-h">
+    <div class="cadre">
+      <div class="sol-t">
+        <h2 id="ou-h">Où tu gagnes. <span class="ens">Où tu perds.</span></h2>
+        <p>Un type de pari te coûte peut-être cher sans que tu le saches. Ici, ça saute aux yeux.</p>
+      </div>
+      <div class="ou-g"><!-- decoupes -->
         <div class="ou-c" role="group" aria-label="Découper par"><button type="button" data-ou="0" aria-pressed="true">Type de pari</button><button type="button" data-ou="1" aria-pressed="false">Sport</button><button type="button" data-ou="2" aria-pressed="false">Compétition</button><button type="button" data-ou="3" aria-pressed="false">Cote</button></div>
         <div class="ou-z">
           <ul class="ou-l on" aria-label="Résultat par type de pari">
             <li class="ok"><span>Résultat (1N2)<small>8 paris</small></span><i style="--w:100%"></i><b>+38,00 €</b></li>
             <li class="ok"><span>Vainqueur du match<small>7 paris</small></span><i style="--w:71%"></i><b>+27,15 €</b></li>
-            <li class="ok"><span>Les deux équipes marquent<small>2 paris</small></span><i style="--w:53%"></i><b>+20,25 €</b></li>
-            <li class="ko"><span>Nombre de buts<small>5 paris</small></span><i style="--w:22%"></i><b>−8,25 €</b></li>
             <li class="ko"><span>Total de jeux<small>2 paris</small></span><i style="--w:26%"></i><b>−10,00 €</b></li>
             <li class="ko"><span>Handicap<small>3 paris</small></span><i style="--w:79%"></i><b>−30,00 €</b></li>
           </ul>
           <ul class="ou-l" aria-label="Résultat par sport">
             <li class="ok"><span>Rugby<small>5 paris</small></span><i style="--w:100%"></i><b>+28,75 €</b></li>
             <li class="ok"><span>Football<small>24 paris</small></span><i style="--w:27%"></i><b>+7,69 €</b></li>
-            <li class="ok"><span>Tennis<small>12 paris</small></span><i style="--w:14%"></i><b>+4,15 €</b></li>
-            <li class="ko"><span>Hockey<small>2 paris</small></span><i style="--w:7%"></i><b>−2,00 €</b></li>
             <li class="ko"><span>MMA<small>2 paris</small></span><i style="--w:26%"></i><b>−7,50 €</b></li>
             <li class="ko"><span>Basketball<small>8 paris</small></span><i style="--w:34%"></i><b>−9,80 €</b></li>
           </ul>
           <ul class="ou-l" aria-label="Résultat par compétition">
             <li class="ok"><span>Top 14<small>4 paris</small></span><i style="--w:100%"></i><b>+38,75 €</b></li>
             <li class="ok"><span>Premier League<small>4 paris</small></span><i style="--w:60%"></i><b>+23,25 €</b></li>
-            <li class="ok"><span>Ligue des champions<small>4 paris</small></span><i style="--w:4%"></i><b>+1,50 €</b></li>
             <li class="ko"><span>NBA<small>6 paris</small></span><i style="--w:21%"></i><b>−8,30 €</b></li>
             <li class="ko"><span>Ligue 1<small>11 paris</small></span><i style="--w:26%"></i><b>−10,25 €</b></li>
           </ul>
@@ -219,103 +182,53 @@
             <li class="ok"><span>3,00 – 4,99<small>2 paris</small></span><i style="--w:100%"></i><b>+32,50 €</b></li>
           </ul>
         </div>
-        <p class="ou-n">Exemple : 54 paris fictifs, comptés par l'outil.</p>
+        <p class="ou-n">Exemple : 54 paris fictifs, comptés par l'outil.</p>
         <!-- /decoupes --></div>
-  </section>
-
-  <!-- ── L'outil en images ──────────────────────────────────────────────── -->
-  <section class="ecrans" aria-labelledby="ecrans-h">
-    <h2 class="cadre" id="ecrans-h">Tout ton suivi, dans ta poche.</h2>
-    <ul class="tels">
-      <li><figure><div class="tel"><img src="img/ecran-bankroll.webp" width="640" height="1240" alt="Tableau de bord : bankroll de 573,49 €, sa courbe, le mois en cours, le yield et le taux de réussite." loading="lazy" decoding="async"></div><figcaption><b>Ta bankroll</b>À l'euro près, avec sa courbe et tes paris en cours.</figcaption></figure></li>
-      <li><figure><div class="tel"><img src="img/ecran-calendrier.webp" width="640" height="1240" alt="Calendrier des gains de décembre : les jours gagnants en vert, les jours perdants en rouge." loading="lazy" decoding="async"></div><figcaption><b>Ton calendrier</b>Tes bons jours, tes mauvais, d'un regard.</figcaption></figure></li>
-      <li><figure><div class="tel"><img src="img/ecran-profil.webp" width="640" height="1240" alt="Profil de parieur « Le métronome » : petites ou grosses cotes, contrôlé ou agressif, spécialiste ou touche-à-tout." loading="lazy" decoding="async"></div><figcaption><b>Ton profil</b>Quel parieur tu es, d'après tes paris.</figcaption></figure></li>
-    </ul>
-    <p class="cadre petit">Écrans de l'outil avec des paris d'exemple.</p>
-  </section>
-
-  <!-- ── Entre potes : ce qu'il dit, ce qu'il a joué, où il en est ──────── -->
-  <section class="tribune" id="entre-potes" aria-labelledby="potes-h">
-    <div class="cadre">
-      <div class="tribune-t">
-        <h2 id="potes-h">Tes potes disent qu'ils gagnent ? <span class="ens">Vérifie.</span></h2>
-        <div>
-          <p>Invite-les dans un groupe privé. Chacun y voit les paris des autres, gagnés et perdus. Vous réagissez, vous commentez, et le mois se finit au classement.</p>
-          <a class="fleche" href="app.html#potes">Voir un groupe d'exemple<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-        </div>
-      </div>
-      <!-- potes -->
-      <div class="fil">
-        <p class="bulle" style="--c:251,191,36"><span class="av" style="--c:251,191,36" aria-hidden="true">K</span><span><b>Karim</b> Les gars, ce mois-ci je suis injouable 🔥</span></p>
-        <div class="fil-t">
-          <p class="fil-h"><b>Karim</b><span>hier</span></p>
-          <p class="fil-p"><b>Combiné, 4 lignes</b><span>0,5 u à 6,40</span></p>
-          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Marseille<span class="vh">, gagné</span></li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Arsenal<span class="vh">, gagné</span></li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Plus de 2,5 buts<span class="vh">, gagné</span></li><li class="ko"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg>Chelsea<span class="vh">, perdu</span></li></ul>
-          <p class="fil-r"><i>Perdu</i><em>−0,5 u</em></p>
-        </div>
-        <button type="button" class="re" aria-pressed="false"><span class="vh">Réagir : drôle, </span><span aria-hidden="true">😂</span> <b>3</b></button>
-        <p class="bulle" style="--c:251,191,36"><span class="av" style="--c:251,191,36" aria-hidden="true">K</span><span><b>Karim</b> Promis, que des simples jusqu&#39;à Noël prochain</span></p>
-      </div>
-      <div class="rang">
-        <h3>Classement du mois</h3>
-        <ol>
-          <li><span class="av" style="--c:124,176,255" aria-hidden="true">L</span><b>Lucas</b><small>10/17<span> gagnés</span></small><em class="ok">+5,9 %</em></li>
-          <li><span class="av" style="--c:196,181,253" aria-hidden="true">T</span><b>Toi</b><small>11/19<span> gagnés</span></small><em class="ok">+3,3 %</em></li>
-          <li><span class="av" style="--c:240,166,251" aria-hidden="true">I</span><b>Inès</b><small>8/14<span> gagnés</span></small><em class="ok">+1,4 %</em></li>
-          <li class="lui"><span class="av" style="--c:251,191,36" aria-hidden="true">K</span><b>Karim</b><small>9/21<span> gagnés</span></small><em class="ko">−15,1 %</em></li>
-        </ol>
-        <p>Au yield, dès 10 paris réglés dans le mois. Tous comptent, on ne trie pas.</p>
-      </div>
-      <!-- /potes -->
-      <p class="tribune-n">Lire, réagir, commenter : gratuit, avec un compte. Montrer tes paris : avec l'abonnement ou MatchUp Premium. Ici, personnes et paris sont inventés.</p>
-      <div class="vis">
-        <h3>Et ta bankroll, <span class="ens">qui la voit ?</span></h3>
-        <div class="vis-b" role="group" aria-label="Qui voit ta bankroll"><button type="button" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Privée</button><button type="button" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>Publique</button></div>
-        <div class="vis-z" aria-live="polite">
-          <p class="on"><b>Toi,</b> et les potes de ton groupe si tu veux. C'est comme ça au départ.</p>
-          <p><b>Ceux qui ont ton lien.</b> Ils voient ta courbe et tes paris, gagnés et perdus. Tes euros et tes notes restent cachés.</p>
-        </div>
-      </div>
+      <div class="sol-a"><a class="fleche" href="app.html#exemple">Ouvrir l'exemple complet <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
     </div>
   </section>
 
-  <!-- ── Ce qu'il fait ──────────────────────────────────────────────────── -->
-  <section class="fait cadre" id="fonctions" aria-labelledby="fait-h">
-    <h2 id="fait-h">Tu notes. <span class="ens">Il s'occupe du reste.</span></h2>
-    <dl>
-      <div><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><dt>Plusieurs bankrolls</dt><dd>Une par sport, par stratégie ou par tipster, chacune avec ses chiffres, et le total.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg><dt>Ton journal</dt><dd>Pourquoi ce pari, prévu ou sur le moment : tu vois lesquels te coûtent.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-calc"/></svg><dt>Combien miser</dt><dd>Mise selon ta bankroll, value, Kelly, répartition entre plusieurs cotes.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-bank"/></svg><dt>Tes sites de paris</dt><dd>Solde de chacun, dépôts, retraits, freebets et leur date limite.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg><dt>Tes règles</dt><dd>Stratégies, cote minimale, liste noire : il te prévient quand tu sors des clous.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><dt>Ton mois sur une page</dt><dd>Ce qui a marché, ce qui a coûté. En PDF ou en image à partager.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg><dt>Ton historique</dt><dd>Repris d'une autre appli ou d'un tableur. Et tu repars avec tout, quand tu veux.</dd></div>
-      <div><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><dt>Même sans réseau</dt><dd>Il s'installe comme une appli et s'ouvre au fond d'un stade sans 4G.</dd></div>
-    </dl>
+  <!-- ── Le tableur, et tout le reste en huit mots ──────────────────────── -->
+  <section class="tableur cadre" aria-labelledby="tab-h">
+    <h2 id="tab-h">Plus qu'un simple tableur.</h2>
+    <div class="feuille">
+      <table role="table" aria-labelledby="tab-h">
+        <thead role="rowgroup"><tr role="row"><td role="cell"></td><th role="columnheader" scope="col">Ton tableur</th><th role="columnheader" scope="col">Bankroll Manager</th></tr></thead>
+        <tbody role="rowgroup">
+          <tr role="row"><th role="rowheader" scope="row">Noter un pari</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Huit colonnes, à la main</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Une photo, une phrase ou ta voix</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row">Mettre le résultat</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Quand tu y penses</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Le score suffit, le tennis se règle seul</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row">Savoir où tu perds</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>À bricoler toi-même</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Déjà trié : sport, cote, type de pari</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row">T'arrêter à temps</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Il ne te dit rien</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Il te prévient après 5 pertes d'affilée</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row">Au stade, sur ton téléphone</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Tu zoomes</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Fait pour, même sans réseau</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Et aussi</h3>
+    <ul class="aussi">
+      <li><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>Plusieurs bankrolls</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg>Ton journal</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-calc"/></svg>Combien miser</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-bank"/></svg>Soldes de tes sites</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg>Règles et limites</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Bilan du mois</li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg><a href="app.html#transfert">Historique importé</a></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>Page publique</li>
+    </ul>
   </section>
 
   <!-- ── Au tennis, avec MatchUp ────────────────────────────────────────── -->
-  <section class="court" id="tennis" aria-labelledby="court-h">
+  <section class="sol court" id="tennis" aria-labelledby="court-h">
     <div class="cadre">
-      <div class="court-t">
+      <div class="sol-t">
         <h2 id="court-h"><span class="ens">Analyse sur MatchUp.</span> <span class="ens">Suis tes résultats ici.</span></h2>
-        <p>MatchUp Tennis décortique les matchs du jour. Relié à ton suivi, il te dit aussi quels matchs te réussissent.</p>
+        <p>MatchUp Tennis décortique les matchs du jour. Relié à ton suivi, il te montre les styles de jeu qui te rapportent le plus, par surface et par vitesse de court.</p>
       </div>
-      <ol class="court-e">
-        <li><i aria-hidden="true">15</i><div><h3>Analyse ton match</h3><p>Style des deux joueurs, surface, vitesse du court, forme, face-à-face.</p></div></li>
-        <li><i aria-hidden="true">30</i><div><h3>Touche la cote, mets ta mise</h3><p>Le match est déjà au programme, et l'analyse reste avec ton pari.</p></div></li>
-        <li><i aria-hidden="true">40</i><div><h3>Laisse venir le résultat</h3><p>Au score final, ton pari est réglé et ta bankroll à jour.</p></div></li>
-        <li><i aria-hidden="true">Jeu</i><div><h3>Découvre ce qui te rapporte</h3><p>Quels styles de jeu, quelles surfaces, quelles vitesses de court.</p></div></li>
-      </ol>
-      <div class="court-g">
-        <h3>Tes résultats au tennis</h3>
-        <div class="ou-g"><!-- matchup -->
+      <div class="ou-g"><!-- matchup -->
         <div class="ou-c" role="group" aria-label="Découper par"><button type="button" data-ou="0" aria-pressed="true">Style adverse</button><button type="button" data-ou="1" aria-pressed="false">Surface</button><button type="button" data-ou="2" aria-pressed="false">Vitesse</button></div>
         <div class="ou-z">
           <ul class="ou-l on" aria-label="Résultat par style adverse">
             <li class="ok"><span>Contre-attaque<small>18 paris</small></span><i style="--w:58%"></i><b>+40,90 €</b></li>
             <li class="ok"><span>Jeu solide<small>10 paris</small></span><i style="--w:13%"></i><b>+9,40 €</b></li>
-            <li class="ok"><span>Défense<small>9 paris</small></span><i style="--w:12%"></i><b>+8,70 €</b></li>
             <li class="ko"><span>Grosse frappe<small>13 paris</small></span><i style="--w:23%"></i><b>−16,00 €</b></li>
             <li class="ko"><span>Gros service<small>17 paris</small></span><i style="--w:100%"></i><b>−70,40 €</b></li>
           </ul>
@@ -332,72 +245,12 @@
             <li class="ko"><span>Court très rapide<small>10 paris</small></span><i style="--w:100%"></i><b>−62,40 €</b></li>
           </ul>
         </div>
-        <p class="ou-n">Exemple : 67 paris de tennis fictifs, −27,40 € au total, comptés par l'outil.</p>
+        <p class="ou-n">Exemple : 67 paris fictifs, comptés par l'outil.</p>
         <!-- /matchup --></div>
-      </div>
-      <div class="court-p">
+      <div class="sol-a">
         <a class="btn btn-p btn-l" href="https://matchup-tennis.fr/" rel="noopener">Découvrir MatchUp Tennis</a>
-        <p>Avec MatchUp Premium, le Bankroll Manager est compris. Sans lui, tu notes toi-même la surface et le style des joueurs.</p>
+        <p>Avec MatchUp Premium, le Bankroll Manager est compris.</p>
       </div>
-    </div>
-  </section>
-
-  <!-- ── Il sait dire stop ──────────────────────────────────────────────── -->
-  <section class="stop" aria-labelledby="stop-h">
-    <div class="cadre">
-      <h2 id="stop-h">Il sait aussi te dire stop.</h2>
-      <div class="stop-d">
-        <blockquote><b>5 pertes d'affilée.</b> Une série comme ça arrive à tout le monde ; évite d'augmenter tes mises pour « te refaire ».</blockquote>
-        <p>Tu fixes tes limites à froid : perte du mois, paris par jour, part de ta bankroll en jeu. Il te les rappelle à chaud. Et si tu veux souffler, tu mets tout en pause, de 24 heures à 30 jours.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── Le tableur ─────────────────────────────────────────────────────── -->
-  <section class="tableur cadre" aria-labelledby="tab-h">
-    <div class="tableur-t">
-      <h2 id="tab-h">Plus qu'un simple tableur.</h2>
-      <p>Un tableur garde ce que tu y tapes. Ici, le pari se remplit, se compte et se range tout seul.</p>
-    </div>
-    <div class="feuille">
-      <table role="table" aria-labelledby="tab-h">
-        <thead role="rowgroup"><tr role="row"><td role="cell"></td><th role="columnheader" scope="col">Ton tableur</th><th role="columnheader" scope="col">Bankroll Manager</th></tr></thead>
-        <tbody role="rowgroup">
-          <tr role="row"><th role="rowheader" scope="row">Noter un pari</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Huit colonnes, à la main</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Une photo, une phrase ou ta voix</span></td></tr>
-          <tr role="row"><th role="rowheader" scope="row">Mettre le résultat</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Quand tu y penses</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Le score suffit, le tennis se règle seul</span></td></tr>
-          <tr role="row"><th role="rowheader" scope="row">Combiné, handicap, remboursé</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Ta formule casse : <code>#VALEUR!</code></span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Compté juste</span></td></tr>
-          <tr role="row"><th role="rowheader" scope="row">Savoir où tu perds</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Un tableau croisé à bricoler</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Déjà trié : sport, cote, type de pari</span></td></tr>
-          <tr role="row"><th role="rowheader" scope="row">T'arrêter à temps</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Il ne te dit rien</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Il te prévient après 5 pertes d'affilée</span></td></tr>
-          <tr role="row"><th role="rowheader" scope="row">Te comparer à tes potes</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Une capture, quand ça gagne</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Un groupe, un classement</span></td></tr>
-          <tr role="row"><th role="rowheader" scope="row">Au stade, sur ton téléphone</th><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-non"/></svg><span>Tu zoomes</span></td><td role="cell"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Fait pour, même sans réseau</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ── Il vient d'une autre appli ─────────────────────────────────────── -->
-  <section class="venir cadre" id="historique" aria-labelledby="venir-h">
-    <div class="venir-t">
-      <h2 id="venir-h">Change d'appli. <span class="ens">Garde ton historique.</span></h2>
-      <p>Exporte tes paris de l'autre appli ou de ton tableur, dépose le fichier. Les colonnes sont reconnues, tu compares les totaux, tu importes.</p>
-    </div>
-    <div class="ve"><!-- transfert -->
-      <div class="ve-l" aria-hidden="true"><p>date;match;pari;cote;mise;res;profit</p><p>12/12/26;Arsenal - Chelsea;Arsenal;1,90;20;W;18</p><p>13/12/26;Fils - Rublev;Fils;2,10;10;L;-10</p><p>14/12/26;Arsenal - Chelsea;Arsenal;1,80;15;W;12</p><p>16/12/26;Fils - Rublev;Fils;2,20;15;W;18</p><p>17/12/26;Marseille - Nice;Nice;3,25;20;L;-20</p><p>18/12/26;Real - Betis;Real;1,30;10;W;3</p><p>19/12/26;Spurs - Rockets;Spurs;1,80;15;W;12</p></div>
-      <div class="ve-o"><div class="ve-t">
-        <p class="tk-h"><b>Transfert</b><span>Exemple</span></p>
-        <p class="ve-n"><b>312 paris</b><span>13 mois</span></p>
-        <dl><div><dt>Profit dans l'autre appli</dt><dd>+216,90 €</dd></div><div><dt>Profit ici</dt><dd>+216,90 €</dd></div></dl>
-        <p class="ve-c"><i>Le compte est bon</i></p>
-      </div></div>
-      <!-- /transfert --></div>
-    <div class="venir-d">
-      <dl>
-        <div><dt>Une appli de suivi</dt><dd>Bet-Analytix, MaBankroll, MyBankroll : leur export CSV.</dd></div>
-        <div><dt>Un tableur</dt><dd>Excel, Google Sheets, OpenOffice. Même avec un onglet par mois.</dd></div>
-        <div><dt>Ton bookmaker</dt><dd>Pas d'export ? Des captures de tes paris, lues à la suite.</dd></div>
-      </dl>
-      <a class="btn btn-p btn-l" href="app.html#transfert">Transférer mon historique</a>
-      <p class="petit">L'essai gratuit prend tes 20 paris les plus récents, l'abonnement les prend tous. Un doute ? Le transfert s'annule d'un geste. Les sites cités sont indépendants, sans lien avec Bankroll Manager.</p>
     </div>
   </section>
 
@@ -409,7 +262,7 @@
         <article class="px">
           <h3>Pour essayer</h3>
           <p class="px-p"><b>0 €</b><span>sans compte, sans carte</span></p>
-          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>20 paris, tous les sports</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Toutes tes statistiques, tous les outils</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tes paris restent sur ton appareil</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Les paris de tes potes, avec un compte gratuit</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le tennis réglé tout seul, avec un compte gratuit</li></ul>
+          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>20 paris, tous les sports</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Toutes tes statistiques, tous les outils</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le tennis réglé tout seul, avec un compte gratuit</li></ul>
           <a class="btn btn-g non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-g si-connu" href="app.html">Ouvrir mon suivi</a>
           <p class="px-n">Au bout des 20, tes paris restent là : tu peux les consulter, les régler, les exporter.</p>
         </article>
@@ -417,14 +270,14 @@
           <h3>Bankroll Manager</h3>
           <p class="px-p"><b>5 €</b><span>par mois, sans engagement</span></p>
           <p class="px-an">ou <b>39 €</b> par an, soit 3,25 € par mois</p>
-          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Paris illimités, tes anciens compris</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Sur ton téléphone et ton ordinateur, toujours à jour</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le programme du jour : un pari en deux touches</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Un groupe avec tes potes, une page publique si tu veux</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>21 € d'économie à l'année</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Résiliable en ligne, à tout moment</li></ul>
+          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Paris illimités, tes anciens compris</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Sur ton téléphone et ton ordinateur, toujours à jour</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Une page publique à partager, si tu veux</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Résiliable en ligne, à tout moment</li></ul>
           <a class="btn btn-n non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-n si-connu" href="app.html">Ouvrir mon suivi</a>
           <p class="px-n non-connu">Tu commences par les 20 paris offerts, tu t'abonnes ensuite dans l'outil.</p>
         </article>
         <article class="px">
           <h3>MatchUp Premium</h3>
           <p class="px-p"><b>Inclus</b><span>avec ton abonnement tennis</span></p>
-          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tout le Bankroll Manager</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le programme tennis du jour, avec les cotes</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>L'analyse du match gardée avec ton pari : styles, surface, vitesse du court</li></ul>
+          <ul><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Tout le Bankroll Manager</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Le programme tennis du jour, avec les cotes</li><li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>L'analyse du match gardée avec ton pari</li></ul>
           <a class="btn btn-g" href="https://matchup-tennis.fr/#pricing" rel="noopener">Découvrir MatchUp</a>
           <p class="px-n">Déjà abonné ? <a href="app.html#connexion">Connecte-toi</a> avec le même compte.</p>
         </article>
@@ -437,41 +290,36 @@
   <section class="faq cadre" id="questions" aria-labelledby="faq-h">
     <h2 id="faq-h">Tes questions</h2>
     <div class="faq-l">
-      <details open><summary>C'est vraiment gratuit pour essayer ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Oui. Tu notes 20 paris sans compte et sans carte bancaire, avec toutes tes statistiques. Après, tes paris restent là : tu peux les consulter, les régler et les exporter. Tu paies seulement si tu veux en ajouter d'autres.</p></details>
-      <details><summary>Il donne des pronostics ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Non. Le Bankroll Manager ne te dit pas quoi jouer et ne promet aucun gain. Il compte tes paris et te montre ce qu'ils donnent vraiment, bonnes nouvelles ou pas.</p></details>
+      <details><summary>C'est vraiment gratuit pour essayer ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Oui. Tu notes 20 paris sans compte et sans carte bancaire, avec toutes tes statistiques. Après, tes paris restent là : tu peux les consulter, les régler et les exporter. Tu paies seulement si tu veux en ajouter d'autres.</p></details>
       <details><summary>Mes paris se règlent tout seuls ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Au tennis, oui, avec un compte gratuit : le résultat arrive au score final (simples ATP, Challenger et WTA). Pour les autres sports, tu tapes le score une fois et tous tes paris du match se règlent ensemble. Un pari sur un joueur se règle d'un geste.</p></details>
-      <details><summary>Quel rapport avec MatchUp Tennis ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>C'est le site d'analyse de matchs de tennis du même éditeur. Avec MatchUp Premium, le Bankroll Manager est compris : l'analyse du match reste avec ton pari, et tu vois quels styles de jeu, quelles surfaces et quels courts te rapportent. L'offre à 5 € contient l'outil de suivi pour tous les sports, sans les analyses MatchUp.</p></details>
-      <details><summary>Je peux reprendre mes anciens paris ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Oui. Exporte-les de ton appli de suivi (Bet-Analytix, MaBankroll, MyBankroll…) ou de ton tableur, en CSV ou en Excel, et dépose le fichier dans « Transférer mon historique ». Les colonnes sont reconnues toutes seules et tu vérifies les totaux avant d'importer. Ton bookmaker n'a pas d'export ? Fais des captures d'écran de tes paris, elles sont lues à la suite.</p><p>L'essai gratuit prend les 20 plus récents. Les autres attendent sur ton appareil et entrent d'un geste quand tu t'abonnes. Et tu repars quand tu veux : tout s'exporte.</p></details>
-      <details><summary>Qui voit mes paris ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Toi seul. Les autres utilisateurs ne les voient pas, sauf si tu décides d'en montrer. Pendant l'essai, ils restent sur ton appareil. Avec l'abonnement, ils sont enregistrés sur ton compte pour te suivre d'un appareil à l'autre. Tu peux alors les montrer à un groupe de potes, ou rendre ta bankroll publique : elle a sa page, visible avec ton lien. Tu peux cacher un pari, refermer quand tu veux, et tout effacer. Aucune publicité, aucun outil de mesure d'audience.</p></details>
-      <details><summary>Mes potes doivent payer ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Non. Avec un compte gratuit, ils entrent dans ton groupe, voient les paris, réagissent et commentent. Pour y montrer les leurs, il leur faut l'abonnement ou MatchUp Premium. Le groupe est privé : on n'y entre qu'avec le lien d'invitation, et à partir de 18 ans.</p></details>
-      <details><summary>Ça marche sur mon téléphone ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Il est fait pour. Tu l'ouvres dans ton navigateur, sur iPhone comme sur Android, et tu peux l'installer sur ton écran d'accueil. Rien à télécharger sur un store.</p></details>
-      <details><summary>Comment je résilie ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>En ligne, dans les réglages de l'outil ou ici : <a href="resilier.html">Résilier ton contrat</a>. Tu gardes l'accès jusqu'à la fin de la période payée.</p><p>Tu changes d'avis dans les 14 jours qui suivent l'abonnement ? Tu es remboursé : <a href="resilier.html#retractation">Renoncer au contrat ici</a>.</p></details>
+      <details><summary>Je peux reprendre mes anciens paris ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Oui, avec <a href="app.html#transfert">Transférer mon historique</a>. Tu exportes tes paris de ton appli de suivi (Bet-Analytix, MaBankroll, MyBankroll…) ou de ton tableur, tu déposes le fichier et tu vérifies les totaux. Pas d'export ? Des captures d'écran de tes paris suffisent.</p><p>L'essai gratuit prend les 20 plus récents, l'abonnement les prend tous. Et tu repars quand tu veux : tout s'exporte. Les applis citées sont indépendantes, sans lien avec le Bankroll Manager.</p></details>
+      <details><summary>Quel rapport avec MatchUp Tennis ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>C'est le site d'analyse de matchs de tennis du même éditeur. Avec MatchUp Premium, le Bankroll Manager est compris : l'analyse du match reste avec ton pari, et tu vois quels styles de jeu, quelles surfaces et quels courts te rapportent. L'offre à 5 € contient l'outil de suivi pour tous les sports, sans les analyses MatchUp : tu notes toi-même la surface et le style des joueurs.</p></details>
+      <details><summary>Qui voit mes paris ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Toi seul, sauf si tu décides de les montrer. Pendant l'essai, ils restent sur ton appareil. Avec l'abonnement, ils sont enregistrés sur ton compte pour te suivre d'un appareil à l'autre, et tu peux rendre ta bankroll publique : elle a sa page, visible avec ton lien. Tu peux cacher un pari, refermer la page quand tu veux, et tout effacer. Aucune publicité, aucun outil de mesure d'audience.</p></details>
+      <details><summary>Il donne des pronostics ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>Non. Le Bankroll Manager ne te dit pas quoi jouer et ne promet aucun gain. Il compte tes paris et te montre ce qu'ils donnent vraiment, bonnes nouvelles ou pas. Et si tu veux souffler, tu mets tout en pause, de 24 heures à 30 jours.</p></details>
+      <details><summary>Comment je résilie ?<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></summary><p>En ligne, dans les réglages de l'outil ou ici : <a href="resilier.html">Résilier ton contrat</a>. Tu gardes l'accès jusqu'à la fin de la période payée.</p><p>Tu changes d'avis dans les 14 jours qui suivent l'abonnement ? Tu es remboursé : <a href="resilier.html#retractation">Renoncer au contrat ici</a>.</p></details>
     </div>
   </section>
 
   <!-- ── Dernier mot ────────────────────────────────────────────────────── -->
   <section class="fin">
     <div class="cadre">
-      <h2><span class="ens">Découvre enfin</span> <span class="ens">si tu gagnes</span> vraiment.</h2>
-      <div><a class="btn btn-n btn-l non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-n btn-l si-connu" href="app.html">Ouvrir mon suivi</a><p>20 paris offerts. Rien à installer, rien à payer.</p></div>
+      <h2><span class="ens">Découvre enfin</span> <span class="ens">si tu gagnes vraiment.</span></h2>
+      <a class="btn btn-n btn-l non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-n btn-l si-connu" href="app.html">Ouvrir mon suivi</a>
     </div>
   </section>
 </main>
 
 <footer class="pied">
   <div class="cadre">
-    <div class="pied-g">
-      <div><a class="brand" href="./" aria-label="Bankroll Manager, accueil"><span>Bankroll <b>Manager</b></span></a><p>Par l'éditeur de <a href="https://matchup-tennis.fr/" rel="noopener">MatchUp Tennis</a>.</p><a class="pied-m" href="mailto:contact@matchup-tennis.fr">Nous écrire</a></div>
-      <nav aria-label="L'outil"><b>L'outil</b><a href="app.html">Ouvrir l'outil</a><a href="app.html#exemple">Voir un exemple</a><a href="app.html#connexion">Se connecter</a><a href="#tarifs">Tarifs</a></nav>
-      <nav aria-label="Informations légales"><b>Informations légales</b><a href="cgv.html">Conditions de vente</a><a href="cgv.html#editeur">Qui vend</a><a href="cgv.html#donnees">Tes données</a><a href="cgv.html#jeu">Jeu responsable</a></nav>
-    </div>
+    <p class="pied-t"><a class="brand" href="./" aria-label="Bankroll Manager, accueil"><span>Bankroll <b>Manager</b></span></a><span>Par l'éditeur de <a href="https://matchup-tennis.fr/" rel="noopener">MatchUp Tennis</a>.</span></p>
+    <nav aria-label="Bas de page"><a href="app.html">Ouvrir l'outil</a><a href="cgv.html">Conditions de vente</a><a href="cgv.html#editeur">Qui vend</a><a href="cgv.html#donnees">Tes données</a><a href="cgv.html#jeu">Jeu responsable</a><a href="mailto:contact@matchup-tennis.fr">Nous écrire</a></nav>
     <p class="pied-18"><b>18+</b><span>Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé, appelle le <a href="tel:+33974751313">09 74 75 13 13</a> (appel non surtaxé).</span></p>
   </div>
 </footer>
 
 <div class="colle" id="colle" hidden><a class="btn btn-p non-connu" href="app.html#add">Commencer gratuitement</a><a class="btn btn-p si-connu" href="app.html">Ouvrir mon suivi</a></div>
 
-<script src="js/adresse.js?v=20261229a" defer></script>
-<script src="js/accueil.js?v=20261229a" defer></script>
+<script src="js/adresse.js?v=20261229b" defer></script>
+<script src="js/accueil.js?v=20261229b" defer></script>
 </body>
 </html>

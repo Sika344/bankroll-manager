@@ -2,15 +2,13 @@
    Bankroll Manager — la page de vente (index.html)
 
    La page s'affiche et se lit entière sans ce script. Il ajoute :
-   1. le ticket : les exemples s'écrivent tout seuls, une fois chacun, et le ticket s'imprime ;
+   1. le ticket (dès 620 px de large) : les exemples s'écrivent tout seuls, une fois chacun, et le ticket s'imprime ;
       dès que le visiteur touche au champ, c'est SON pari qui est lu, par le
       vrai moteur de l'outil (js/phrase.js), chargé à ce moment-là seulement.
       Rien n'est envoyé : la lecture se fait dans le navigateur ;
-   2. le score : chaque ticket du match trouve son résultat
-      (tests/unitaires.js compare aux vraies règles, js/settle.js) ;
-   3. « où tu gagnes » : les onglets ;
-   4. entre potes : la scène se joue une fois, on peut rire avec eux ; privée ou publique ;
-   5. le bouton qui revient en bas du téléphone.
+   2. les deux tableaux « où tu gagnes » : les onglets ;
+   3. les trois gestes : le ticket sort quand on arrive dessus ;
+   4. le bouton qui revient en bas du téléphone.
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -183,45 +181,7 @@
     doc.addEventListener('visibilitychange', reprendre);
   }
 
-  /* ── 2. Le score ───────────────────────────────────────────────────────── */
-  var score = { A: 2, B: 1 }, billets = tous('#billets li'), MISE = 10;
-  /** 1 gagné, 0 remboursé, -1 perdu : les règles des quatre paris montrés. */
-  var REGLES = {
-    res: function (a, b) { return a > b ? 1 : -1; },
-    total: function (a, b) { return a + b > 2.5 ? 1 : -1; },
-    btts: function (a, b) { return a > 0 && b > 0 ? 1 : -1; },
-    ah: function (a, b) { var e = a - b - 1; return e > 0 ? 1 : e < 0 ? -1 : 0; }
-  };
-  function euros(v) { return (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(2).replace('.', ',') + '\u00a0€'; }
-  function regler() {
-    var total = 0;
-    ['A', 'B'].forEach(function (c) {
-      un('[data-v=' + c + ']').textContent = score[c];
-      un('[data-but="' + c + '-"]').disabled = score[c] === 0;
-      un('[data-but="' + c + '+"]').disabled = score[c] === 9;
-    });
-    billets.forEach(function (li) {
-      var r = REGLES[li.getAttribute('data-m')](score.A, score.B), p = r > 0 ? MISE * (+li.getAttribute('data-c') - 1) : r * MISE;
-      var c = r > 0 ? 'won' : r < 0 ? 'lost' : 'void', change = !li.classList.contains(c);
-      total += p;
-      li.className = c;
-      un('i', li).textContent = r > 0 ? 'Gagné' : r < 0 ? 'Perdu' : 'Remboursé';
-      un('em', li).textContent = euros(p);
-      if (change) { void li.offsetWidth; li.className = c + ' tamp'; }      // le tampon retombe
-    });
-    var s = un('#somme');
-    s.textContent = euros(Math.round(total * 100) / 100);
-    s.className = total < 0 ? 'ko' : total > 0 ? 'ok' : '';
-  }
-  tous('[data-but]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var c = b.getAttribute('data-but');
-      score[c.charAt(0)] = Math.max(0, Math.min(9, score[c.charAt(0)] + (c.charAt(1) === '+' ? 1 : -1)));
-      regler();
-    });
-  });
-
-  /* ── 3. Où tu gagnes : tous sports, puis au tennis avec MatchUp ────────── */
+  /* ── 2. Où tu gagnes : tous sports, puis au tennis avec MatchUp ────────── */
   tous('.ou-g').forEach(function (g) {
     var onglets = tous('[data-ou]', g), listes = tous('.ou-l', g);
     onglets.forEach(function (b, k) {
@@ -234,45 +194,23 @@
     if (!calme) uneFois(un('.ou-z', g), .35, function () { un('.ou-l.on', g).classList.add('trace'); });
   });
 
-  /* ── Ce qui se joue une fois, quand on arrive dessus ───────────────────── */
-  /** el attend hors de l'écran (classe « attend »), puis se joue dès que « vu » se voit d'au moins cette part. */
-  function jouer(el, vu, part, classe) {
-    if (calme || !window.IntersectionObserver || el.getBoundingClientRect().top < window.innerHeight) return;      // déjà à l'écran : rien ne disparaît
-    el.classList.add('attend');
-    uneFois(vu, part, function () { el.classList.remove('attend'); el.classList.add(classe); });
-  }
-  // Trois gestes : le ticket sort.
-  tous('.gestes li').forEach(function (li) { jouer(li, un('.g-lu', li), .1, 'sort'); });
-
-  /* ── 4. Entre potes ────────────────────────────────────────────────────── */
-  jouer(un('.fil'), un('.fil'), .3, 'joue');
-  jouer(un('.rang'), un('.rang ol'), .4, 'joue');
-  un('.re').addEventListener('click', function () {
-    var on = this.getAttribute('aria-pressed') !== 'true', b = un('b', this);
-    this.setAttribute('aria-pressed', String(on));
-    b.textContent = +b.textContent + (on ? 1 : -1);
-  });
-  var voit = tous('.vis-b button');
-  voit.forEach(function (b, k) {
-    b.addEventListener('click', function () {
-      voit.forEach(function (x, i) { x.setAttribute('aria-pressed', String(i === k)); });
-      tous('.vis-z p').forEach(function (x, i) { x.className = i === k ? 'on' : ''; });
-    });
+  /* ── 3. Trois gestes : le ticket sort, une fois, quand on arrive dessus ── */
+  tous('.gestes li').forEach(function (li) {
+    if (calme || !window.IntersectionObserver || li.getBoundingClientRect().top < window.innerHeight) return;      // déjà à l'écran : rien ne disparaît
+    li.classList.add('attend');
+    uneFois(un('.g-lu', li), .1, function () { li.classList.remove('attend'); li.classList.add('sort'); });
   });
 
-  /* ── Il vient d'une autre appli : la feuille s'imprime, le ticket tombe dessus, le compte est bon. ── */
-  jouer(un('.ve'), un('.ve-t'), .25, 'joue');
-
-  /* ── 5. La barre du haut et le bouton du bas ───────────────────────────── */
+  /* ── 4. La barre du haut et le bouton du bas ───────────────────────────── */
   var haut = un('.haut'), colle = un('#colle'), caches = {};
   function filet() { haut.classList.toggle('colle-haut', (window.pageYOffset || 0) > 8); }
   window.addEventListener('scroll', filet, { passive: true });
   filet();
   if (colle && window.IntersectionObserver) {
     colle.hidden = false;
-    // Un vrai bouton est déjà à l'écran (l'accroche, le transfert, les prix, la fin), ou le visiteur écrit : celui-ci s'efface.
+    // Un vrai bouton est déjà à l'écran (l'accroche, MatchUp, les prix, la fin), ou le visiteur écrit : celui-ci s'efface.
     var maj = function () { var o = caches.a || caches.b || caches.c || caches.d || doc.activeElement === champ; colle.classList.toggle('on', !o); };
-    [['a', '.hero'], ['b', '.tarifs'], ['c', '.fin'], ['d', '.venir .btn']].forEach(function (x) {
+    [['a', '.hero'], ['b', '.tarifs'], ['c', '.fin'], ['d', '.court .btn']].forEach(function (x) {
       caches[x[0]] = x[0] === 'a';
       new IntersectionObserver(function (l) { caches[x[0]] = l[l.length - 1].isIntersecting; maj(); }).observe(un(x[1]));
     });

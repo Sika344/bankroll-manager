@@ -1,12 +1,14 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Essais du mode potes dans un vrai navigateur : plusieurs personnes, chacune
    son appareil, et la vraie base derrière (sql/potes.sql, tests/base.js).
+   Il est ouvert ici, quoi que dise js/config.js : mis de côté, il doit pouvoir
+   revenir tel quel. Les deux derniers scénarios le ferment.
 
      node tests/navigateur.js potes        (lancés par tests/navigateur.js)
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 
-module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde }) => {
+module.exports = ({ scenario: poser, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde }) => {
   const V = '#v-potes', F = '#bk-modal', H = 3600e3;
   const REGLES = '2026-12-26';
   const ABO = () => ({ statut: 'active', fin: sim.dans(20), resilie: false, client: true });
@@ -14,7 +16,7 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
   const jour = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 
   /** Un scénario, une fois la base démarrée : la première fois, sur une machine chargée, elle prend plusieurs secondes. */
-  const scenario = (nom, fn) => poser(nom, fn, { base: true });
+  const scenario = (nom, fn) => poser(nom, fn, { base: true, potes: true });
 
   /* ── Les paris ─────────────────────────────────────────────────────────── */
   const LIGNES = {
@@ -846,4 +848,98 @@ module.exports = ({ scenario: poser, sim, assert, T, ouvrir, attendre, voir, tex
     assert.equal(await page.locator(V + ' img, ' + F + ' img').count(), 0);
     if (releves.size) throw new Error(releves.size + ' débordement(s) :\n' + [...releves].map(([k, ou]) => '  · ' + k + '\n      (' + [...new Set(ou)].join(' ; ') + ')').join('\n'));
   });
+
+  /* ── Mis de côté (BK.CONF.MODE_POTES à false) ──────────────────────────── */
+  const FERME = { base: true, potes: false };
+  const onglets = page => page.$$eval('.bk-tabs [role=tab]', l => l.filter(b => b.offsetWidth).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(b => b.dataset.view));
+  const point = page => page.locator('.bk-tabs [data-view=set] .tab-n').count();
+
+  poser('mode potes mis de côté : plus d\'onglet, un ancien lien mène à l\'accueil et le dit, rien n\'est demandé pour les groupes ni effacé', async ({ page, monde }) => {
+    const lucas = abonne(monde, 'lucas', [pari('haaland')]), moi = abonne(monde, 'karim', [pari('dembele', { h: 3 }), pari('nice', { st: 'won' })]);
+    const g = await groupe('Les Frérots', [[lucas, 'Lucas'], [moi, 'Karim']]);
+    // Une invitation, un ancien lien vers l'onglet : l'accueil, et on le dit.
+    for (const lien of ['#rejoindre-' + g.code, '#potes']) {
+      await page.goto('about:blank');
+      await ouvrir(page, lien);
+      await voir(page, 'Les groupes de potes sont fermés pour l\'instant.', '#bk-toasts');
+      assert.equal(await page.evaluate(() => location.hash), '#dash');
+      assert.ok(await page.locator('#v-dash').isVisible());
+      assert.equal(await page.evaluate(() => localStorage.getItem('bk_invit_v1')), null, 'l\'invitation n\'est pas gardée pour rien');
+    }
+    await page.evaluate(() => { location.hash = 'potes'; });
+    await attendre(page, () => location.hash === '#dash', null, 'l\'ancien lien, page déjà ouverte');
+    // Les cinq onglets d'avant, « + » au milieu au téléphone ; pas de Réglages en haut.
+    assert.deepEqual(await onglets(page), MOBILE ? ['dash', 'hist', 'add', 'ana', 'set'] : ['dash', 'hist', 'ana', 'set', 'add']);
+    assert.equal(await page.locator('#v-potes, #bk-reglages').count(), 0);
+    // Membre d'un groupe : la copie du fil gardée sur l'appareil s'en va, rien ne parle plus de potes.
+    await page.evaluate(id => localStorage.setItem('bk_potes_v1', JSON.stringify({ uid: id, etat: { profil: { pseudo: 'Karim' }, groupes: [{ id: 'x', nom: 'Les Frérots' }] }, g: 'x', fil: null })), moi.id);
+    monde.requetes.length = 0;
+    await seConnecter(page, moi.email, moi.password);
+    await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte chargé');
+    assert.equal(await page.evaluate(() => localStorage.getItem('bk_potes_v1')), null);
+    for (const v of ['dash', 'hist', 'add', 'ana', 'set']) {
+      await onglet(page, v);
+      await page.locator('#v-' + v + ' > *').first().waitFor({ timeout: T });
+      assert.ok(!/potes?\b/i.test(await page.evaluate(() => [...document.body.children].filter(x => x.id !== 'bk-toasts').map(x => x.innerText).join(' '))), v + ' : plus un mot sur les potes');
+      assert.deepEqual(await deborde(page), [], v);
+      if (v === 'dash') await capture(page, '78-sans-potes-accueil');
+    }
+    await capture(page, '79-sans-potes-reglages');
+    assert.equal(await page.locator('#bk-mod').count(), 0, 'les signalements : seulement pour la modération');
+    assert.equal(await point(page), 0);
+    // Privée veut dire privée ; rendre publique marche toujours.
+    await onglet(page, 'dash');
+    await page.click('#v-dash .hero .vis');
+    await page.locator(F + ' .vis-2 [data-v="1"]:not([disabled])').waitFor({ timeout: T });
+    assert.match(await texte(page, F + ' .vis-2'), /^Privée Toi seul Publique Avec le lien$/);
+    await fermer(page);
+    const demandes = () => monde.requetes.filter(r => /\/rpc\/potes/.test(r.chemin || '')).map(r => r.corps.geste).sort();
+    assert.deepEqual([...new Set(demandes())], ['etat', 'pages'], 'la page publique ; et, dans Réglages, « es-tu de la modération ? »');
+    // La réponse est gardée : la question ne se repose pas à la visite suivante.
+    monde.requetes.length = 0;
+    await page.reload();
+    await attendre(page, () => BK.Store.mode === 'cloud' && BK.Store.sync.status === 'synced', null, 'compte relu');
+    await onglet(page, 'set');
+    await page.locator('#bk-pub').waitFor({ timeout: T });
+    await page.waitForTimeout(300);
+    assert.deepEqual([...new Set(demandes())], ['pages'], 'une fois par compte et par appareil');
+    // Rouvert, tout serait là : le groupe, ses membres, leurs paris.
+    const e = await sim.geste(moi, 'etat', {});
+    assert.deepEqual([e.profil.pseudo, e.groupes.map(x => [x.nom, x.n, x.partage])], ['Karim', [['Les Frérots', 2, true]]]);
+    assert.ok((await sim.geste(moi, 'fil', { groupe: g.id })).fil.some(x => x.u === lucas.id));
+  }, FERME);
+
+  poser('mode potes mis de côté : la modération trouve ses signalements dans Réglages, avec un point dès l\'arrivée', async ({ page, monde }) => {
+    const c = abonne(monde, 'karim', [pari('nice', { st: 'won' })]), mod = monde.compte({ email: 'mod-' + Date.now() + '@exemple.fr' });
+    const code = (await sim.geste(c, 'publier', { on: true, pseudo: 'Karim', couleur: 1, majeur: true, regles: REGLES })).pages[0].code;
+    await sim.geste(mod, 'etat', {});
+    const B = await sim.laBase();
+    await B.sql("select potes.nommer_moderateur('" + mod.email + "')");
+    await B.sql('update potes.signalements set traite_le = now() where traite_le is null');       // ceux des essais d'avant
+    await ouvrir(page);
+    await seConnecter(page, mod.email, mod.password);
+    await attendre(page, () => !!BK.Auth.user, null, 'connexion');
+    await onglet(page, 'set');
+    await voir(page, 'Aucun signalement à traiter.', '#bk-mod');
+    assert.equal(await point(page), 0);
+    // Une page signalée entre deux visites : le point le dit, sans ouvrir Réglages.
+    const vu = await B.appeler(null, 'signaler_page', { code, motif: 'insultes' });
+    assert.ok(vu.ok, JSON.stringify(vu));
+    await page.goto('about:blank');
+    await ouvrir(page, '#dash');
+    await page.locator('.bk-tabs [data-view=set] .tab-n').waitFor({ timeout: T });
+    await onglet(page, 'set');
+    await voir(page, '1 signalement à traiter.', '#bk-mod');
+    assert.deepEqual(await deborde(page), []);
+    await capture(page, '80-moderation', '#bk-mod');
+    await page.click('#bk-mod [data-act=pt-mod]');
+    await voir(page, 'sa page publique', F + ' .sig');
+    await page.click(F + ' .sig [data-v=laisser]');
+    await page.locator(F).waitFor({ state: 'hidden', timeout: T });
+    await voir(page, 'Aucun signalement à traiter.', '#bk-mod');
+    assert.equal(await point(page), 0);
+    // Déconnexion : rien de la modération ne reste sur l'appareil.
+    await page.evaluate(() => BK.Auth.signOut());
+    await attendre(page, () => !BK.Auth.user && !document.getElementById('bk-mod') && !localStorage.getItem('bk_potes_v1'), null, 'carte partie avec la session');
+  }, FERME);
 };

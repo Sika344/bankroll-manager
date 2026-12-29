@@ -30,7 +30,7 @@
     age_requis: 'Réservé aux 18 ans et plus\u00a0: coche la case.',
     regles_requises: 'Accepte les règles pour continuer.',
     pseudo_invalide: 'Pseudo refusé\u00a0: 2 à 20 caractères, sans lien ni symbole.',
-    pseudo_pris: 'Un de tes potes a déjà ce pseudo\u00a0: choisis-en un autre.',
+    pseudo_pris: 'Quelqu\'un a déjà ce pseudo\u00a0: choisis-en un autre.',
     trop_vite: 'Doucement\u00a0: réessaie dans un petit moment.',
     page_fermee: 'Cette page a été fermée après un signalement.',
     bankroll_introuvable: 'Cette bankroll n\'est pas encore sur ton compte\u00a0: attends la fin de la synchronisation, puis réessaie.'

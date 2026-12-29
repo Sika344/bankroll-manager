@@ -15,11 +15,6 @@
      données d'exemple (js/demo.js), fictives et signalées comme telles.
    - matchup : ce que rapportent les styles, les surfaces et les courts, calculé
      de la même façon sur une saison de tennis inventée (SAISON, ici).
-   - potes : un pari, sa réaction, son commentaire et le classement du mois du
-     groupe d'exemple de l'outil (js/potes-exemple.js), inventé lui aussi.
-   - transfert : un fichier d'ailleurs, inventé (il ne vient d'aucune appli), lu
-     par le vrai import (js/import.js) : combien de paris, et le profit écrit
-     dans le fichier à côté de celui que l'outil compte.
    Ces blocs sont écrits d'avance : la page s'affiche entière sans script.
    tests/unitaires.js vérifie qu'elle dit bien ce que l'outil lit et calcule.
    ════════════════════════════════════════════════════════════════════════ */
@@ -111,13 +106,15 @@ function gestes(BK) {
 }
 
 /* ── Où tu gagnes, où tu perds ───────────────────────────────────────────── */
-/** nom de l'onglet, axe de js/stats.js, lignes montrées (les plus parlantes : le haut et le bas), et comment on les range. */
+/** nom de l'onglet, axe de js/stats.js, et combien de paris il faut pour y être. */
 const AXES = [
-  { nom: 'Type de pari', axe: 'market', min: 2, max: 6 },
+  { nom: 'Type de pari', axe: 'market', min: 2 },
   { nom: 'Sport', axe: 'sport', min: 2 },
   { nom: 'Compétition', axe: 'competition', min: 4 },
   { nom: 'Cote', axe: 'oddsRange' }
 ];
+/** Quatre lignes, les plus parlantes : les deux qui rapportent le plus, les deux qui coûtent le plus. */
+const MAX = 4;
 function exemple(BK) {
   const S = BK.Store, r = BK.Demo.build();
   return { settings: S.cleanSettings(r.settings), bets: r.bets.map(S.normalizeBet), mvts: r.mvts.map(S.normalizeMvt) };
@@ -127,18 +124,18 @@ const euros = (BK, v) => (v < 0 ? '−' : '+') + BK.U.money(Math.abs(v), 'EUR');
 function decoupe(BK, d, x) {
   let l = BK.Stats.split(d, x.axe).filter(y => y.n >= (x.min || 1));
   if (x.axe !== 'oddsRange') l = l.sort((a, b) => b.profit - a.profit);   // les cotes restent dans l'ordre des cotes
-  if (x.max && l.length > x.max) l = l.slice(0, x.max / 2).concat(l.slice(-x.max / 2));
+  if (l.length > MAX) l = l.slice(0, MAX / 2).concat(l.slice(-MAX / 2));
   return l.map(y => [y.key, y.n, +y.profit.toFixed(2)]);
 }
-function decoupes(BK) { return graphique(BK, exemple(BK), AXES, 'Exemple : N paris fictifs, comptés par l\'outil.'); }
-function graphique(BK, d, axes, note) {
+function decoupes(BK) { return graphique(BK, exemple(BK), AXES); }
+function graphique(BK, d, axes) {
   const esc = BK.U.esc, n = BK.Stats.global(d).nSettled, t = axes.map(x => decoupe(BK, d, x));
   return '\n        <div class="ou-c" role="group" aria-label="Découper par">' + axes.map((x, i) => '<button type="button" data-ou="' + i + '" aria-pressed="' + !i + '">' + x.nom + '</button>').join('') + '</div>\n' +
     '        <div class="ou-z">\n' + t.map((l, i) => {
       const max = Math.max(...l.map(y => Math.abs(y[2])));
       return '          <ul class="ou-l' + (i ? '' : ' on') + '" aria-label="Résultat par ' + axes[i].nom.toLowerCase() + '">\n' + l.map(([nom, k, p]) =>
         '            <li class="' + (p < 0 ? 'ko' : 'ok') + '"><span>' + esc(nom) + '<small>' + k + ' paris</small></span><i style="--w:' + Math.max(1, Math.round(100 * Math.abs(p) / max)) + '%"></i><b>' + esc(euros(BK, p)) + '</b></li>\n').join('') + '          </ul>\n';
-    }).join('') + '        </div>\n        <p class="ou-n">' + note.replace('N', n) + '</p>\n        ';
+    }).join('') + '        </div>\n        <p class="ou-n">Exemple\u00a0: ' + n + ' paris fictifs, comptés par l\'outil.</p>\n        ';
 }
 
 /* ── Le bilan de l'accroche : rentable, ou pas ? ─────────────────────────── */
@@ -188,80 +185,20 @@ function saison(BK) {
   }));
   return { settings: S.cleanSettings({ initialBankroll: 500 }), bets, mvts: [] };
 }
-function matchup(BK) {
-  const d = saison(BK), g = BK.Stats.global(d);
-  return graphique(BK, d, AXES_MU, 'Exemple : N paris de tennis fictifs, ' + euros(BK, g.profit) + ' au total, comptés par l\'outil.');
-}
+function matchup(BK) { return graphique(BK, saison(BK), AXES_MU); }
 
-/* ── Entre potes : ce que dit Karim, ce qu'il a joué, où il en est ───────── */
-const VANTARD = 'karim', VANTARDISE = 'Les gars, ce mois-ci je suis injouable\u00a0🔥';
-/** Il faut autant de paris réglés dans le mois pour être classé (js/potes.js). */
-const CLASSE = +/\bvar MIN = (\d+);/.exec(fs.readFileSync(path.resolve(__dirname, '..', 'js', 'potes.js'), 'utf8'))[1];
-/** Le groupe d'exemple : ses gens, le pari de Karim avec ses commentaires, le classement. */
-function groupe(BK) {
-  const demander = (geste, p) => BK.PotesExemple.repondre(geste, p || {});
-  demander('etat');
-  const f = demander('fil'), carte = f.fil.find(c => c.u === VANTARD), gens = {};
-  f.groupe.membres.forEach(m => { gens[m.u] = m; });
-  return { gens, carte, com: demander('commentaires', { u: carte.u, id: carte.id }).com, rangs: demander('classement').lignes.filter(x => x.n >= CLASSE).sort((a, b) => b.y - a.y) };
-}
-function potes(BK) {
-  const { U, Cartes: C } = BK, { gens, carte: c, com, rangs } = groupe(BK), k = gens[VANTARD], rire = c.re.find(r => r.s === 'rire'), mot = com.filter(x => x.u === VANTARD).pop();
-  const ico = i => '<svg class="i" aria-hidden="true"><use href="#i-' + i + '"/></svg>';
-  const bulle = t => '        <p class="bulle" style="--c:' + C.COUL[k.couleur][0] + '">' + C.av(k) + '<span><b>' + U.esc(k.pseudo) + '</b> ' + U.esc(t) + '</span></p>\n';
-  return '\n      <div class="fil">\n' + bulle(VANTARDISE) +
-    '        <div class="fil-t">\n          <p class="fil-h"><b>' + U.esc(k.pseudo) + '</b><span>hier</span></p>\n' +
-    '          <p class="fil-p"><b>Combiné, ' + c.sel.length + ' lignes</b><span>' + C.un(c.mise) + ' à ' + U.odds(c.cote) + '</span></p>\n' +
-    '          <ul>' + c.sel.map(s => { const ok = s.result === 'won'; return '<li' + (ok ? '' : ' class="ko"') + '>' + ico(ok ? 'check' : 'non') + U.esc(s.pick) + '<span class="vh">, ' + (ok ? 'gagné' : 'perdu') + '</span></li>'; }).join('') + '</ul>\n' +
-    '          <p class="fil-r"><i>Perdu</i><em>' + C.un(c.gain, true) + '</em></p>\n        </div>\n' +
-    '        <button type="button" class="re" aria-pressed="false"><span class="vh">Réagir\u00a0: drôle, </span><span aria-hidden="true">😂</span> <b>' + rire.n + '</b></button>\n' + bulle(mot.t) + '      </div>\n' +
-    '      <div class="rang">\n        <h3>Classement du mois</h3>\n        <ol>\n' + rangs.map(r => '          <li' + (r.u === VANTARD ? ' class="lui"' : '') + '>' + C.av(gens[r.u]) + '<b>' + U.esc(gens[r.u].pseudo) + '</b><small>' + r.g + '/' + r.d + '<span> gagnés</span></small><em class="' + (r.y < 0 ? 'ko' : 'ok') + '">' + U.pct(r.y) + '</em></li>\n').join('') +
-    '        </ol>\n        <p>Au yield, dès ' + CLASSE + ' paris réglés dans le mois. Tous comptent, on ne trie pas.</p>\n      </div>\n      ';
-}
-
-/* ── Il vient d'une autre appli : son fichier, et ce qu'il devient ici ───── */
-// Treize mois de paris inventés, toujours les mêmes : [match, pari, cote habituelle].
-const AFFICHES = [['PSG - Lyon', 'PSG', 1.55], ['Lens - Lille', 'Lens', 2.1], ['Real - Betis', 'Real', 1.4], ['Arsenal - Chelsea', 'Arsenal', 1.95], ['Marseille - Nice', 'Nice', 3.1],
-  ['Sinner - Zverev', 'Sinner', 1.62], ['Alcaraz - Ruud', 'Alcaraz', 1.3], ['Fils - Rublev', 'Fils', 2.05], ['Lakers - Celtics', 'Celtics', 1.75], ['Spurs - Rockets', 'Spurs', 1.9],
-  ['Toulouse - Toulon', 'Toulouse', 1.45], ['Bayern - Dortmund', 'Bayern', 1.65], ['Monaco - Rennes', 'Monaco', 1.85], ['Swiatek - Gauff', 'Gauff', 2.35]];
-const IMPRIMEES = 7;
-/** Le fichier : une ligne par pari, W ou L, comme en écrivent les applis de suivi. */
-function fichier(BK) {
-  let g = 46 * 7919;
-  const de = n => (g = g * 16807 % 2147483647) % n, l = ['date;match;pari;cote;mise;res;profit'], fr = v => String(v).replace('.', ',');
-  for (let i = 0; i < 312; i++) {
-    const [match, pari, base] = AFFICHES[de(AFFICHES.length)], cote = +(base + (de(7) - 3) * 0.05).toFixed(2), mise = [10, 10, 15, 20, 25][de(5)], gagne = de(1000) < 1000 / cote;
-    const [a, m, j] = BK.U.addDays('2025-11-23', Math.floor(i * 1.26)).split('-');
-    l.push([j + '/' + m + '/' + a.slice(2), match, pari, cote.toFixed(2).replace('.', ','), mise, gagne ? 'W' : 'L', fr(gagne ? +(mise * (cote - 1)).toFixed(2) : -mise)].join(';'));
-  }
-  return l;
-}
-/** Le même fichier passé par l'import de l'outil. */
-function transfere(BK) {
-  const l = fichier(BK), t = BK.Import.tableaux([{ nom: 'export.csv', feuilles: [{ nom: 'export', lignes: BK.Tableau.lireCSV(l.join('\n')).lignes }] }])[0], r = BK.Import.convertir(t.donnees, t.carte, { entete: t.entete });
-  const jours = r.paris.map(b => b.eventDate).sort(), mois = Math.round(BK.U.dayDiff(jours[0], jours[jours.length - 1]) / 30.44);
-  return { l, n: r.paris.length, mois, ecartes: r.erreurs.length, la: r.fichier.profit, ici: r.fichier.site, compares: r.fichier.n };
-}
-function transfert(BK) {
-  const esc = BK.U.esc, r = transfere(BK), m = v => esc(euros(BK, v));
-  if (r.ecartes || r.compares !== r.n || Math.abs(r.la - r.ici) > 0.004 || r.n !== r.l.length - 1) throw new Error('le compte n\'est pas bon : ' + JSON.stringify(Object.assign({}, r, { l: 0 })));
-  return '\n      <div class="ve-l" aria-hidden="true">' + [r.l[0]].concat(r.l.slice(-IMPRIMEES)).map(x => '<p>' + esc(x) + '</p>').join('') + '</div>\n' +
-    '      <div class="ve-o"><div class="ve-t">\n        <p class="tk-h"><b>Transfert</b><span>Exemple</span></p>\n        <p class="ve-n"><b>' + r.n + ' paris</b><span>' + r.mois + ' mois</span></p>\n' +
-    '        <dl><div><dt>Profit dans l\'autre appli</dt><dd>' + m(r.la) + '</dd></div><div><dt>Profit ici</dt><dd>' + m(r.ici) + '</dd></div></dl>\n        <p class="ve-c"><i>Le compte est bon</i></p>\n      </div></div>\n      ';
-}
-
-const BLOCS = { bilan, ticket: tickets, gestes, decoupes, matchup, potes, transfert };
+const BLOCS = { bilan, ticket: tickets, gestes, decoupes, matchup };
 /** Un bloc tel qu'il est écrit dans la page. */
 function dansLaPage(nom) {
   const s = fs.readFileSync(PAGE, 'utf8'), debut = '<!-- ' + nom + ' -->', a = s.indexOf(debut), b = s.indexOf('<!-- /' + nom + ' -->');
   return a === -1 || b === -1 ? null : { s, a: a + debut.length, b, bloc: s.slice(a + debut.length, b) };
 }
 
-module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, resultat, saison, groupe, transfere, dansLaPage };
+module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, decoupe, exemple, resultat, saison, dansLaPage };
 
 if (require.main === module) {
   global.window = global;
-  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'potes-exemple', 'profil', 'tableau', 'colonnes', 'titres', 'import'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
+  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'profil'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
   Object.keys(BLOCS).forEach(nom => {
     const p = dansLaPage(nom), h = BLOCS[nom](global.BK);
     if (!p) throw new Error('index.html : repères « ' + nom + ' » introuvables');

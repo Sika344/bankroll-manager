@@ -3846,7 +3846,7 @@ const lisible = h => h.replace(/<!--[\s\S]*?-->|<svg[\s\S]*?<\/svg>|<script[\s\S
 
 essai('page de vente : les tickets montrés sont ce que le site lit, les gains montrés sont ceux que le site compte', () => {
   const V = require('./vitrine.js'), { BK, ctx } = site();
-  ['demo', 'potes-exemple'].forEach(f => vm.runInContext(page('js/' + f + '.js'), ctx, { filename: f + '.js' }));
+  vm.runInContext(page('js/demo.js'), ctx, { filename: 'demo.js' });
   V.EXEMPLES.forEach(t => {
     const e = V.etapes(BK, t);
     eq(e.manque, [], t + ' : rien ne manque');
@@ -3862,43 +3862,9 @@ essai('page de vente : les tickets montrés sont ce que le site lit, les gains m
   // Les trois gestes : la capture, la phrase et la dictée montrées donnent bien le ticket montré ; chaque mot souligné est dans la phrase.
   eq(V.GESTES.map(x => V.compris(BK, x).join(' | ').replace(/\u00a0/g, ' ')), ['Basketball | Lakers | 1,90 | 10 €', 'Football | Arsenal | 1,95 | 20 €', 'Rugby | Toulouse | 1,90 | 10 €']);
   V.GESTES.forEach(x => (x.mots || []).forEach(m => assert.ok(x.phrase.includes(m), x.titre + ' : ' + m)));
-  // Entre potes : celui qui se vante a perdu son combiné pour une ligne, et finit dernier du classement ; tous ont assez de paris pour y être.
-  const pote = V.groupe(BK), nb = r => pote.carte.sel.filter(s => s.result === r).length;
-  eq([nb('won'), nb('lost'), pote.carte.gain], [pote.carte.sel.length - 1, 1, -pote.carte.mise]);
-  assert.ok(pote.rangs.length > 2 && pote.rangs.every(r => r.n >= potes().P.MIN), 'autant de paris réglés que l\'outil en demande');
-  assert.ok(pote.rangs[pote.rangs.length - 1].u === pote.carte.u && pote.rangs.filter(r => r.y < 0).length === 1, 'lui seul est en perte');
-  // D'une autre appli : chaque ligne du fichier montré est reprise, et le profit compté ici est la somme de la colonne « profit » du fichier.
-  const tr = V.transfere(BK), somme = tr.l.slice(1).reduce((s, x) => s + Math.round(+x.split(';')[6].replace(',', '.') * 100), 0) / 100;
-  eq([tr.ecartes, tr.n, tr.compares, +tr.la.toFixed(2), +tr.ici.toFixed(2)], [0, tr.l.length - 1, tr.l.length - 1, somme, somme]);
   // Les applis citées sur la page sont celles que l'outil propose.
-  const noms = BK.Transfert.SOURCES.map(x => x.nom), citees = /Une appli de suivi<\/dt><dd>([^:<]*?)[\s\u00a0]*:/.exec(page('index.html'))[1].split(', ');
+  const noms = BK.Transfert.SOURCES.map(x => x.nom), citees = /appli de suivi \(([^)…]*)/.exec(lisible(page('index.html')))[1].split(', ');
   assert.ok(citees.length > 2 && citees.every(x => noms.includes(x)), citees.join(' / '));
-  // Les écrans montrés viennent du même exemple.
-  const d = V.exemple(BK), g = BK.Stats.global(d);
-  assert.ok(page('index.html').includes('bankroll de ' + BK.U.money(g.bankroll, 'EUR')), 'le solde de la capture : ' + BK.U.money(g.bankroll, 'EUR'));
-});
-
-essai('page de vente : les quatre billets suivent les vraies règles, pour tous les scores', () => {
-  const { BK } = site(), src = page('js/accueil.js'), regles = vm.runInNewContext('(' + /var REGLES = (\{[\s\S]*?\n {2}\});/.exec(src)[1] + ')');
-  const mk = { res: { type: 'res', side: 'A' }, total: { type: 'total', ou: 'over', line: 2.5 }, btts: { type: 'btts', yes: true }, ah: { type: 'hcp', side: 'A', line: -1 } };
-  const montres = [...page('index.html').matchAll(/<li class="(\w+)" data-m="(\w+)" data-c="([\d.]+)"><small>([^<]*)<\/small><b>([^<]*)<\/b><span>([^<]*)<\/span><i>([^<]*)<\/i><em>([^<]*)<\/em>/g)];
-  eq(montres.map(x => x[2]).sort(), Object.keys(regles).sort());
-  eq(Object.keys(mk).sort(), Object.keys(regles).sort());
-  const mot = { 1: 'won', 0: 'void', '-1': 'lost' };
-  Object.keys(mk).forEach(k => {
-    assert.ok(BK.Markets.valid(mk[k]), k + ' : marché valable');
-    for (let a = 0; a <= 9; a++) for (let b = 0; b <= 9; b++) assert.equal(mot[regles[k](a, b)], BK.Settle.evaluateTeam(mk[k], { a, b }, 'Football'), k + ' ' + a + '-' + b);
-  });
-  // Ce qui est écrit d'avance dans la page est le résultat de 2-1, le score affiché.
-  let total = 0;
-  montres.forEach(([, classe, k, cote, , , libelle, , gain]) => {
-    const r = regles[k](2, 1), p = r > 0 ? 10 * (cote - 1) : 10 * r;
-    total += p;
-    assert.equal(classe, mot[r]);
-    assert.equal(libelle, BK.U.money(10, 'EUR').replace(',00', '') + ' à ' + BK.U.odds(+cote));
-    assert.equal(gain, (p > 0 ? '+' : '') + BK.U.money(p, 'EUR'));
-  });
-  assert.ok(page('index.html').includes('<b id="somme" class="ok">+' + BK.U.money(total, 'EUR') + '</b>'));
 });
 
 essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
@@ -3906,13 +3872,11 @@ essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
   assert.ok(t.includes(C.ESSAI + ' paris offerts, sans inscription ni carte bancaire'));
   assert.ok(t.includes(sp(C.PRIX).replace('/mois', '') + ' par mois, sans engagement'));
   assert.ok(t.includes('ou ' + sp(C.PRIX_AN).replace('/an', '') + ' par an, soit ' + sp(C.PRIX_AN_MOIS).replace('/mois', '') + ' par mois'));
-  assert.ok(t.includes(5 * 12 - 39 + ' € d\'économie à l\'année'));
   assert.ok(page('index.html').includes('content="Écris ton pari en une phrase') && page('index.html').includes('Puis 5 €/mois ou 39 €/an.'));
   assert.ok(/DUREES = \[\[1, '24 h'\], \[7, '7 jours'\], \[30, '30 jours'\]\]/.test(page('js/ui.js')) && t.includes('de 24 heures à 30 jours'));
-  // Le carton jaune : la phrase de l'outil, mot pour mot.
-  const alerte = /pertes d\\'affilée\. (Une série[^']*\\'[^']*)'/.exec(page('js/ui.js'))[1].replace(/\\'/g, '\'');
-  assert.ok(t.includes('5 pertes d\'affilée. ' + sp(alerte)), alerte);
-  assert.equal(BK.Store.cleanSettings({}).lossStreakAlert, 5, 'réglage de départ');
+  // « Il te prévient après 5 pertes d'affilée » : le réglage de départ.
+  assert.ok(t.includes('Il te prévient après ' + BK.Store.cleanSettings({}).lossStreakAlert + ' pertes d\'affilée'));
+  assert.ok(t.includes('Dans ' + BK.Sports.LIST.filter(x => x !== 'Autre').length + ' sports'));
   // Pas de promesse que l'outil ne tient pas : seul le tennis se règle tout seul aujourd'hui.
   assert.ok(!/n°\s*1|numéro un|garanti|sans risque|gains? assurés?/i.test(t));
 });

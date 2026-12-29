@@ -25,17 +25,16 @@ module.exports = function ({ scenario, sim, assert, T, attendre, voir, seConnect
 
   scenario('changement d\'adresse : un visiteur est envoyé au même endroit, sans voir l\'outil d\'ici démarrer', async ({ page, monde }) => {
     monde.nouvelle = N;
-    monde.potes = false;                       // l'invitation est gardée ; la suivre est l'affaire des essais du mode potes
     await suivre(page, '', '');
     await voir(page, 'Sais-tu vraiment');
     await suivre(page, '?utm_source=x#tarifs', '?utm_source=x#tarifs');
-    // L'outil, un onglet, une invitation (passée par la page de vente, comme les liens déjà envoyés).
+    // L'outil, un onglet, une invitation (passée par la page de vente, comme les liens déjà envoyés) : le mode potes est de côté.
     await suivre(page, 'app.html#set', 'app.html#set');
     await pret(page);
     assert.ok(await page.locator('#v-set').isVisible());
-    await suivre(page, '#rejoindre-0123456789ab', 'app.html#potes');
+    await suivre(page, '#rejoindre-0123456789ab', 'app.html#dash');
     await pret(page);
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('bk_invit_v1'))), '0123456789ab');
+    await voir(page, 'Les groupes de potes sont fermés pour l\'instant.', '#bk-toasts');
     assert.equal(await page.locator('#bk-modal:not([hidden])').count(), 0, 'pas de fenêtre : rien à retrouver');
     // Le retour arrière ne repasse pas par l'ancienne adresse.
     const vus = [];
@@ -47,7 +46,16 @@ module.exports = function ({ scenario, sim, assert, T, attendre, voir, seConnect
     monde.nouvelle = '';
     await page.goto(A + 'cgv.html', { waitUntil: 'load' });
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), [], 'l\'outil de l\'ancienne adresse n\'a rien écrit');
-  });
+  }, { potes: false });
+
+  scenario('changement d\'adresse : mode potes ouvert, une invitation déjà envoyée arrive à bon port', async ({ page, monde }) => {
+    monde.nouvelle = N;
+    monde.potes = false;                       // l'invitation est gardée ; la suivre est l'affaire des essais du mode potes
+    await suivre(page, '#rejoindre-0123456789ab', 'app.html#potes');
+    await pret(page);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('bk_invit_v1'))), '0123456789ab');
+    assert.equal(await page.locator('#bk-modal:not([hidden])').count(), 0, 'pas de fenêtre : rien à retrouver');
+  }, { potes: true });
 
   scenario('changement d\'adresse : les paris notés sans compte suivent, une seule fois', async ({ page, monde }) => {
     await ancienne(page, monde, 'app.html');

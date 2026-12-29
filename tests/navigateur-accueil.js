@@ -1,8 +1,8 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Essais de l'arrivée sur le site, dans un vrai navigateur :
    - la page de vente (index.html, js/accueil.js) : le ticket qui s'écrit, le
-     pari du visiteur lu en direct et retrouvé dans l'outil, le score, les
-     onglets, le premier écran sur tous les téléphones, la vitesse ;
+     pari du visiteur lu en direct et retrouvé dans l'outil, les onglets, le
+     premier écran sur tous les téléphones, la longueur, la vitesse ;
    - la porte d'entrée (js/avant.js) : anciens liens, invitations, retours de
      paiement, application installée ;
    - résilier et se rétracter (resilier.html, js/resilier.js) ;
@@ -26,6 +26,8 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
   const page_ = async (page, suite) => { await page.goto(SITE + (suite || ''), { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready.then(() => 0)); };
   const pret = page => attendre(page, () => window.BK && BK.Auth && BK.Auth.ready, null, 'l\'outil démarré');
   const paris = page => page.evaluate(() => BK.Store.state.bets.length);
+  /** L'imprimante n'est pas au téléphone (css/accueil.css, moins de 620 px) : ses essais y prennent une tablette. */
+  const tablette = async page => { if (MOBILE) await page.setViewportSize({ width: 768, height: 1024 }); };
   /** Le ticket d'exemple tel qu'il est à l'écran. */
   const ticket = page => page.evaluate(() => {
     const z = document.querySelector('.imp-e'), tk = [...z.querySelectorAll('.tk')], i = tk.findIndex(x => x.classList.contains('on')), p = i < 0 ? [] : [...tk[i].querySelectorAll('[data-p]')];
@@ -41,6 +43,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
 
   /* ── La page de vente ──────────────────────────────────────────────────── */
   scenario('vente : le ticket se remplit pendant que la phrase s\'écrit, rien ne bouge autour, et il s\'arrête après un tour', async ({ page }) => {
+    await tablette(page);
     await page.clock.install();
     await page_(page);
     if (MOBILE) await page.locator('#imp').evaluate(e => e.scrollIntoView({ block: 'end' }));
@@ -64,15 +67,25 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     TEXTES.forEach((t, i) => assert.ok(vues.some(c => c.i === i && c.t === t && c.remplis.length === c.tous.length), 'complet : ' + t));
   });
 
-  scenario('vente : hors de l\'écran ou en mouvement réduit, le ticket ne tourne pas', async ({ page, appareil }) => {
+  scenario('vente : hors de l\'écran, en mouvement réduit ou au téléphone, le ticket ne tourne pas', async ({ page, appareil }) => {
     await page.clock.install();
     await page_(page);
+    if (MOBILE) {
+      // Au téléphone, le bilan répond déjà au titre : pas d'imprimante, et rien ne tourne derrière.
+      assert.equal(await page.locator('#imp').isVisible(), false);
+      const cache = await ticket(page);
+      await page.clock.runFor(20000);
+      assert.deepEqual(await ticket(page), cache);
+      await tablette(page);
+      await page_(page);
+    }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(250);
     const avant = await ticket(page);
     await page.clock.runFor(20000);
     assert.deepEqual(await ticket(page), avant, 'personne ne le regarde');
     const p2 = await appareil();
+    await tablette(p2);
     await p2.emulateMedia({ reducedMotion: 'reduce' });
     await p2.clock.install();
     await page_(p2);
@@ -85,6 +98,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
   });
 
   scenario('vente : le pari écrit sur la page est lu comme dans l\'outil, ne part nulle part, et l\'attend là-bas déjà rempli', async ({ page }) => {
+    await tablette(page);
     const demandes = [];
     page.on('request', r => demandes.push(r.url()));
     const PHRASES = TEXTES.concat('mbappé buteur real barca 5e à 2,1 betclic', 'lens bat lille 12€', 'plus de 2,5 buts psg om 10e à 1.75 winamax');
@@ -122,6 +136,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
   });
 
   scenario('vente : une phrase incomplète, vide ou bizarre ; au clavier, Entrée mène au bouton', async ({ page }) => {
+    await tablette(page);
     await page_(page);
     await page.focus('#phrase');
     await voir(page, 'Rien n\'est envoyé.', '#mien');
@@ -162,27 +177,12 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await voir(page, 'Tout y est.', '#mien .tk-m');
   });
 
-  scenario('vente : on tape le score, les quatre billets et la somme suivent', async ({ page }) => {
-    await page_(page);
-    const lu = () => page.evaluate(() => ({ s: ['A', 'B'].map(c => document.querySelector('.tableau [data-v=' + c + ']').textContent).join('-'), b: [...document.querySelectorAll('#billets i')].map(x => x.textContent), t: document.querySelector('#somme').textContent.replace(/\u00a0/g, ' ') }));
-    const but = async (b, n) => { for (let k = 0; k < (n || 1); k++) await page.click('.tableau [data-but="' + b + '"]'); };
-    assert.deepEqual(await lu(), { s: '2-1', b: ['Gagné', 'Gagné', 'Gagné', 'Remboursé'], t: '+20,50 €' });
-    await but('B+');
-    assert.deepEqual(await lu(), { s: '2-2', b: ['Perdu', 'Gagné', 'Gagné', 'Perdu'], t: '−5,50 €' });
-    await but('B-', 2);
-    assert.deepEqual(await lu(), { s: '2-0', b: ['Gagné', 'Perdu', 'Perdu', 'Gagné'], t: '−2,00 €' });
-    assert.equal(await page.locator('.tableau [data-but="B-"]').isDisabled(), true, 'pas de but en moins à zéro');
-    await but('A-', 2);
-    assert.deepEqual(await lu(), { s: '0-0', b: ['Perdu', 'Perdu', 'Perdu', 'Perdu'], t: '−40,00 €' });
-    await but('A+', 9);
-    assert.equal((await lu()).s, '9-0');
-    assert.equal(await page.locator('.tableau [data-but="A+"]').isDisabled(), true);
-  });
-
   scenario('vente : les trois gestes, le ticket sort quand on arrive dessus ; lui en rouge, nous en vert, ligne par ligne', async ({ page }) => {
     await page_(page);
     const sortis = () => page.$$eval('.gestes .g-lu', l => l.map(x => getComputedStyle(x).visibility === 'visible'));
     assert.equal((await sortis()).length, V.GESTES.length);
+    // Au téléphone, ils glissent du doigt : le suivant dépasse, et la page ne s'allonge pas.
+    assert.deepEqual(await page.$eval('.gestes', e => [e.scrollWidth > e.clientWidth + 40, e.children[1].getBoundingClientRect().left < innerWidth - 20]), [MOBILE, true]);
     for (let i = 0; i < V.GESTES.length; i++) {
       await page.locator('.gestes li').nth(i).scrollIntoViewIfNeeded();
       await attendre(page, i => { const x = document.querySelectorAll('.gestes .g-lu')[i]; return getComputedStyle(x).visibility === 'visible' && x.getAnimations().every(a => a.playState === 'finished'); }, i, 'ticket ' + i + ' sorti');
@@ -190,8 +190,6 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     // Il sort de la fente, sans la dépasser ni toucher le texte du dessous.
     assert.deepEqual(await page.$$eval('.gestes li', l => l.map(li => { const r = s => li.querySelector(s).getBoundingClientRect(), v = r('.g-v'), t = r('.g-lu');
       return [t.top < v.bottom && t.bottom > v.bottom + 40, t.left > v.left && t.right < v.right, li.querySelector('.g-lu').scrollWidth <= li.querySelector('.g-lu').clientWidth]; })), V.GESTES.map(() => [true, true, true]));
-    await page.click('.noter-f a');
-    await attendre(page, () => Math.abs(document.querySelector('#analyse').getBoundingClientRect().top) < 160, null, '« Voir où tu gagnes » y mène');
     // Le tableau : une croix pour lui, une coche pour nous, côte à côte à chaque ligne ; et il reste un tableau pour qui l'écoute.
     const lignes = await page.$$eval('.feuille tbody tr', l => l.map(tr => { const [t, a, b] = [...tr.children], r = x => x.getBoundingClientRect();
       return [a.querySelector('use').getAttribute('href'), b.querySelector('use').getAttribute('href'), Math.abs(r(a).top - r(b).top) < 1 && Math.abs(r(a).right - r(b).left) < 1.5, r(t).bottom <= r(a).top + 1 ? 'au-dessus' : r(t).right <= r(a).left + 1 ? 'à gauche' : 'dessus']; }));
@@ -199,7 +197,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     lignes.forEach(l => assert.deepEqual(l, ['#i-non', '#i-check', true, MOBILE ? 'au-dessus' : 'à gauche']));
     assert.equal(await page.getByRole('table', { name: 'Plus qu\'un simple tableur.' }).getByRole('row').count(), lignes.length + 1);
     assert.equal(await page.getByRole('columnheader', { name: 'Ton tableur' }).count(), 1);
-    assert.equal(await page.getByRole('cell', { name: 'Compté juste' }).count(), 1);
+    assert.equal(await page.getByRole('cell', { name: 'Fait pour, même sans réseau' }).count(), 1);
     if (MOBILE) {
       // Au téléphone, on sait toujours quelle colonne est à qui : les deux noms restent sous l'en-tête du site.
       await page.locator('.feuille tbody tr').nth(3).evaluate(e => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
@@ -207,66 +205,23 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     }
   });
 
-  scenario('vente : entre potes, le ticket répond quand on arrive dessus ; on rit avec eux ; « privée ou publique » dit qui voit quoi ; le classement est celui de l\'outil', async ({ page }) => {
+  scenario('vente : « Historique importé » ouvre le transfert, qui propose les applis citées dans les questions', async ({ page }) => {
     await page_(page);
-    const S = '#entre-potes', H = () => page.evaluate(() => document.documentElement.scrollHeight), h = await H();
-    const vus = s => page.$$eval(s, l => l.map(x => getComputedStyle(x).visibility === 'visible' && +getComputedStyle(x).opacity === 1));
-    assert.ok((await vus('.fil>*,.rang li')).every(x => !x), 'tout attend qu\'on arrive');
-    for (const [z, s] of [['.fil', '.fil>*'], ['.rang ol', '.rang li']]) {
-      await page.locator(S + ' ' + z).evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await attendre(page, s => { const l = [...document.querySelectorAll(s)]; return l.every(x => getComputedStyle(x).visibility === 'visible' && x.getAnimations({ subtree: true }).every(a => a.playState === 'finished')); }, s, s + ' joué');
-      assert.ok((await vus(s)).every(Boolean), s);
-    }
-    // Un rire de plus, puis de moins : le bouton ne bouge pas.
-    const R = S + ' .re', re = async () => [await page.getAttribute(R, 'aria-pressed'), nu(await page.innerText(R + ' b'))], b0 = await page.locator(R).boundingBox();
-    const [, avant] = await re();
-    await page.click(R);
-    assert.deepEqual(await re(), ['true', String(+avant + 1)]);
-    assert.ok(Math.abs((await page.locator(R).boundingBox()).x - b0.x) < 2, 'le bouton reste sous le doigt');
-    await page.click(R);
-    assert.deepEqual(await re(), ['false', avant]);
-    // Privée, publique : une seule réponse à la fois, et rien ne bouge dessous.
-    const qui = () => page.$$eval(S + ' .vis-b button,' + S + ' .vis-z p', l => l.map(x => x.matches('button') ? x.getAttribute('aria-pressed') === 'true' : getComputedStyle(x).visibility === 'visible'));
-    assert.deepEqual(await qui(), [true, false, true, false], 'privée au départ');
-    await page.click(S + ' .vis-b button:last-child');
-    await attendre(page, () => getComputedStyle(document.querySelector('.vis-z p')).visibility === 'hidden', null, 'l\'autre réponse s\'en va');
-    assert.deepEqual(await qui(), [false, true, false, true]);
-    await page.click(S + ' .vis-b button:first-child');
-    await attendre(page, () => getComputedStyle(document.querySelector('.vis-z p:last-child')).visibility === 'hidden', null, 'et revient');
-    assert.deepEqual(await qui(), [true, false, true, false]);
-    assert.equal(await H(), h, 'même hauteur');
-    // Le lien ouvre ce groupe-là dans l'outil : les mêmes gens, dans le même ordre, avec les mêmes chiffres.
-    const rangs = async (s, quoi) => (await page.$$eval(s, (l, quoi) => l.map(x => quoi.map(q => x.querySelector(q).textContent)), quoi)).map(l => l.map(nu));
-    const montre = (await rangs(S + ' .rang li', ['b', 'small', 'em'])).map(([qui, n, y]) => [qui, n.replace(' gagnés', ''), y]);
-    await page.click(S + ' .fleche');
-    await page.waitForURL(APP + '#potes', { timeout: T });
-    await voir(page, 'Les Frérots', '#v-potes .ph');
-    await page.click('#v-potes [data-act=pt-vue][data-v=rang]');
-    await page.locator('#v-potes .rg-l').first().waitFor({ timeout: T });
-    assert.deepEqual((await rangs('#v-potes .rg-l:not(.peu)', ['.qui b', '.qui span', '.y'])).map(([qui, n, y]) => [qui, n.replace(/^(\d+) gagnés? sur (\d+).*/, '$1/$2'), y]), montre);
-  });
-
-  scenario('vente : « Change d\'appli », la feuille s\'imprime, le compte est bon ; le bouton ouvre le transfert, qui propose les mêmes applis', async ({ page }) => {
-    await page_(page);
-    const S = '#historique', vu = s => page.$eval(s, x => getComputedStyle(x).visibility === 'visible' && +getComputedStyle(x).opacity === 1);
-    assert.equal(await vu(S + ' .ve-t'), false, 'le ticket attend qu\'on arrive');
-    await page.locator(S + ' .ve').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await attendre(page, () => { const e = document.querySelector('.ve'); return e.classList.contains('joue') && e.getAnimations({ subtree: true }).every(a => a.playState === 'finished'); }, null, 'la scène jouée');
-    for (const s of ['.ve-l', '.ve-t', '.ve-c i']) assert.equal(await vu(S + ' ' + s), true, s);
-    // Les deux profits sont le même, le tampon tient dans le ticket, et le ticket ne cache pas les premières lignes de la feuille.
-    const dd = (await page.$$eval(S + ' .ve-t dd', l => l.map(x => x.textContent))).map(nu);
-    assert.ok(dd.length === 2 && dd[0] === dd[1] && /^\+\d/.test(dd[0]), dd.join(' / '));
-    assert.equal(await page.$eval(S + ' .ve', z => { const r = s => z.querySelector(s).getBoundingClientRect(), i = r('.ve-c i'), t = r('.ve-t'), p = z.querySelectorAll('.ve-l p')[4].getBoundingClientRect();
-      return i.bottom < t.bottom - 6 && i.left > t.left && i.right < t.right && p.bottom < t.top + 8; }), true, 'rien ne se marche dessus');
-    // Le bouton vert de la section est à l'écran : celui du bas du téléphone s'efface.
-    await page.locator(S + ' .btn').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await attendre(page, () => !document.querySelector('#colle').classList.contains('on'), null, 'un seul bouton vert à la fois');
-    const citees = nu(await page.locator(S + ' dd').nth(2).textContent()).split(' : ')[0].split(', ');
-    await page.click(S + ' .btn');
+    await page.click('#questions summary:has-text("reprendre mes anciens paris")');
+    const citees = /appli de suivi \(([^)…]*)/.exec(nu(await page.locator('#questions details[open] p').first().innerText()))[1].split(', ');
+    await page.click('.aussi a');
     await page.waitForURL(APP + '#transfert', { timeout: T });
     await voir(page, 'D\'où viennent tes paris', '#bk-modal');
     const noms = (await page.$$eval('#bk-modal .tr-s span', l => l.map(x => x.firstChild.textContent))).map(nu);
     assert.ok(citees.length > 2 && citees.every(x => noms.includes(x)), citees.join(' / ') + ' dans ' + noms.join(' / '));
+  });
+
+  scenario('vente : la page reste courte (« beaucoup trop longue » : vingt écrans de téléphone avant le 29/12/2026)', async ({ page }) => {
+    const [w, h, max] = MOBILE ? [390, 844, 7.2] : [1440, 900, 6];
+    await page.setViewportSize({ width: w, height: h });
+    await page_(page);
+    const n = await page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight);
+    assert.ok(n <= max, n.toFixed(1) + ' écrans, ' + max + ' au plus : une idée de plus prend la place d\'une autre');
   });
 
   scenario('vente : « où tu gagnes » change de découpage sans que la page bouge ; les questions s\'ouvrent ; les liens du haut mènent au bon endroit', async ({ page }) => {
@@ -291,7 +246,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.click('.faq summary:has-text("Il donne des pronostics")');
     await voir(page, 'ne promet aucun gain', '.faq');
     if (!MOBILE) {
-      for (const a of ['noter', 'fonctions', 'entre-potes', 'tarifs', 'questions']) {
+      for (const a of ['noter', 'analyse', 'tennis', 'tarifs', 'questions']) {
         await page.click('.haut nav a[href="#' + a + '"]');
         await page.waitForTimeout(80);
         const y = await page.evaluate(i => document.getElementById(i).getBoundingClientRect().top - document.querySelector('.haut').getBoundingClientRect().bottom, a);
@@ -349,7 +304,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     for (const p of ['', 'resilier.html', 'cgv.html']) {
       await page_(page, p);
       if (p === 'resilier.html') await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
-      for (const w of MOBILE ? [320, 360, 390, 430] : [600, 700, 768, 900, 1100, 1600]) (await deborde(page, w, 800)).forEach(x => fautes.push((p || 'index.html') + ' à ' + w + ' : ' + x));
+      for (const w of MOBILE ? [320, 360, 390, 430] : [600, 620, 768, 899, 900, 1139, 1140, 1600]) (await deborde(page, w, 800)).forEach(x => fautes.push((p || 'index.html') + ' à ' + w + ' : ' + x));
     }
     assert.deepEqual(fautes, []);
   });
@@ -367,12 +322,10 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.waitForTimeout(300);
     const somme = (o, f) => Object.keys(o).filter(k => !f || f.test(k)).reduce((a, k) => a + o[k], 0) / 1024;
     assert.ok(somme(poids, /^(?!img)/) < 105, 'le texte, le style, les lettres et le script : ' + somme(poids, /^(?!img)/).toFixed(0) + ' Ko ' + JSON.stringify(poids));
-    assert.ok(await page.$$eval('main img', l => l.length === 3 && l.every(i => i.loading === 'lazy' && i.width && i.height)), 'les images attendent leur tour, leur place est gardée');
-    // Toute la page, jusqu'en bas : les images arrivent dans leur place.
+    // Toute la page, jusqu'en bas : rien d'autre n'arrive, rien ne bouge.
     const H = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let y = 0; y < H; y += 500) { await page.evaluate(v => window.scrollTo(0, v), y); await page.waitForTimeout(40); }
-    await attendre(page, () => [...document.images].every(i => i.complete && i.naturalWidth), null, 'toutes les images');
-    assert.ok(somme(poids) < 260, 'page entière : ' + somme(poids).toFixed(0) + ' Ko');
+    assert.ok(somme(poids) < 105, 'page entière : ' + somme(poids).toFixed(0) + ' Ko');
     assert.ok(!Object.keys(poids).some(f => /js\/(?!accueil|adresse|avant)/.test(f)), 'l\'outil ne se charge pas avec la page : ' + Object.keys(poids));
     assert.ok(await page.evaluate(() => window.__saut) < 0.02, 'la page saute : ' + await page.evaluate(() => window.__saut));
     assert.deepEqual(dehors, []);
@@ -381,8 +334,9 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
   scenario('vente : sans le script, la page se lit entière et ses boutons mènent à l\'outil', async ({ page }) => {
     await page.route('**/js/a*.js*', r => (/app\.html/.test(page.url()) ? r.fallback() : r.abort()));
     await page_(page);
-    await voir(page, 'Jannik Sinner', '.imp-e');
-    await voir(page, '+20,50 €', '.somme');
+    await voir(page, MOBILE ? 'Rentable' : 'Jannik Sinner', MOBILE ? '.bilan' : '.imp-e');
+    await voir(page, 'Vainqueur du match', '#analyse');
+    assert.ok((await page.$$eval('.gestes .g-lu', l => l.map(x => getComputedStyle(x).visibility))).every(x => x === 'visible'), 'les trois tickets');
     await voir(page, 'Paris illimités', '#tarifs');
     assert.equal(await page.locator('#colle').isVisible(), false);
     assert.equal(await page.locator('.hero .si-connu').isVisible(), false);
@@ -397,11 +351,12 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     const colle = async () => { await page.waitForTimeout(350); return page.evaluate(() => { const c = document.querySelector('#colle'), r = c.getBoundingClientRect(); return getComputedStyle(c).display !== 'none' && getComputedStyle(c).visibility !== 'hidden' && r.top < window.innerHeight - 10; }); };
     const aller = s => page.locator(s).evaluate(e => e.scrollIntoView({ block: 'center' }));
     assert.equal(await colle(), false, 'l\'accroche a le sien');
-    await aller('#billets'); assert.equal(await colle(), MOBILE, 'au milieu de la page');
+    await aller('#analyse .ou-g'); assert.equal(await colle(), MOBILE, 'au milieu de la page');
+    await aller('.court .btn'); assert.equal(await colle(), false, 'MatchUp a le sien');
     await aller('#tarifs .px-1 .btn-n.non-connu'); assert.equal(await colle(), false, 'les prix ont les leurs');
     await aller('.fin'); assert.equal(await colle(), false);
     if (MOBILE) {
-      await aller('#fonctions'); assert.equal(await colle(), true);
+      await aller('.aussi'); assert.equal(await colle(), true);
       await page.click('#colle .non-connu');
       await page.waitForURL(APP + '#add', { timeout: T });
     }
@@ -428,7 +383,8 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await page.goto(SITE + '#rejoindre-0123456789ab', { waitUntil: 'commit' });
     await page.waitForURL(u => u.href.startsWith(APP), { timeout: T, waitUntil: 'commit' });
     await pret(page);
-    assert.equal(await page.locator('#v-potes').isVisible(), true, 'l\'invitation ouvre l\'onglet des potes');
+    assert.equal(await page.locator('#v-dash').isVisible(), true, 'mode potes de côté : une invitation mène à l\'accueil de l\'outil');
+    await voir(page, 'Les groupes de potes sont fermés pour l\'instant.', '#bk-toasts');
     // De retour du portail de paiement : les réglages, une seule fois.
     await page.evaluate(() => sessionStorage.setItem('bk_retour', 'set'));
     await page.goto(SITE, { waitUntil: 'commit' });
@@ -469,7 +425,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await attendre(page, () => BK.Store.mode === 'cloud', null, 'compte branché');
     await page_(page);
     assert.deepEqual(await boutons(), [false, true], 'connecté, sans pari');
-  });
+  }, { potes: false });
 
   scenario('vente : « Se connecter » et « Voir un exemple » ouvrent l\'outil au bon endroit', async ({ page, monde }) => {
     monde.compte({ email: 'abo@exemple.fr', abonnement: { statut: 'active', fin: sim.dans(30), resilie: false, client: true }, paris: [sim.pari(1)], reglages: { initialBankroll: 300, currency: 'EUR', initialized: true } });
@@ -552,8 +508,8 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     await couper(ctx, monde, true);
     await page_(page);
     await voir(page, 'Sais-tu vraiment si tu es', 'h1');
-    await page.click('.tableau [data-but="B+"]');
-    assert.equal(nu(await page.textContent('#somme')), '−5,50 €', 'ses scripts aussi');
+    await page.click('#analyse [data-ou="1"]');
+    assert.equal(await page.getAttribute('#analyse [data-ou="1"]', 'aria-pressed'), 'true', 'ses scripts aussi');
     await page.goto(APP, { waitUntil: 'load' });
     await pret(page);
     await couper(ctx, monde, false);
