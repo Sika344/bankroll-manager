@@ -145,7 +145,8 @@
    * jouée ?), p et t (score après prolongation, tirs au but), comp, corners, jaunes,
    * rouges, tirs, cadres, fautes, horsjeu ([a, b]), exclu (nombre d'expulsions), pen
    * (un penalty a été sifflé ?), premier et dernier ('A'|'B'|'X' : aucun but) ; en
-   * MMA fin ('ko'|'sub'|'dec'), round et minute (« 3:12 »).
+   * MMA fin ('ko'|'sub'|'dec' ; 'lim' : avant la limite, sans dire comment), round
+   * et minute (« 3:12 »).
    * Renvoie 'won' | 'lost' | 'void' | 'halfwon' | 'halflost' | null.
    */
   function evaluateTeam(mk, r, sport) {
@@ -220,7 +221,7 @@
     if (mk.type === 'fight_end') {
       if (r.winner === 'X') return null;
       if (r.winner !== mk.side) return 'lost';
-      return !r.fin ? null : mk.fin === r.fin || (mk.fin === 'lim' && r.fin !== 'dec') ? 'won' : 'lost';
+      return !r.fin ? null : mk.fin === r.fin || (mk.fin === 'lim' && r.fin !== 'dec') ? 'won' : r.fin === 'lim' && mk.fin !== 'dec' ? null : 'lost';
     }
     if (!r.fin) return null;
     if (mk.type === 'fight_dec') return (r.fin === 'dec') === mk.yes ? 'won' : 'lost';

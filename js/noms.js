@@ -31,9 +31,9 @@
       'Valence=valencia|Gérone=girona|Osasuna|Celta Vigo=celta|Rayo Vallecano=rayo|Majorque=mallorca,real majorque|Getafe|Espanyol=espanyol barcelone|Alavés=deportivo alaves|Deportivo La Corogne=la corogne,deportivo,deportivo la coruna,la coruna|Málaga=malaga cf|Grenade=granada,granada cf|Levante|Elche|Oviedo=real oviedo|Valladolid=real valladolid|Saragosse=real saragosse|' +
       'Inter Milan=inter,internazionale|AC Milan=milan,milan ac|Juventus=juve,juventus turin|Naples=napoli|AS Rome=rome,roma,as roma|Lazio Rome=lazio,ss lazio|Atalanta=bergame,atalanta bergame|Fiorentina=florence|Bologne=bologna|Torino=torino fc,fc torino|Côme=como|Udinese|Genoa=genes|Cagliari|Sassuolo|Parme=parma|Lecce|Vérone=verona,hellas verone,hellas verona|Pise=pisa|Venise=venezia|' +
       'Bayern Munich=bayern,fc bayern,bayern munchen,fc bayern munchen|Borussia Dortmund=dortmund,bvb|Bayer Leverkusen=leverkusen|RB Leipzig=leipzig,rbl|Eintracht Francfort=francfort,frankfurt,eintracht frankfurt|Stuttgart|Wolfsburg|Fribourg=freiburg|Hoffenheim|Mönchengladbach=gladbach,m gladbach,borussia monchengladbach,borussia m gladbach|Werder Brême=breme,bremen,werder bremen|Union Berlin|Mayence=mainz|Augsbourg|Cologne|Hambourg=hsv,hamburger sv|Schalke|Hertha Berlin=hertha,hertha bsc|Sankt Pauli=st pauli|' +
-      'Ajax=ajax amsterdam|PSV Eindhoven=psv|Feyenoord|Benfica=benfica lisbonne|FC Porto=porto|Sporting Portugal=sporting,sporting cp,sporting lisbonne,sporting lisbon|Braga=sporting braga,sc braga|Club Bruges=bruges,club brugge|Anderlecht|Genk|La Gantoise=gent,gand|Anvers=antwerp,royal antwerp|Union Saint-Gilloise=usg,union sg,union st gilloise,royale union sg|Standard de Liège=standard,standard liege|Celtic=celtic glasgow|Rangers=glasgow rangers|Galatasaray=galata|Fenerbahçe=fener|Besiktas|Olympiakos=olympiacos|AEK Athènes|PAOK|Shakhtar Donetsk=shakhtar,chakhtar donetsk|' +
+      'Ajax=ajax amsterdam|PSV Eindhoven=psv|Feyenoord|Benfica=benfica lisbonne|FC Porto=porto|Sporting Portugal=sporting,sporting cp,sporting lisbonne,sporting lisbon|Braga=sporting braga,sc braga|Club Bruges=bruges,club brugge|Anderlecht|Genk|La Gantoise=gent,gand|Anvers=antwerp,royal antwerp|Union Saint-Gilloise=usg,union sg,union st gilloise,royale union sg|Standard de Liège=standard,standard liege|Celtic=celtic glasgow|Rangers=glasgow rangers|Dundee=dundee fc|Dundee United=dundee utd|Galatasaray=galata|Fenerbahçe=fener|Besiktas|Olympiakos=olympiacos|AEK Athènes|PAOK|Shakhtar Donetsk=shakhtar,chakhtar donetsk|' +
       'Slavia Prague|Sparta Prague|Copenhague|Bodo/Glimt=bodo|Salzbourg=red bull salzburg,red bull salzbourg|Étoile Rouge Belgrade=etoile rouge,etoile rouge de belgrade,crvena zvezda|Dinamo Zagreb|Young Boys=young boys berne|Bâle|Inter Miami|Al-Nassr|Al-Hilal|Al-Ittihad|' +
-      'France=les bleus|Espagne|Angleterre|Allemagne|Italie|Portugal|Brésil|Argentine|Pays-Bas|Belgique|Croatie|Maroc|Algérie|Sénégal|Tunisie|Côte d\'Ivoire|Cameroun|Suisse|Danemark|Suède|Norvège|Pologne|Autriche|Ukraine|Serbie|Écosse|Irlande|Pays de Galles|États-Unis=usa|Mexique|Uruguay|Colombie|Japon|Corée du Sud|Turquie|Grèce|Égypte|Nigeria|Ghana|Mali|Roumanie=romania|Hongrie|Slovaquie|Slovénie|République tchèque=tchequie|Bosnie-Herzégovine=bosnie|Albanie|Géorgie|Islande|Finlande|RD Congo=rdc|Guinée=guinea|Guinée équatoriale=equatorial guinea|Burkina Faso=burkina|Cap-Vert|Afrique du Sud|Gabon|Équateur|Paraguay|Arabie saoudite',
+      'France=les bleus|Espagne|Angleterre|Allemagne|Italie|Portugal|Brésil|Argentine|Pays-Bas|Belgique|Croatie|Maroc|Algérie|Sénégal|Tunisie|Côte d\'Ivoire|Cameroun|Suisse|Danemark|Suède|Norvège|Pologne|Autriche|Ukraine|Serbie|Écosse|Irlande|Pays de Galles|États-Unis=usa|Mexique|Uruguay|Colombie|Japon|Corée du Sud|Turquie|Grèce|Égypte|Nigeria|Ghana|Mali|Roumanie=romania|Hongrie|Slovaquie|Slovénie|République tchèque=tchequie|Bosnie-Herzégovine=bosnie|Albanie|Géorgie|Islande|Finlande|RD Congo=rdc|Congo=congo brazzaville|Guinée=guinea|Guinée équatoriale=equatorial guinea|Guinée-Bissau=guinea bissau|Niger|Soudan=sudan|Soudan du Sud=south sudan|Burkina Faso=burkina|Cap-Vert|Afrique du Sud|Gabon|Équateur|Paraguay|Arabie saoudite',
     'Tennis': 'Jannik Sinner|Carlos Alcaraz=carlitos|Alexander Zverev|Taylor Fritz|Novak Djokovic=djoko,nole|Jack Draper|Casper Ruud|Lorenzo Musetti|Alex de Minaur|Holger Rune|Daniil Medvedev|Ben Shelton|Tommy Paul|Andrey Rublev|Frances Tiafoe|' +
       'Grigor Dimitrov|Arthur Fils|Stefanos Tsitsipas|Ugo Humbert|Felix Auger-Aliassime=faa,aliassime|Tomas Machac|Karen Khachanov|Francisco Cerundolo|Juan Manuel Cerundolo|Jakub Mensik|Sebastian Korda|Flavio Cobolli|Alexei Popyrin|Hubert Hurkacz|Matteo Berrettini|' +
       'Jiri Lehecka|Denis Shapovalov=shapo|Brandon Nakashima|Giovanni Mpetshi Perricard=mpetshi,perricard|Alejandro Davidovich Fokina=davidovich|Alexandre Muller|Gael Monfils|Matteo Arnaldi|Nuno Borges|Tallon Griekspoor|Alex Michelsen|Learner Tien|Joao Fonseca|' +
@@ -57,16 +57,18 @@
       'ASVEL=villeurbanne,lyon villeurbanne,ldlc asvel|Paris Basketball|Monaco|Real Madrid|FC Barcelone=barcelone,barca|Olympiakos=olympiacos|Panathinaïkos=pana|Fenerbahçe|Maccabi Tel-Aviv=maccabi|Zalgiris Kaunas=zalgiris,kaunas|Virtus Bologne=virtus|Olimpia Milan=olimpia milano,ea7 milan,ea7 milano,armani milan,ea7 emporio armani milan|Partizan Belgrade=partizan|Étoile Rouge Belgrade=etoile rouge,etoile rouge de belgrade,crvena zvezda|' +
       'Bayern Munich|Valence=valencia|Baskonia=baskonia vitoria|Anadolu Efes=efes,efes istanbul|Hapoel Tel-Aviv=hapoel|Cholet|Dijon=jda|Bourg-en-Bresse=bourg,jl bourg|Nanterre|Strasbourg=sig|Limoges=csp|Chalon|Gravelines|Le Portel|Saint-Quentin|Nancy|Le Mans|Boulazac|' +
       // La WNBA, sous leur nom entier seulement : « Aces » est aussi un pari du tennis.
-      'Las Vegas Aces|New York Liberty|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Indiana Fever|Atlanta Dream|Chicago Sky|Connecticut Sun|Dallas Wings|Los Angeles Sparks|Washington Mystics|Golden State Valkyries|Toronto Tempo|Portland Fire',
+      'Las Vegas Aces|New York Liberty|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Indiana Fever|Atlanta Dream|Chicago Sky|Connecticut Sun|Dallas Wings|Los Angeles Sparks|Washington Mystics|Golden State Valkyries|Toronto Tempo|Portland Fire|Houston Comets',
     'Rugby': 'Toulouse=stade toulousain|La Rochelle=stade rochelais|Bordeaux-Bègles=ubb,bordeaux begles,bordeaux,union bordeaux begles|Toulon=rct,rc toulonnais|Clermont=asm clermont,asm clermont auvergne|Racing 92=racing|Stade Français=stade francais paris,sf paris|Lyon=lou,lou rugby|Montpellier=mhr,montpellier herault|Castres=castres olympique|Bayonne=aviron bayonnais|Pau=section paloise|Perpignan=usap|Montauban|Vannes|Grenoble|Brive|' +
       'Biarritz|Agen|Oyonnax|Provence Rugby|Leinster|Munster|Ulster|Connacht|Saracens|Northampton|Harlequins|Bath|Sale|Exeter|Bristol|Glasgow|France|Angleterre|Irlande|Écosse|Pays de Galles|Italie|Afrique du Sud=springboks|Nouvelle-Zélande=all blacks|Australie=wallabies|Argentine=pumas|Fidji|Japon|Géorgie',
-    'Hockey': 'New York Rangers|Boston Bruins=bruins|Montréal Canadiens=canadiens,habs|Toronto Maple Leafs=maple leafs,leafs|Edmonton Oilers=oilers,edmonton|Colorado Avalanche=avalanche,colorado|Florida Panthers=panthers|Tampa Bay Lightning=lightning,tampa|Vegas Golden Knights=golden knights,vegas|Dallas Stars|' +
+    'Hockey': 'New York Rangers|Boston Bruins=bruins|Montréal Canadiens=canadiens,habs|Toronto Maple Leafs=maple leafs,leafs|Edmonton Oilers=oilers,edmonton|Colorado Avalanche=avalanche,colorado|Florida Panthers|Tampa Bay Lightning=lightning,tampa|Vegas Golden Knights=golden knights,vegas|Dallas Stars|Los Angeles Kings|Utah Mammoth|' +
       'Carolina Hurricanes=hurricanes,carolina|New Jersey Devils=devils|New York Islanders=islanders|Pittsburgh Penguins=penguins,pittsburgh|Washington Capitals=capitals|Philadelphia Flyers=flyers|Detroit Red Wings=red wings|Chicago Blackhawks=blackhawks|Minnesota Wild|Winnipeg Jets=winnipeg|Nashville Predators=predators,nashville|' +
       'St. Louis Blues|Calgary Flames=flames,calgary|Vancouver Canucks=canucks,vancouver|Seattle Kraken=kraken,seattle|Anaheim Ducks=ducks,anaheim|San Jose Sharks=sharks,san jose|Ottawa Senators=senators,ottawa|Buffalo Sabres=sabres|Columbus Blue Jackets=blue jackets,columbus',
     'Handball': 'Paris Saint-Germain=psg,paris|Montpellier=mhb|Nantes=hbc nantes|Dunkerque|Cesson-Rennes=cesson|Tremblay|Créteil|Sélestat|Istres|Metz|Brest|Nîmes|Aix=pauc|Saint-Raphaël|Chambéry|Toulouse=fenix|Limoges|FC Barcelone=barcelone,barca|Kiel=thw kiel|Flensbourg=flensburg,flensburg handewitt|Magdebourg=magdeburg|Veszprém|Kielce=vive kielce,industria kielce|Szeged=pick szeged|Füchse Berlin=fuchse|Aalborg|France|Danemark|Suède|Allemagne|Norvège|Espagne',
     'Football US': 'Kansas City Chiefs=chiefs,kansas city|Philadelphia Eagles=eagles|Buffalo Bills=bills,buffalo|Baltimore Ravens=ravens,baltimore|Detroit Lions=lions|San Francisco 49ers=49ers,niners|Dallas Cowboys=cowboys|Green Bay Packers=packers,green bay|Cincinnati Bengals=bengals|Los Angeles Rams=rams|Los Angeles Chargers=chargers|' +
-      'Minnesota Vikings=vikings|Tampa Bay Buccaneers=buccaneers,bucs|Houston Texans=texans|Pittsburgh Steelers=steelers|Seattle Seahawks=seahawks|Miami Dolphins=dolphins|New York Jets|New York Giants|Chicago Bears=bears|Denver Broncos=broncos|Washington Commanders=commanders|Atlanta Falcons|New England Patriots=patriots|Las Vegas Raiders=raiders|Cleveland Browns=browns|Indianapolis Colts=colts|Jacksonville Jaguars=jaguars|Tennessee Titans=titans|Arizona Cardinals|New Orleans Saints=saints',
-    'Baseball': 'New York Yankees=yankees|Los Angeles Dodgers=dodgers|New York Mets=mets|Boston Red Sox=red sox|Chicago Cubs=cubs|Atlanta Braves=braves|Houston Astros=astros|Philadelphia Phillies=phillies|San Diego Padres=padres|Toronto Blue Jays=blue jays|Seattle Mariners=mariners|Cleveland Guardians=guardians|Baltimore Orioles=orioles|San Francisco Giants',
+      'Minnesota Vikings=vikings|Tampa Bay Buccaneers=buccaneers,bucs|Houston Texans=texans|Pittsburgh Steelers=steelers|Seattle Seahawks=seahawks|Miami Dolphins=dolphins|New York Jets|New York Giants|Chicago Bears=bears|Denver Broncos=broncos|Washington Commanders=commanders|Atlanta Falcons|New England Patriots=patriots|Las Vegas Raiders=raiders|Cleveland Browns=browns|Indianapolis Colts=colts|Jacksonville Jaguars=jaguars|Tennessee Titans=titans|Arizona Cardinals|New Orleans Saints=saints|Carolina Panthers',
+    'Baseball': 'New York Yankees=yankees|Los Angeles Dodgers=dodgers|New York Mets=mets|Boston Red Sox=red sox|Chicago Cubs=cubs|Atlanta Braves=braves|Houston Astros=astros|Philadelphia Phillies=phillies|San Diego Padres=padres|Toronto Blue Jays=blue jays|Seattle Mariners=mariners|Cleveland Guardians=guardians|Baltimore Orioles=orioles|San Francisco Giants|' +
+      'Arizona Diamondbacks=d backs|Athletics=oakland athletics|Chicago White Sox=white sox|Cincinnati Reds|Colorado Rockies|Detroit Tigers|Kansas City Royals|Los Angeles Angels|Miami Marlins|Milwaukee Brewers|' +
+      'Minnesota Twins|Pittsburgh Pirates|St. Louis Cardinals|Tampa Bay Rays|Texas Rangers|Washington Nationals',
     'MMA': 'Ciryl Gane|Tom Aspinall|Jon Jones|Islam Makhachev|Ilia Topuria|Alex Pereira|Magomed Ankalaev|Benoît Saint Denis|Nassourdine Imavov|Manon Fiorot|Khamzat Chimaev|Dricus du Plessis|Max Holloway|Paddy Pimblett|Justin Gaethje|Charles Oliveira|Dustin Poirier|Sean O\'Malley|Merab Dvalishvili|Alexander Volkanovski|Israel Adesanya|Robert Whittaker|Conor McGregor',
     'Boxe': 'Oleksandr Usyk|Anthony Joshua|Tyson Fury|Daniel Dubois|Terence Crawford|Canelo Alvarez=canelo|Naoya Inoue|Artur Beterbiev|Dmitry Bivol|Gervonta Davis|Tony Yoka|Joseph Parker|Moses Itauma|Agit Kabayel',
     'Volleyball': 'Tours|Chaumont|Montpellier|Paris Volley|Poitiers|Cannes|Narbonne|Toulouse|Sète|Nice|Nantes|Trentino=trente|Pérouse=perugia|France|Pologne|Italie|Brésil|Japon|Slovénie',
@@ -111,6 +113,10 @@
     'manchester madrid milano belgrade prague tel aviv bay west east south north nord sud est ouest grand petit de la le les du des van von den der el al bin ben and the of rugby basket basketball football tennis ' +
     'sport sports star stars martin manuel gabriela hugues lennard junior wild magic heat jazz kings blues young boys real dame blanc rouge verts bleus bleu rose main tete pied but buts set sets jeu jeux point points match cote mise euro euros nul plus moins ' +
     'simple double combine live pari paris victoire vainqueur gagne gagner perd bat contre sur chez pour avec dans').split(' ').forEach(function (m) { FAIBLES[m] = 1; });
+
+  // Des noms de famille d'ici qui sont surtout des prénoms : « Paul Pogba » n'est pas Tommy Paul.
+  var PRENOMS = Object.create(null);
+  'paul martin thomas arthur james jordan michael daniel george simon victor alexis lucas hugo gabriel david mathieu nicolas oliver henry evan evans allen young kane jones smith john'.split(' ').forEach(function (m) { PRENOMS[m] = 1; });
 
   function individuel(sport) { return BK.Sports.individuel(sport); }
 
@@ -256,7 +262,7 @@
       if (x.genre === 'joueur' || individuel(x.sport)) {
         var fam = m.length > 1 ? m.slice(1) : m;
         if (m.length > 1 && m[0].length > 1) pose(m.slice(1).concat(m[0]).join(' '), x, 3);     // « Sinner Jannik »
-        if (fam.join('').length > 2 || m.length === 1) pose(fam.join(' '), x, 3);
+        if ((fam.join('').length > 2 || m.length === 1) && fam[0] !== 'junior') pose(fam.join(' '), x, 3);
         if (fam.length > 1) {
           pose(fam.join(''), x, 3);
           fam.forEach(function (w) { if (w.length >= 4 && !FAIBLES[w]) pose(w, x, 2); });
@@ -299,7 +305,7 @@
         if (v < note) { note = v; best = f.cle; egal = false; }
         else if (v === note && v < 99) egal = egal || !memes(bon(cles[f.cle]), bon(cles[best]));
       });
-      return best && note < 99 && !egal ? { l: bon(cles[best]), note: note } : null;
+      return best && note < 99 && !egal ? { l: bon(cles[best]), note: note, cle: best } : null;
     }
     /** Deux clés qui mènent aux mêmes noms (« fritz » et « taylor fritz »). */
     function memes(a, b) { return a.some(function (x) { return b.some(function (y) { return y.x === x.x || U.normName(y.x.nom) === U.normName(x.x.nom); }); }); }
@@ -307,8 +313,9 @@
     /**
      * Les noms d'un texte à plat (minuscules, sans accents), avec leur place :
      * [{i, j, l: [{x, poids}], flou}]. arret(mot) : mots qui ne sont pas des noms.
+     * ecrit : le même texte, avec ses majuscules.
      */
-    function reperer(texte, arret) {
+    function reperer(texte, arret, ecrit) {
       var W = [], re = /[a-z0-9]+/g, m, out = [], pris = [];
       while ((m = re.exec(texte))) W.push({ m: m[0], i: m.index, j: m.index + m[0].length });
       /** Les n mots à partir de a se suivent-ils (pas de virgule, de tiret entouré d'espaces, de trou) ? */
@@ -327,7 +334,7 @@
           for (var n = Math.min(max, W.length - a); n >= min; n--) {
             var libre = suite(a, n);
             for (var k = a; k < a + n; k++) if (pris[k] || (flou && arret(W[k].m))) libre = false;
-            var l = libre && attendu(a, n) ? trouve(mots(a, n)) : null;
+            var l = libre && attendu(a, n) ? trouve(mots(a, n), a) : null;
             if (l) { garde(a, n, l, flou); a += n - 1; break; }
           }
         }
@@ -341,11 +348,32 @@
         return /^(?:bat|battent|battra|contre|face|devant)$/.test(av) || /^(?:bat|battent|battra|contre|gagne|gagnent|gagnera|perd|vainqueur|vainqueurs|buteur|marque)$/.test(ap) ||
           (/^(?:plus|moins|et|\d+)$/.test(ap) || !ap ? /^(?:|combine|et|sur|le|la|les|\d+|euros)$/.test(av) || !!cles[av] : !!cles[ap] && (!av || /^(?:combine|\d+|euros|sur|le|les)$/.test(av)));
       }
-      function flou(g) { var p = approchant(g); return p && p.l; }
+      // « Wellmaker - John Yannis : Yannis gagne » : le même inconnu, redit sans son prénom.
+      var refus = Object.create(null);
+      /** Le mot k, collé à ce nom, est-il un nom lui aussi, que rien n'explique ? */
+      function voisin(k, a) { return !!W[k] && !pris[k] && (!cles[W[k].m] || refus[W[k].m]) && !arret(W[k].m) && !/\d/.test(W[k].m) && suite(Math.min(k, a), 2); }
+      function capitale(k) { return !!ecrit && /^[A-ZÀ-Þ]/.test(ecrit.slice(W[k].i)); }
+      /** « Maxime Lamothe » n'est pas Maxime Raynaud, « KV Mechelen » n'est pas Alex Michelsen : un nom inconnu, prénom compris. */
+      function autre(p, g, a) {
+        if (g.length > 1) return false;
+        if (/ /.test(p.cle) && p.cle.split(' ')[0].indexOf(g[0]) === 0 && voisin(a + 1, a)) return true;
+        return capitale(a) && [a - 1, a + 1].some(function (k) { return voisin(k, a) && capitale(k); });
+      }
+      function refuse(oui, g) { if (oui) refus[g[0]] = 1; return oui; }
+      function flou(g, a) { var p = approchant(g); return p && !(g.length === 1 && refus[g[0]]) && !refuse(autre(p, g, a), g) ? p.l : null; }
+      /** Écrit exactement, mais collé à un autre nom : « Paul Pogba » (un prénom), « John Yannis » (« yannis », ce que la dictée entend pour Giannis),
+       *  « Dinamo Bucarest » (un mot de Dinamo Zagreb). */
+      function homonyme(l, g, a) {
+        if (!l || g.length > 1) return false;
+        if (refus[g[0]]) return true;
+        if (!capitale(a)) return false;
+        var p = l.reduce(function (m, y) { return Math.max(m, y.poids); }, 0), apres = voisin(a + 1, a) && capitale(a + 1), avant = voisin(a - 1, a) && capitale(a - 1);
+        return refuse((!!PRENOMS[g[0]] && apres) || (p === 2 && avant) || (p === 1 && (apres || avant)), g);
+      }
       // Le nom entier ou un surnom ; puis deux ou trois mots de travers (« bayer munich ») ; un mot du nom ; un mot de travers.
-      passe(5, 1, function (g) { return seul(g) ? null : sur(exact(g)); });
+      passe(5, 1, function (g, a) { var l = seul(g) ? null : sur(exact(g)); return homonyme(l, g, a) ? null : l; });
       passe(3, 2, flou, true);
-      passe(5, 1, function (g) { return seul(g) ? null : exact(g); });
+      passe(5, 1, function (g, a) { var l = seul(g) ? null : exact(g); return homonyme(l, g, a) ? null : l; });
       passe(1, 1, flou, true);
       return out.sort(function (x, y) { return x.i - y.i; });
     }

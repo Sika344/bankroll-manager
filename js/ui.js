@@ -318,6 +318,9 @@
         // Aces, doubles fautes, breaks (js/settle.js).
         serv: sx && BK.Precis.service(sx.mk) ? fin + BK.Precis.sansService(sx.mk) + ' : ' + geste : '',
         autant: fin + 'Autant des deux côtés' + (review.serv ? ' (' + review.serv.join('-') + ')' : '') + ' : selon ton bookmaker, c\'est perdu ou remboursé. Regarde ton ticket, puis ' + geste,
+        // Le match n'est plus dans les résultats, ou son résultat n'y est jamais arrivé.
+        perdu: 'Ce match n\'est plus dans les résultats, sans doute parce qu\'il a été reporté. Quand tu connais la suite, ' + geste,
+        muet: 'Le résultat de ce match n\'a pas été publié : ' + geste,
         report: 'Match reporté : selon ton bookmaker, le pari est remboursé ou reste ouvert. Règle-le d\'un geste quand tu le sais.',
         arrete: 'Match arrêté avant la fin' + (review.score ? ' (' + review.score + ')' : '') + ' : chaque bookmaker a sa règle. Regarde la tienne, puis ' + geste,
         nul: 'Combat sans vainqueur : c\'est souvent remboursé. Vérifie chez ton bookmaker, puis règle-le d\'un geste.'

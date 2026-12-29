@@ -146,8 +146,9 @@
 
   // Coupes où chaque tour se joue sur un seul match : le vainqueur passe, sans autre calcul.
   var UN_MATCH = /^(?:Coupe de France|FA Cup|Coupe d'Allemagne)$/;
-  /** Qui se qualifie ? Les tirs au but, puis la prolongation, le disent toujours ; un match gagné en 90 minutes, seulement dans une coupe à un match. */
+  /** Qui se qualifie ? Le serveur le dit parfois (v). Les tirs au but, puis la prolongation, le disent toujours ; un match gagné en 90 minutes, seulement dans une coupe à un match. */
   function qualifie(r) {
+    if (r.v) return r.v === 1 ? 'A' : 'B';
     if (r.t && r.t[0] !== r.t[1]) return camp(r.t);
     // Prolongation : à égalité avant elle (sur un match ou sur deux), ce sont ses buts qui font la différence.
     if (r.p && entier(r.a) && entier(r.b)) { var x = camp([r.p[0] - r.a, r.p[1] - r.b]); return x === 'X' ? null : x; }
@@ -285,7 +286,7 @@
 
     /* Un combat */
     fight_how: { l: 'Méthode de victoire', b: ['fin'], s: 'fiche', hors: true,
-      d: function (mk) { return ['Méthode de victoire', (M().FINS[mk.fin] || ['?'])[0]]; }, j: function (mk, r) { return r.winner === 'X' || !r.fin ? null : dit(mk.fin === r.fin || (mk.fin === 'lim' && r.fin !== 'dec')); } },
+      d: function (mk) { return ['Méthode de victoire', (M().FINS[mk.fin] || ['?'])[0]]; }, j: function (mk, r) { return r.winner === 'X' || !r.fin || (r.fin === 'lim' && /^(?:ko|sub)$/.test(mk.fin)) ? null : dit(mk.fin === r.fin || (mk.fin === 'lim' && r.fin !== 'dec')); } },
     fight_round: { l: 'Round de la fin du combat', b: ['n'], n: [1, 2, 3, 4, 5], s: 'fiche', hors: true,
       d: function (mk) { return ['Round de la fin du combat', 'Au ' + rangSet(mk.n) + ' round']; }, j: function (mk, r) { return auRound(mk, r); } },
     fight_win_round: { l: 'Vainqueur et round', b: ['side', 'n'], n: [1, 2, 3, 4, 5], s: 'fiche', hors: true,

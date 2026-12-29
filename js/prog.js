@@ -492,7 +492,10 @@
     bvb: 'borussia dortmund', dortmund: 'borussia dortmund', wolves: 'wolverhampton wanderers', munich: 'bayern munich',
     'bayern munchen': 'bayern munich', 'betis seville': 'real betis', 'sporting portugal': 'sporting lisbon', 'sporting cp': 'sporting lisbon',
     'sporting lisbonne': 'sporting lisbon', 'benfica lisbonne': 'benfica', 'celtic glasgow': 'celtic', 'rangers glasgow': 'rangers',
-    'etoile rouge belgrade': 'crvena zvezda', 'pays bas': 'netherlands', hollande: 'netherlands', 'pays de galles': 'wales', galles: 'wales',
+    'etoile rouge belgrade': 'crvena zvezda', 'la haye': 'ado den haag', 'ado la haye': 'ado den haag', 'sint truiden': 'saint trond', 'st truiden': 'saint trond', 'sint truidense': 'saint trond', ohl: 'oh leuven',
+    wba: 'west bromwich', 'sk beveren': 'waasland beveren', 'los angeles fc': 'lafc', nycfc: 'new york city fc', 'vitoria sc': 'vitoria guimaraes', 'ofi heraklion': 'ofi crete', 'hapoel be er sheva': 'hapoel beer sheva', 'kauno zalgiris': 'zalgiris kaunas', 'cs u craiova': 'universitatea craiova',
+    erzurumspor: 'erzurum', amedspor: 'amed', 'al feiha': 'al fayha', 'al qadisiyah': 'al qadsiah', 'al qadisiya': 'al qadsiah', trevise: 'benetton trevise', treviso: 'benetton trevise', 'benetton treviso': 'benetton trevise', benetton: 'benetton trevise', 'benetton rugby': 'benetton trevise',
+    'utah hockey club': 'utah mammoth', 'utah hc': 'utah mammoth', 'pays bas': 'netherlands', hollande: 'netherlands', 'pays de galles': 'wales', galles: 'wales',
     irlande: 'republic of ireland', ireland: 'republic of ireland', 'republique d irlande': 'republic of ireland', 'rep of ireland': 'republic of ireland', 'irlande du nord': 'northern ireland',
     'republique tcheque': 'czech republic', tchequie: 'czech republic', czechia: 'czech republic', 'etats unis': 'usa', 'united states': 'usa', 'coree du sud': 'south korea', 'korea republic': 'south korea',
     'cote d ivoire': 'ivory coast', 'rd congo': 'congo dr', rdc: 'congo dr', 'republique democratique du congo': 'congo dr', 'dr congo': 'congo dr', 'cap vert': 'cape verde', 'cape verde islands': 'cape verde',
@@ -512,6 +515,8 @@
     perouse: 'perugia', trente: 'trentino', padoue: 'padova', bruges: 'brugge', anvers: 'antwerp', gand: 'gent', copenhague: 'copenhagen', kobenhavn: 'copenhagen', prague: 'praha', varsovie: 'warszawa', cracovie: 'krakow',
     kiev: 'kyiv', bale: 'basel', salzbourg: 'salzburg', vienne: 'wien', athenes: 'athens', piree: 'piraeus', olympiacos: 'olympiakos', bucarest: 'bucuresti', grenade: 'granada', corogne: 'coruna', dynamo: 'dinamo',
     chakhtar: 'shakhtar', shaktar: 'shakhtar', karabagh: 'qarabag', turkiye: 'turkey',
+    louvain: 'leuven', malines: 'mechelen', courtrai: 'kortrijk', nimegue: 'nijmegen', groningue: 'groningen', thoune: 'thun', brunswick: 'braunschweig', pilsen: 'plzen', edimbourg: 'edinburgh',
+    vicence: 'vicenza', mantoue: 'mantova', parme: 'parma', cadix: 'cadiz', cordoue: 'cordoba', carthagene: 'cartagena', saragosse: 'zaragoza',
     allemagne: 'germany', angleterre: 'england', espagne: 'spain', italie: 'italy', belgique: 'belgium', croatie: 'croatia',
     suisse: 'switzerland', autriche: 'austria', pologne: 'poland', danemark: 'denmark', suede: 'sweden', norvege: 'norway',
     ecosse: 'scotland', irlande: 'ireland', grece: 'greece', turquie: 'turkey', serbie: 'serbia', hongrie: 'hungary',
@@ -540,6 +545,7 @@
     var p = aPart(nom), dit = U.normName(nom), n, tous = [];
     // « PSG Féminines » : le PSG, et son équipe féminine à part.
     if (p) dit = dit.replace(PART, ' ').replace(/(?: [wfb2-9])+ *$/, '').replace(/ +/g, ' ').trim() || dit;
+    dit = dit.replace(/\b([a-z]) (?=[a-z]\b)/g, '$1');                                   // « D.C. United », « L.A. Galaxy »
     n = surnom(dit);
     n.split(' ').forEach(function (w) {
       if (w) (MOT[w] || w).split(' ').forEach(function (x) { if (x.length > 1) tous.push(x); });
@@ -598,7 +604,7 @@
   /** Quelle équipe du club ? '' : la première. « Lyon Féminines », « Lyon (F) », « Lyon F » et « Lyon W » : la même ; « France Espoirs » et « France U21 » aussi. */
   function aPart(nom) {
     var n = U.normName(nom), l = {}, fin = /\.\s*$/.test(nom) ? null : n.match(/(?: [wfb2-9])+$/);
-    (n.match(PART) || []).concat(fin ? fin[0].trim().split(' ') : [], /\((?:f|w)\)/i.test(nom) || /\bbleues\b/.test(n) ? 'w' : []).forEach(function (x) {
+    (n.match(PART) || []).concat(fin ? fin[0].trim().split(' ') : [], /\((?:f|w)\)/i.test(nom) || /\b(?:bleues|lyonnes)\b/.test(n) ? 'w' : []).forEach(function (x) {
       l[/^u ?\d/.test(x) ? x.replace(' ', '') : /^esp/.test(x) ? 'u21' : /^(?:res|ii$|jong|cast|[b2]$)/.test(x) ? 'b' : /^(?:jeu|\d|sev)/.test(x) ? x : 'f'] = 1;
     });
     return Object.keys(l).sort().join(' ');
@@ -757,7 +763,12 @@
       var sels = (b.selections || []).map(function (s, k) {
         if (!s || !s.ev || !s.ev.id || (s.result && s.result !== 'pending')) return s;
         var e = byId(s.ev.id), as = deResultats(s.ev.id);
-        if (!e) return s;
+        if (!e) {
+          // Il a quitté les résultats : à vérifier, plutôt qu'en attente pour toujours.
+          if (!as || (s.review && s.review.reason === 'perdu') || !R().perdu(s.ev, t)) return s;
+          touche = revue = true;
+          return Object.assign({}, s, { review: { reason: 'perdu' } });
+        }
         var ev = Object.assign({}, s.ev), x = null;
         var copie = function () { if (!x) x = Object.assign({}, s); x.ev = ev; return x; };
         // Décalé, le pari suit. Déplacé de plus d'un jour et demi : reporté, chaque bookmaker a sa règle (js/resultats.js).

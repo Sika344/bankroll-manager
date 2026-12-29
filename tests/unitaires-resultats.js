@@ -10,7 +10,7 @@ const sim = require('./simulation');
 
 module.exports = function ({ essai, site, eq, brut, affiche }) {
   const H = 36e5;
-  /** Un site relié au faux serveur de scores. monde : [sim.rencontre()…] ou une fonction. o : { caps, sports (suivis d'après le compte), panne(), prog (matchs du programme avec cotes) }. */
+  /** Un site relié au faux serveur de scores. monde : [sim.rencontre()…] ou une fonction. o : { caps, sports (suivis d'après le compte), panne(), prog (matchs du programme avec cotes), plus (sim.vueScores ; ou une fonction) }. */
   function siteMonde(monde, o) {
     o = o || {};
     const lus = [], r = site((methode, corps, url) => {
@@ -19,7 +19,7 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
       if (!q.get('scores') && !q.get('details')) return { status: 404, data: {} };
       lus.push({ scores: (q.get('scores') || '').split(',').filter(Boolean), details: (q.get('details') || '').split(',').filter(Boolean) });
       if (o.panne && o.panne()) return { status: 503, data: { error: 'scores_indisponibles' } };
-      const d = sim.vueScores(typeof monde === 'function' ? monde() : monde, q.get('scores'), q.get('details'));
+      const d = sim.vueScores(typeof monde === 'function' ? monde() : monde, q.get('scores'), q.get('details'), typeof o.plus === 'function' ? o.plus() : o.plus);
       return d ? { status: 200, data: d } : { status: 400, data: { error: 'demande_invalide' } };
     }, { ESSAI: 1000 });
     r.BK.Caps = Object.assign({ account: true, autoSettle: true, premium: false, mu: false, acces: false }, o.caps);
@@ -37,9 +37,9 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
   /** Ce que juger() dit, en court : « won », « ? stats », « … » (pas encore). */
   const court = v => (!v ? '…' : v.res ? v.res : '? ' + v.revue.reason);
   /** Pose une fiche déjà lue. */
-  async function avecFiche(sport, a, b, m, fiche) {
-    const slugs = { Football: 'football', Basketball: 'basketball', Hockey: 'hockey', 'Football US': 'football-us', MMA: 'mma' }, slug = slugs[sport];
-    const l = [sim.rencontre(slug, 1, 'Coupe', a, b, -5, Object.assign({ st: 'f', fiche }, m))], x = siteMonde(l);
+  async function avecFiche(sport, a, b, m, fiche, plus) {
+    const slugs = { Football: 'football', Basketball: 'basketball', Hockey: 'hockey', 'Football US': 'football-us', MMA: 'mma', Rugby: 'rugby', Baseball: 'baseball' }, slug = slugs[sport];
+    const l = [sim.rencontre(slug, 1, 'Coupe', a, b, -5, Object.assign({ st: 'f', fiche }, m))], x = siteMonde(l, { plus });
     await x.R.lire(x.R.cles(sport, x.U.addDays(x.U.today(), -1), x.U.today()));
     await x.R.lireFiches([slug + ':' + l[0].jour + ':1']);
     const e = x.R.parId('as:' + slug + ':1'), ev = x.P.snapshot(e);
@@ -91,7 +91,8 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
     BK.MU.getUrl = async () => ({ v: 1, sports: ['Football'], details: {}, jours: { [jour]: { c: [['Ligue 1', 'fr1']], m: [[1, 1766500000, 'f', 0, 'Lyon', 'Lille', [2, -1], { m: [1, 'x'], g: 7 }], [0, 1766500000, 'f', 0, 'A', 'B'], [3, 0, 'v', 0, 'A', 'B'],
       [4, 1766500000, 'v', 0, '', 'B'], 'rien', [5, 1766500000, 'v', 9, 'Nice', 'Lens', null, null]] } } });
     await Q.lire([jour]);
-    eq(Q.tous().map(e => [e.id, e.comp, e.key, e.score, e.d]), [['as:football:1', 'Ligue 1', 'fr1', null, { m: null, p: null, t: null, g: null, q: null }], ['as:football:5', 'Football', '', null, { m: null, p: null, t: null, g: null, q: null }]]);
+    const rien = { m: null, p: null, t: null, g: null, q: null, e: null, v: null };
+    eq(Q.tous().map(e => [e.id, e.comp, e.key, e.score, e.d]), [['as:football:1', 'Ligue 1', 'fr1', null, rien], ['as:football:5', 'Football', '', null, rien]]);
     BK.MU.getUrl = async () => ({ bets: [] });
     await assert.rejects(Q.lire([jour], true), /réponse inattendue/, 'un serveur d\'avant les scores');
     BK.MU.getUrl = vrai;
@@ -230,14 +231,124 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
       ['won', 'lost', 'won', 'won', 'lost', 'won', 'won', 'lost', '? joueur'], 'absent de la feuille : pas forcément absent du match');
     eq([p('p_td', 'Skyy Moore'), p('p_td2', 'Skyy Moore'), p('p_td', 'McDuffie'), p('p_td2', 'McDuffie')].map(n.dire), ['won', '? joueur', 'lost', 'lost'], 'un touchdown sur un retour compte ; en faut-il deux, la feuille ne dit pas combien');
     const h = await avecFiche('Hockey', 'Rouen', 'Grenoble', { score: [2, 2], d: { p: [3, 2], g: 1 } }, { buts: [{ q: 1, m: 4, e: 'A', j: 'R. Lamperier', p: ['Q. Tomasino'] }, { q: 2, m: 12, e: 'B', j: 'D. Aleardi', p: [] }, { q: 3, m: 2, e: 'A', j: 'R. Lamperier', p: [] }, { q: 3, m: 19, e: 'B', j: 'S. Treille', p: ['D. Aleardi'] }, { q: 4, m: 3, e: 'A', j: 'Q. Tomasino', p: ['F. Nesbitt'] }] });
-    eq([p('p_goal', 'Lamperier'), p('p_goals2', 'Lamperier'), p('p_first', 'Lamperier'), p('p_goal', 'Tomasino'), p('p_goal', 'Nesbitt'), p('p_goal', 'Sacha Treille'), o('p_pts', 'Aleardi', 'over', 1.5), o('p_ast', 'Aleardi', 'under', 0.5), o('p_pts', 'Tomasino', 'over', 0.5), p('p_goal', 'Inconnu')].map(h.dire),
-      ['won', 'won', 'won', '? joueur', 'lost', 'won', 'won', 'lost', '? joueur', '? joueur'], 'un but en prolongation ne compte pas partout');
+    eq([p('p_goal', 'Lamperier'), p('p_goals2', 'Lamperier'), p('p_first', 'Lamperier'), p('p_goal', 'Tomasino'), p('p_goal', 'Nesbitt'), p('p_goal', 'Sacha Treille'), o('p_pts', 'Aleardi', 'over', 1.5), o('p_ast', 'Aleardi', 'under', 0.5), o('p_pts', 'Tomasino', 'over', 0.5), o('p_pts', 'Tomasino', 'over', 1.5), p('p_goal', 'Inconnu')].map(h.dire),
+      ['won', 'won', 'won', '? joueur', 'lost', 'won', 'won', 'lost', 'won', '? joueur', '? joueur'], 'un but en prolongation ne compte pas partout : réglé seulement s\'il ne change rien au pari');
     // Le seul but du match en prolongation : premier buteur chez certains bookmakers, pas chez tous.
     const ot = await avecFiche('Hockey', 'Rouen', 'Grenoble', { score: [0, 0], d: { p: [1, 0], g: 1 } }, { buts: [{ q: 4, m: 2, e: 'A', j: 'R. Lamperier', p: [] }] });
     eq([ot.dire(p('p_first', 'Lamperier')), ot.dire(p('p_goal', 'Lamperier'))], ['? joueur', '? joueur']);
     // Sports dont le fournisseur ne dit rien des joueurs.
     const { R } = b;
     eq([R.source('Rugby', p('p_try', 'Dupont')), R.source('Handball', p('p_goal', 'X')), R.source('Tennis', { type: 'winner', side: 'A' }), R.source('Football', { type: 'corners' })], ['', '', '', 'fiche']);
+  });
+
+  const TOUT = { detail: true, joueurs: true, sans: {} };
+  essai('rugby, fiche complète : marqueurs d\'essais, points d\'un joueur, mi-temps, score des 80 minutes', async () => {
+    const o = (type, n, ou, line) => p(type, n, { ou, line }), j = (n, c, min, tit, e, pts) => ({ n, c, min, tit, e, pts });
+    const f = { complet: true, essais: [{ m: 30, per: 1, c: 'A', j: 'Paul Garnier' }, { m: 53, per: 2, c: 'A', j: 'Jean Mercier' }, { m: 60, per: 2, c: 'A', j: 'Jean Mercier' }], mt: [10, 3], regle: [24, 6],
+      joueurs: [j('Paul Garnier', 'A', 80, 1, 1, 5), j('Jean Mercier', 'A', 40, 0, 2, 10), j('Luc Aubry', 'A', 80, 1, 0, 9), j('Marc Vidal', 'B', 0, 0, 0, 0)] };
+    const r = await avecFiche('Rugby', 'Toulouse', 'Toulon', { score: [24, 6], d: { g: 1 } }, f, TOUT);
+    eq([p('p_try', 'Garnier'), p('p_try', 'Aubry'), p('p_try', 'Vidal'), p('p_try', 'Inconnu'), p('p_try2', 'Mercier'), p('p_try2', 'Garnier'), p('p_try1', 'P. Garnier'), p('p_try1', 'Aubry'), p('p_try1', 'Mercier'), o('p_pts', 'Aubry', 'over', 8.5), o('p_pts', 'Aubry', 'over', 9.5), o('p_pts', 'Mercier', 'under', 10)].map(r.dire),
+      ['won', 'lost', 'void', '? joueur', 'won', 'lost', 'won', 'lost', '? joueur', 'won', 'lost', 'void'], 'entré en cours de jeu : le premier marqueur n\'est pas réglé pareil partout');
+    eq([{ type: 'ht_res', side: 'A' }, { type: 'ht_total', ou: 'over', line: 13.5 }, { type: 'ht_ft', mf: 'AA' }, { type: 'per_res', per: 'h2', side: 'A' }].map(r.dire), ['won', 'lost', 'won', 'won'], 'la mi-temps vient du déroulé du match');
+    // Liste incomplète (un essai de pénalité, un marqueur oublié) : ce qui y est compte, le reste se vérifie.
+    const t = await avecFiche('Rugby', 'Castres', 'Bordeaux-Bègles', { score: [17, 45], d: { g: 2 } }, { complet: false, essais: [{ m: 4, per: 1, c: 'B', j: 'Paul Garnier' }], joueurs: [j('Paul Garnier', 'B', 80, 1, 1), j('Luc Aubry', 'A', 80, 1, 0)] }, TOUT);
+    eq([p('p_try', 'Garnier'), p('p_try', 'Aubry'), p('p_try1', 'Garnier'), p('p_try2', 'Garnier'), o('p_pts', 'Garnier', 'over', 4.5), { type: 'ht_res', side: 'B' }, { type: 'res', side: 'B' }].map(t.dire), ['won', '? joueur', '? joueur', '? joueur', '? joueur', '? stats', 'won']);
+    // Après une prolongation, la journée n'a que le score final : celui des 80 minutes est dans la fiche.
+    const q = await avecFiche('Rugby', 'Toulouse', 'La Rochelle', { score: null, d: { g: 1, p: [23, 20] } }, Object.assign({}, f, { regle: [20, 20], mt: [9, 6] }), TOUT);
+    eq([{ type: 'res', side: 'X' }, { type: 'total', ou: 'over', line: 41.5 }, { type: 'overtime', yes: true }].map(q.dire), ['won', 'lost', 'won']);
+    eq(await avecFiche('Rugby', 'Toulouse', 'La Rochelle', { score: null, d: { g: 1, p: [23, 20] } }, null).then(z => z.dire({ type: 'total', ou: 'over', line: 41.5 })), '…', 'un serveur d\'avant : on attend, puis on vérifie');
+  });
+
+  essai('hockey, NFL, baseball, fiche complète : tirs, premier touchdown, circuits, frappes, retraits', async () => {
+    const o = (type, n, ou, line) => p(type, n, { ou, line });
+    const h = await avecFiche('Hockey', 'Montréal Canadiens', 'Dallas Stars', { score: [2, 2], d: { p: [3, 2], g: 1 } }, { buts: [{ q: 2, m: 3, e: 'A', j: 'Paul Garnier', p: [] }, { q: 4, m: 2, e: 'A', j: 'Jean Mercier', p: [] }],
+      joueurs: [{ n: 'Paul Garnier', e: 'A', min: 18, b: 1, p: 0, t: 4, tt: 4 }, { n: 'Jean Mercier', e: 'A', min: 17, b: 1, p: 0, t: 2, tt: 4 }, { n: 'Luc Aubry', e: 'B', min: 20, b: 0, p: 0, t: null }, { n: 'Marc Vidal', e: 'B', min: 0, b: 0, p: 0, t: 0 }] }, TOUT);
+    eq([o('p_sot', 'Garnier', 'over', 3.5), o('p_sot', 'Mercier', 'over', 2.5), o('p_sot', 'Mercier', 'over', 1.5), o('p_sot', 'Mercier', 'over', 4.5), o('p_sot', 'Aubry', 'over', 1.5), o('p_sot', 'Vidal', 'over', 0.5), p('p_goal', 'Aubry'), p('p_goal', 'Vidal'), p('p_goal', 'Mercier'), p('p_goal', 'Inconnu')].map(h.dire),
+      ['won', '? joueur', 'won', 'lost', '? joueur', 'void', 'lost', 'void', '? joueur', '? joueur']);
+    assert.match(h.tout(o('p_sot', 'Mercier', 'over', 2.5)).revue.dit, /2 tirs cadrés dans le temps réglementaire, 4 avec la prolongation/);
+    const n = await avecFiche('Football US', 'Kansas City Chiefs', 'Buffalo Bills', { score: [27, 24] }, { tds: [{ q: 1, n: 'Paul Garnier' }, { q: 2, n: 'Jean Mercier' }, { q: 3, n: 'Paul Garnier' }],
+      joueurs: [{ n: 'Paul Garnier', e: 'A', min: 1, yp: 0, yc: 60, yr: 0, rec: 0, tdp: 0, td: 1, ta: 1 }, { n: 'Jean Mercier', e: 'B', min: 1, yp: 0, yc: 0, yr: 80, rec: 6, tdp: 0, td: 1, ta: 0 }] }, TOUT);
+    eq([p('p_td1', 'Garnier'), p('p_td1', 'Mercier'), p('p_td2', 'Garnier'), p('p_td2', 'Mercier'), p('p_td1', 'Inconnu')].map(n.dire), ['won', 'lost', 'won', 'lost', '? joueur']);
+    const sans = await avecFiche('Football US', 'Kansas City Chiefs', 'Buffalo Bills', { score: [27, 24] }, { joueurs: [{ n: 'Paul Garnier', e: 'A', min: 1, td: 1, ta: 0 }] }, TOUT);
+    eq([p('p_td1', 'Garnier'), p('p_td', 'Garnier')].map(sans.dire), ['? joueur', 'won'], 'l\'ordre des touchdowns n\'est pas toujours publié');
+    const b = await avecFiche('Baseball', 'New York Yankees', 'Boston Red Sox', { score: [5, 3] }, { joueurs: [{ n: 'Paul Garnier', e: 'A', tit: 1, h: 2, hr: 1, ab: 4, k: null }, { n: 'Jean Mercier', e: 'A', tit: 1, h: null, hr: null, ab: 0, k: 7, tl: 1 }, { n: 'Luc Aubry', e: 'B', tit: 0, h: 1, hr: 0, ab: 1, k: null }] }, TOUT);
+    eq([p('p_hr', 'Garnier'), o('p_hits', 'Garnier', 'over', 1.5), o('p_hits', 'Garnier', 'under', 1.5), o('p_ks', 'Mercier', 'over', 6.5), o('p_ks', 'Garnier', 'over', 0.5), o('p_hits', 'Aubry', 'over', 0.5), p('p_hr', 'Inconnu')].map(b.dire), ['won', 'won', 'lost', 'won', '? joueur', '? joueur', '? joueur']);
+  });
+
+  essai('ce que le serveur sait en plus : marchés de la fiche complète, compétitions que personne ne publie', async () => {
+    const { R, S, L } = siteMonde([]), dit = () => [R.promet('Rugby', p('p_try', 'Garnier')), R.promet('Hockey', p('p_sot', 'Garnier', { ou: 'over', line: 1.5 })), R.promet('Football US', p('p_td1', 'Garnier')), R.promet('Baseball', p('p_hr', 'Garnier')), R.promet('Football', p('p_goal', 'Garnier'))];
+    eq(dit(), [false, false, false, false, true], 'un serveur d\'avant : rien de plus n\'est promis');
+    S.access.joueurs = true;
+    eq(dit(), [true, true, true, true, true]);
+    const res = { type: 'res', side: 'A' }, tot = { type: 'total', ou: 'over', line: 160.5 };
+    eq([R.promet('Rugby', res, 'Pro D2'), R.promet('Basketball', tot, 'Betclic Élite')], [true, true]);
+    S.access.sans = { Rugby: ['Pro D2'], Basketball: ['Betclic Élite', 'Pro B'] };
+    eq([R.promet('Rugby', res, 'Pro D2'), R.promet('Rugby', res, 'pro d2'), R.promet('Rugby', res, 'Top 14'), R.promet('Rugby', res), R.promet('Basketball', tot, 'Betclic Elite'), R.promet('Football', res, 'Pro D2'), R.couvre('Rugby', 'Pro D2')], [false, false, true, true, false, true, false]);
+    // La compétition du pari vaut pour sa seule ligne ; un combiné peut en mêler plusieurs.
+    const pari = (comp, n) => ({ id: 'x', status: 'pending', sport: 'Rugby', competition: comp, betDate: '2026-12-29', selections: Array.from({ length: n }, (_, i) => ({ event: ['Nevers - Vannes', 'Toulouse - Toulon'][i], sport: 'Rugby', mk: res, result: 'pending' })) });
+    eq([L.possible(pari('Pro D2', 1)), L.possible(pari('Top 14', 1)), L.possible(pari('Pro D2', 2))], [false, true, true]);
+    // Les réponses du serveur l'emportent sur l'état du compte, relu moins souvent.
+    const y = siteMonde([], { plus: { detail: true, joueurs: true, sans: { Rugby: ['Pro D2'] } } });
+    eq([y.R.promet('Rugby', p('p_try', 'Garnier')), y.R.promet('Rugby', res, 'Pro D2')], [false, true]);
+    await y.R.lire(y.R.cles('Rugby', y.U.today(), y.U.today()));
+    eq([y.R.promet('Rugby', p('p_try', 'Garnier')), y.R.promet('Rugby', res, 'Pro D2')], [true, false]);
+  });
+
+  essai('match disparu, jamais mis à jour, journée lue en partie : jamais « en attente » pour toujours', async () => {
+    const res = { type: 'res', side: 'A' }, m = (h, x) => sim.rencontre('football', 7, 'Ligue 1', 'Lyon', 'Lille', h, x);
+    /** Le pari est relié, puis ce que le serveur sait change ; combien de temps après, et ce que devient le pari. */
+    async function suivre(avant, apres, plus) {
+      let monde = [avant];
+      const x = siteMonde(() => monde, { plus: () => plus }), k = 'football:' + avant.jour;
+      await x.R.lire([k]);
+      const ev = x.P.snapshot(x.R.parId('as:football:7'));
+      x.S.addBet({ id: 'a', stake: 10, odds: 2, betDate: x.U.today(), status: 'pending', sport: 'Football', selections: [{ sport: 'Football', event: 'Lyon - Lille', mk: res, ev, result: 'pending' }] });
+      monde = apres;
+      const passe = async () => { await x.R.lire(x.R.besoins(x.S.state.bets), true); x.S.applyPatches(x.P.refresh(x.S.state.bets).map(y => ({ id: y.id, patch: y.patch }))); };
+      const tour = async () => { await passe(); await passe(); const b = x.S.state.bets[0], s = b.selections[0]; return b.status + (s.review ? ' ? ' + s.review.reason : ''); };
+      return { x, tour, monde: l => { monde = l; } };
+    }
+    // Sorti de sa journée depuis plus d'un jour, et d'aucune de celles d'à côté : à vérifier, puis réglé s'il revient.
+    let s = await suivre(m(-30, { st: 'v' }), []);
+    eq(await s.tour(), 'pending ? perdu');
+    s.monde([m(-30, { st: 'f', score: [2, 1] })]);
+    eq(await s.tour(), 'won', 'il revient dans les trois jours : réglé, sans rien demander');
+    // Déplacé au lendemain : retrouvé.
+    s = await suivre(m(-30, { st: 'v' }), [m(-6, { st: 'f', score: [0, 0] })]);
+    eq(await s.tour(), 'lost');
+    // Parti depuis moins d'un jour : on attend. Une journée lue à moitié ne prouve rien.
+    s = await suivre(m(-5, { st: 'v' }), []);
+    eq(await s.tour(), 'pending');
+    s = await suivre(m(-30, { st: 'v' }), [], { trous: ['football:' + m(-30).jour] });
+    eq(await s.tour(), 'pending', 'une des sources de ce jour-là n\'a pas répondu');
+    // Toujours « à venir » un jour après : ce résultat-là ne viendra pas.
+    s = await suivre(m(-30, { st: 'v' }), [m(-30, { st: 'v' })]);
+    eq(await s.tour(), 'pending ? muet');
+    s = await suivre(m(-20, { st: 'v' }), [m(-20, { st: 'v' })]);
+    eq(await s.tour(), 'pending');
+    s = await suivre(m(-40, { st: 'v' }), [m(-40, { st: 'j' })]);
+    eq(await s.tour(), 'pending', 'interrompu : il peut reprendre le lendemain');
+    // Une journée lue à moitié règle quand même les matchs qu'elle a.
+    s = await suivre(m(-5, { st: 'v' }), [m(-5, { st: 'f', score: [1, 0] })], { trous: ['football:' + m(-5).jour] });
+    eq(await s.tour(), 'won');
+  });
+
+  essai('prolongation et tirs au but : ce que le serveur sait, ce qu\'il ne sait pas ; qui s\'est qualifié', () => {
+    const x = siteMonde([]), dit = (d, mk) => { const { e, ev } = fini(x, 'Football', 'Lyon', 'Lille', { score: [1, 1], d }); return court(x.R.juger(mk, e, ev, e.start + 80 * H)); };
+    const prol = { type: 'overtime', yes: true }, A = { type: 'qualif', side: 'A' };
+    eq([dit({ p: [2, 1] }, prol), dit({ t: [4, 3], e: 0 }, prol), dit({ t: [4, 3] }, prol), dit({}, prol)], ['won', 'lost', '? prol', 'lost'], 'des tirs au but seuls ne disent pas s\'il y a eu une prolongation avant');
+    eq([dit({ v: 1 }, A), dit({ v: 2 }, A), dit({ t: [4, 3] }, A), dit({ p: [2, 1] }, A), dit({}, A)], ['won', 'lost', 'won', 'won', '? qualif']);
+  });
+
+  essai('fiche football du serveur récent : passes décisives lues dans les statistiques, cartons datés, prolongation signalée', async () => {
+    const j = (n, b, pd, x) => Object.assign({ n, c: 'A', min: 1, tit: 1, b, p: pd, t: 2, tc: 1, k: 0 }, x);
+    const l = [j('Paul Garnier', 1, 0), j('Jean Mercier', 0, 1), j('Luc Aubry', 0, 0, { k: 1 })], buts = [{ m: 20, x: 0, c: 'A', j: 'Paul Garnier', t: 'but', p: null }], stats = { corners: [6, 3], jaunes: [1, 0], rouges: [0, 0] };
+    // La liste des buts oublie le passeur ; ses statistiques le savent.
+    const f = await avecFiche('Football', 'Lyon', 'Lille', { score: [1, 0] }, { complet: true, buts, joueurs: l, stats, reg: true }, TOUT);
+    eq([p('p_assist', 'Mercier'), p('p_assist', 'Aubry'), p('p_goalassist', 'Mercier'), p('p_goalassist', 'Aubry'), p('p_card', 'Aubry'), { type: 'corners', ou: 'over', line: 8.5 }].map(f.dire), ['won', 'lost', 'won', 'lost', 'won', 'won']);
+    // Avec une prolongation, cette passe a pu y être faite ; les corners la comptent ; les cartons s'arrêtent à la 90e.
+    const g = await avecFiche('Football', 'Lyon', 'Lille', { score: [1, 1], d: { p: [2, 1] } }, { complet: true, buts: buts.concat({ m: 70, x: 0, c: 'B', j: 'Marc Vidal', t: 'but', p: null }, { m: 105, x: 0, c: 'A', j: 'Paul Garnier', t: 'but', p: 'Luc Aubry' }), joueurs: [j('Paul Garnier', 2, 0), j('Jean Mercier', 0, 1), j('Luc Aubry', 0, 1)], stats, reg: false }, TOUT);
+    eq([p('p_assist', 'Mercier'), p('p_assist', 'Aubry'), p('p_goals2', 'Garnier'), { type: 'corners', ou: 'over', line: 8.5 }, { type: 'cards', ou: 'over', line: 0.5 }, { type: 'cards', ou: 'over', line: 1.5 }].map(g.dire), ['? joueur', 'lost', 'lost', '? stats', 'won', 'lost']);
   });
 
   essai('MMA : vainqueur, méthode, décision, rounds ; nul et combat sans décision ; résultat pas encore publié', async () => {
@@ -268,6 +379,15 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
     const oui = [['Mbappé', 'Kylian Mbappé'], ['K. Mbappe', 'Kylian Mbappé'], ['Dani Olmo', 'Daniel Olmo Carvajal'], ['Vinicius Jr', 'Vinícius Júnior'], ['Kolo Muani', 'R. Kolo Muani'], ['Heung-Min Son', 'Son Heung-Min'], ['De Bruyne', 'Kevin De Bruyne'], ['Lautaro', 'Lautaro Martínez'], ['O\'Reilly', 'Nico O\'Reilly']];
     const non = [['Lucas Hernandez', 'Theo Hernandez'], ['K. Thuram', 'Marcus Thuram'], ['Martinez', 'Martin Ødegaard'], ['J. David', 'David Alaba'], ['', 'Kylian Mbappé'], ['L.', 'Lamine Yamal'], ['Bruno Fernandes', 'Bruno Guimaraes']];
     eq([oui.filter(([a, b]) => !R.memeNom(a, b)), non.filter(([a, b]) => R.memeNom(a, b))], [[], []]);
+  });
+
+  essai('noms d\'équipes : l\'écriture d\'un ticket retrouve l\'équipe des résultats, et jamais une autre de son championnat', () => {
+    const { P } = siteMonde([]);
+    const memes = { 'Football': 'KV Malines=Malines|KV Mechelen=Malines|Sint-Truiden=Saint-Trond|Sint-Truidense=Saint-Trond|OH Louvain=OH Leuven|Courtrai=KV Kortrijk|NEC Nimègue=NEC Nijmegen|FC Groningue=FC Groningen|La Haye=ADO Den Haag|West Brom=West Bromwich|Los Angeles FC=LAFC|DC United=D.C. United|LA Galaxy=L.A. Galaxy|New York City FC=NYCFC|Cadix=Cadiz CF|Parme=Parma|Mantoue=Mantova|Viktoria Pilsen=Viktoria Plzen|Atlanta United FC=Atlanta United|Dundee Utd=Dundee United',
+      'Hockey': 'LA Kings=Los Angeles Kings|NY Rangers=New York Rangers|Utah Hockey Club=Utah Mammoth|Montréal=Montreal Canadiens', 'Baseball': 'LA Angels=Los Angeles Angels|LA Dodgers=Los Angeles Dodgers|NY Yankees=New York Yankees', 'Basketball': 'LA Lakers=Los Angeles Lakers|NY Knicks=New York Knicks|Benetton Trévise=Trévise|Zalgiris=Žalgiris Kaunas' };
+    Object.keys(memes).forEach(s => memes[s].split('|').forEach(x => { const [a, b] = x.split('='); assert.ok(P.memeCamp(a, b, s) && P.memeCamp(b, a, s), a + ' et ' + b + ' : la même équipe'); }));
+    const autres = { 'Football': 'Atlanta United FC=D.C. United|Dundee Utd=Dundee|LAFC=LA Galaxy|New York City FC=New York Red Bulls|Cercle Bruges=Club Bruges|Lyon=OL Lyonnes|Milan AC=Inter Milan|National 2=Washington Nationals|Congo=RD Congo|Guinée=Guinée-Bissau|Soudan=Soudan du Sud', 'Hockey': 'NY Rangers=New York Islanders|LA Kings=Anaheim Ducks', 'Baseball': 'LA Angels=Los Angeles Dodgers|New York Mets=New York Yankees|Chicago Cubs=Chicago White Sox', 'Basketball': 'LA Lakers=LA Clippers|New York Knicks=Brooklyn Nets' };
+    Object.keys(autres).forEach(s => autres[s].split('|').forEach(x => { const [a, b] = x.split('='); assert.ok(!P.memeCamp(a, b, s) && !P.memeCamp(b, a, s), a + ' et ' + b + ' : deux équipes'); }));
   });
 
   essai('programme : les deux sources réunies — chaque match une fois, avec ses cotes, même à l\'envers ; rien pour qui n\'a pas l\'accès', async () => {

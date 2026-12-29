@@ -368,8 +368,8 @@
     var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
-      if (M.surJoueur(mk) && !(un && seul)) return '<div class="leg-auto">Ajoute le match' + exe + (BK.Resultats.promet(I.name, mk) ? ' : le site le retrouve et règle le pari tout seul' : ' pour le retrouver facilement') + '. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
-      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul || BK.Resultats.promet(I.name, mk) ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : M.horsScore(mk) ? ', on sait de quel match il s\'agit. Tu le règles d\'un geste (Gagné / Perdu)</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
+      if (M.surJoueur(mk) && !(un && seul)) return '<div class="leg-auto">Ajoute le match' + exe + (BK.Resultats.promet(I.name, mk, sel.comp) ? ' : le site le retrouve et règle le pari tout seul' : ' pour le retrouver facilement') + '. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
+      return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul || BK.Resultats.promet(I.name, mk, sel.comp) ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : M.horsScore(mk) ? ', on sait de quel match il s\'agit. Tu le règles d\'un geste (Gagné / Perdu)</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
         : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
     }
     if (M.surJoueur(mk) && !(seul && M.valid(mk) && mk.line % 1 !== 0)) return autoJoueur(mk);

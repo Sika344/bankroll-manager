@@ -241,12 +241,13 @@ function rencontre(sport, id, comp, a, b, debut, x) {
 }
 /** Réponse à ?scores=football:jour,…&details=football:jour:1234,… d'après ces matchs. Comme le vrai serveur : 12 journées et 40 fiches par
  *  lecture au plus, journées UTC, rien au-delà de 60 jours ni d'après-demain. null : demande refusée (400). */
-function vueScores(l, scores, details) {
+/** plus : ce qu'un serveur récent ajoute ({ detail, joueurs, sans }), et les journées qu'il n'a lues qu'en partie ({ trous: ['basketball:2026-12-28'] }). */
+function vueScores(l, scores, details, plus) {
   const suite = v => [...new Set(String(v || '').split(',').filter(Boolean))], J = suite(scores), D = suite(details), jourUTC = n => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
   if ((!J.length && !D.length) || J.length > 12 || D.length > 40) return null;
   const mj = J.map(x => /^([a-z-]+):(\d{4}-\d{2}-\d{2})$/.exec(x)), md = D.map(x => /^([a-z-]+):(\d{4}-\d{2}-\d{2}):(\d{1,12})$/.exec(x));
   if (mj.concat(md).some(m => !m || !SPORTS[m[1]])) return null;
-  const o = { v: 1, sports: l ? Object.values(SPORTS) : [], jours: {}, details: {} };
+  const { trous, ...dit } = plus || {}, o = Object.assign({ v: 1, sports: l ? Object.values(SPORTS) : [], jours: {}, details: {} }, dit);
   mj.forEach(m => {
     if (m[2] < jourUTC(-60) || m[2] > jourUTC(1)) return;
     if (!l) { o.jours[m[0]] = null; return; }
@@ -255,7 +256,7 @@ function vueScores(l, scores, details) {
       let k = c.findIndex(x => x[0] === e.comp && x[1] === e.key);
       if (k < 0) k = c.push([e.comp, e.key]) - 1;
       return [e.id, e.t, e.st, k, e.a, e.b, e.score, e.d];
-    }) };
+    }), ...((trous || []).includes(m[0]) ? { trous: true } : {}) };
   });
   md.forEach(m => { const e = l && l.find(x => x.sport === m[1] && x.id === +m[3]); o.details[m[1] + ':' + +m[3]] = (e && e.st === 'f' && e.fiche) || null; });
   return o;

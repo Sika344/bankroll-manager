@@ -2462,6 +2462,13 @@ function lues(dire, l) {
   assert.equal(rates.length, 0, rates.map(([t, v, eu]) => '\n« ' + t + ' »\n   attendu : ' + v + '\n   lu      : ' + eu).join(''));
 }
 
+/** Lit une phrase sans programme, et dit un marché en court : « p_pts Naji Marshall over 12.5 ». */
+function lecteurDePhrases() {
+  const { BK } = site({}), o = { noms: BK.Noms.index([]), matchs: [], comps: BK.Phrase.competitions([]), livres: BK.U.BOOKS, tags: [], unite: 10, bankroll: 1000, auj: '2026-12-29', now: Date.UTC(2026, 11, 29, 18), sport: null };
+  const ordre = ['type', 'per', 'player', 'side', 'fin', 'ou', 'line', 'yes'];
+  return { BK, lire: t => BK.Phrase.lire(t, o), ecrire: mk => mk && ordre.filter(k => mk[k] !== undefined).map(k => (mk[k] === true ? 'oui' : mk[k] === false ? 'non' : mk[k])).join(' ') };
+}
+
 essai('phrase : chaque marché du site, écrit comme il s\'affiche, est relu à l\'identique (13 sports, le match et ses joueurs)', () => {
   const { BK, lire } = lecteur(), M = BK.Markets, SP = BK.Sports;
   let n = 0;
@@ -2699,6 +2706,43 @@ essai('phrase : un mot inconnu après l\'argent n\'entre pas dans le pari ; le t
   ]);
   // Le mot qui reste est montré, pas oublié.
   assert.deepEqual(brut(lire('Dembélé buteur, 10 € à 5,50 betcli').lignes[0].reste), ['betcli']);
+});
+
+essai('phrase : un nom inconnu n\'est jamais remplacé par une vedette, même s\'il partage son prénom ; il garde son pari', () => {
+  const { lire, ecrire } = lecteurDePhrases();
+  const dit = t => lire(t).lignes.map(s => [s.sport, s.nomA + (s.nomB ? ' - ' + s.nomB : ''), s.mk ? ecrire(s.mk) : null].join(' | ')).join(' + ');
+  const cas = {
+    'Castres - Bordeaux : Maxime Lamothe marque un essai': 'Rugby | Castres - Bordeaux-Bègles | p_try Maxime Lamothe',
+    'Maxime Lamothe marqueur d\'essai, Castres - Bordeaux': 'Rugby | Castres - Bordeaux-Bègles | p_try Maxime Lamothe',
+    'Montréal - Dallas : Cole Caufield plus de 3,5 tirs cadrés': 'Hockey | Montréal Canadiens - Dallas Stars | p_sot Cole Caufield over 3.5',
+    'Montréal - Dallas : Lane Hutson plus de 0,5 point': 'Hockey | Montréal Canadiens - Dallas Stars | p_pts Lane Hutson over 0.5',
+    'Ravens - Browns : Denzel Boston premier marqueur de touchdown': 'Football US | Baltimore Ravens - Cleveland Browns | p_td1 Denzel Boston',
+    'Dallas - Memphis : PJ Washington plus de 15,5 points': 'Basketball | Dallas Mavericks - Memphis Grizzlies | p_pts PJ Washington over 15.5',
+    'Naji Marshall plus de 12,5 points, Mavericks - Grizzlies': 'Basketball | Dallas Mavericks - Memphis Grizzlies | p_pts Naji Marshall over 12.5',
+    'Paul Pogba buteur': 'Football |  | p_goal Paul Pogba',
+    'Quentin Pasley - Junior Tafa : Tafa gagne par KO': 'MMA | Quentin Pasley - Junior Tafa | fight_end B ko',
+    'Malcolm Wellmaker - John Yannis : Yannis gagne par KO': 'MMA | Malcolm Wellmaker - John Yannis | fight_end B ko',
+    'Angela Hill - Shanelle Dyer : Dyer gagne aux points': 'MMA | Angela Hill - Shanelle Dyer | fight_end B dec',
+    // Le nom seul, une faute, un prénom célèbre : toujours reconnus.
+    'Paul bat Ruud': 'Tennis | Tommy Paul - Casper Ruud | winner A', 'siner bat ruud': 'Tennis | Jannik Sinner - Casper Ruud | winner A', 'Novak gagne': 'Tennis | Novak Djokovic | winner A',
+    'Giannis plus de 30,5 points': 'Basketball |  | p_pts Giannis Antetokounmpo over 30.5', 'Vini buteur': 'Football |  | p_goal Vinícius Júnior',
+    // Un total trop haut pour un joueur, et un mot qui n'est pas un nom : c'est celui du match.
+    'Toulouse - Toulon : Gros match plus de 45,5 points': 'Rugby | Toulouse - Toulon | total over 45.5'
+  };
+  Object.keys(cas).forEach(t => assert.equal(dit(t), cas[t], t));
+});
+
+essai('phrase : le sport où les deux noms existent, même quand le premier est plus connu ailleurs', () => {
+  const { lire, ecrire } = lecteurDePhrases();
+  const cas = { 'Rangers battent Bruins': 'Hockey | New York Rangers - Boston Bruins | res A', 'Panthers gagnent contre Saints': 'Football US | Carolina Panthers - New Orleans Saints | winner A', 'Rangers - Bruins prolongation': 'Hockey | New York Rangers - Boston Bruins | overtime oui',
+    'Ramos plus de 9,5 points contre Toulon': 'Rugby | Toulon | p_pts Thomas Ramos over 9.5', 'Lens - Nice : Lens gagne': 'Football | Lens - Nice | res A' };
+  Object.keys(cas).forEach(t => { const s = lire(t).lignes[0], n = s.nomA + (s.nomB ? ' - ' + s.nomB : ''); assert.equal([s.sport, n, ecrire(s.mk)].join(' | '), cas[t], t); });
+});
+
+essai('phrase : « Q1 », « 2e QT », « MT1 », « P3 » sont un morceau du match ; au tennis, « Q1 » est un tour', () => {
+  const { lire, ecrire } = lecteurDePhrases(), dit = t => ecrire(lire(t).lignes[0].mk);
+  eq([dit('Lakers - Celtics : Q1 plus de 55,5 points'), dit('Lakers - Celtics : Q1 Lakers'), dit('Lakers - Celtics 1er QT plus de 55,5 points'), dit('Lakers - Celtics Q3 Celtics -2,5'), dit('Lakers - Celtics : H1 plus de 110,5 points'), dit('Rangers - Bruins P1 plus de 1,5 buts'), dit('PSG - Lyon MT1 plus de 1,5 buts'), dit('Sinner - Ruud Q1 : Sinner gagne')],
+    ['per_total q1 over 55.5', 'per_res q1 A', 'per_total q1 over 55.5', 'per_hcp q3 B -2.5', 'ht_total over 110.5', 'ht_total over 1.5', 'ht_total over 1.5', 'winner A']);
 });
 
 essai('phrase : ce qui n\'est pas dit se demande, rien ne s\'invente ; les réponses de l\'écran complètent la phrase', () => {

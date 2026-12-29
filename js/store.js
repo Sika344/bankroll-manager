@@ -894,6 +894,8 @@
       // Les sports dont le serveur relève les scores en ce moment, pour tout compte connecté (js/resultats.js).
       scores: Array.isArray(r.scores) ? r.scores : [],
       detail: r.scoresDetail === true,          // quart-temps, périodes, penaltys… relevés aussi
+      joueurs: r.scoresJoueurs === true,        // et les joueurs du rugby, du baseball, les tirs du hockey
+      sans: r.scoresSans && typeof r.scoresSans === 'object' ? r.scoresSans : null,   // { sport: [compétitions du site que personne ne relève] }
       serv: r.tennisDetail === true             // aces, doubles fautes et breaks aussi (js/finaux.js)
     };
     if (!discret || !pareil(avant, S.access)) emit('access');

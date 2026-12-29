@@ -182,7 +182,7 @@
       if (!enAttente(b)) return;
       var j = quand(b, now), seul = (b.selections || []).length === 1, jour = null, sels = (b.selections || []).map(function (s) {
         var q = source(s, b), sp = SP.ofSel(s, b), x = null;
-        if (q === 'prog') x = equipe(camps(s, sp), j, sp, U.normName(s.comp || (seul && b.competition) || ''));
+        if (q === 'prog') x = equipe(camps(s, sp), j, sp, U.normName(compet(s, b)));
         else if (q) x = tennis(camps(s, sp), j, L || (L = cartes(q)), now, connus(s, fenetre(j)));
         if (!x) return s;
         jour = x.jour;
@@ -195,11 +195,13 @@
     });
     return out;
   }
+  /** La compétition écrite : celle de la ligne, sinon celle du pari s'il n'en a qu'une. */
+  function compet(s, b) { return s.comp || ((b.selections || []).length === 1 && b.competition) || ''; }
   /** Cette ligne écrite à la main se règlera-t-elle toute seule, une fois son match trouvé ? */
   function promet(s, b) {
     var q = source(s, b), sp = SP.ofSel(s, b);
     if (!q || !M.valid(s.mk)) return false;
-    if (q === 'prog' && BK.Resultats.suit(sp)) return BK.Resultats.promet(sp, s.mk);
+    if (q === 'prog' && BK.Resultats.suit(sp)) return BK.Resultats.promet(sp, s.mk, compet(s, b));
     if (BK.Precis.service(s.mk)) return q !== 'prog' && BK.Finaux.detaille();
     return !M.surJoueur(s.mk) && !M.horsScore(s.mk) && (q !== 'prog' || BK.Prog.state.events.length > 0);
   }

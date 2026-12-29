@@ -588,7 +588,7 @@
           return app.connexion.then(function () {
             // E-mail et mot de passe d'un compte qui existait : connecté, avec ce qu'il a déjà.
             var C = majCaps();
-            UI.toast(C.premium ? 'Connecté · MatchUp Premium ✓ (Bankroll inclus)' : C.acces ? 'Connecté · abonnement actif ✓' : 'Ton compte est prêt ✓' + (potes ? '' : ' Tes paris de tennis se règlent tout seuls.'), 'ok');
+            UI.toast(C.premium ? 'Connecté · MatchUp Premium ✓ (Bankroll inclus)' : C.acces ? 'Connecté · abonnement actif ✓' : 'Ton compte est prêt ✓' + (potes ? '' : BK.Resultats.suivis().length ? ' Tes paris se règlent tout seuls après le match.' : ' Tes paris de tennis se règlent tout seuls.'), 'ok');
           });
         }, function (err) { cbtn.disabled = false; cmsg.textContent = err.message; });
         return;
