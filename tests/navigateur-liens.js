@@ -21,17 +21,23 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
   const ecrit = (id, n, d, sport, lignes, o) => Object.assign({ v: 2, id, createdAt: jour(n) + 'T11:00:00.000Z', updatedAt: jour(n) + 'T11:00:00.000Z', betDate: jour(n), eventDate: jour(d), sport, competition: '', bookmaker: 'Winamax',
     betType: lignes.length > 1 ? 'combiné' : 'simple', selections: lignes.map(l => Object.assign({ sport, market: '', pick: '', odds: 1.8, result: 'pending', mu: null, ev: null, settle: null, review: null }, l)),
     totalOdds: lignes.reduce((c, l) => c * (l.odds || 1.8), 1), stake: 10, status: 'pending', autoSettled: false, manualLock: false, source: 'manual' }, o);
-  /** Le formulaire « à la main » : une ligne, puis enregistrer. */
+  /** Le formulaire « à la main » : une ligne, puis enregistrer. champs : [[champ, valeur]…], une fois le marché choisi. */
   async function saisir(page, sport, event, o) {
     o = o || {};
     await page.click('#v-add .modes [data-mode=manual]');
     await page.selectOption(F + ' [data-f=sport]', sport);
     await page.fill(F + ' [data-f=event]', event);
+    if (o.marche) await page.selectOption(F + ' [data-f=type]', o.marche);
     if (o.camp) await page.selectOption(F + ' [data-f=side]', o.camp);
+    for (const [k, v] of o.champs || []) {
+      const c = page.locator(F + ' [data-f=' + k + ']').first();
+      if (await c.evaluate(x => x.tagName) === 'SELECT') await c.selectOption(v); else await c.fill(v);
+    }
     await page.fill(F + ' [data-f=odds]', o.cote || '1,80');
     await page.fill(F + ' input[name=stake]', '10');
     if (o.jour) await page.fill(F + ' input[name=eventDate]', o.jour);
     if (o.dit) assert.match(nu(await page.locator(F + ' .leg-auto').first().innerText()), o.dit, 'ce que le formulaire promet');
+    if (o.avant) await o.avant();
     await page.click(F + ' button[type=submit]');
     await voir(page, 'Pari enregistré ✓', '#bk-toasts');
   }
@@ -220,7 +226,44 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual([monde.data.length, monde.paires.length, monde.lecturesProgramme], [0, 0, 0]);
   });
 
-  scenario('compte gratuit : créé depuis un pari de tennis, sans abonnement — le ticket en cours reste, les paris de tennis se règlent tout seuls', async ({ page, monde }) => {
+  scenario('match retrouvé : les paris de tennis plus précis — un set, ses jeux, son score, les jeux d\'un joueur — se notent d\'un menu et se règlent tout seuls', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    const R = sim.resultats(), SEUL = /^✓ Se règle tout seul quand le site a trouvé le match/;
+    monde.cartes = (f, l) => R[f] || l;
+    monde.compte({ email: 'precis@exemple.fr' });
+    await ouvrir(page);
+    await page.evaluate(() => BK.Store.saveSettings({ initialBankroll: 1000, unitValue: 10, initialized: true }));
+    await seConnecter(page, 'precis@exemple.fr', 'secret12');
+    await onglet(page, 'add');
+    // Paolo Rossi bat Emil Larsson 3-6 6-3 6-4.
+    const P = [['set_ou', [['set', '1'], ['ou', 'over'], ['line', '8,5']], 'won'], ['setn', [['set', '2'], ['side', 'B']], 'lost'], ['set_exact', [['set', '2'], ['side', 'A'], ['jscore', '6-3']], 'won'], ['games_player', [['side', 'A'], ['ou', 'over'], ['line', '15,5']], 'lost'],
+      ['set1_match', [['mf1', 'B'], ['mf2', 'A']], 'won'], ['both_set', [['yes', '1']], 'won'], ['sets_exact', [['n', '2']], 'lost']];
+    let n = 0;
+    for (const [marche, champs] of P) {
+      await saisir(page, 'Tennis', 'Rossi - Larsson', { marche, champs, jour: jour(1), dit: SEUL, avant: async () => {
+        if (n++ > 1) return;
+        await capture(page, 'precis-' + n + '-formulaire', F);
+        await large(page, 'formulaire ' + marche);
+      } });
+    }
+    await attendre(page, () => BK.Store.state.bets.length === 7 && BK.Store.state.bets.every(b => b.status !== 'pending'), null, 'les sept paris réglés');
+    const lus = await page.evaluate(() => BK.Store.state.bets.map(b => [b.selections[0].mk.type, b.status, b.autoSettled, b.selections[0].settle.score]));
+    assert.deepEqual(lus.sort(), P.map(([t, , v]) => [t, v, true, '3-6 6-3 6-4']).sort());
+    await onglet(page, 'hist');
+    await sousHist(page, 'fini');
+    await voir(page, 'Nombre de jeux du 1er set', '#v-hist');
+    await large(page, 'terminés');
+    await capture(page, 'precis-3-termines', '#v-hist');
+    // Modifier un de ces paris rouvre les mêmes choix.
+    const id = await page.evaluate(() => BK.Store.state.bets.find(b => b.selections[0].mk.type === 'set_exact').id);
+    await page.locator('#v-hist [data-act=fiche][data-id="' + id + '"]').first().click();
+    await capture(page, 'precis-4-fiche', '#bk-modal .bk-mbox', true);
+    await large(page, 'fiche');
+    await page.click('#bk-modal [data-act=mclose]');
+    assert.deepEqual([monde.data.length, monde.paires.length, monde.lecturesProgramme], [0, 0, 0], 'rien de l\'analyse MatchUp');
+  });
+
+  scenario('compte gratuit : créé depuis un pari de tennis, sans abonnement — le ticket en cours reste, les paris de tennis se règlent tout seuls', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
     const R = sim.resultats(), cree = async (mail, mdp) => {
       await page.locator('#bk-modal form[data-form=compte]').waitFor();

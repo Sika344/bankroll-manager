@@ -22,6 +22,8 @@ const essais = [];
 function essai(nom, fn) { essais.push({ nom, fn }); }
 /** Objet du contexte isolé → objet ordinaire (comparaisons). */
 const brut = x => JSON.parse(JSON.stringify(x));
+/** Tous les paris que le site sait écrire dans un sport. */
+const PARIS = require('./paris');
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 
 /**
@@ -54,7 +56,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
+  for (const f of ['config', 'core', 'sports', 'precis', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -130,14 +132,24 @@ essai('potes : le même pari qu\'un pote, et seulement lui (il peut régler le m
   assert.ok(!meme({}, {}));
   assert.ok(!meme({ event: '', mk: res }, { event: '', mk: res }), 'sans match, on ne dit rien');
   // Chaque marché à l'envers reste le même pari, dit avec les mêmes mots (« Nul ou PSG », « 1-2 » : l'ordre suit l'affiche).
-  const M = BK.Markets, ex = { side: 'A', side3: 'A', ou: 'over', line: 1.5, iline: -1, yes: true, score: '2-1', gscore: '2-1', dc: '1X', par: 'odd', mf: 'XA', fin: 'ko', player: 'Ousmane Dembélé', texte: 'plus de 1,5 tacle' };
-  Object.keys(M.NEEDS).filter(x => x !== 'other').forEach(type => {
-    const mk = { type };
-    M.NEEDS[type].forEach(k => { mk[k === 'side3' ? 'side' : k === 'iline' ? 'line' : k === 'gscore' ? 'score' : k] = ex[k]; });
-    assert.ok(M.valid(mk), type);
-    assert.ok(meme({ mk }, Object.assign({ mk: M.flip(mk) }, inv)), type + ' à l\'envers');
-    if (!/^(dc|hcp3|score)$/.test(type)) assert.equal(M.describe(M.flip(mk), 'Marseille', 'Paris SG', 'Football').pick, M.describe(mk, 'Paris SG', 'Marseille', 'Football').pick, type);
+  const M = BK.Markets, vus = new Set(), envers = (mk, sport, a, b, plus) => {
+    const n = sport + ' ' + JSON.stringify(mk), z = M.flip(mk);
+    vus.add(mk.type);
+    assert.ok(M.valid(mk) && M.valid(z), n);
+    assert.ok(meme({ sport, event: a + ' - ' + b, mk }, { sport, event: b + ' - ' + a, mk: z }), n + ' à l\'envers');
+    assert.deepEqual(brut(M.flip(z)), brut(mk), n + ' : deux fois à l\'envers');
+    if (plus || !/^(per_)?dc$|^(dc_total|dc_btts|hcp3|(per_)?score)$/.test(mk.type)) assert.equal(M.describe(z, b, a, sport).pick, M.describe(mk, a, b, sport).pick, n);
+  };
+  ['Tennis', 'Football', 'Basketball', 'Hockey', 'Volleyball', 'MMA'].forEach(sport => {
+    const [a, b] = PARIS.CAMPS[sport];
+    PARIS(BK, sport).forEach((mk, i, l) => {
+      envers(mk, sport, a, b);
+      // Le pari d'à côté n'en change qu'une chose (le set, la mi-temps, la ligne, la statistique, le camp) : ce n'est plus le même.
+      if (i) assert.ok(!meme({ sport, event: a + ' - ' + b, mk }, { sport, event: a + ' - ' + b, mk: l[i - 1] }), sport + ' ' + JSON.stringify([l[i - 1], mk]));
+    });
   });
+  Object.keys(M.JOUEUR).forEach(type => envers(M.JOUEUR[type].unite ? { type, player: 'Ousmane Dembélé', ou: 'over', line: 1.5 } : Object.assign({ type, player: 'Ousmane Dembélé' }, type === 'p_other' ? { texte: 'plus de 1,5 tacle' } : {}), 'Football', 'Paris SG', 'Marseille'));
+  assert.deepEqual(Object.keys(M.NEEDS).filter(x => x !== 'other' && !vus.has(x)), [], 'aucun marché oublié');
 });
 
 essai('potes : unités et dates dites comme on les dit', () => {
@@ -273,7 +285,7 @@ essai('déconnexion : l\'accès connu est oublié', async () => {
   BK.Store.boot(null);
   await BK.Store.connect('u1');
   await BK.Store.disconnect();
-  assert.deepEqual(brut(BK.Store.access), { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [] });
+  assert.deepEqual(brut(BK.Store.access), { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [], detail: false });
   assert.notEqual(BK.Store.essai(), null);
 });
 
@@ -349,7 +361,7 @@ essai('relecture après paiement : l\'accès s\'ouvre et la synchro démarre', a
 });
 
 /* ── Tous sports : tickets, marchés, règlement par le score ─────────────── */
-essai('tickets tous sports : marché et camp lus sans deviner (2e mi-temps, « Vainqueur » au rugby : refusés)', () => {
+essai('tickets tous sports : marché et camp lus sans deviner (« Vainqueur » au rugby : à part du 1N2)', () => {
   const { BK } = site();
   const p = (m, sel, a, b, sp) => brut(BK.Markets.parseAny(m, sel, a, b, sp));
   assert.deepEqual(p('1N2', 'PSG', 'PSG', 'OM', 'Football'), { type: 'res', side: 'A' });
@@ -368,9 +380,9 @@ essai('tickets tous sports : marché et camp lus sans deviner (2e mi-temps, « V
   assert.deepEqual(p('Handicap maps', 'G2 +1,5', 'Vitality', 'G2', 'eSport'), { type: 'hcp', side: 'B', line: 1.5 });
   assert.deepEqual(p('Vainqueur du combat', 'Aspinall', 'Jones', 'Aspinall', 'MMA'), { type: 'winner', side: 'B' });
   assert.deepEqual(p('Vainqueur', 'Sinner', 'Sinner', 'Alcaraz', 'Tennis'), { type: 'winner', side: 'A' });
-  // Jamais deviné : période partielle, « Vainqueur » quand le nul existe, marché inconnu.
-  assert.equal(p('Nombre de buts - 2e mi-temps', 'Plus de 0,5', 'PSG', 'OM', 'Football'), null);
-  assert.equal(p('Vainqueur', 'Toulouse', 'Toulouse', 'La Rochelle', 'Rugby'), null);
+  assert.deepEqual(p('Nombre de buts - 2e mi-temps', 'Plus de 0,5', 'PSG', 'OM', 'Football'), { type: 'per_total', per: 'h2', ou: 'over', line: 0.5 });
+  // « Vainqueur » quand le nul existe : ni le 1N2, ni « remboursé si nul ». Marché inconnu : jamais deviné.
+  assert.deepEqual(p('Vainqueur', 'Toulouse', 'Toulouse', 'La Rochelle', 'Rugby'), { type: 'win_match', side: 'A' });
   assert.equal(p('Buteur de la tête', 'Dembélé', 'PSG', 'OM', 'Football'), null);
 });
 
@@ -418,12 +430,19 @@ essai('joueurs : libellés des bookmakers lus (marché, nom, ligne) ; ce qui n\'
 essai('corners, cartons, tirs, essais, rebonds : jamais réglés comme les buts ou les points du match', () => {
   const { BK } = site();
   const lu = (m, p, a, b, sp) => brut(BK.Markets.parseAny(m, p, a, b, sp));
-  for (const [m, p, sp] of [['Nombre de tirs cadrés', 'Plus de 8,5', 'Football'], ['Nombre d\'essais', 'Plus de 5,5', 'Rugby'],
-    ['Nombre de rebonds', 'Plus de 90,5', 'Basketball'], ['Contres de Victor Wembanyama', 'Plus de 3,5', 'Basketball'],
-    // Ceux d'une équipe, d'une mi-temps, les rouges seuls, le handicap : pas le total du match.
-    ['Nombre de corners de Lyon', 'Plus de 4,5', 'Football'], ['Nombre de corners', 'Lyon plus de 4,5', 'Football'], ['Nombre de corners - 1re mi-temps', 'Plus de 4,5', 'Football'],
-    ['Nombre de cartons rouges', 'Plus de 0,5', 'Football'], ['Handicap corners', 'Lyon -1,5', 'Football'], ['Équipe avec le plus de corners', 'Lyon', 'Football'], ['Nombre de points de cartons', 'Plus de 45,5', 'Football']]) {
+  for (const [m, p, sp] of [['Nombre d\'essais', 'Plus de 5,5', 'Rugby'], ['Nombre de rebonds', 'Plus de 90,5', 'Basketball'], ['Contres de Victor Wembanyama', 'Plus de 3,5', 'Basketball'],
+    // D'une mi-temps, deux rouges, le handicap, le premier, les points de cartons : aucun résultat ne le dit.
+    ['Nombre de corners - 1re mi-temps', 'Plus de 4,5', 'Football'], ['Nombre de corners de Lyon - 1re mi-temps', 'Plus de 1,5', 'Football'], ['Nombre de cartons rouges', 'Plus de 1,5', 'Football'], ['Handicap corners', 'Lyon -1,5', 'Football'],
+    ['Corners pair / impair', 'Pair', 'Football'], ['1er corner', 'Lyon', 'Football'], ['Nombre de points de cartons', 'Plus de 45,5', 'Football'], ['Nombre de passes', 'Plus de 800,5', 'Football'], ['Possession de balle', 'Lyon plus de 55', 'Football']]) {
     assert.equal(lu(m, p, 'Lyon', 'Lens', sp), null, sp + ' : ' + m + ' / ' + p);
+  }
+  // Ceux d'une équipe, les tirs, les fautes, l'équipe qui en a le plus : leur propre marché aussi.
+  for (const [m, p, voulu] of [['Nombre de tirs cadrés', 'Plus de 8,5', { type: 'stat_ou', quoi: 'sot', ou: 'over', line: 8.5 }], ['Nombre de tirs', 'Plus de 24,5', { type: 'stat_ou', quoi: 'shots', ou: 'over', line: 24.5 }],
+    ['Nombre de fautes', 'Moins de 22,5', { type: 'stat_ou', quoi: 'fouls', ou: 'under', line: 22.5 }], ['Nombre de hors-jeu', 'Plus de 3,5', { type: 'stat_ou', quoi: 'offs', ou: 'over', line: 3.5 }],
+    ['Nombre de corners de Lyon', 'Plus de 4,5', { type: 'stat_team', quoi: 'corners', side: 'A', ou: 'over', line: 4.5 }], ['Nombre de corners', 'Lyon plus de 4,5', { type: 'stat_team', quoi: 'corners', side: 'A', ou: 'over', line: 4.5 }],
+    ['Nombre de corners - Lens', 'Moins de 3,5', { type: 'stat_team', quoi: 'corners', side: 'B', ou: 'under', line: 3.5 }], ['Équipe avec le plus de corners', 'Lyon', { type: 'stat_most', quoi: 'corners', side: 'A' }],
+    ['Équipe avec le plus de cartons', 'Lens', { type: 'stat_most', quoi: 'cards', side: 'B' }], ['Équipe avec le plus de corners', 'Égalité', { type: 'stat_most', quoi: 'corners', side: 'X' }], ['Carton rouge dans le match', 'Oui', { type: 'red', yes: true }]]) {
+    eq(lu(m, p, 'Lyon', 'Lens', 'Football'), voulu, m + ' / ' + p);
   }
   // Corners et cartons du match : leur propre marché, jugé sur les statistiques du match.
   for (const [m, p, voulu] of [['Nombre de corners', 'Plus de 9,5', ['corners', 'over', 9.5]], ['Total corners', 'Moins de 9,5', ['corners', 'under', 9.5]], ['', 'Plus de 9,5 corners', ['corners', 'over', 9.5]],
@@ -1209,7 +1228,8 @@ essai('programme : un ticket lu retrouve son match (noms des bookmakers, sens, d
 
 essai('marchés : un libellé qui ne dit pas « elle gagne » n\'est pas une victoire ; deux paris en un sont lus en entier', () => {
   const { BK } = site(), foot = (m, p) => BK.Markets.parseAny(m, p, 'Paris SG', 'Marseille', 'Football'), nba = (m, p) => BK.Markets.parseAny(m, p, 'Los Angeles Lakers', 'Golden State Warriors', 'Basketball');
-  for (const p of ['Paris SG encaisse un but', 'Paris SG ne perd pas', 'Paris SG champion', 'Paris SG se qualifie', 'Paris SG gagne sans encaisser', 'Total pair / impair', 'Résultat et les deux équipes marquent']) assert.equal(foot('', p), null, p);
+  for (const p of ['Paris SG ne perd pas', 'Paris SG perd', 'Paris SG ne gagne pas', 'Paris SG champion', 'Total pair / impair', 'Résultat et les deux équipes marquent']) assert.equal(foot('', p), null, p);
+  eq([foot('', 'Paris SG encaisse un but'), foot('', 'Paris SG se qualifie'), foot('', 'Paris SG gagne sans encaisser')], [{ type: 'clean', side: 'A', yes: false }, { type: 'qualif', side: 'A' }, { type: 'win_nil', side: 'A', yes: true }]);
   eq(foot('', 'Paris SG gagne le match'), { type: 'res', side: 'A', deduced: true });
   eq(foot('', 'Paris SG et les deux équipes marquent'), { type: 'res_btts', side: 'A', yes: true });
   eq(foot('', 'Match nul et les deux équipes marquent'), { type: 'res_btts', side: 'X', yes: true });
@@ -1218,8 +1238,8 @@ essai('marchés : un libellé qui ne dit pas « elle gagne » n\'est pas une vic
   eq(foot('Les 2 équipes marquent', 'Oui'), { type: 'btts', yes: true });
   // Écart et marge : jamais les points d'un joueur nommé « Écart » ; une fourchette n'est pas un handicap.
   eq(nba('Écart de points', 'Golden State Warriors (+5,5)'), { type: 'hcp', side: 'B', line: 5.5 });
-  for (const [m, p] of [['Marge de victoire', 'Los Angeles Lakers 1-5'], ['Marge de victoire', 'Los Angeles Lakers de 1 à 5 points'], ['Écart de points', 'Los Angeles Lakers 6 à 10'], ['Vainqueur de la conférence Ouest', 'Los Angeles Lakers'],
-    ['', 'Victor Wembanyama + de 3,5']]) assert.equal(nba(m, p), null, m + ' | ' + p);
+  for (const [m, p, min, max] of [['Marge de victoire', 'Los Angeles Lakers 1-5', 1, 5], ['Marge de victoire', 'Los Angeles Lakers de 1 à 5 points', 1, 5], ['Écart de points', 'Los Angeles Lakers 6 à 10', 6, 10]]) eq(nba(m, p), { type: 'margin', side: 'A', min, max }, m + ' | ' + p);
+  for (const [m, p] of [['Vainqueur de la conférence Ouest', 'Los Angeles Lakers'], ['', 'Victor Wembanyama + de 3,5']]) assert.equal(nba(m, p), null, m + ' | ' + p);
   eq(nba('Points du joueur (prol. incluses)', 'L. James 25+'), { type: 'p_pts', ou: 'over', line: 24.5, player: 'L. James' });
   // Tennis : l'initiale derrière le nom ; le vainqueur du tournoi n'est pas celui du match.
   const t = (m, p) => BK.Markets.parse(m, p, 'Paolini J.', 'Golubic V.');
@@ -1323,7 +1343,9 @@ essai('capture : buteur, points d\'un joueur ; choix et marché dans n\'importe 
     // Marché du match sur deux lignes ; corners : jamais le nombre de buts ; choix « Liverpool » (pas l'en-tête « Live »).
     [psg + 'Nombre de buts\nPlus de 2,5 1,72' + fin, 'total over 2.5 1.72'],
     [psg + 'Nombre de corners : Plus de 9,5 1,72' + fin, 'corners over 9.5 1.72'],
-    [psg + 'Nombre de corners - Marseille : Plus de 4,5 1,72' + fin, 'libre'],
+    [psg + 'Nombre de corners - Marseille : Plus de 4,5 1,72' + fin, 'stat_team B over 4.5 1.72'],
+    [psg + 'Équipe avec le plus de corners : Paris SG 1,45' + fin, 'stat_most A 1.45'],
+    [psg + 'Nombre de buts - 2e mi-temps : Plus de 1,5 1,90' + fin, 'per_total over 1.5 1.9'],
     [psg + 'Résultat à la mi-temps\nParis SG 1,90' + fin, 'ht_res A 1.9'],
     [psg + 'Résultat et nombre de buts\nParis SG et plus de 2,5 1,95' + fin, 'res_total A over 2.5 1.95'],
     ['Liverpool - Chelsea\nPremier League · 20/12 17:30\nRésultat\nLiverpool 1,95' + fin, 'res A 1.95'],
@@ -2442,30 +2464,9 @@ function lues(dire, l) {
 
 essai('phrase : chaque marché du site, écrit comme il s\'affiche, est relu à l\'identique (13 sports, le match et ses joueurs)', () => {
   const { BK, lire } = lecteur(), M = BK.Markets, SP = BK.Sports;
-  const camps = { Tennis: ['Jannik Sinner', 'Casper Ruud'], Football: ['Lyon', 'Lille', 'Ousmane Dembélé'], Basketball: ['Los Angeles Lakers', 'Boston Celtics', 'LeBron James'], Rugby: ['La Rochelle', 'Clermont', 'Antoine Dupont'], Hockey: ['Boston Bruins', 'Edmonton Oilers', 'Connor McDavid'],
-    Handball: ['Montpellier', 'Nantes'], Volleyball: ['Tours', 'Chaumont'], MMA: ['Ciryl Gane', 'Tom Aspinall'], Boxe: ['Oleksandr Usyk', 'Tyson Fury'], 'Football US': ['Kansas City Chiefs', 'Buffalo Bills', 'Patrick Mahomes'], Baseball: ['New York Yankees', 'Boston Red Sox', 'Aaron Judge'], eSport: ['Vitality', 'G2'], Snooker: ['Judd Trump', 'Mark Selby'] };
-  const total = { Basketball: 220.5, Rugby: 45.5, Handball: 58.5, 'Football US': 47.5, Hockey: 5.5, Baseball: 8.5, Snooker: 8.5, Volleyball: 3.5 }, ligne = { games_ou: 22.5, sets_ou: 2.5, games_hcp: 3.5, sets_hcp: 1.5, team_total: 1.5 };
   let n = 0;
-  for (const sport of Object.keys(camps)) {
-    const I = SP.info(sport), [a, b, joueur] = camps[sport], cas = [];
-    I.markets.filter(t => t !== 'other' && !/^p_/.test(t)).forEach(type => {
-      const x = M.NEEDS[type] || [], line = ligne[type] || (type === 'total' ? total[sport] || 2.5 : 1.5), a2 = o => cas.push(Object.assign({ type }, o));
-      if (x.includes('iline')) ['A', 'B'].forEach(side => a2({ side, line: -1 }));
-      else if (x.includes('mf')) ['AA', 'XA', 'AB', 'BX', 'XX'].forEach(mf => a2({ mf }));
-      else if (x.includes('fin')) ['A', 'B'].forEach(side => Object.keys(M.FINS).forEach(fin => a2({ side, fin })));
-      else if (x.includes('side3') && x.includes('ou')) [['A', 'over'], ['B', 'under'], ['X', 'under']].forEach(([side, ou]) => a2({ side, ou, line: 2.5 }));
-      else if (x.includes('side3') && x.includes('yes')) [['A', true], ['B', false], ['X', true]].forEach(([side, yes]) => a2({ side, yes }));
-      else if (x.includes('side') && x.includes('score')) { a2({ side: 'A', score: '2-0' }); a2({ side: 'B', score: '2-1' }); }
-      else if (x.includes('side') && x.includes('ou')) { a2({ side: 'A', ou: 'over', line }); a2({ side: 'B', ou: 'under', line }); }
-      else if (x.includes('side') && x.includes('line')) { a2({ side: 'A', line: -line }); a2({ side: 'B', line }); }
-      else if (x.includes('side') || x.includes('side3')) ['A', 'B'].concat(x.includes('side3') ? ['X'] : []).forEach(side => a2({ side }));
-      else if (x.includes('ou')) ['over', 'under'].forEach(ou => a2({ ou, line }));
-      else if (x.includes('yes')) [true, false].forEach(yes => a2({ yes }));
-      else if (x.includes('dc')) ['1X', '12', 'X2'].forEach(dc => a2({ dc }));
-      else if (x.includes('gscore')) a2({ score: '2-1' });
-      else if (x.includes('par')) ['even', 'odd'].forEach(par => a2({ par }));
-      else a2({});
-    });
+  for (const sport of Object.keys(PARIS.CAMPS)) {
+    const I = SP.info(sport), [a, b, joueur] = PARIS.CAMPS[sport], cas = PARIS.quelques(BK, sport, 4);
     if (joueur) I.joueurs.markets.filter(t => t !== 'p_other').forEach(type => (M.NEEDS[type].includes('ou') ? ['over', 'under'] : [null]).forEach(ou => cas.push(Object.assign({ type, player: joueur }, ou ? { ou, line: 1.5 } : {}))));
     cas.forEach(mk => {
       assert.ok(M.valid(mk), sport + ' ' + JSON.stringify(mk));
@@ -2478,7 +2479,7 @@ essai('phrase : chaque marché du site, écrit comme il s\'affiche, est relu à 
       });
     });
   }
-  assert.ok(n > 300, n + ' phrases');
+  assert.ok(n > 1200, n + ' phrases');
 });
 
 essai('phrase : écrite comme on parle, tous sports (surnoms, fautes, unités, nombres dictés, combinés, résultats)', () => {
@@ -2632,7 +2633,7 @@ essai('phrase : un joueur dans un combiné ouvre sa ligne, avant ou après ; une
     // Ce que le site ne sait pas ranger reste écrit, avec le nom du camp.
     ['PSG bat Lyon et marque 2 buts, 10 € à 3', psg + '« Paris Saint-Germain bat et marque 2 buts » | 3 || 10'],
     ['PSG - Lyon 3 buts, 10 € à 4', psg + '« 3 buts » | 4 || 10'],
-    ['PSG n\'encaisse pas contre Lyon, 10 € à 1,9', psg + '« Paris Saint-Germain n\'encaisse pas » | 1.9 || 10'],
+    ['PSG n\'encaisse pas contre Lyon, 10 € à 1,9', psg + 'Paris Saint-Germain n\'encaisse pas | 1.9 || 10'],
     ['Lyon marque contre Lille, 10 € à 1,2', 'Football | Lyon – Lille | Lyon : plus de 0,5 but | 1.2 || 10'],
     ['PSG et Lyon marquent, 10 € à 1,6', psg + 'Oui | 1.6 || 10'],
     ['dupont bat durand et mbappé buteur 10€ 3', ' | Dupont – Durand | Dupont | - + ' + buteur('Kylian Mbappé') + ' || 10 cote 3']
@@ -2688,8 +2689,8 @@ essai('phrase : un mot inconnu après l\'argent n\'entre pas dans le pari ; le t
     // Ceux du match, ou ceux d'une équipe.
     ['PSG - Lyon plus de 9,5 corners, 10 € à 1,9', psg + 'Plus de 9,5 corners | 1.9 || 10'],
     ['plus de 9,5 corners PSG Lyon, 10 € à 1,9', psg + 'Plus de 9,5 corners | 1.9 || 10'],
-    ['PSG - Lyon : Lyon plus de 4,5 corners, 10 € à 1,9', psg + '« Lyon : Plus de 4,5 corners » | 1.9 || 10'],
-    ['plus de 4,5 corners pour Lyon contre PSG, 10 € à 1,9', 'Football | Lyon – Paris Saint-Germain | « Lyon : Plus de 4,5 corners » | 1.9 || 10'],
+    ['PSG - Lyon : Lyon plus de 4,5 corners, 10 € à 1,9', psg + 'Lyon : plus de 4,5 corners | 1.9 || 10'],
+    ['plus de 4,5 corners pour Lyon contre PSG, 10 € à 1,9', 'Football | Lyon – Paris Saint-Germain | Lyon : plus de 4,5 corners | 1.9 || 10'],
     // L'adversaire : après l'argent, ou d'abord.
     ['PSG gagne, 10 € à 1,85 contre Lyon', psg + 'Paris Saint-Germain | 1.85 || 10'],
     ['Sinner gagne, 10 € à 2 contre Ruud', 'Tennis | Jannik Sinner – Casper Ruud | Jannik Sinner | 2 || 10'],
@@ -4067,6 +4068,8 @@ essai('CGV : la version affichée, celle du paiement et celle gardée sont la m�
 
 // Les résultats de tous les sports : leurs essais, dans leur fichier.
 require('./unitaires-resultats')({ essai, site, eq, brut, affiche });
+// Les marchés précis (js/precis.js) : lus, réglés, gardés, dans le leur.
+require('./unitaires-precis')({ essai, site, eq, brut, affiche });
 // Le changement d'adresse du site, dans le sien.
 require('./unitaires-adresse')({ essai, site, eq, page, brut });
 // Le transfert d'un historique venu d'ailleurs, dans le sien.

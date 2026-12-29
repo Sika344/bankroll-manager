@@ -105,7 +105,7 @@
     _listeners: []
   };
 
-  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [] }; }
+  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [], detail: false }; }
   function on(fn) { S._listeners.push(fn); }
   function emit(reason) { S._listeners.forEach(function (fn) { try { fn(reason); } catch (e) { console.error('[bk/store]', e); } }); }
 
@@ -198,7 +198,8 @@
     if (mk.dc === '1X' || mk.dc === '12' || mk.dc === 'X2') o.dc = mk.dc;
     if (mk.par === 'even' || mk.par === 'odd') o.par = mk.par;
     if (mk.type === 'ht_ft' && /^[ABX][ABX]$/.test(String(mk.mf || ''))) o.mf = mk.mf;
-    if (mk.type === 'fight_end' && Object.prototype.hasOwnProperty.call(BK.Markets.FINS, mk.fin)) o.fin = mk.fin;
+    if (BK.Markets.NEEDS[mk.type].indexOf('fin') !== -1 && Object.prototype.hasOwnProperty.call(BK.Markets.FINS, mk.fin)) o.fin = mk.fin;
+    BK.Precis.garder(mk, o);                                       // le set, la période, la fourchette… (js/precis.js)
     if (mk.assur === true && mk.type === 'winner') o.assur = true;
     if (BK.Markets.surJoueur(mk)) {
       o.player = str(mk.player, 60).replace(/\s+/g, ' ');
@@ -889,7 +890,8 @@
       // Formules en vente ; null = serveur d'avant la formule annuelle (mensuel seul).
       formules: Array.isArray(r.formules) ? r.formules.filter(function (f) { return f === 'mensuel' || f === 'annuel'; }) : null,
       // Les sports dont le serveur relève les scores en ce moment, pour tout compte connecté (js/resultats.js).
-      scores: Array.isArray(r.scores) ? r.scores : []
+      scores: Array.isArray(r.scores) ? r.scores : [],
+      detail: r.scoresDetail === true           // quart-temps, périodes, penaltys… relevés aussi
     };
     if (!discret || !pareil(avant, S.access)) emit('access');
   }

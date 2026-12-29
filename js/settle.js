@@ -29,7 +29,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var U = BK.U, M = BK.Markets;
+  var U = BK.U, M = BK.Markets, P = BK.Precis;
   function SP() { return BK.Sports; }
 
   var FIN_MIN_MS = 75 * 60e3;     // pas de recherche avant 1 h 15 après le début
@@ -105,6 +105,7 @@
   function evaluate(mk, scA) {
     if (!M.valid(mk) || !scA || !scA.complete) return null;
     var sc = mk.side === 'B' ? swap(scA) : scA;
+    if (P.est(mk.type)) return P.T[mk.type].t ? P.T[mk.type].t(mk, sc) : null;
     var sf = 0, sa = 0, gf = 0, ga = 0;
     sc.sets.forEach(function (x) { gf += x[0]; ga += x[1]; if (x[0] > x[1]) sf++; else sa++; });
     switch (mk.type) {
@@ -117,6 +118,8 @@
       case 'games_hcp': return quart(mk.line, function (l) { return signe(gf + l - ga); });
       case 'sets_hcp': return quart(mk.line, function (l) { return signe(sf + l - sa); });
       case 'tiebreak': return sc.tb.some(Boolean) === mk.yes ? 'won' : 'lost';
+      case 'odd_even': return ((gf + ga) % 2 === 0 ? 'even' : 'odd') === mk.par ? 'won' : 'lost';
+      case 'res_total': return sf > sa ? net(plusMoins(mk, gf + ga)) : 'lost';
       default: return null;
     }
   }
@@ -130,8 +133,11 @@
    *                    prolongation / des tirs au but quand a = b, hockey)
    *   duels          : { winner: 'A'|'B'|'X' }
    * Les résultats (js/resultats.js) y ajoutent, quand ils le savent : m (mi-temps
-   * [a, b]), corners, jaunes, rouges ([a, b]), premier ('A'|'B'|'X' : aucun but) ;
-   * en MMA fin ('ko'|'sub'|'dec'), round et minute (« 3:12 »).
+   * [a, b]), q (le score de chaque quart-temps, période ou set), prol (prolongation
+   * jouée ?), p et t (score après prolongation, tirs au but), comp, corners, jaunes,
+   * rouges, tirs, cadres, fautes, horsjeu ([a, b]), exclu (nombre d'expulsions), pen
+   * (un penalty a été sifflé ?), premier et dernier ('A'|'B'|'X' : aucun but) ; en
+   * MMA fin ('ko'|'sub'|'dec'), round et minute (« 3:12 »).
    * Renvoie 'won' | 'lost' | 'void' | 'halfwon' | 'halflost' | null.
    */
   function evaluateTeam(mk, r, sport) {
@@ -141,12 +147,14 @@
       var w = r.winner;
       if (w !== 'A' && w !== 'B' && w !== 'X') return null;
       if (mk.type === 'fight_end' || mk.type === 'fight_dec' || mk.type === 'rounds') return combat(mk, r);
+      if (P.est(mk.type)) return P.T[mk.type].j ? P.T[mk.type].j(mk, r, I) || null : null;
       if (mk.type === 'winner') return w === 'X' ? 'void' : w === mk.side ? 'won' : 'lost';
       if (mk.type === 'res') return w === mk.side ? 'won' : 'lost';
       return null;
     }
     var a = r.a, b = r.b, su = entier(a) && entier(b);
     if (!su && !M.horsScore(mk)) return null;
+    if (P.est(mk.type)) return P.T[mk.type].j ? P.T[mk.type].j(mk, r, I) || null : null;
     var out = su ? camp([a, b]) : null, m = r.m || (su && !a && !b ? [0, 0] : null);             // 0-0 à la fin : 0-0 à la mi-temps
     switch (mk.type) {
       case 'res': return out === mk.side ? 'won' : 'lost';
@@ -168,6 +176,7 @@
         return o3 === mk.side ? 'won' : 'lost';
       }
       case 'btts': return ((a > 0 && b > 0) === mk.yes) ? 'won' : 'lost';
+      case 'win_a_set': return I.kind !== 'sets' ? null : (mk.side === 'A' ? a : b) > 0 ? 'won' : 'lost';
       case 'score': return (a + '-' + b) === mk.score ? 'won' : 'lost';
       case 'odd_even': return ((a + b) % 2 === 0 ? 'even' : 'odd') === mk.par ? 'won' : 'lost';
       // Deux paris en un : perdu dès que l'un l'est ; ligne ronde atteinte pile, chaque bookmaker a sa règle.
@@ -180,7 +189,11 @@
       // Basket, à égalité à la pause : perdu si le pari était à trois issues, remboursé sinon. Rien ne le dit.
       case 'ht_res': return m && (camp(m) === mk.side ? 'won' : camp(m) === 'X' && I.kind === 'points' ? null : 'lost');
       case 'ht_total': return m && plusMoins(mk, m[0] + m[1]);
-      case 'ht_ft': return m && out && (camp(m) + out === mk.mf ? 'won' : 'lost');
+      // Au basket et en NFL, la prolongation compte chez les uns, pas chez les autres : avec elle, seul un pari déjà perdu à la pause se règle.
+      case 'ht_ft':
+        if (!m || !out) return null;
+        if (camp(m) !== mk.mf.charAt(0)) return camp(m) === 'X' && I.kind === 'points' ? null : 'lost';
+        return I.kind === 'points' && r.prol !== false ? null : out === mk.mf.charAt(1) ? 'won' : 'lost';
       case 'corners': return r.corners ? plusMoins(mk, r.corners[0] + r.corners[1]) : null;
       case 'cards': {
         if (!r.jaunes || !r.rouges) return null;
@@ -634,6 +647,7 @@
   }
 
   BK.Settle = {
+    quart: quart,
     parseScore: parseScore, swap: swap, scoreText: scoreText, validSet: validSet, evaluate: evaluate, index: index,
     evaluateTeam: evaluateTeam, evaluateAny: evaluateAny, lireScore: lireScore, retourne: retourne,
     resultText: resultText, campsOf: campsOf, jourOf: jourOf, memeMatch: memeMatch, byScore: byScore,

@@ -91,7 +91,7 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
     BK.MU.getUrl = async () => ({ v: 1, sports: ['Football'], details: {}, jours: { [jour]: { c: [['Ligue 1', 'fr1']], m: [[1, 1766500000, 'f', 0, 'Lyon', 'Lille', [2, -1], { m: [1, 'x'], g: 7 }], [0, 1766500000, 'f', 0, 'A', 'B'], [3, 0, 'v', 0, 'A', 'B'],
       [4, 1766500000, 'v', 0, '', 'B'], 'rien', [5, 1766500000, 'v', 9, 'Nice', 'Lens', null, null]] } } });
     await Q.lire([jour]);
-    eq(Q.tous().map(e => [e.id, e.comp, e.key, e.score, e.d]), [['as:football:1', 'Ligue 1', 'fr1', null, { m: null, p: null, t: null, g: null }], ['as:football:5', 'Football', '', null, { m: null, p: null, t: null, g: null }]]);
+    eq(Q.tous().map(e => [e.id, e.comp, e.key, e.score, e.d]), [['as:football:1', 'Ligue 1', 'fr1', null, { m: null, p: null, t: null, g: null, q: null }], ['as:football:5', 'Football', '', null, { m: null, p: null, t: null, g: null, q: null }]]);
     BK.MU.getUrl = async () => ({ bets: [] });
     await assert.rejects(Q.lire([jour], true), /réponse inattendue/, 'un serveur d\'avant les scores');
     BK.MU.getUrl = vrai;

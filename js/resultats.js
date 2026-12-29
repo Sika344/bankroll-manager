@@ -18,7 +18,9 @@
             football, au rugby, au handball et au hockey, prolongations comprises
             au basket, en NFL et au baseball, sets au volley ; null au doute ;
      d      { m: mi-temps, p: score après prolongation, t: tirs au but,
-            g: 1 | 2 le vainqueur au bout du compte (MMA : 0 = ni l'un ni l'autre) }.
+            g: 1 | 2 le vainqueur au bout du compte (MMA : 0 = ni l'un ni l'autre),
+            q: le score de chaque quart-temps (au-delà de quatre : la prolongation),
+               de chaque période au hockey, de chaque set au volley (en points) }.
 
    LA FICHE D'UN MATCH (buteurs, joueurs, corners, cartons, fin d'un combat)
    n'est lue que si un pari en a besoin : ?details=football:jour:1234. Demandée
@@ -29,7 +31,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
-  var U = BK.U;
+  var U = BK.U, P = BK.Precis;
   function M() { return BK.Markets; }
 
   var SLUG = { 'Football': 'football', 'Basketball': 'basketball', 'Rugby': 'rugby', 'Hockey': 'hockey', 'Handball': 'handball', 'Volleyball': 'volleyball',
@@ -45,7 +47,7 @@
   var REPORT = 36 * HEURE;                 // déplacé de plus que ça : reporté, chaque bookmaker a sa règle
 
   /** J : « football:2026-12-23 » → { at, gen, su, l } (gen : la lecture qui l'a rendu ; su : le serveur avait cette journée) ; F : les fiches lues. */
-  var J = Object.create(null), F = Object.create(null), dits = null;
+  var J = Object.create(null), F = Object.create(null), dits = null, detail = null;
   var gen = 0, lit = 0, rate = 0, file = Promise.resolve(), memo = null;
 
   function ouvert() { return !!(BK.Auth && BK.Auth.user); }
@@ -55,6 +57,8 @@
     return ouvert() ? (dits || (a && a.scores) || []).filter(function (s) { return !!SLUG[s]; }) : [];
   }
   function suit(sport) { return suivis().indexOf(sport) !== -1; }
+  /** Le serveur donne-t-il le détail (chaque quart-temps, période ou set ; penaltys, fautes, hors-jeu) ? Sa dernière réponse, sinon l'état du compte. */
+  function detaille() { var a = BK.Store && BK.Store.access; return detail != null ? detail : !!(a && a.detail); }
   function jourUTC(t) { return new Date(t).toISOString().slice(0, 10); }
 
   /* ── Lecture, par journées (UTC, comme chez le fournisseur) ───────────── */
@@ -87,6 +91,7 @@
       if (!d || d.v !== 1 || !d.jours || !d.details) throw new Error('réponse inattendue');
       rate = 0; gen++;
       if (Array.isArray(d.sports)) dits = d.sports;
+      detail = d.detail === true;
       return d;
     } catch (e) { rate = Date.now(); gen++; throw new Error(MUET + ' (' + e.message + ')'); }
   }
@@ -112,12 +117,14 @@
     return heures[t];
   }
   function duo(s) { return Array.isArray(s) && s.length === 2 && s.every(function (x) { return Number.isInteger(x) && x >= 0; }) ? [s[0], s[1]] : null; }
+  /** Les scores de chaque période : tous lisibles, ou rien. */
+  function duos(l) { l = Array.isArray(l) && l.length ? l.map(duo) : null; return l && l.every(Boolean) ? l : null; }
   /** Une ligne du serveur [id, début (s), statut, rang, A, B, score, détail] → un match du programme. */
   function match(sport, slug, jour, m, c) {
     if (!Array.isArray(m) || !m[0] || !(m[1] > 0) || !m[4] || !m[5]) return null;
     var t = m[1] * 1000, p = paris(t), k = c[m[3]] || [sport, ''], d = m[7] || {};
     return { id: 'as:' + slug + ':' + m[0], sport: sport, comp: String(k[0] || sport), key: String(k[1] || ''), start: t, day: p.jour, time: p.heure, a: String(m[4]), b: String(m[5]),
-      odds: null, close: null, done: m[2] === 'f', score: duo(m[6]), st: m[2], jour: jour, d: { m: duo(d.m), p: duo(d.p), t: duo(d.t), g: d.g === 0 || d.g === 1 || d.g === 2 ? d.g : null } };
+      odds: null, close: null, done: m[2] === 'f', score: duo(m[6]), st: m[2], jour: jour, d: { m: duo(d.m), p: duo(d.p), t: duo(d.t), q: duos(d.q), g: d.g === 0 || d.g === 1 || d.g === 2 ? d.g : null } };
   }
   /** Ces journées ont-elles toutes été lues ? */
   function lues(l) { return l.every(function (k) { return !!J[k]; }); }
@@ -156,7 +163,7 @@
   }
 
   /* ── Ce qui règle un marché ───────────────────────────────────────────── */
-  var SCORE = { res: 1, dc: 1, dnb: 1, winner: 1, total: 1, team_total: 1, hcp: 1, hcp3: 1, btts: 1, score: 1, odd_even: 1, res_total: 1, res_btts: 1 };
+  var SCORE = { res: 1, dc: 1, dnb: 1, winner: 1, total: 1, team_total: 1, hcp: 1, hcp3: 1, btts: 1, score: 1, odd_even: 1, res_total: 1, res_btts: 1, win_a_set: 1 };
   var MI = { ht_res: 1, ht_total: 1, ht_ft: 1 };
   /* Ce que dit la fiche, sport par sport. Ailleurs (rugby, handball, volley, baseball), le fournisseur ne dit rien des joueurs. */
   var FICHE = {
@@ -168,16 +175,29 @@
   };
   // Au basket, en NFL et au baseball, le score compte les prolongations ; ces paris-là s'arrêtent au temps réglementaire.
   var REGLEMENTAIRE = { res: 1, dc: 1, dnb: 1, hcp3: 1 };
-  /** D'où vient la réponse : 'score', 'mi' (la mi-temps), 'fiche', ou '' : le site ne peut pas la connaître. */
+  /** D'où vient la réponse : 'score', 'mi' (la mi-temps, une période), 'fiche', ou '' : le site ne peut pas la connaître. */
   function source(sport, mk) {
     var t = mk && mk.type;
     if (!t || !SLUG[sport] || (REGLEMENTAIRE[t] && BK.Sports.kind(sport) === 'points')) return '';
+    if (P.est(t)) return precise(sport, mk);
     if ((FICHE[sport] || []).indexOf(t) !== -1) return 'fiche';
+    // Basket et NFL : sans savoir s'il y a eu prolongation, le résultat de la fin ne se lit pas toujours.
+    if (t === 'ht_ft' && BK.Sports.kind(sport) === 'points' && !detaille()) return '';
     if (MI[t]) return BK.Sports.info(sport).markets.indexOf(t) !== -1 ? 'mi' : '';
     return SCORE[t] ? 'score' : '';
   }
-  /** Ce marché, dans ce sport, se règlera-t-il tout seul ? */
-  function promet(sport, mk) { return suit(sport) && M().valid(mk) && !!source(sport, mk); }
+  /** Un marché précis (js/precis.js). Au football, au rugby et au handball, la 2e mi-temps est le score moins la 1re ; ailleurs, il faut le détail. */
+  function precise(sport, mk) {
+    var I = BK.Sports.info(sport), s = P.T[mk.type].s;
+    if (I.markets.indexOf(mk.type) === -1) return '';
+    if (mk.type === 'qualif') return 'score';
+    if (mk.type === 'overtime') return I.kind === 'buts' ? 'score' : detaille() ? 'mi' : '';
+    if (s === 'fiche') return mk.type === 'pen' || mk.type === 'red' || mk.quoi === 'fouls' || mk.quoi === 'offs' ? (detaille() ? s : '') : s;
+    if (s) return s;
+    return (I.kind === 'buts' && !I.ot) || (mk.per === 'h1' && mk.type !== 'ht_most') || detaille() ? 'mi' : '';
+  }
+  /** Ce marché, dans ce sport, se règlera-t-il tout seul ? Une qualification, pas toujours : sur deux matchs, le score du retour ne la dit pas. */
+  function promet(sport, mk) { return suit(sport) && M().valid(mk) && mk.type !== 'qualif' && !!source(sport, mk); }
 
   /* ── Les fiches (buteurs, joueurs, corners…) ──────────────────────────── */
   function cleFiche(e) { return e.id.slice(3); }
@@ -366,12 +386,20 @@
   /** Les faits du match, tels que js/settle.js les attend : {a, b, ot} ou {winner}, avec la mi-temps et ce que la fiche ajoute. */
   function faits(e, f, prol) {
     var s = e.score, r = e.sport === 'MMA' ? { winner: e.d.g === 1 ? 'A' : e.d.g === 2 ? 'B' : 'X' } : { a: s ? s[0] : null, b: s ? s[1] : null, ot: e.d.g === 1 ? 'A' : e.d.g === 2 ? 'B' : undefined };
-    r.m = e.d.m;
+    r.m = e.d.m; r.q = e.d.q; r.p = e.d.p; r.t = e.d.t; r.comp = e.comp;
+    // Prolongation : au basket et en NFL, une cinquième période ; ailleurs, un score après elle.
+    r.prol = BK.Sports.kind(e.sport) === 'points' ? (r.q && r.q.length >= 4 ? r.q.length > 4 : undefined) : s ? !!e.d.p : undefined;
     if (!f) return r;
     if (e.sport === 'MMA') { r.fin = f.fin; r.round = f.round; r.minute = f.minute; return r; }
-    var x = f.stats || {}, premier = (f.buts || []).filter(function (b) { return b.m <= 90; })[0];
-    if (!prol) { r.corners = duo(x.corners); r.jaunes = duo(x.jaunes); r.rouges = duo(x.rouges) || (r.jaunes ? [0, 0] : null); }
-    if (f.complet) r.premier = premier ? premier.c : 'X';
+    var x = f.stats || {}, buts = (f.buts || []).filter(function (b) { return b.m <= 90; }), n = f.pens;
+    if (!prol) {
+      r.corners = duo(x.corners); r.jaunes = duo(x.jaunes); r.rouges = duo(x.rouges) || (r.jaunes ? [0, 0] : null);
+      r.tirs = duo(x.tirs); r.cadres = duo(x.cadres); r.fautes = duo(x.fautes); r.horsjeu = duo(x.horsjeu);
+    }
+    if (f.complet) { r.premier = buts.length ? buts[0].c : 'X'; r.dernier = buts.length ? buts[buts.length - 1].c : 'X'; }
+    // Un penalty, un carton rouge : vus dans le déroulé du match, ils ont eu lieu. « Aucun » : seulement si le serveur les a comptés.
+    r.pen = buts.some(function (b) { return b.t === 'pen'; }) || n > 0 ? true : n === 0 ? false : undefined;
+    r.exclu = f.exclus > 0 || f.exclus === 0 ? f.exclus : !prol && r.rouges && r.rouges[0] + r.rouges[1] ? r.rouges[0] + r.rouges[1] : undefined;
     return r;
   }
   /**
@@ -401,6 +429,9 @@
     }
     // Le score suffit parfois : à 2-0, on sait qui a marqué en premier.
     if ((v = sort())) return v;
+    // Match aller, match retour : le score d'un seul match ne dit pas qui passe.
+    if (mk.type === 'qualif' && e.score) return revue('qualif');
+    if (mk.type === 'win_match' && e.score) return revue('egal');
     if (q !== 'fiche') return t < e.start + CORRIGE ? null : revue(q === 'score' ? 'prol' : 'stats');        // le score, la mi-temps qui manque arrive souvent dans la journée
     f = fiche(e);
     if (f === undefined || (!f && t < e.start + FICHE_MAX * JOUR)) return null;
@@ -413,7 +444,7 @@
 
   BK.Resultats = {
     SLUG: SLUG, AGE: AGE, ouvert: ouvert, suivis: suivis, suit: suit, cles: cles, lire: lire, lues: lues, tous: function () { return tous().l; }, parId: parId,
-    agenda: agenda, agendaLu: agendaLu, connu: connu, source: source, promet: promet, lireFiches: lireFiches, fiche: fiche,
+    agenda: agenda, agendaLu: agendaLu, connu: connu, source: source, promet: promet, detaille: detaille, lireFiches: lireFiches, fiche: fiche,
     besoins: besoins, fiches: fiches, juger: juger, dire: dire, memeNom: memeNom, joueur: joueur, REPORT: REPORT,
     /** Change à chaque lecture, réussie ou non : ce qui en dépend se redessine. */
     gen: function () { return gen; },

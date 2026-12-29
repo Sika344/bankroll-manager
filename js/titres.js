@@ -54,11 +54,11 @@
   var MOITIE = { ht_res: 1, ht_total: 1, ht_ft: 1 };
   function redit(c) { var vus = {}; return c.split(' ').some(function (m) { if (m.length < 3 || /^\d+$/.test(m)) return false; if (vus['_' + m]) return true; vus['_' + m] = 1; return false; }); }
   /** Le marché trouvé laisse-t-il de côté un mot qui change le pari ? c : le texte, à plat. */
-  function partiel(mk, c) { return NUANCE.test(c) && mk.type !== 'team_total' || PARTIE.test(c) && !MOITIE[mk.type]; }
+  function partiel(mk, c) { return BK.Precis.est(mk.type) ? false : NUANCE.test(c) && mk.type !== 'team_total' || PARTIE.test(c) && !MOITIE[mk.type]; }
   /** « PSG - Lyon (mi-temps) », « Fils - Ruud 1er set » : le match écrit dit que le pari n'en couvre qu'un morceau. */
   function partie(mk, c) {
     c = c.replace(/\b(?:quarts? de finale|quarter ?finals?)\b/g, ' ');
-    return !MOITIE[mk.type] && !/^set/.test(mk.type) && (PARTIE.test(c) || /\b(?:1er|1ere|premier|2e|2eme|2nd|deuxieme|3e|3eme|1st|first|second|3rd) set\b/.test(c));
+    return !MOITIE[mk.type] && !/^set/.test(mk.type) && !mk.per && !/^(?:ht_most|both_halves|win_half|win_both)$/.test(mk.type) && (PARTIE.test(c) || /\b(?:1er|1ere|premier|2e|2eme|2nd|deuxieme|3e|3eme|1st|first|second|3rd) set\b/.test(c));
   }
   // « Plus de 1,5 but PSG » : le total du match, ou celui de l'équipe ? « PSG -1,5 » : jamais une simple victoire.
   function doute(mk, c, seul, texte) {

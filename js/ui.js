@@ -310,6 +310,8 @@
         prol: fin + (fin ? 'Il ne suffit pas à régler ton marché (prolongation, tirs au but possibles)' : 'Le score publié n\'est pas sûr') + ' : vérifie, puis règle-le d\'un geste.',
         // Ce que les résultats ne savent pas trancher (js/resultats.js).
         stats: fin + (sx && BK.Sports.ofSel(sx, b) === 'MMA' ? 'La fin du combat n\'a pas été publiée' : 'Le détail du match (mi-temps, corners, cartons…) n\'a pas été publié') + ' : ' + geste,
+        qualif: fin + 'Le score du match ne dit pas qui s\'est qualifié : ' + geste,
+        egal: fin + 'Match nul : selon ton bookmaker, « vainqueur du match » est perdu ou remboursé. Regarde ton ticket, puis ' + geste,
         report: 'Match reporté : selon ton bookmaker, le pari est remboursé ou reste ouvert. Règle-le d\'un geste quand tu le sais.',
         arrete: 'Match arrêté avant la fin' + (review.score ? ' (' + review.score + ')' : '') + ' : chaque bookmaker a sa règle. Regarde la tienne, puis ' + geste,
         nul: 'Combat sans vainqueur : c\'est souvent remboursé. Vérifie chez ton bookmaker, puis règle-le d\'un geste.'

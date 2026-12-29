@@ -312,7 +312,7 @@
 
   /** Marché vierge d'un type pour un match du programme : ligne du programme. */
   function seed(ev, type, prev) {
-    var mk = BK.Form.seedMk(type, prev), c = ev && ev.odds;
+    var mk = BK.Form.seedMk(type, prev, ev && ev.sport), c = ev && ev.odds;
     if (type === 'res' && prev && prev.side === 'X') mk.side = 'X';
     if (type === 'total' && c && c.tot) mk.line = c.tot.line;
     if (type === 'hcp' && c && c.hcp) mk.line = mk.side === 'B' ? -c.hcp.line || 0 : c.hcp.line;
@@ -367,21 +367,10 @@
   }
 
   function readLeg(row, s, get) {
-    var t = get('type') || (s.mk && s.mk.type) || 'res', pv = s.mk || {}, nd = M().NEEDS[t] || [], mk = { type: t };
-    if (!s.mkAvant) s.mkAvant = Object.assign({}, pv);
-    if (t === 'other') { s.mk = mk; s.market = get('market') || ''; return s; }
-    if (nd.indexOf('side') !== -1 || nd.indexOf('side3') !== -1) mk.side = get('side') || pv.side || 'A';
-    if (nd.indexOf('ou') !== -1) mk.ou = get('ou') || pv.ou || 'over';
-    if (nd.indexOf('line') !== -1 || nd.indexOf('iline') !== -1) { var l = U.num(get('line')); if (l != null) mk.line = l; }
-    if (nd.indexOf('score') !== -1) mk.score = get('score') || pv.score || '2-0';
-    if (nd.indexOf('gscore') !== -1) mk.score = String(get('gscore') || '').replace(/\s/g, '').replace(/[:–]/, '-');
-    if (nd.indexOf('yes') !== -1) mk.yes = get('yes') !== '0';
-    if (nd.indexOf('dc') !== -1) mk.dc = get('dc') || pv.dc || '1X';
-    if (nd.indexOf('par') !== -1) mk.par = get('par') || pv.par || 'even';
-    if (nd.indexOf('mf') !== -1) mk.mf = BK.Form.lireMf(get, pv);
-    if (nd.indexOf('fin') !== -1) mk.fin = get('fin') || pv.fin || 'ko';
-    BK.Form.lireJoueur(mk, s, get);
-    s.mk = mk;
+    var t = get('type') || (s.mk && s.mk.type) || 'res';
+    if (!s.mkAvant) s.mkAvant = Object.assign({}, s.mk);
+    s.mk = BK.Form.lireMk(t, get, s);
+    if (t === 'other') s.market = get('market') || '';
     return s;
   }
 
@@ -416,12 +405,6 @@
     return out.join('');
   }
 
-  function typesOf(sport, cur) {
-    var l = M().typesFor(sport);
-    if (cur && !l.some(function (t) { return t[0] === cur; })) l.unshift([cur, M().label(cur, sport)]);
-    return l;
-  }
-
   /** Ligne de ticket d'un match du programme (appelée par BK.Form). */
   function legHTML(sel, i, ctx) {
     var ev = sel.ev, sport = SP().canon(ev.sport) || 'Autre', I = SP().info(sport);
@@ -434,9 +417,9 @@
       '<button type="button" class="leg-x" data-act="leg-del" aria-label="Retirer cette ligne"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>' +
       '<div class="leg-title">' + esc(ev.a) + ' <span class="vs">–</span> ' + esc(ev.b) + '</div>' +
       '<div class="leg-grid">' +
-      F.marcheHTML(typesOf(sport, mk.type), mk, I) +
+      F.marcheHTML(M().typesFor(sport, mk.type), mk, I) +
       (mk.type === 'other'
-        ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="Penalty dans le match : oui" autocomplete="off"></label>'
+        ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M().LABEL.other ? sel.market : '') + '" placeholder="But avant la 30e minute : oui" autocomplete="off"></label>'
         : F.mkFields(mk, I, ev.a, ev.b, ctx, i)) +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="ta cote"></label>' +
       (sport === 'Tennis' ? BK.Styles.champs(sel, [ev.a, ev.b]) : '') + '</div><div class="leg-ctx">' + chips(sel) + '</div>' + autoLine(sel) + '</div>';
@@ -750,7 +733,7 @@
     function revue(reason) { return { revue: { reason: reason, score: txt } }; }
     if (!s.mk || !M().valid(s.mk)) return revue('libre');
     if (M().surJoueur(s.mk)) return revue('joueur');
-    if (douteux({ sport: sport, key: ev.key || e.key, day: e.day }, s.mk, r) || !(res = BK.Settle.evaluateTeam(s.mk, r, sport))) return revue(M().horsScore(s.mk) ? 'stats' : 'prol');
+    if (douteux({ sport: sport, key: ev.key || e.key, day: e.day }, s.mk, r) || !(res = BK.Settle.evaluateTeam(s.mk, r, sport))) return revue(M().horsScore(s.mk) ? 'stats' : s.mk.type === 'win_match' && r.a === r.b ? 'egal' : 'prol');
     return { res: res, dit: txt };
   }
   function envers(ev, e) { return U.normName(ev.a) === U.normName(e.b) && U.normName(ev.b) === U.normName(e.a); }

@@ -198,7 +198,7 @@ module.exports = { EXEMPLES, GESTES, AXES, AXES_MU, BLOCS, etapes, compris, deco
 
 if (require.main === module) {
   global.window = global;
-  ['config', 'core', 'sports', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'profil'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
+  ['config', 'core', 'sports', 'precis', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'cartes', 'mu', 'prog', 'noms', 'phrase', 'store', 'styles', 'ocr', 'demo', 'profil'].forEach(f => require(path.resolve(__dirname, '..', 'js', f + '.js')));
   Object.keys(BLOCS).forEach(nom => {
     const p = dansLaPage(nom), h = BLOCS[nom](global.BK);
     if (!p) throw new Error('index.html : repères « ' + nom + ' » introuvables');

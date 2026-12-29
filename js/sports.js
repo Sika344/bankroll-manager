@@ -25,22 +25,50 @@
 (function (BK) {
   'use strict';
 
-  // Marchés proposés à la saisie, dans l'ordre du menu (le premier est le
-  // choix par défaut). Les libellés vivent dans js/markets.js.
+  /* Marchés proposés à la saisie, par groupes, dans l'ordre du menu (le premier
+     est le choix par défaut). Les libellés vivent dans js/markets.js et
+     js/precis.js. « ~ » : compris sur un ticket, dans une phrase ou en texte
+     libre, mais trop rare pour encombrer le menu. */
   var MK = {
-    foot: ['res', 'dc', 'total', 'btts', 'dnb', 'hcp3', 'hcp', 'team_total', 'score', 'odd_even', 'res_total', 'res_btts', 'ht_res', 'ht_total', 'ht_ft', 'first_team', 'corners', 'cards', 'other'],
-    rugby: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'ht_res', 'ht_total', 'ht_ft', 'other'],
-    hand: ['res', 'hcp', 'total', 'dc', 'dnb', 'hcp3', 'team_total', 'odd_even', 'ht_res', 'ht_total', 'ht_ft', 'other'],
-    hockey: ['res', 'winner', 'total', 'dc', 'dnb', 'hcp3', 'hcp', 'btts', 'team_total', 'score', 'odd_even', 'ht_res', 'ht_total', 'other'],
-    points: ['winner', 'hcp', 'total', 'team_total', 'odd_even', 'ht_res', 'ht_total', 'other'],
-    baseball: ['winner', 'hcp', 'total', 'team_total', 'odd_even', 'other'],
-    sets: ['winner', 'hcp', 'total', 'score', 'other'],
-    tennis: ['winner', 'set1', 'games_ou', 'games_hcp', 'sets_ou', 'sets_hcp', 'set_score', 'win_a_set', 'tiebreak', 'other'],
-    mma: ['winner', 'fight_end', 'fight_dec', 'rounds', 'other'],
-    boxe: ['winner', 'res', 'other'],
-    libre: ['other', 'winner'],
-    autre: ['winner', 'res', 'total', 'hcp', 'score', 'other']
+    foot: menu([['Les plus joués', 'res dc total btts score'],
+      ['Résultat', 'dnb hcp3 hcp margin win_nil qualif ~win_match ~overtime'],
+      ['Buts', 'team_total range odd_even first_team last_team clean'],
+      ['Deux paris en un', 'res_total res_btts dc_total dc_btts btts_total'],
+      ['Mi-temps', 'ht_res ht_total ht_ft per_res per_total per_team per_btts ht_most win_half ~win_both ~both_halves ~per_dc ~per_hcp ~per_score'],
+      ['Corners, cartons, tirs', 'corners cards stat_team stat_most stat_ou red pen']]),
+    main: menu([['Les plus joués', 'res hcp total dc'],
+      ['Autour du score', 'margin dnb hcp3 team_total res_total odd_even ~dc_total ~range ~win_match ~qualif ~overtime'],
+      ['Mi-temps', 'ht_res ht_total ht_ft per_res per_total per_hcp per_team win_half ~ht_most ~win_both ~both_halves ~per_dc ~per_score']]),
+    hockey: menu([['Les plus joués', 'res winner total dc btts'],
+      ['Autour du score', 'dnb hcp3 hcp team_total score res_total overtime odd_even ~range ~clean ~win_nil ~dc_total ~dc_btts ~btts_total'],
+      ['Une période', 'ht_res ht_total per_res per_total per_team ~per_btts ~per_dc ~per_hcp ~per_score']]),
+    points: menu([['Les plus joués', 'winner hcp total team_total'],
+      ['Autour du score', 'margin res_total overtime odd_even'],
+      ['Mi-temps, quart-temps', 'ht_res ht_total ht_ft per_res per_total per_hcp per_team ~ht_most ~win_half ~win_both ~per_dc']]),
+    baseball: menu([['', 'winner hcp total team_total margin res_total odd_even']]),
+    volley: menu([['Le match', 'winner hcp total score win_a_set both_set'], ['Un set, les points', 'per_res per_total per_hcp pts_ou pts_hcp']]),
+    sets: menu([['', 'winner hcp total score win_a_set both_set']]),
+    longs: menu([['', 'winner hcp total score']]),
+    tennis: menu([['Le match', 'winner sets_ou sets_hcp set_score win_a_set tiebreak both_set sets_exact set1_match ~win_nil'],
+      ['Les jeux', 'games_ou games_hcp games_player res_total odd_even'],
+      ['Un set', 'set1 setn set_ou set_hcp set_exact set_tb']]),
+    mma: menu([['', 'winner fight_end fight_how fight_dec rounds fight_round fight_win_round']]),
+    boxe: menu([['', 'winner res']]),
+    libre: menu([['', 'winner']], true),
+    autre: menu([['', 'winner res total hcp score']])
   };
+  /** { tous : les marchés compris, menu : ceux du menu, dans : { type: son groupe } } ; libre : le texte libre d'abord. */
+  function menu(groupes, libre) {
+    var m = { tous: [], menu: [], dans: {}, libre: !!libre };
+    groupes.forEach(function (g) {
+      g[1].split(' ').forEach(function (t) {
+        var rare = t.charAt(0) === '~', x = rare ? t.slice(1) : t;
+        m.tous.push(x); m.dans[x] = g[0];
+        if (!rare) m.menu.push(x);
+      });
+    });
+    return m;
+  }
 
   /* nom : [icône, famille, marchés, unité [1, plusieurs], côté, exemple A, exemple B,
             ligne de total, ligne de handicap, compétitions suggérées] */
@@ -54,14 +82,14 @@
         'WTA 500', 'WTA 250', 'Challenger', 'ITF', 'ATP Finals', 'WTA Finals', 'Coupe Davis', 'United Cup']],
     'Basketball': ['🏀', 'points', MK.points, ['point', 'points'], 'Équipe', 'Lakers', 'Celtics', '220,5', '-5,5',
       ['NBA', 'Euroligue', 'Betclic Élite', 'Eurocoupe', 'Liga ACB', 'WNBA', 'Coupe du monde FIBA', 'EuroBasket']],
-    'Rugby': ['🏉', 'buts', MK.rugby, ['point', 'points'], 'Équipe', 'Toulouse', 'La Rochelle', '45,5', '-7,5',
+    'Rugby': ['🏉', 'buts', MK.main, ['point', 'points'], 'Équipe', 'Toulouse', 'La Rochelle', '45,5', '-7,5',
       ['Top 14', 'Pro D2', 'Champions Cup', 'Challenge Cup', 'Tournoi des Six Nations', 'Coupe du monde', 'Premiership',
         'United Rugby Championship', 'Super Rugby', 'Test-match']],
     'Hockey': ['🏒', 'buts', MK.hockey, ['but', 'buts'], 'Équipe', 'Rangers', 'Bruins', '5,5', '-1,5',
       ['NHL', 'Ligue Magnus', 'KHL', 'SHL', 'Liiga', 'DEL', 'Championnat du monde']],
-    'Handball': ['🤾', 'buts', MK.hand, ['but', 'buts'], 'Équipe', 'PSG', 'Montpellier', '58,5', '-3,5',
+    'Handball': ['🤾', 'buts', MK.main, ['but', 'buts'], 'Équipe', 'PSG', 'Montpellier', '58,5', '-3,5',
       ['Starligue', 'Ligue des champions EHF', 'Ligue Butagaz Énergie', 'Championnat du monde', 'Euro']],
-    'Volleyball': ['🏐', 'sets', MK.sets, ['set', 'sets'], 'Équipe', 'Tours', 'Chaumont', '3,5', '-1,5',
+    'Volleyball': ['🏐', 'sets', MK.volley, ['set', 'sets'], 'Équipe', 'Tours', 'Chaumont', '3,5', '-1,5',
       ['Ligue A', 'Ligue des champions CEV', 'Ligue des nations', 'Championnat du monde', 'SuperLega']],
     'Football US': ['🏈', 'points', MK.points, ['point', 'points'], 'Équipe', 'Chiefs', 'Eagles', '45,5', '-3,5',
       ['NFL', 'NCAA']],
@@ -71,9 +99,9 @@
       ['UFC', 'PFL', 'ARES', 'Hexagone MMA']],
     'Boxe': ['🥊', 'duel', MK.boxe, ['', ''], 'Boxeur', 'Usyk', 'Joshua', '', '',
       ['Championnat du monde', 'Gala']],
-    'Fléchettes': ['🎯', 'sets', MK.sets, ['set', 'sets'], 'Joueur', 'Littler', 'Humphries', '6,5', '-1,5',
+    'Fléchettes': ['🎯', 'sets', MK.longs, ['set', 'sets'], 'Joueur', 'Littler', 'Humphries', '6,5', '-1,5',
       ['PDC World Championship', 'Premier League', 'World Matchplay', 'Grand Slam of Darts', 'European Tour']],
-    'Snooker': ['🎱', 'sets', MK.sets, ['frame', 'frames'], 'Joueur', 'O\'Sullivan', 'Trump', '9,5', '-1,5',
+    'Snooker': ['🎱', 'sets', MK.longs, ['frame', 'frames'], 'Joueur', 'O\'Sullivan', 'Trump', '9,5', '-1,5',
       ['Championnat du monde', 'UK Championship', 'Masters', 'Ranking event']],
     'Tennis de table': ['🏓', 'sets', MK.sets, ['set', 'sets'], 'Joueur', 'Lebrun', 'Wang', '3,5', '-1,5',
       ['WTT Champions', 'WTT Star Contender', 'Championnat du monde', 'Pro A']],
@@ -135,11 +163,13 @@
 
   function def(name) { return DEF[canon(name)] || DEF.Autre; }
   function info(name) {
-    var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre, j = JOUEURS[c];
+    var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre, j = JOUEURS[c], m = d[2];
+    // Le match, puis un joueur ; « Autre marché » (texte libre) reste le dernier.
+    function range(l) { return m.libre ? ['other'].concat(l) : l.concat(j ? j[0] : [], 'other'); }
     return {
       name: c, icon: c === MULTI ? '🧩' : d[0], kind: d[1], unit: d[3], side: d[4],
-      // Le match, puis un joueur ; « Autre marché » (texte libre) reste le dernier.
-      markets: j ? d[2].filter(function (t) { return t !== 'other'; }).concat(j[0], 'other') : d[2].slice(),
+      // markets : tout ce qui se comprend et se règle ; menu : ce que la saisie propose ; groupes : { type: son groupe }.
+      markets: range(m.tous), menu: range(m.menu), groupes: m.dans,
       // Paris sur un joueur : null dans un sport qui n'en a pas (le joueur y est le camp).
       joueurs: j ? { markets: j[0].slice(), ex: j[1], lignes: j[2] || {} } : null,
       exA: d[5], exB: d[6], exTotal: d[7], exHcp: d[8], comps: d[9].slice(), compName: COMP[c] || 'Compétition',

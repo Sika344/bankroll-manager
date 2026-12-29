@@ -74,7 +74,7 @@
   }
   /** Sets à gagner : 3 dans un tableau de Grand Chelem masculin, ou si le score ou la ligne le montrent. */
   function aGagner(e, mk, o) {
-    return o.cinq || e.courts || Math.max(e.g[0], e.g[1]) > 1 || e.finis.length > 2 || (mk.type === 'sets_ou' && mk.line >= 3) || (mk.type === 'sets_hcp' && Math.abs(mk.line) > 2) ? 3 : 2;
+    return o.cinq || e.courts || Math.max(e.g[0], e.g[1]) > 1 || e.finis.length > 2 || (mk.type === 'sets_ou' && mk.line >= 3) || (mk.type === 'sets_hcp' && Math.abs(mk.line) > 2) || mk.n > 3 || mk.set > 3 ? 3 : 2;
   }
   /** Toutes les fins possibles, en sets : à un set partout, [2, 1] et [1, 2]. */
   function fins(g, n) {
@@ -100,7 +100,7 @@
   /* ── Ce que devient la ligne ──────────────────────────────────────────── */
   function ok(gagne, code) { return { res: gagne ? 'won' : 'lost', code: code }; }
   function rendu() { return { res: 'void', code: 'rendu' }; }
-  /** Le score ne suffit pas ; manque : 'camp' (qui menait ?), 'score', 'garantie' (ce tournoi est-il couvert ?), 'libre' (marché libre). */
+  /** Le score ne suffit pas ; manque : 'camp' (qui menait ?), 'score', 'garantie' (ce tournoi est-il couvert ?), 'libre' (marché libre), 'regle' (la règle du bookmaker n'en dit rien). */
   function rien(manque) { return { res: null, manque: manque }; }
 
   function vainqueur(passe, mk, e, R, o) {
@@ -121,8 +121,15 @@
       if (e.vide) return rien('score');
       return e.finis.length ? ok((e.finis[0][0] > e.finis[0][1]) === (mk.side === 'A'), 'joue') : rendu();
     }
-    if (R.seul || mk.type === 'games_hcp' || mk.type === 'set_score') return rendu();
+    // Un 2e set terminé, chez le bookmaker qui ne garde que le vainqueur et le 1er set : sa règle n'en parle pas.
+    if (R.seul) return mk.set && e.finis.length >= mk.set ? rien('regle') : rendu();
+    if (mk.type === 'games_hcp' || mk.type === 'set_score' || mk.type === 'win_nil' || mk.type === 'odd_even') return rendu();
     if (e.vide) return rien('score');
+    // Un set, les jeux d'un joueur, les deux gagnent un set… : ce qui est joué compte, le reste est remboursé (js/precis.js).
+    if (mk.type !== 'sets_exact' && (BK.Precis.est(mk.type) || mk.type === 'res_total')) {
+      l = BK.Precis.arrete(mk, e);
+      return l === undefined ? rien('regle') : l === null ? rendu() : ok(l, 'joue');
+    }
     switch (mk.type) {
       case 'games_ou':
         // Ligne en quart (22,25) : les deux moitiés doivent être passées.
@@ -133,6 +140,9 @@
       case 'sets_ou':
         if (R.sets === 'non') return rendu();
         if (R.sets === 'finis') return e.finis.length > mk.line ? ok(mk.ou === 'over', 'joue') : rendu();
+        /* falls through */
+      case 'sets_exact':
+        if (R.sets) return rendu();
         /* falls through */
       case 'sets_hcp':
       case 'win_a_set':
@@ -215,6 +225,7 @@
       camp: 'Le score ne dit pas qui avait gagné le 1er set : ' + toi,
       score: 'On n\'a pas le score au moment de l\'arrêt : ' + toi,
       garantie: 'La garantie de ton bookmaker ne dit pas si elle couvre ce tournoi : regarde ton ticket, ' + (futur ? '' : 'puis ') + toi,
+      regle: 'D\'un bookmaker à l\'autre, ce pari est jugé ou remboursé : regarde ton ticket, ' + (futur ? '' : 'puis ') + toi,
       libre: 'Marché libre : ' + toi
     }[v.manque] || 'Regarde ton ticket, ' + (futur ? '' : 'puis ') + toi);
   }

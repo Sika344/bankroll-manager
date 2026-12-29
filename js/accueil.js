@@ -72,7 +72,7 @@
   var moteur = null, lu = null, dit = null;
   function charger() {
     if (moteur) return moteur;
-    moteur = Promise.all(['core', 'sports', 'markets', 'tournois', 'noms', 'phrase'].map(function (nom) {
+    moteur = Promise.all(['core', 'sports', 'precis', 'markets', 'tournois', 'noms', 'phrase'].map(function (nom) {
       return new Promise(function (ok, ko) {
         var s = doc.createElement('script');
         s.async = false;                                      // demandés ensemble, exécutés dans cet ordre

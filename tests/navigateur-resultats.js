@@ -53,6 +53,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await page.fill(F + ' [data-f=odds]', o.cote || '1,80');
     await page.fill(F + ' input[name=stake]', '10');
     assert.match(nu(await page.locator(F + ' .leg-auto').first().innerText()), o.dit, 'ce que le formulaire promet');
+    if (o.avant) await o.avant();
     await page.click(F + ' button[type=submit]');
     await voir(page, 'Pari enregistré ✓', '#bk-toasts');
   }
@@ -109,7 +110,55 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await large(page, 'compte');
   });
 
-  scenario('tout automatique : un abonné sans les cotes — la liste du monde, la recherche, un ticket en deux touches ; mi-temps et combiné sur un même match réglés seuls', async ({ page, monde }) => {
+  scenario('tout automatique : les paris plus précis — 2e mi-temps, corners d\'une équipe, écart, dernier but, méthode et round — choisis dans un menu rangé, réglés sans qu\'on y touche', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    let fini = false;
+    monde.monde = () => soiree(fini);
+    monde.compte({ email: 'precis2@exemple.fr' });
+    await ouvrir(page);
+    await page.evaluate(() => BK.Store.saveSettings({ initialBankroll: 1000, unitValue: 10, initialized: true }));
+    await seConnecter(page, 'precis2@exemple.fr', 'secret12');
+    await attendre(page, () => BK.Resultats.suivis().length === 9, null, 'sports suivis');
+    await onglet(page, 'add');
+    // Paris Saint Germain 2-1 Marseille (1-0 à la pause, 8 corners à 3, dernier but parisien) ; Toulouse 34-17 Castres (17-10) ; Gane par KO au 2e round.
+    const MAIN = /^Tu le règles d'un geste \(Gagné \/ Perdu\) après le match/, P = [
+      ['Football', 'PSG - OM', 'per_res', [['side', 'X']], 'won', 'Paris Saint Germain 2-1 Marseille, 1-1 en 2e mi-temps'], ['Football', 'PSG - OM', 'per_total', [['ou', 'over'], ['line', '2,5']], 'lost', 'Paris Saint Germain 2-1 Marseille, 1-1 en 2e mi-temps'],
+      ['Football', 'PSG - OM', 'stat_team', [['quoi', 'corners'], ['side', 'A'], ['ou', 'over'], ['line', '6,5']], 'won', 'Paris Saint Germain 2-1 Marseille, corners : 8-3'], ['Football', 'PSG - OM', 'last_team', [['side', 'A']], 'won', 'Paris Saint Germain 2-1 Marseille, dernier but pour Paris Saint Germain'],
+      ['Football', 'PSG - OM', 'clean', [['side', 'A'], ['yes', '1']], 'lost', 'Paris Saint Germain 2-1 Marseille'], ['Football', 'PSG - OM', 'margin', [['side', 'A'], ['bornes', '1']], 'won', 'Paris Saint Germain 2-1 Marseille'],
+      ['Rugby', 'Toulouse - Castres', 'margin', [['side', 'A'], ['bornes', '13+']], 'won', 'Stade Toulousain 34-17 Castres Olympique'], ['Rugby', 'Toulouse - Castres', 'win_half', [['side', 'B'], ['yes', '1']], 'lost', 'Stade Toulousain 34-17 Castres Olympique, 17-10 puis 17-7'],
+      ['MMA', 'Gane - Aspinall', 'fight_how', [['fin', 'ko']], 'won', 'Ciryl Gane gagne par KO, round 2 (3:00)'], ['MMA', 'Gane - Aspinall', 'fight_win_round', [['side', 'A'], ['n', '1']], 'lost', 'Ciryl Gane gagne par KO, round 2 (3:00)']];
+    let n = 0;
+    for (const [sport, match, marche, champs] of P) await saisir(page, sport, match, { marche, champs, dit: SEUL, avant: async () => {
+      if (n++) return;
+      // Un long menu, rangé : chaque titre une seule fois, et rien de l'essentiel n'y manque.
+      const g = await page.locator(F + ' [data-f=type] optgroup').evaluateAll(l => l.map(x => x.label));
+      assert.ok(g.length > 3 && new Set(g).size === g.length, g.join(' / '));
+      await capture(page, 'auto-7-precis', F);
+      await large(page, 'formulaire');
+    } });
+    // « 2e mi-temps » est dans le nom du marché : rien à choisir de plus ; au basket, si.
+    await page.selectOption(F + ' [data-f=sport]', 'Football');
+    await page.selectOption(F + ' [data-f=type]', 'per_res');
+    assert.equal(await page.locator(F + ' [data-f=per]').count(), 0);
+    await page.selectOption(F + ' [data-f=sport]', 'Basketball');
+    await page.selectOption(F + ' [data-f=type]', 'per_res');
+    assert.deepEqual(await page.locator(F + ' [data-f=per] option').allInnerTexts(), ['2e mi-temps', '1er quart-temps', '2e quart-temps', '3e quart-temps', '4e quart-temps']);
+    // Ce que le résultat ne dit pas encore : aucune promesse.
+    await saisir(page, 'Football', 'PSG - OM', { marche: 'pen', champs: [['yes', '1']], dit: MAIN });
+    await attendre(page, () => BK.Store.state.bets.length === 11 && BK.Store.state.bets.every(b => b.selections[0].ev), null, 'les onze matchs trouvés');
+    fini = true;
+    await page.evaluate(h => { const d = JSON.parse(localStorage.getItem('bk_device_v2')); d.bets.forEach(b => b.selections.forEach(s => { s.ev.start -= 4 * h; })); localStorage.setItem('bk_device_v2', JSON.stringify(d)); }, H);
+    await page.reload({ waitUntil: 'load' });
+    await voir(page, '10 paris réglés automatiquement ✓', '#bk-toasts');
+    const lus = await page.evaluate(() => BK.Store.state.bets.map(b => [b.selections[0].mk.type, b.status, b.autoSettled, b.selections[0].settle ? b.selections[0].settle.score : '']));
+    assert.deepEqual(lus.sort(), P.map(([, , t, , v, dit]) => [t, v, true, dit]).concat([['pen', 'pending', false, '']]).sort());
+    await onglet(page, 'hist');
+    await sousHist(page, 'fini');
+    await large(page, 'terminés');
+    await capture(page, 'auto-8-precis-termines', '#v-hist');
+  });
+
+  scenario('tout automatique : un abonné sans les cotes — la liste du monde, la recherche, un ticket en deux touches ; mi-temps et combiné sur un même match réglés seuls', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
     let fini = false;
     monde.programme = () => [];

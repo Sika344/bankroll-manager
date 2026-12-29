@@ -158,8 +158,14 @@
 
   /* ── Lecture MatchUp : ce que la photo du match dit du pari ───────────── */
   function single(b) { return b.selections && b.selections.length === 1 ? b.selections[0] : null; }
-  var SIDE_TYPES = ['winner', 'set1', 'win_a_set', 'games_hcp', 'sets_hcp', 'set_score'];
-  function side(sel) { return sel && sel.mk && SIDE_TYPES.indexOf(sel.mk.type) !== -1 ? sel.mk.side : null; }
+  var SIDE_TYPES = ['winner', 'set1', 'win_a_set', 'games_hcp', 'sets_hcp', 'set_score', 'res_total'];
+  function side(sel) {
+    var mk = sel && sel.mk;
+    if (!mk) return null;
+    if (SIDE_TYPES.indexOf(mk.type) !== -1) return mk.side;
+    // Un 2e set, son score, « sans perdre un set »… Le nombre de ses jeux, lui, ne dit pas qu'il gagne.
+    return BK.Precis.est(mk.type) && mk.type !== 'games_player' ? BK.Precis.joue(mk) : null;
+  }
 
   /** true = dans le sens de la value MatchUp, false = contre, null = pas de signal / sans objet. */
   function follows(sel) {
@@ -281,7 +287,7 @@
         var r = taken / mk - 1;
         return r > 0.02 ? 'Mieux payé que le marché' : r < -0.02 ? 'Moins bien payé que le marché' : 'Au prix du marché';
       }
-      case 'muMarket': return sel.mk ? (BK.Markets.LABEL[sel.mk.type] || 'Autre marché') : 'Autre marché';
+      case 'muMarket': return sel.mk ? BK.Markets.label(sel.mk.type, 'Tennis') : 'Autre marché';
       case 'muArch': return sideVal(mu, side(sel), 'arch') || sansStyle(sel);
       case 'muOpp': return sideVal(mu, autre(side(sel)), 'arch') || sansStyle(sel);
       case 'muDuel': {
@@ -467,6 +473,7 @@
     if (mk && CAMP_TYPES.indexOf(mk.type) !== -1) s = mk.side;
     else if (mk && mk.type === 'dc') s = mk.dc === '1X' ? 'A' : mk.dc === 'X2' ? 'B' : null;
     else if (mk && mk.type === 'ht_ft') s = String(mk.mf || '')[1];            // celui qui gagne à la fin
+    else if (mk && BK.Precis.est(mk.type)) s = BK.Precis.joue(mk);
     if (s !== 'A' && s !== 'B') return null;
     // Sans adversaire (« Sinner ») : le seul nom écrit.
     var c = BK.Settle.campsOf(sel) || (sel.event && sel.sport && BK.Markets.seul(mk, sel.sport) ? [sel.event] : null);
@@ -580,9 +587,11 @@
     };
   }
 
+  // Les buts, les corners, les jeux d'un camp : le sens et la ligne comptent autant que son nom.
+  var SES = { team_total: 1, per_team: 1, stat_team: 1, games_player: 1 };
   /** Ce que tu as joué dans un type de pari : le camp, sinon l'option (« Plus de 2,5 buts », « Match nul »). */
   function favOption(b) {
-    var s = single(b), camp = s && s.mk && s.mk.type !== 'team_total' ? campJoue(s) : null;
+    var s = single(b), camp = s && s.mk && !SES[s.mk.type] ? campJoue(s) : null;
     if (camp || !s) return camp || '';
     var c = BK.Settle.campsOf(s) || [s.event];
     return String((s.mk && s.mk.type !== 'other' && BK.Markets.describe(s.mk, c[0] || '?', c[1] || '?', BK.Sports.ofSel(s, b)).pick) || s.pick || '').trim();
@@ -604,7 +613,7 @@
     function surface(b) { var mu = single(b).mu; return mu && SURF[mu.surface] ? muKey(b, 'muSurface') : ''; }
     // Totaux : la ligne quand il y en a peu (2,5 buts…), sinon seulement le sens (basket : 220,5, 223,5…).
     var lignes = {};
-    function ligne(b) { var mk = single(b).mk; return mk && mk.ou && mk.type !== 'team_total' && mk.type !== 'res_total' && !BK.Markets.surJoueur(mk) ? mk : null; }
+    function ligne(b) { var mk = single(b).mk; return mk && mk.ou && !mk.side && !mk.dc && mk.yes == null && !BK.Markets.surJoueur(mk) ? mk : null; }
     paris.forEach(function (b) { var mk = ligne(b); if (mk) lignes[mk.line] = true; });
     var sens = Object.keys(lignes).length > 4;
     /** Dans un type de pari sur un joueur (« Buteur »), ce que tu joues, c'est le joueur. */

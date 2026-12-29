@@ -243,7 +243,9 @@
     if (!mk || mk.type === 'other' || !M.valid(mk)) return '';
     var n = M.NEEDS[mk.type] || [];
     return [mk.type, mk.side || '', mk.ou || '', mk.line == null ? '' : +mk.line, mk.score || '', n.indexOf('yes') !== -1 ? mk.yes !== false : '', mk.dc || '', mk.par || '', mk.mf || mk.fin || '',
-      mk.player ? M.cleJoueur(mk.player) : '', U.normName(mk.texte)].join('|');
+      mk.player ? M.cleJoueur(mk.player) : '', U.normName(mk.texte),
+      // Le set, la mi-temps, la statistique, la fourchette (js/precis.js).
+      mk.set || '', mk.per || '', mk.quoi || '', mk.n || '', mk.min == null ? '' : mk.min, mk.max == null ? '' : mk.max].join('|');
   }
   function refDe(s) { return s.ev && s.ev.id ? 'ev:' + s.ev.id : s.mu && s.mu.id ? 'mu:' + s.mu.src + ':' + s.mu.id : ''; }
   /** Un match noté après coup (js/passes.js) n'a pas le numéro qu'il avait au programme : il se compare par ses joueurs et son jour. */

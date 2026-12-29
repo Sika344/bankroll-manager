@@ -858,7 +858,7 @@ function site() {
   const f = { console, setTimeout, clearTimeout, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { origin: 'https://sika344.github.io', pathname: '/' } };
   f.window = f;
   const ctx = vm.createContext(f);
-  for (const x of ['config', 'core', 'sports', 'markets', 'settle', 'stats', 'cartes', 'publique']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', x + '.js'), 'utf8'), ctx, { filename: x + '.js' });
+  for (const x of ['config', 'core', 'sports', 'precis', 'markets', 'settle', 'stats', 'cartes', 'publique']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', x + '.js'), 'utf8'), ctx, { filename: x + '.js' });
   return f.BK;
 }
 (async () => {
