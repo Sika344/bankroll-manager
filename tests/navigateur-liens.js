@@ -332,7 +332,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await attendre(page, () => BK.Store.state.bets[0].status === 'won', null, 'réglé d\'un geste');
   });
 
-  scenario('compte gratuit : créé depuis un pari de tennis, sans abonnement — le ticket en cours reste, les paris de tennis se règlent tout seuls', async ({ page, monde }) => {
+  scenario('compte gratuit : créé depuis un pari, sans abonnement — le ticket en cours reste, les paris se règlent tout seuls', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
     const R = sim.resultats(), cree = async (mail, mdp) => {
       await page.locator('#bk-modal form[data-form=compte]').waitFor();
@@ -343,16 +343,20 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     monde.cartes = (f, l) => R[f] || l;
     monde.compte({ email: 'pris@exemple.fr', password: 'autrechose' });
     await ouvrir(page);
-    // Un pari de football seul : rien à promettre.
+    // Un pari de handball seul : le serveur ne le suit pas, rien à promettre. Le football, si.
     await onglet(page, 'add');
-    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', jour: jour(1) });
+    await saisir(page, 'Handball', 'Nantes - Chambéry', { camp: 'A', jour: jour(1), dit: /tous tes paris sur ce match sont réglés$/ });
     await onglet(page, 'dash');
     assert.equal(await page.locator('#v-dash .avec-cpt').count(), 0);
+    await onglet(page, 'add');
+    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', jour: jour(1), dit: /· tout seul avec un compte gratuit$/ });
+    await onglet(page, 'dash');
+    assert.equal(await page.locator('#v-dash .avec-cpt').count(), 1);
     await onglet(page, 'add');
     await saisir(page, 'Tennis', 'Martin - Durand', { camp: 'A', jour: jour(1), dit: /· tout seul avec un compte gratuit$/ });
     assert.equal(monde.tennis.length, 0);
     await onglet(page, 'dash');
-    assert.equal(nu(await page.locator('#v-dash .avec-cpt').innerText()), 'Le tennis peut se régler tout seul, au score final. Créer un compte gratuit');
+    assert.equal(nu(await page.locator('#v-dash .avec-cpt').innerText()), 'Tes paris peuvent se régler tout seuls après le match. Créer un compte gratuit');
     await capture(page, 'compte-1-accueil', '#v-dash');
     await large(page, 'accueil');
     // Depuis le ticket, à moitié rempli.
@@ -364,6 +368,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await page.fill(F + ' input[name=stake]', '25');
     await page.click(F + ' .leg-auto [data-act=compte]');
     await voir(page, 'Sans carte bancaire', '#bk-modal');
+    await voir(page, 'Tes paris se règlent tout seuls après le match : tennis, football, basket, rugby, NHL, football US, baseball et MMA. Ils restent sur cet appareil.', '#bk-modal');
     await capture(page, 'compte-2-fenetre', '#bk-modal .bk-mbox', true);
     await large(page, 'fenêtre');
     // Adresse déjà prise, avec un autre mot de passe : dit sur place, rien n'est perdu.
@@ -389,7 +394,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
   scenario('match retrouvé : sans compte, aucun match n\'est cherché ni promis', async ({ page, monde }) => {
     await ouvrir(page);
     await onglet(page, 'add');
-    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', jour: sim.jourParis(-2), dit: /^✓ Se règle d'un geste : tu tapes le résultat/ });
+    await saisir(page, 'Football', 'PSG - OM', { camp: 'A', jour: sim.jourParis(-2), dit: /^✓ Se règle d'un geste : tu tapes le résultat .* · tout seul avec un compte gratuit$/ });
     await onglet(page, 'hist');
     assert.match(nu(await page.locator('#v-hist .brow', { hasText: 'PSG' }).first().innerText()), /se règle avec le score/);
     // Le tennis non plus : dit avant d'enregistrer, avec ce qu'un compte changerait.

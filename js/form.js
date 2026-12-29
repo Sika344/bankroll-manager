@@ -282,7 +282,7 @@
     if (need.indexOf('texte') !== -1) mk.texte = t != null ? t.trim() : pv.texte || '';
   }
   /** Sous la ligne : ce qui manque, sinon comment le pari se règle. seul : sans rien faire (js/resultats.js). */
-  function autoJoueur(mk, seul) {
+  function autoJoueur(mk, seul, plus) {
     var J = M.JOUEUR[mk.type], nom = String(mk.player || '').trim();
     var manque = nom.length < 2 ? 'Écris le nom du joueur' : M.valid(mk) ? '' : J.unite ? 'Ajoute la ligne de ton ticket, par exemple ' + J.ex : 'Écris ton pari sur ' + nom;
     if (manque) return '<div class="leg-auto warn">' + esc(manque) + '</div>';
@@ -290,7 +290,7 @@
       return '<div class="leg-auto warn">' + esc(mk.line + ' tout rond : remboursé.' + (mk.ou === 'over' ? ' Si ton ticket dit « ' + mk.line + ' ou plus », écris ' + String(mk.line - 0.5).replace('.', ',') + '.' : '')) + '</div>';
     }
     if (seul) return '<div class="leg-auto ok">✓ Réglé automatiquement après le match, avec ' + (J.unite ? 'ses statistiques' : 'la feuille de match') + '</div>';
-    return '<div class="leg-auto ok">✓ ' + esc('Se règle d\'un geste après le match : ' + (J.unite ? 'tu tapes son nombre de ' + J.unite[1] : J.oui ? 'tu dis si ' + nom + ' ' + J.oui : 'tu dis si c\'est passé')) + '</div>';
+    return '<div class="leg-auto ok">✓ ' + esc('Se règle d\'un geste après le match : ' + (J.unite ? 'tu tapes son nombre de ' + J.unite[1] : J.oui ? 'tu dis si ' + nom + ' ' + J.oui : 'tu dis si c\'est passé')) + (plus || '') + '</div>';
   }
   function sportOptions(sport) {
     var list = SP.LIST.slice();
@@ -372,13 +372,15 @@
       return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul || BK.Resultats.promet(I.name, mk, sel.comp) ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : M.horsScore(mk) ? ', on sait de quel match il s\'agit. Tu le règles d\'un geste (Gagné / Perdu)</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
         : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
     }
-    if (M.surJoueur(mk) && !(seul && M.valid(mk) && mk.line % 1 !== 0)) return autoJoueur(mk);
+    // Sans compte, rien ne se règle tout seul : ce qu'un compte gratuit changerait pour ce pari-là.
+    var cpt = BK.Liens.avecCompte({ status: 'pending', selections: [Object.assign({}, sel, { sport: I.name, mk: mk })] })
+      ? ' <span class="dim">· tout seul avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span>' : '';
+    if (M.surJoueur(mk) && !(seul && M.valid(mk) && mk.line % 1 !== 0)) return autoJoueur(mk, false, cpt);
     if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler' + (M.horsScore(mk) ? '' : ' par le score') + '</div>';
     var ex = I.kind === 'tennis' ? '6-4 3-6 7-5' : I.kind === 'duel' ? 'qui a gagné' : I.kind === 'sets' ? '3-1' : '2-1';
-    if (M.surJoueur(mk) || M.horsScore(mk)) return seul ? '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, d\'un geste (Gagné / Perdu)</div>' : '<div class="leg-auto">Tu le règles d\'un geste (Gagné / Perdu) après le match</div>';
+    if (M.surJoueur(mk) || M.horsScore(mk)) return seul ? '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, d\'un geste (Gagné / Perdu)</div>' : '<div class="leg-auto">Tu le règles d\'un geste (Gagné / Perdu) après le match' + cpt + '</div>';
     if (seul) return '<div class="leg-auto ok">✓ Se règle tout seul quand le site a trouvé le match. Sinon, tu tapes le résultat (« ' + esc(ex) + ' »)</div>';
-    return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés' +
-      (I.kind === 'tennis' && !BK.Caps.account ? ' <span class="dim">· tout seul avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span>' : '') + '</div>';
+    return '<div class="leg-auto ok">✓ Se règle d\'un geste : tu tapes le résultat (« ' + esc(ex) + ' ») et tous tes paris sur ce match sont réglés' + cpt + '</div>';
   }
   /** Tennis saisi à la main : la surface et le niveau se lisent dans le nom du tournoi, et se corrigent d'un menu. */
   function terrainHTML(sel) {

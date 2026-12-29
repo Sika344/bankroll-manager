@@ -218,11 +218,11 @@
     return possible(b) && b.selections.some(function (s) { return source(s, b) && !SP.sides(s.event); });
   }
 
-  /** Sans compte, rien n'est lu : ce pari de tennis se règlerait-il tout seul avec un compte gratuit ? */
+  /** Sans compte, rien n'est lu : ce pari se règlerait-il tout seul avec un compte gratuit ? */
   function avecCompte(b) {
     return enAttente(b) && !F.ouvert() && b.selections.every(function (s) {
       var sp = SP.ofSel(s, b);
-      return (s.result && s.result !== 'pending') || (sp === 'Tennis' && !!camps(s, sp) && !/[\/&+]/.test(s.event) && M.valid(s.mk));
+      return (s.result && s.result !== 'pending') || (!!camps(s, sp) && (sp === 'Tennis' ? !/[\/&+]/.test(s.event) && M.valid(s.mk) : BK.Resultats.avecCompte(sp, s.mk, compet(s, b))));
     });
   }
 

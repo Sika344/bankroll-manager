@@ -664,7 +664,7 @@
     ['deuxmt', /\b(?:dans |en |sur |pendant )?(?:les (?:2|deux)|chaque|chacune des (?:2|deux)) mi-?temps\b|\bboth halves\b/],
     ['unemt', /\b(?:au moins )?(?:une|1)(?: des (?:2|deux))? mi-?temps\b|\beither half\b/],
     ['zeromt', /\baucune(?: des (?:2|deux))? mi-?temps\b/],
-    ['plusmt', /\b(?:quelle )?mi-?temps (?:avec )?(?:la plus prolifique|(?:le |la )?plus (?:de |grand nombre de )?(?:buts?|points?)?|ou (?:il y aura|seront marques) le plus de (?:buts|points))\b|\bplus de (?:buts|points) en quelle mi-?temps\b/],
+    ['plusmt', /\b(?:quelle )?mi-?temps (?:avec )?(?:la plus prolifique|(?:le |la )?plus (?!(?:de |d')?\d)(?:de |grand nombre de )?(?:buts?|points?)?|ou (?:il y aura|seront marques) le plus de (?:buts|points))\b|\bplus de (?:buts|points) en quelle mi-?temps\b/],
     ['nilnon', /\bne (?:gagne(?:ra)?|remporte(?:ra)?|s'impose(?:ra)?) pas(?: le match)? sans (?:encaisser|prendre|conceder)(?: (?:de|un))?(?: buts?)?\b/],
     ['nil', /\b(?:gagne(?:ra|r)?|remporte(?:ra|r)?|victoire|vainqueur|l'emporte(?:ra)?|s'impose(?:ra)?)(?: le match| la rencontre)?,? (?:et )?(?:sans (?:encaisser|prendre|conceder)|n'encaisse pas)(?: (?:de|un|le moindre|aucun))?(?: buts?)?\b|\bwin to nil\b/],
     ['clean', /\bclean ?-?sheets?\b|\b(?:ne |n')?(?:encaisse|prend|concede)(?:ra)? (?:pas|aucun)(?: (?:de|un))?(?: buts?)?\b|\bsans encaisser(?: (?:de|un|aucun))?(?: buts?)?\b|\bcages? (?:inviolees?|vierges?)\b|\bblanchissage\b/],

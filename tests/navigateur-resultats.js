@@ -104,7 +104,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await large(page, 'fiche');
     await page.click('#bk-modal [data-act=mclose]');
     await page.click('#bk-acct');
-    await voir(page, 'Tes paris se règlent tout seuls après le match : tennis, football, basketball, rugby, hockey, handball, volleyball, football US, baseball et MMA. Avec l\'abonnement :', '#bk-modal');
+    await voir(page, 'Tes paris se règlent tout seuls après le match : tennis, football, basket, rugby, hockey, handball, volley, football US, baseball et MMA. Avec l\'abonnement :', '#bk-modal');
     assert.doesNotMatch(await page.locator('#bk-modal .perks').innerText(), /tout seuls/, 'ce qu\'il a déjà n\'est pas vendu comme un plus');
     await capture(page, 'auto-4-compte', '#bk-modal .bk-mbox', true);
     await large(page, 'compte');

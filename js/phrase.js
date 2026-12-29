@@ -473,6 +473,7 @@
 
   /** Les sports que disent les mots du marché, le plus probable d'abord. */
   var MOTS_SPORT = [
+    [/\b(?:hors|arrets? de|temps de)[- ]jeux?\b/, ['Football']],
     [/\b(?:1[5-9]|[2-9]\d)(?:\.\d)? ?buts?\b/, ['Handball']],                         // « plus de 58,5 buts »
     [/\bjeux?\b|\btie ?-?break\b|\baces?\b|\bdoubles? fautes?\b|\bbreaks?\b(?! de (?:plus|moins|\d))/, ['Tennis', 'Padel']], [/\bsets?\b/, ['Tennis', 'Volleyball', 'Tennis de table', 'Badminton', 'Padel', 'Fléchettes']],
     [/\btouchdowns?\b|\byards?\b/, ['Football US']], [/\bhome ?runs?\b|\bstrike ?outs?\b/, ['Baseball']], [/\bessais?\b/, ['Rugby']], [/\bframes?\b/, ['Snooker']], [/\bkills?\b|\bmaps?\b/, ['eSport']],
@@ -542,6 +543,11 @@
     if (l.length) return l;
     l = sportsDe(x, true).filter(function (s) { return sportsDe(y, true).indexOf(s) !== -1; });
     return l.length === 1 ? l : [];
+  }
+  /** Ce nom est-il celui d'une équipe de ce sport, ou un mot de son nom ? « Paris », trop courant pour être cherché seul, est aussi le Paris Basketball. */
+  function joue(it, sport) {
+    var n = U.normName(it.t);
+    return sportsDe(it, true).indexOf(sport) !== -1 || N.publics().some(function (p) { return p.sport === sport && p.genre === 'camp' && U.normName(p.nom).split(' ').indexOf(n) !== -1; });
   }
   /** Une équipe, et pas un joueur de tennis ou un combattant. */
   function estEquipe(it) { return it.l.some(function (e) { return e.x.genre === 'camp' && !N.individuel(e.x.sport); }); }
@@ -626,8 +632,17 @@
     if ((m = Q.prend(SPORTS_DITS))) dit = SP.canon(m[1].replace(/^foot(?:ball)? (?:us|americain)$/, 'football americain'));
     if (x.sport) dit = x.sport;
     var avantMarche = Q.t, motifs = (MOTS_SPORT.filter(function (x) { return x[0].test(Q.p); })[0] || [])[1] || [], motif = motifs.indexOf(o.sport) !== -1 ? o.sport : motifs[0] || null;
-    // « Dupont bat Durand » : deux adversaires, pas un pari sur le rugbyman du même nom.
-    var duel = [BAT, A_BATTU, PERD].some(function (r) { return r.test(Q.p); }) && !MOT_JOUEUR.test(Q.p);
+    // « Dupont bat Durand » : deux adversaires, pas un pari sur le rugbyman du même nom. « Alexandrova - Garland : plus de 19,5 aces » : du tennis, pas la NBA.
+    var duel = N.individuel(dit || (comp && comp.sport) || (motifs[0] === 'Tennis' && motif) || '') ||
+      ([BAT, A_BATTU, PERD].some(function (r) { return r.test(Q.p); }) || items.some(enFace)) && !MOT_JOUEUR.test(Q.p);
+    /** « Alexandrova - Garland » : un joueur de club en face d'une joueuse de tennis ou d'un nom inconnu, donc quelqu'un d'autre. */
+    function enFace(it, k) {
+      if (estCamp(it)) return false;
+      var T = ' ?(?:-|\\/|' + CONTRE + ') ?', y = [items[k - 1], items[k + 1]].filter(function (x) { return x && new RegExp('^' + T + '$').test(x.j <= it.i ? L.p.slice(x.j, it.i) : L.p.slice(it.j, x.i)); })[0], m;
+      if (y) return estCamp(y) && !estEquipe(y);
+      m = new RegExp('(?:^|[ ,;:(])([a-z][a-z\'.]+)' + T + '$').exec(L.p.slice(0, it.i)) || new RegExp('^' + T + '([a-z][a-z\'.]+)').exec(L.p.slice(it.j));
+      return !!m && !arret(m[1]);
+    }
     var joueur = duel ? null : joueurDe(Q, L, items, dit || (comp && comp.sport), motif || proche || (/\bmarque(?:ra)?\b/.test(Q.p) ? SP.info(o.sport || '').joueurs && o.sport || 'Football' : null), items.length < n0), duo = null;
     if (joueur && joueur.duo) { duo = joueur; joueur = null; items = items.filter(function (it) { return duo.duo.indexOf(it) === -1; }); }
     if (joueur) items = items.filter(function (it) { return it !== joueur.it; });
@@ -678,9 +693,20 @@
 
     // Le sport : dit, sinon celui que les deux camps ont en commun, sinon celui des mots du pari.
     var cits = [A, B].filter(function (x) { return x && x.l.length; }).map(sportsDe);
-    var communs = cits.length === 2 ? sportsDeux(A, B) : cits[0] || [];
+    var communs = cits.length === 2 ? sportsDeux(A, B) : cits[0] || [], pasFoot = null;
     // « Scheffler remporte le Masters » : du golf, même si « Masters » fait penser au tennis.
     if (!dit && comp && cits.length && !joueur && cits.every(function (l) { return l.indexOf(comp.sport) === -1; }) && ![A, B].some(function (x) { return x && x.flou; })) sport = null;
+    // « Venise - Tenerife : plus de 155,5 points », « Monaco - Paris : Paris -4,5 » : pas du foot, même si le site connaît d'abord ces villes au foot.
+    if (!sport && !joueur && !duo && (!communs.length || communs.indexOf('Football') !== -1) && !/\bkm\b/.test(Q.p)) {
+      var points = function (y) { return !y.quoi && (!y.u || /^(?:point|pts)/.test(y.u)); }, la = [];
+      if (mk.some(function (y) { return y.k === 'total' && y.line >= 100 && points(y); })) la = ['Basketball', 'Volleyball'].some(function (z) { return communs.indexOf(z) !== -1; }) ? [] : ['Basketball'];
+      else if (A && B && communs.length && mk.some(function (y) { return y.k === 'ligne' && Math.abs(y.line) >= 4.5 && points(y); })) la = ['Basketball', 'Rugby', 'Handball'].filter(function (z) { return joue(A, z) && joue(B, z); });
+      if (la.length) {
+        sport = la.indexOf(o.sport) !== -1 ? o.sport : la.length === 1 ? la[0] : null;
+        communs = la.concat(communs.filter(function (z) { return la.indexOf(z) === -1; }));
+        pasFoot = la;
+      }
+    }
     if (!sport) sport = communs.length === 1 ? communs[0] : communs.length ? (communs.indexOf(motif) !== -1 ? motif : motifs.filter(function (x) { return communs.indexOf(x) !== -1; })[0] || null) : motif;
 
     // « Martin bat Rosier », alors que Martin joue Rossi ce soir : l'adversaire du programme d'abord.
@@ -695,7 +721,7 @@
       });
     });
     // Un nom inconnu en face d'un nom connu : cherché dans ce sport-là (« Sinner bat Rud », « Marseille - Lion »).
-    [A, B].forEach(function (it) { var l = it && it.inconnu && sport ? o.noms.proche(it.t, sport) : null; if (l) { it.l = l; it.inconnu = false; it.flou = true; } });
+    [[A, B], [B, A]].forEach(function (p) { var it = p[0], l = it && it.inconnu && !(p[1] && p[1].inconnu) && sport ? o.noms.proche(it.t, sport) : null; if (l) { it.l = l; it.inconnu = false; it.flou = true; } });
 
     // Le match du programme.
     var camps = [A, B].filter(Boolean), lien = camps.length ? matchDe(camps, o, sport, g.jour, finiDe(g)) : null;
@@ -703,7 +729,7 @@
     if (!lien && camps.length && !dit && !comp && !joueur && !motif && camps.every(function (it) { return fiches(it).every(function (x) { return x.rang === 2; }); })) {
       if ((lien = matchDe(camps, o, null, g.jour, finiDe(g)))) s.doute = true;
     }
-    if (!lien && !sport && communs.length > 1) sport = communs.indexOf(o.sport) !== -1 ? o.sport : communs[0];
+    if (!lien && !sport && communs.length > 1) sport = !pasFoot && communs.indexOf(o.sport) !== -1 ? o.sport : communs[0];
     s.joueur = !!joueur || !!duo;
     if (lien) sport = lien.m.sport;
     if (!sport && s.seul && !A && !B) sport = s.seul.sport;
@@ -1206,7 +1232,15 @@
     if (I.kind === 'points') mot('(?:QT|Q) ?([1-4])|([1-4])(?:er|e|eme|ème)? ?QT', 'quart-temps');
     if (I.ot) mot('P([1-3])|([1-3])P', 'période');
     mot('(?:MT|H) ?([12])|([12])(?:re|ere|ère|e|eme|ème)? ?(?:MT|H)', 'mi-temps');
-    return t;
+    // « MT », « HT » sans numéro : à la mi-temps ; « MT/FT » : mi-temps et fin de match. Melsungen (handball) s'écrit aussi « MT Melsungen ».
+    return t.replace(/(^|[ ,;:(/-])(?:MT|HT) ?(?:\/|-|et|puis) ?(?:FT|FM|FDM|[Ff]in(?: (?:de|du) match)?)(?=$|[ ,;:)])/g, '$1mi-temps / fin de match')
+      .replace(/(^|[ ,;:(/-])(?:(?:à|a|en) (?:la )?)?(?:MT|HT)(?=$|[ ,;:)])(?! ?Melsungen)/g, '$1à la mi-temps');
+  }
+  /** « 1H », « 2H », collé et en majuscule : une mi-temps. « Demain 1H », « à 2H », « 1H30 » : une heure. */
+  function moities(t) {
+    return t.replace(/(^|[^\dA-Za-zÀ-ÿ.,+-])([12])H(?=$|[\s,;:)/-])(?!\s?\d{2}(?!\d|[.,]\d))/g, function (m, a, n, i, s) {
+      return /(?:^|[^a-zà-ÿ])(?:à|a|vers|d[eè]s|de|demain|hier|soir|matin|midi|nuit|auj|aujourd.hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d\/\d+)[\s,]*$/i.test(s.slice(0, i) + a) ? m : a + (n === '1' ? '1re' : '2e') + ' mi-temps';
+    });
   }
   /** Les sports où ce nom est celui d'un joueur de club. */
   function sportsJoueur(it) { return it.l.filter(function (e) { return e.x.genre === 'joueur' && e.poids > 1; }).map(function (e) { return e.x.sport; }); }
@@ -1223,7 +1257,7 @@
    * cote (totale), freebet, live, boost, jour, statut, tags…, manque: [...]}.
    */
   function lire(texte, o) {
-    var t = propre(texte);
+    var t = propre(moities(String(texte || '')));
     if (!t) return null;
     var L = atelier(t), d = commun(L, o), dite = d.mise != null || d.unites != null || d.part != null;
     // « Sinner bat Ruud 10 € 4 » : la mise est dite, le nombre entier qui reste est la cote. Seul, « 2 » peut être le signe du 1N2.

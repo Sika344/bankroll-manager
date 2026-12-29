@@ -63,13 +63,16 @@
     return ouvert() ? (dits || (a && a.scores) || []).filter(function (s) { return !!SLUG[s]; }) : [];
   }
   function suit(sport) { return suivis().indexOf(sport) !== -1; }
+  /** Ce que le serveur donne : l'état du compte ; avant la connexion, ce qu'en dit le réglage REGLES_SEULS (js/config.js). */
+  function etat() { return ouvert() ? (BK.Store && BK.Store.access) || {} : { detail: true, joueurs: true, sans: AVANT.sans }; }
+  var AVANT = (BK.CONF && BK.CONF.REGLES_SEULS) || { sports: [], sans: {} };
   /** Le serveur donne-t-il le détail (chaque quart-temps, période ou set ; penaltys, fautes, hors-jeu) ? Sa dernière réponse, sinon l'état du compte. */
-  function detaille() { var a = BK.Store && BK.Store.access; return detail != null ? detail : !!(a && a.detail); }
+  function detaille() { return detail != null ? detail : !!etat().detail; }
   /** Ses fiches disent-elles aussi les joueurs du rugby et du baseball, les tirs du hockey, l'ordre des touchdowns ? */
-  function complet() { var a = BK.Store && BK.Store.access; return plein != null ? plein : !!(a && a.joueurs); }
+  function complet() { return plein != null ? plein : !!etat().joueurs; }
   /** Cette compétition a-t-elle une source ? Oui, tant que le serveur ne dit pas le contraire. Pas écrite, ou inconnue de lui : on cherche, on verra. */
   function couvre(sport, comp) {
-    var a = BK.Store && BK.Store.access, l = (sans || (a && a.sans) || {})[sport], n = U.normName(comp || '');
+    var l = (sans || etat().sans || {})[sport], n = U.normName(comp || '');
     return !n || !Array.isArray(l) || !l.some(function (c) { return U.normName(c) === n; });
   }
   function jourUTC(t) { return new Date(t).toISOString().slice(0, 10); }
@@ -214,7 +217,17 @@
     return (I.kind === 'buts' && !I.ot) || (mk.per === 'h1' && mk.type !== 'ht_most') || detaille() ? pause(sport) : '';
   }
   /** Ce marché, dans ce sport et cette compétition, se règlera-t-il tout seul ? Une qualification, pas toujours : sur deux matchs, le score du retour ne la dit pas. */
-  function promet(sport, mk, comp) { return suit(sport) && couvre(sport, comp) && M().valid(mk) && mk.type !== 'qualif' && !!source(sport, mk); }
+  function promet(sport, mk, comp) { return suit(sport) && tenable(sport, mk, comp); }
+  function tenable(sport, mk, comp) { return couvre(sport, comp) && M().valid(mk) && mk.type !== 'qualif' && !!source(sport, mk); }
+  /** Sans compte, rien n'est lu : un compte gratuit règlerait-il ce marché tout seul ? */
+  function avecCompte(sport, mk, comp) { return !ouvert() && AVANT.sports.indexOf(sport) !== -1 && tenable(sport, mk, comp); }
+  /** « tennis, football, basket, rugby et NHL » : les sports réglés tout seuls pour ce compte ; avant la connexion, avec un compte gratuit. */
+  function enClair() {
+    var l = ['Tennis'].concat(ouvert() ? suivis() : AVANT.sports).map(function (n) {
+      return n === 'Hockey' && !couvre(n, 'Ligue Magnus') ? 'NHL' : { 'Basketball': 'basket', 'Volleyball': 'volley', 'Football US': 'football US', 'MMA': 'MMA' }[n] || n.toLowerCase();
+    });
+    return l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0];
+  }
   /** D'où vient la réponse pour ce match-là : après une prolongation au rugby, seul son déroulé dit le score des 80 minutes. */
   function sourceDe(sport, mk, e) {
     var q = source(sport, mk);
@@ -536,7 +549,7 @@
 
   BK.Resultats = {
     SLUG: SLUG, AGE: AGE, ouvert: ouvert, suivis: suivis, suit: suit, cles: cles, lire: lire, lues: lues, tous: function () { return tous().l; }, parId: parId,
-    agenda: agenda, agendaLu: agendaLu, connu: connu, source: source, promet: promet, detaille: detaille, lireFiches: lireFiches, fiche: fiche,
+    agenda: agenda, agendaLu: agendaLu, connu: connu, source: source, promet: promet, avecCompte: avecCompte, enClair: enClair, detaille: detaille, lireFiches: lireFiches, fiche: fiche,
     couvre: couvre, besoins: besoins, fiches: fiches, juger: juger, perdu: perdu, dire: dire, memeNom: memeNom, joueur: joueur, REPORT: REPORT,
     /** Change à chaque lecture, réussie ou non : ce qui en dépend se redessine. */
     gen: function () { return gen; },

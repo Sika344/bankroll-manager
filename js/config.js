@@ -7,7 +7,7 @@
      - sans abonnement : ESSAI paris gratuits sur l'appareil, sans compte ;
      - compte gratuit : l'essai, plus les paris réglés tout seuls : le tennis
        (api/bankroll?tennis=jours), et les sports que le serveur suit
-       (?scores=sport:jour) ;
+       (?scores=sport:jour ; avant la connexion, REGLES_SEULS les dit) ;
      - abonné Bankroll (5 €/mois) : paris illimités, synchronisés entre
        appareils, programme tous sports (api/bankroll) ;
      - MatchUp Premium : tout ça, plus le programme tennis du jour, les cotes
@@ -44,6 +44,17 @@
     PRIX_AN: '39\u00a0€/an',
     PRIX_AN_MOIS: '3,25\u00a0€/mois',
     ECO_AN: '35\u00a0%',
+    // Ce qu'un compte gratuit règle tout seul, en plus du tennis, pour les phrases lues AVANT la connexion (rien n'est alors
+    // demandé au serveur). Connecté, c'est lui qui le dit (scores et scoresSans, dans l'état du compte) : garder les deux
+    // d'accord. sans : les compétitions que ses sources n'ont pas. Une source coupée = la retirer ici aussi, et relire les
+    // trois phrases de la page de vente (index.html).
+    REGLES_SEULS: {
+      sports: ['Football', 'Basketball', 'Rugby', 'Hockey', 'Football US', 'Baseball', 'MMA'],
+      sans: {
+        'Football': ['National'], 'Basketball': ['Betclic Élite', 'Pro B', 'Liga ACB', 'Coupe du monde FIBA', 'EuroBasket'], 'Rugby': ['Pro D2'],
+        'Hockey': ['Ligue Magnus', 'KHL', 'SHL', 'Liiga', 'DEL', 'Championnat du monde'], 'Baseball': ['NPB', 'KBO'], 'MMA': ['ARES', 'Hexagone MMA']
+      }
+    },
     // Version des CGV (cgv.html) : envoyée au paiement quand la case est
     // cochée, gardée par le serveur. À changer avec le texte des CGV.
     CGV: '2026-12-29',

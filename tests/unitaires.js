@@ -2726,6 +2726,11 @@ essai('phrase : un nom inconnu n\'est jamais remplacé par une vedette, même s\
     // Le nom seul, une faute, un prénom célèbre : toujours reconnus.
     'Paul bat Ruud': 'Tennis | Tommy Paul - Casper Ruud | winner A', 'siner bat ruud': 'Tennis | Jannik Sinner - Casper Ruud | winner A', 'Novak gagne': 'Tennis | Novak Djokovic | winner A',
     'Giannis plus de 30,5 points': 'Basketball |  | p_pts Giannis Antetokounmpo over 30.5', 'Vini buteur': 'Football |  | p_goal Vinícius Júnior',
+    // Garland et Brown jouent aussi au tennis ; « Jani » n'est pas Janice Tjen, ni « Lin » Magda Linette.
+    'Alexandrova - Garland : plus de 19,5 aces': 'Tennis | Ekaterina Alexandrova - Garland | serv_ou over 19.5', 'Alexandrova - Garland : Garland gagne le 2e set': 'Tennis | Ekaterina Alexandrova - Garland | setn B',
+    'Alexandrova contre Garland : Garland gagne': 'Tennis | Ekaterina Alexandrova - Garland | winner B', 'Martin - Brown : plus de 9,5 aces': 'Tennis | Martin - Brown | serv_ou over 9.5',
+    'Cavaliers - Knicks : Garland plus de 20,5 points': 'Basketball | Cleveland Cavaliers - New York Knicks | p_pts Darius Garland over 20.5', 'Garland plus de 2,5 passes': 'Basketball |  | p_ast Darius Garland over 2.5',
+    'Kuwata - Jani : Kuwata gagne': ' | Kuwata - Jani | winner A', 'Lin - Apisah : plus de 2,5 sets': 'Tennis | Lin - Apisah | sets_ou over 2.5', 'Djok bat Alca': 'Tennis | Novak Djokovic - Carlos Alcaraz | winner A',
     // Un total trop haut pour un joueur, et un mot qui n'est pas un nom : c'est celui du match.
     'Toulouse - Toulon : Gros match plus de 45,5 points': 'Rugby | Toulouse - Toulon | total over 45.5'
   };
@@ -2737,6 +2742,39 @@ essai('phrase : le sport où les deux noms existent, même quand le premier est 
   const cas = { 'Rangers battent Bruins': 'Hockey | New York Rangers - Boston Bruins | res A', 'Panthers gagnent contre Saints': 'Football US | Carolina Panthers - New Orleans Saints | winner A', 'Rangers - Bruins prolongation': 'Hockey | New York Rangers - Boston Bruins | overtime oui',
     'Ramos plus de 9,5 points contre Toulon': 'Rugby | Toulon | p_pts Thomas Ramos over 9.5', 'Lens - Nice : Lens gagne': 'Football | Lens - Nice | res A' };
   Object.keys(cas).forEach(t => { const s = lire(t).lignes[0], n = s.nomA + (s.nomB ? ' - ' + s.nomB : ''); assert.equal([s.sport, n, ecrire(s.mk)].join(' | '), cas[t], t); });
+});
+
+essai('phrase : un total de 155 points, un handicap de 4,5 : pas du foot, même entre deux villes que le foot connaît mieux', () => {
+  const { lire, ecrire } = lecteurDePhrases();
+  const cas = { 'Venise - Tenerife : plus de 155,5 points': 'Basketball | Venise - Tenerife | total over 155.5', 'Milan - Paris : plus de 160,5': 'Basketball | Milan - Paris | total over 160.5', 'Monaco - Paris : Paris -4,5': 'Basketball | Monaco - Paris | hcp B -4.5',
+    'PSG - Nantes : PSG -4,5': 'Handball | Paris Saint-Germain - Nantes | hcp A -4.5', 'Toulouse - Montpellier : Toulouse -7,5': 'Rugby | Toulouse - Montpellier | hcp A -7.5', 'Tours - Chaumont plus de 180,5 points': 'Volleyball | Tours - Chaumont | pts_ou over 180.5',
+    'PSG - Dieppe : PSG -4,5': 'Football | Paris Saint-Germain - Dieppe | hcp A -4.5', 'PSG - Nantes : PSG -1,5': 'Football | Paris Saint-Germain - Nantes | hcp A -1.5', 'Monaco - Paris : Paris gagne': 'Football | Monaco - Paris Saint-Germain | res B',
+    'Besiktas - Efes : Efes gagne': 'Basketball | Besiktas - Anadolu Efes | winner B', 'Besiktas - Galatasaray : Besiktas gagne': 'Football | Besiktas - Galatasaray | res A', 'Djokovic plus de 185 km/h au service': 'Tennis | Novak Djokovic | ' };
+  Object.keys(cas).forEach(t => { const s = lire(t).lignes[0], n = s.nomA + (s.nomB ? ' - ' + s.nomB : ''); assert.equal([s.sport, n, s.mk ? ecrire(s.mk) : null].join(' | '), cas[t], t); });
+});
+
+essai('phrase : « 1H », « 2H », « MT », « HT/FT » en majuscules sont une mi-temps ; « à 1h », « demain 1H » restent une heure', () => {
+  const { lire, ecrire } = lecteurDePhrases(), dit = t => { const s = lire(t).lignes[0]; return s.mk && ecrire(s.mk) + (s.mk.mf ? ' ' + s.mk.mf : ''); };
+  const cas = { 'Chiefs - Broncos 1H Chiefs': 'ht_res A', 'Chiefs - Broncos, 1H plus de 23,5 points': 'ht_total over 23.5', 'Lakers - Celtics 1H Lakers -4,5': 'per_hcp h1 A -4.5', 'Lakers - Celtics 2H plus de 110,5': 'per_total h2 over 110.5',
+    'PSG - Lyon : MT Lyon': 'ht_res B', 'PSG - Lyon MT nul': 'ht_res X', 'PSG - Lyon, Lyon à la MT': 'ht_res B', 'PSG - Lyon MT plus de 0,5 but': 'ht_total over 0.5', 'PSG - Lyon demain 21h MT PSG': 'ht_res A',
+    'PSG - Lyon HT/FT Paris/Nul': 'ht_ft AX', 'PSG - Lyon MT/FT Paris/Paris': 'ht_ft AA',
+    'PSG - Lyon à 1h Lyon': 'res B', 'PSG - Lyon demain 1H Lyon': 'res B', 'Sinner - Ruud demain 1h Sinner': 'winner A', 'Kiel - MT Melsungen : MT Melsungen gagne': 'res B',
+    // « 2e mi-temps plus de 1,5 but » : un total, pas « la mi-temps avec le plus de buts ».
+    'PSG - Lyon 2e mi-temps plus de 1,5 but': 'per_total h2 over 1.5', 'Lakers - Celtics 2e mi-temps plus de 110,5 points': 'per_total h2 over 110.5', 'Toulouse - Toulon 2e mi-temps plus de 22,5': 'per_total h2 over 22.5' };
+  Object.keys(cas).forEach(t => assert.equal(dit(t), cas[t], t));
+});
+
+essai('noms : les clubs d\'Euroligue et d\'Eurocoupe se retrouvent comme les écrivent les tickets, sans se confondre', () => {
+  const { BK } = site(), P = BK.Prog;
+  const memes = { 'Umana Reyer Venice': ['Venise', 'Reyer Venise', 'Reyer Venezia', 'Umana Reyer Venezia'], 'U-BT Cluj-Napoca': ['Cluj', 'U Cluj', 'Cluj-Napoca', 'Universitatea Cluj'], 'Aris Thessaloniki': ['Aris', 'Aris Salonique'],
+    'PAOK Thessaloniki': ['PAOK', 'PAOK Salonique'], 'London Lions': ['Londres', 'London'], 'Kids&Us Manresa': ['Manresa', 'BAXI Manresa'], 'La Laguna Tenerife': ['Tenerife', 'Lenovo Tenerife', 'CB Canarias'], 'Le Mans Sarthe Basket': ['Le Mans', 'MSB'],
+    'Cosea JL Bourg-en-Bresse': ['Bourg', 'JL Bourg', 'Bourg-en-Bresse'], 'Dolomiti Energia Trento': ['Trente', 'Trento', 'Aquila Trento'], 'BOSNA BH Telecom Sarajevo': ['Bosna', 'KK Bosna'], 'Skyliners Frankfurt': ['Francfort', 'Fraport Skyliners'],
+    'Maxima Roma': ['Maxima Rome', 'Rome'], 'Roma Basketball': ['Roma Basket', 'Rome'], 'Olimpia Milan': ['EA7 Emporio Armani Milan', 'Olimpia Milano'], 'Dubaï': ['Dubai Basketball'], 'Besiktas': ['Besiktas Istanbul'] };
+  const tous = Object.keys(memes);
+  tous.forEach(club => memes[club].forEach(dit => {
+    assert.ok(P.memeCamp(dit, club), dit + ' = ' + club);
+    if (dit !== 'Rome') eq(tous.filter(x => P.memeCamp(dit, x)), [club], dit + ' : lui seul');      // « Rome » : les deux clubs de la ville, l'adversaire tranche
+  }));
 });
 
 essai('phrase : « Q1 », « 2e QT », « MT1 », « P3 » sont un morceau du match ; au tennis, « Q1 » est un tour', () => {
@@ -3870,7 +3908,18 @@ essai('match retrouvé : ce que le site promet pour un pari en attente', async (
   eq(avec(), Array(6).fill(false), 'connecté : rien à proposer');
   BK.Auth.user = null; BK.Caps = { acces: false, mu: false, premium: false, autoSettle: false };
   eq([[t(), f({ event: 'PSG' })].map(manque), [t({ event: 'Alves - Ruud' })].map(BK.Liens.possible)], [[false, false], [false]], 'sans compte, rien ne se cherche');
-  eq(avec(), [true, true, false, false, false, false]);
+  eq(avec(), [true, true, false, false, true, true], 'le tennis et le foot, oui ; un double ou un marché libre, non');
+  // Ce qu'un compte gratuit règlerait, sport par sport, tel que le dit le réglage lu avant la connexion.
+  const R = BK.Resultats, p = (type, o) => Object.assign({ type }, o), un = l => l.map(([s, mk, c]) => R.avecCompte(s, mk, c)), res = p('res', { side: 'A' }), gagne = p('winner', { side: 'A' });
+  eq(un([['Football', res, 'Ligue 1'], ['Football', p('p_goal', { player: 'Ousmane Dembélé' })], ['Basketball', p('p_pts', { player: 'Luka Doncic', ou: 'over', line: 28.5 }), 'NBA'], ['Rugby', p('p_try', { player: 'Antoine Dupont' }), 'Top 14'],
+    ['Hockey', p('p_sot', { player: 'Cole Caufield', ou: 'over', line: 2.5 }), 'NHL'], ['MMA', p('fight_end', { side: 'A', fin: 'ko' }), 'UFC']]), Array(6).fill(true));
+  eq(un([['Hockey', res, 'Ligue Magnus'], ['Basketball', gagne, 'Betclic Élite'], ['Rugby', res, 'Pro D2'], ['Handball', res], ['Volleyball', gagne], ['Boxe', gagne], ['Football', p('other')], ['Football', p('qualif', { side: 'A' })]]), Array(8).fill(false));
+  assert.equal(R.enClair(), 'tennis, football, basket, rugby, NHL, football US, baseball et MMA');
+  BK.Auth.user = { id: 'u' };
+  eq([R.avecCompte('Football', res), R.enClair()], [false, 'tennis'], 'connecté : le serveur seul le dit');
+  // Les compétitions que ses sources n'ont pas portent bien le nom que le site leur donne.
+  const A = BK.CONF.REGLES_SEULS;
+  Object.keys(A.sans).forEach(s => A.sans[s].forEach(c => assert.ok(A.sports.includes(s) && R.connu({ sport: s, comp: c }), s + ' : ' + c)));
 });
 
 essai('règlement : un pari modifié pendant que les résultats arrivent garde sa modification', async () => {
@@ -3922,7 +3971,11 @@ essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
   // « Il te prévient après 5 pertes d'affilée » : le réglage de départ.
   assert.ok(t.includes('Il te prévient après ' + BK.Store.cleanSettings({}).lossStreakAlert + ' pertes d\'affilée'));
   assert.ok(t.includes('Dans ' + BK.Sports.LIST.filter(x => x !== 'Autre').length + ' sports'));
-  // Pas de promesse que l'outil ne tient pas : seul le tennis se règle tout seul aujourd'hui.
+  // « Mes paris se règlent tout seuls ? » : les sports cités sont ceux du réglage, et ceux qui restent à la main n'y sont pas.
+  const reponse = /Mes paris se règlent tout seuls \?(.*?)Je peux reprendre/.exec(t)[1], A = C.REGLES_SEULS, cites = { foot: 'Football', NBA: 'Basketball', Euroligue: 'Basketball', rugby: 'Rugby', NHL: 'Hockey', NFL: 'Football US', MMA: 'MMA' };
+  Object.keys(cites).forEach(x => assert.ok(reponse.includes(x) && A.sports.includes(cites[x]), x));
+  /\(([^)]*boxe[^)]*)…\)/.exec(reponse)[1].split(', ').forEach(x => assert.ok(!A.sports.some(s => s.toLowerCase().startsWith(x)), x));
+  // Pas de promesse que l'outil ne tient pas.
   assert.ok(!/n°\s*1|numéro un|garanti|sans risque|gains? assurés?/i.test(t));
 });
 

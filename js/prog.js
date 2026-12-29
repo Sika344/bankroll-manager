@@ -504,15 +504,15 @@
   };
   // Un surnom qui change de club avec le sport.
   var DU_SPORT = {
-    'Football': { spurs: 'tottenham' }, 'Basketball': { wolves: 'minnesota timberwolves', milan: 'olimpia milano', bayern: 'bayern munich' },
+    'Football': { spurs: 'tottenham' }, 'Basketball': { wolves: 'minnesota timberwolves', milan: 'olimpia milano', bayern: 'bayern munich', vitoria: 'baskonia' },
     'Rugby': { asm: 'clermont', st: 'toulouse', paris: 'stade francais' }, 'Football US': { pats: 'new england patriots', jags: 'jacksonville jaguars' }
   };
   function duSport(nom, sport) { var l = DU_SPORT[sport], n = l && U.normName(nom); return n && Object.prototype.hasOwnProperty.call(l, n) ? l[n] : nom; }
   // Mot à mot : abréviations, villes et pays en français.
   var MOT = { st: 'saint', ste: 'sainte', utd: 'united', man: 'manchester', atl: 'atletico', ny: 'new york', nouvelle: 'new',
     francfort: 'frankfurt', cologne: 'koln', mayence: 'mainz', fribourg: 'freiburg', hambourg: 'hamburger', hamburg: 'hamburger', breme: 'bremen', augsbourg: 'augsburg', wolfsbourg: 'wolfsburg',
-    flensbourg: 'flensburg', magdebourg: 'magdeburg', nuremberg: 'nurnberg', hanovre: 'hannover', munich: 'munchen', turin: 'torino', florence: 'fiorentina', genes: 'genoa', pise: 'pisa', venise: 'venezia',
-    perouse: 'perugia', trente: 'trentino', padoue: 'padova', bruges: 'brugge', anvers: 'antwerp', gand: 'gent', copenhague: 'copenhagen', kobenhavn: 'copenhagen', prague: 'praha', varsovie: 'warszawa', cracovie: 'krakow',
+    flensbourg: 'flensburg', magdebourg: 'magdeburg', nuremberg: 'nurnberg', hanovre: 'hannover', munich: 'munchen', turin: 'torino', florence: 'fiorentina', genes: 'genoa', pise: 'pisa', venise: 'venezia', venice: 'venezia', rome: 'roma',
+    perouse: 'perugia', trente: 'trentino', trento: 'trentino', londres: 'london', salonique: 'thessaloniki', thessalonique: 'thessaloniki', padoue: 'padova', bruges: 'brugge', anvers: 'antwerp', gand: 'gent', copenhague: 'copenhagen', kobenhavn: 'copenhagen', prague: 'praha', varsovie: 'warszawa', cracovie: 'krakow',
     kiev: 'kyiv', bale: 'basel', salzbourg: 'salzburg', vienne: 'wien', athenes: 'athens', piree: 'piraeus', olympiacos: 'olympiakos', bucarest: 'bucuresti', grenade: 'granada', corogne: 'coruna', dynamo: 'dinamo',
     chakhtar: 'shakhtar', shaktar: 'shakhtar', karabagh: 'qarabag', turkiye: 'turkey',
     louvain: 'leuven', malines: 'mechelen', courtrai: 'kortrijk', nimegue: 'nijmegen', groningue: 'groningen', thoune: 'thun', brunswick: 'braunschweig', pilsen: 'plzen', edimbourg: 'edinburgh',

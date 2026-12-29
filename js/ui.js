@@ -516,7 +516,7 @@
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>' + ico('clock') + 'En attente' + (pending.length ? ' <span class="cnt">' + pending.length + '</span>' : '') + '</h3>' +
       '<span class="hint">' + (pending.length ? money(g.exposure) + ' engagés' : '') + '</span></div>' +
-      (writable() && !caps().account && pending.some(BK.Liens.avecCompte) ? '<p class="hint avec-cpt">Le tennis peut se régler tout seul, au score final. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' : '') +
+      (writable() && !caps().account && pending.some(BK.Liens.avecCompte) ? '<p class="hint avec-cpt">Tes paris peuvent se régler tout seuls après le match. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' : '') +
       (aSaisir.length >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + BK.Score.titre(aSaisir) + ' · ' + aSaisir.length + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
         (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-htab="cours">Voir les ' + pending.length + ' paris en attente →</button>' : '')
@@ -1353,11 +1353,8 @@
     '<li>Le programme tous sports : football, basket, hockey, rugby, NFL… un pari en deux touches</li>' +
     (deja ? '' : '<li>Réglés tout seuls après le match</li>') +
     '<li>Tu résilies en deux clics, depuis Réglages</li></ul>'; }
-  /** « tennis, football, basketball et MMA » : les sports que ce compte voit se régler tout seuls en ce moment. */
-  function sportsAuto() {
-    var l = ['Tennis'].concat(BK.Resultats.suivis()).map(function (n) { return /[A-Z]{2}/.test(n) ? n.charAt(0) === 'F' ? 'football US' : n : n.toLowerCase(); });
-    return l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0];
-  }
+  /** Les sports réglés tout seuls, en clair (js/resultats.js). */
+  function sportsAuto() { return BK.Resultats.enClair(); }
   /** Choix de la formule (offre) : annuelle cochée, mensuelle à côté. */
   function formulesHTML() {
     if (!BK.Store.annuel()) return '';
@@ -1391,7 +1388,7 @@
       return essaiTxt + '<p class="acct-p"><b>Abonnement · ' + esc(prixOffre()) + '</b></p>' + offreHTML() +
         '<div class="row-btns"><button class="btn btn-primary btn-sm" data-act="subscribe">S\'abonner · ' + esc(prixOffre()) + '</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="login">J\'ai déjà un compte</button></div>' +
-        '<p class="hint">Sans abonnement, un compte gratuit règle déjà tes paris de tennis tout seul, au score final. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' +
+        '<p class="hint">Sans abonnement, un compte gratuit règle déjà tes paris après le match : ' + sportsAuto() + '. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' +
         '<p class="hint">Abonné à MatchUp Premium ? Le Bankroll Manager est inclus : connecte-toi avec ton compte MatchUp.</p>';
     }
     var who = '<p class="acct-p">Connecté : <b>' + esc(A.user.email || '') + '</b></p>', etat = '', btns = [];
@@ -1462,7 +1459,7 @@
   function compteModal(suite) {
     if (BK.Auth && BK.Auth.user) return accountModal();
     modal('Ton compte gratuit', '<form class="bk-form" data-form="compte"' + (suite ? ' data-suite="' + esc(suite) + '"' : '') + ' autocomplete="on">' +
-      (suite === 'potes' ? '' : '<p class="acct-p">Tes paris de tennis se règlent tout seuls, au score final. Tes paris, eux, restent sur cet appareil.</p>') +
+      (suite === 'potes' ? '' : '<p class="acct-p">Tes paris se règlent tout seuls après le match : ' + sportsAuto() + '. Ils restent sur cet appareil.</p>') +
       '<p class="hint">Sans carte bancaire. Tu as déjà un compte MatchUp Tennis ou Bankroll Manager\u00a0? <button type="button" class="lnk" data-act="' + (suite === 'potes' ? 'pt-login' : 'login') + '">Connecte-toi</button>, c\'est le même.</p>' +
       CHAMPS(true) + '<div data-z="loginmsg" class="loginmsg" role="alert"></div>' +
       '<div class="form-end"><button type="submit" class="btn btn-primary">Créer mon compte</button></div>' +
