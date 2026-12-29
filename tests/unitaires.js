@@ -3920,7 +3920,7 @@ essai('page de vente : prix, essai et pauses sont ceux de l\'outil', () => {
 essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne manque et rien ne vient d\'ailleurs', () => {
   const C = site().BK.CONF, app = page('js/app.js'), portes = /var PORTES = \{([\s\S]*?)\n {2}\};/.exec(app)[1].match(/^ {4}(\w+):/gm).map(x => x.trim().slice(0, -1));
   const vues = eval(/var VIEWS = (\[[^\]]*\])/.exec(app)[1]), versions = new Set();
-  eq(portes.sort(), ['abonnement', 'compte', 'connexion', 'exemple', 'resilier', 'transfert']);
+  eq(portes.sort(), ['abonnement', 'compte', 'connexion', 'exemple', 'resilier', 'retrouver', 'transfert']);
   ['index.html', 'app.html', 'resilier.html', 'cgv.html', 'publique.html'].forEach(f => {
     const h = page(f), ids = new Set([...h.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]));
     assert.equal(ids.size, [...h.matchAll(/\sid="([^"]+)"/g)].length, f + ' : un identifiant en double');
@@ -3930,7 +3930,8 @@ essai('pages du site : liens, ancres, fichiers, icônes et versions, rien ne man
     [...h.matchAll(/\s(?:href|src)="([^"]*)"/g)].forEach(([, u]) => {
       if (/^(mailto|tel):/.test(u)) return;
       if (f === 'publique.html' && u === C.SB_URL) return;          // la base, prévenue d'avance : la seule adresse que cette page demande
-      if (/^https?:/.test(u)) { assert.ok(/^https:\/\/(matchup-tennis\.fr|www\.joueurs-info-service\.fr|anj\.fr|www\.cnil\.fr|policies\.google\.com|sika344\.github\.io|stripe\.com|vercel\.com|supabase\.com)/.test(u), f + ' : ' + u); return; }
+      if (f === 'cgv.html' && u === sim.SITE) return;               // l'adresse du site
+      if (/^https?:/.test(u)) { assert.ok(/^https:\/\/(matchup-tennis\.fr|www\.joueurs-info-service\.fr|anj\.fr|www\.cnil\.fr|policies\.google\.com|stripe\.com|vercel\.com|supabase\.com)/.test(u), f + ' : ' + u); return; }
       const [, chemin, v, ancre] = /^([^?#]*)(?:\?v=([^#]*))?(?:#(.*))?$/.exec(u);
       if (v) versions.add(v);
       const cible = !chemin ? f : chemin === './' ? 'index.html' : chemin;
@@ -3971,7 +3972,7 @@ essai('scripts : aucun nom utilisé sans être défini', () => {
   const acorn = require('acorn'), portees = require('eslint-scope'), o = { ecmaVersion: 2022, sourceType: 'script' }, manque = [];
   const CONNUS = new Set(('window document navigator location history localStorage sessionStorage console self caches clients crypto performance setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame ' +
     'fetch matchMedia getComputedStyle addEventListener removeEventListener scrollTo innerWidth innerHeight atob btoa alert confirm prompt Promise Object Array String Number Boolean Math Date JSON RegExp Error TypeError Map Set WeakMap Symbol Intl ' +
-    'isFinite isNaN parseInt parseFloat encodeURIComponent decodeURIComponent undefined NaN Infinity Uint8Array Uint16Array Uint32Array Int32Array Float32Array Float64Array Uint8ClampedArray ArrayBuffer DataView TextEncoder TextDecoder Blob File FileReader ' +
+    'isFinite isNaN parseInt parseFloat encodeURIComponent decodeURIComponent escape unescape undefined NaN Infinity Uint8Array Uint16Array Uint32Array Int32Array Float32Array Float64Array Uint8ClampedArray ArrayBuffer DataView TextEncoder TextDecoder Blob File FileReader ' +
     'URL URLSearchParams Image Option Event CustomEvent MutationObserver IntersectionObserver ResizeObserver AbortController Response Request Headers DecompressionStream ClipboardItem DOMParser WebAssembly CSS Chart supabase Tesseract').split(' '));
   fs.readdirSync(JS).map(f => 'js/' + f).concat('sw.js').forEach(f => {
     portees.analyze(acorn.parse(page(f), Object.assign({ locations: true, ranges: true }, o)), o).globalScope.through
@@ -4097,6 +4098,8 @@ essai('CGV : la version affichée, celle du paiement et celle gardée sont la m�
 
 // Les résultats de tous les sports : leurs essais, dans leur fichier.
 require('./unitaires-resultats')({ essai, site, eq, brut, affiche });
+// Le changement d'adresse du site, dans le sien.
+require('./unitaires-adresse')({ essai, site, eq, page, brut });
 // Le transfert d'un historique venu d'ailleurs, dans le sien.
 require('./unitaires-transfert')({ essai, site, eq, brut });
 

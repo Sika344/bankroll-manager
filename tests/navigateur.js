@@ -2886,6 +2886,9 @@ scenario('mise en page : rien ne déborde de 320 px à l\'écran du test (essai,
 /* ── La page de vente, la porte d'entrée, l'outil sans pari ─────────────── */
 require('./navigateur-accueil')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, seConnecter, horsLignePret, couper, deborde });
 
+/* ── Le site change d'adresse : l'ancienne et la nouvelle, côte à côte ───── */
+require('./navigateur-adresse')({ scenario, sim, assert, T, attendre, voir, seConnecter, bankrollDeDepart, capture, deborde });
+
 /* ── Transférer son historique depuis une autre appli ───────────────────── */
 require('./navigateur-transfert')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, seConnecter, bankrollDeDepart, importerFichier, APERCU, deborde });
 

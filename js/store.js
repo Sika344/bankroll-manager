@@ -137,6 +137,9 @@
   function cleanSettings(s) {
     var d = defaults().settings, o = Object.assign({}, d, s || {});
     o.currency = ['EUR', 'USD', 'GBP'].indexOf(o.currency) !== -1 ? o.currency : 'EUR';
+    ['initialBankroll', 'unitValue'].forEach(function (k) { o[k] = U.num(o[k]) || 0; });
+    ['maxStakePct', 'monthlyLossLimit', 'lossStreakAlert'].forEach(function (k) { o[k] = U.num(o[k]); });
+    o.defaultBook = str(o.defaultBook, 40);
     o.customBooks = (Array.isArray(o.customBooks) ? o.customBooks : []).map(function (b) { return String(b == null ? '' : b).trim().slice(0, 40); })
       .filter(function (b, i, a) { return b && a.indexOf(b) === i; }).slice(0, 30);
     ['pauseUntil', 'pauseStart'].forEach(function (k) { o[k] = isFinite(Date.parse(o[k] || '')) ? new Date(Date.parse(o[k])).toISOString() : null; });
@@ -457,6 +460,12 @@
     return (from || []).filter(function (b) { var y = m.get(b.id); return !y || String(b.updatedAt || '') > String(y.updatedAt || ''); });
   }
 
+  /** Les bankrolls de `la` où ces lignes sont rangées, et que `ici` ne connaît pas encore : elles suivent. */
+  function bankrollsDe(lignes, la, ici) {
+    var connues = (ici || []).map(function (b) { return b.id; }), sert = lignes.map(function (x) { return x && x.bk; });
+    return (la || []).filter(function (b) { return connues.indexOf(b.id) === -1 && sert.indexOf(b.id) !== -1; });
+  }
+
   /* ── Démarrage : appareil + reprise du Bankroll Manager de juillet ────── */
   function migrateV1() {
     var dev = S.device;
@@ -491,6 +500,31 @@
     dev.meta.v1 = { at: new Date().toISOString(), n: n };
     writeDevice();
     return n;
+  }
+
+  /** Les paris gardés à l'ancienne adresse du site (js/adresse.js) entrent sur cet appareil, avec leurs réglages s'il n'en a pas.
+   *  Jamais à la place d'un pari d'ici, jamais deux fois : un pari effacé depuis ne revient pas. Rend combien sont arrivés. */
+  function emmenager(a) {
+    var dev = S.device, vus = new Set((dev.meta.venus || []).concat(dev.bets.concat(dev.mvts).map(function (x) { return x.id; })));
+    function neufs(l, propre) {
+      return (Array.isArray(l) ? l : []).filter(function (x) {
+        if (!x || typeof x !== 'object' || vus.has(x.id)) return false;
+        vus.add(x.id); return true;
+      }).map(function (x) {
+        var y = propre(x), t = Date.parse(x.updatedAt);
+        if (isFinite(t)) y.updatedAt = new Date(t).toISOString();      // pas « modifié aujourd'hui » : un compte garderait la mauvaise version
+        return y;
+      });
+    }
+    var bets = neufs(a.bets, normalizeBet), mvts = neufs(a.mvts, normalizeMvt), venus = bets.concat(mvts), s = a.settings && cleanSettings(a.settings);
+    if (s && s.initialized && !dev.settings.initialized) dev.settings = s;
+    else if (s) dev.settings.bankrolls = cleanSettings({ bankrolls: dev.settings.bankrolls.concat(bankrollsDe(venus, s.bankrolls, dev.settings.bankrolls)) }).bankrolls;
+    dev.bets = dev.bets.concat(bets);
+    dev.mvts = dev.mvts.concat(mvts);
+    dev.meta.venus = (dev.meta.venus || []).concat(venus.map(function (x) { return x.id; }));
+    writeDevice();
+    computeOffers();
+    return bets.length;
   }
 
   /** hint = {uid} : session MatchUp présente sur l'appareil et compte
@@ -878,8 +912,7 @@
       enqueue({ op: 'set', data: S.state.settings });
     } else {
       // Un compte déjà réglé garde ses réglages ; les bankrolls où ces paris sont rangés le suivent.
-      var ici = (S.state.settings.bankrolls || []).map(function (b) { return b.id; }), sert = add.concat(mv).map(function (x) { return x.bk; });
-      var plus = (S.device.settings.bankrolls || []).filter(function (b) { return ici.indexOf(b.id) === -1 && sert.indexOf(b.id) !== -1; });
+      var plus = bankrollsDe(add.concat(mv), S.device.settings.bankrolls, S.state.settings.bankrolls);
       if (plus.length) saveSettings({ bankrolls: (S.state.settings.bankrolls || []).concat(plus) });
     }
     putMany(add);
@@ -1421,9 +1454,7 @@
     // Bankrolls d'une sauvegarde que cet appareil ne connaît pas encore :
     // reprises si des paris ou des apports y sont rangés.
     var defs = obj.settings && Array.isArray(obj.settings.bankrolls) ? cleanSettings({ bankrolls: obj.settings.bankrolls }).bankrolls : [];
-    var connues = (S.state.settings.bankrolls || []).map(function (b) { return b.id; });
-    var utiles = list.map(function (b) { return b.bk; }).concat((Array.isArray(obj.mouvements) ? obj.mouvements : []).map(function (m) { return m && m.bk; }));
-    var reprises = defs.filter(function (d) { return connues.indexOf(d.id) === -1 && utiles.indexOf(d.id) !== -1; });
+    var reprises = bankrollsDe(list.concat(Array.isArray(obj.mouvements) ? obj.mouvements : []), defs, S.state.settings.bankrolls);
     if (reprises.length) saveSettings({ bankrolls: (S.state.settings.bankrolls || []).concat(reprises) });
     // opts.essai (tableur venu d'ailleurs) : l'essai gratuit vaut comme pour
     // une saisie, les paris nouveaux les plus récents entrent, les autres
@@ -1459,7 +1490,7 @@
 
   BK.Store = Object.assign(S, {
     K: K, defaults: defaults, normalizeBet: normalizeBet, normalizeMvt: normalizeMvt, cleanSettings: cleanSettings, on: on, emit: emit,
-    boot: boot, connect: connect, disconnect: disconnect, pull: pull, flush: flush, aRelire: aRelire, rafraichir: rafraichir, pendingWrites: pendingWrites,
+    boot: boot, emmenager: emmenager, connect: connect, disconnect: disconnect, pull: pull, flush: flush, aRelire: aRelire, rafraichir: rafraichir, pendingWrites: pendingWrites,
     mergeDevice: mergeDevice, mergeLater: mergeLater, mergeDismissed: mergeDismissed,
     copyAccount: copyAccount, copyLater: copyLater, copyDismissed: copyDismissed,
     startDemo: startDemo, stopDemo: stopDemo, canWrite: canWrite,

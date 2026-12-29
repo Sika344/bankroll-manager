@@ -2,9 +2,11 @@
    Faux serveurs pour les essais du site dans le navigateur (Playwright).
 
    Tout passe par context.route : rien ne sort sur le réseau. Le site est
-   servi depuis ce dépôt sous son adresse réelle
-   (https://sika344.github.io/bankroll-manager/), ou sous une autre :
+   servi depuis ce dépôt sous son adresse réelle (celle de js/adresse.js),
+   ou sous une autre :
      ADRESSE=https://exemple.fr/ node tests/navigateur.js
+   et toujours aussi à son ancienne adresse, sur GitHub Pages ;
+   monde.nouvelle : l'adresse où elle envoie, le temps d'un essai,
    avec les en-têtes de l'hébergeur (vercel.json) et sans les fichiers qu'il
    ne sert pas (.vercelignore). Chaque service extérieur est simulé ici :
      - matchup-tennis.fr/horaire.js et drapeaux.js : versions minimales
@@ -27,8 +29,9 @@ const path = require('path');
 const crypto = require('crypto');
 
 const RACINE = path.resolve(__dirname, '..');
-const SITE = process.env.ADRESSE || 'https://sika344.github.io/bankroll-manager/', APP = SITE + 'app.html';   // la page de vente, l'outil
-const { origin: ORIGINE, pathname: DOSSIER } = new URL(SITE);
+const ANCIENNE = 'https://sika344.github.io/bankroll-manager/', NOUVELLE = /NOUVELLE = '([^']*)'/;
+const SITE = process.env.ADRESSE || NOUVELLE.exec(fs.readFileSync(path.join(RACINE, 'js', 'adresse.js'), 'utf8'))[1] || ANCIENNE;
+const APP = SITE + 'app.html', ORIGINE = new URL(SITE).origin;      // la page de vente est à SITE, l'outil à APP
 const HEBERGEUR = JSON.parse(fs.readFileSync(path.join(RACINE, 'vercel.json'), 'utf8')).headers.map(x => [new RegExp('^' + x.source + '$'), x.headers]);
 const NON_SERVIS = fs.readFileSync(path.join(RACINE, '.vercelignore'), 'utf8').split('\n').filter(l => l[0] === '/');
 const SB_HOTE = 'jnthxdjcykkmgjjjivad.supabase.co';
@@ -81,6 +84,7 @@ function creerMonde() {
     bloquees: [],          // adresses non simulées
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
     horsLigne: false,      // true : plus aucune réponse (le réseau est coupé)
+    nouvelle: null,        // l'adresse où js/adresse.js envoie depuis l'ancienne ; null : celle du fichier
     pannes: 0,             // prochaines lectures du compte arrêtées par le pare-feu de l'hébergeur : sans
                            // en-têtes CORS, une panne de réseau pour le navigateur (nombre impair) ; ou
                            // une page 403 lisible (nombre pair), qui n'est pas un refus d'accès
@@ -324,9 +328,10 @@ const DRAPEAUX = 'window.tFlag = function () { return "🎾"; };';
 /* ── Gestionnaires ───────────────────────────────────────────────────────── */
 function corpsDe(req) { try { return JSON.parse(req.postData() || 'null'); } catch (_) { return null; } }
 
-function site(route) {
+/** chez : l'adresse du site demandée (SITE, l'ancienne, ou celle d'un essai). */
+function site(route, chez, m) {
   const u = new URL(route.request().url());
-  let p = decodeURIComponent(u.pathname.slice(DOSSIER.length));
+  let p = decodeURIComponent(u.pathname.slice(chez.pathname.length));
   if (!p || p.endsWith('/')) p += 'index.html';
   const f = path.join(RACINE, p);
   if (!f.startsWith(RACINE + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory() || NON_SERVIS.some(x => ('/' + p + '/').startsWith(x + '/'))) {
@@ -334,7 +339,9 @@ function site(route) {
   }
   const headers = { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' };
   HEBERGEUR.forEach(([source, l]) => { if (source.test('/' + p)) l.forEach(x => { headers[x.key.toLowerCase()] = x.value; }); });
-  return route.fulfill({ status: 200, body: fs.readFileSync(f), headers });
+  let body = fs.readFileSync(f);
+  if (p === 'js/adresse.js' && m.nouvelle != null) body = String(body).replace(NOUVELLE, "NOUVELLE = '" + m.nouvelle + "'");
+  return route.fulfill({ status: 200, body, headers });
 }
 
 function cors(req) {
@@ -568,7 +575,8 @@ async function brancher(ctx, m) {
   await ctx.route('**/*', route => {
     if (m.horsLigne) return route.abort('internetdisconnected');
     const u = new URL(route.request().url());
-    if (u.origin === ORIGINE && (u.pathname + '/').startsWith(DOSSIER)) return site(route);
+    const chez = [SITE, ANCIENNE, m.nouvelle].filter(Boolean).map(x => new URL(x)).find(x => u.origin === x.origin && (u.pathname + '/').startsWith(x.pathname));
+    if (chez) return site(route, chez, m);
     if (u.host === 'matchup-tennis.fr') {
       if (u.pathname === '/horaire.js') return route.fulfill({ status: 200, body: HORAIRE, headers: { 'content-type': 'application/javascript' } });
       if (u.pathname === '/drapeaux.js') return route.fulfill({ status: 200, body: DRAPEAUX, headers: { 'content-type': 'application/javascript' } });
@@ -595,4 +603,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, APP, ORIGINE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, APP, ORIGINE, ANCIENNE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

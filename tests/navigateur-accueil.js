@@ -373,7 +373,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, te
     for (let y = 0; y < H; y += 500) { await page.evaluate(v => window.scrollTo(0, v), y); await page.waitForTimeout(40); }
     await attendre(page, () => [...document.images].every(i => i.complete && i.naturalWidth), null, 'toutes les images');
     assert.ok(somme(poids) < 260, 'page entière : ' + somme(poids).toFixed(0) + ' Ko');
-    assert.ok(!Object.keys(poids).some(f => /js\/(?!accueil|avant)/.test(f)), 'l\'outil ne se charge pas avec la page : ' + Object.keys(poids));
+    assert.ok(!Object.keys(poids).some(f => /js\/(?!accueil|adresse|avant)/.test(f)), 'l\'outil ne se charge pas avec la page : ' + Object.keys(poids));
     assert.ok(await page.evaluate(() => window.__saut) < 0.02, 'la page saute : ' + await page.evaluate(() => window.__saut));
     assert.deepEqual(dehors, []);
   });

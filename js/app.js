@@ -75,7 +75,9 @@
       if (BK.Caps.abonne) ouvrirPortail();
       else if (BK.Auth.user) UI.accountModal();
       else UI.loginModal('Connecte-toi : la page pour résilier s\'ouvre juste après.', 'resilier');
-    }
+    },
+    // Connecté à l'ancienne adresse du site (js/adresse.js) : la session n'a pas suivi.
+    retrouver: function () { if (!BK.Auth.user) UI.loginModal('Le site a changé d\'adresse : reconnecte-toi ici pour retrouver ton compte.'); }
   };
   /** L'exemple, sur l'onglet où l'on est : montré, ou remis quand le compte, une fois lu, vient de passer devant. */
   function exemple() { if (S.mode !== 'demo') S.startDemo(BK.Demo.build()); }
@@ -748,10 +750,13 @@
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) { /* rien */ }
     }
 
-    var repris = S.boot(indiceCompte());
-    allerA(location.hash.slice(1));
+    var venue = BK.Adresse.arrivee(), suite = location.hash.slice(1);
+    var repris = S.boot(indiceCompte()), venus = venue ? S.emmenager(venue) : 0;
+    allerA(suite);
+    if (venue && venue.compte && !app.porte && !/^rejoindre-/.test(suite)) app.porte = 'retrouver';
     renderAll();
     if (repris) UI.toast(repris + ' pari' + (repris > 1 ? 's' : '') + ' de l\'ancienne version repris ✓', 'ok');
+    if (venus) UI.toast('Le site a changé d\'adresse : ' + (venus > 1 ? 'tes ' + venus + ' paris t\'ont suivi' : 'ton pari t\'a suivi') + ' ✓', 'ok');
     // Programme MatchUp : chargé à la connexion d'un compte Premium (onAuth),
     // jamais avant (rien de MatchUp pour les autres).
     BK.Auth.on(onAuth);
