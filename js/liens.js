@@ -200,6 +200,7 @@
     var q = source(s, b), sp = SP.ofSel(s, b);
     if (!q || !M.valid(s.mk)) return false;
     if (q === 'prog' && BK.Resultats.suit(sp)) return BK.Resultats.promet(sp, s.mk);
+    if (BK.Precis.service(s.mk)) return q !== 'prog' && BK.Finaux.detaille();
     return !M.surJoueur(s.mk) && !M.horsScore(s.mk) && (q !== 'prog' || BK.Prog.state.events.length > 0);
   }
   /** Ce pari attend-il un match que le site pourra trouver tout seul ? */

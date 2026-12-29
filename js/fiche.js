@@ -43,8 +43,13 @@
     var t = BK.Tournois.fiche(s);
     return [U.SURFACES[t.surface], BK.Tournois.CAT[t.cat], BK.Tournois.CIRCUIT[t.circuit], s.ev && s.ev.round].filter(Boolean).map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('');
   }
-  /** Le résultat qui a réglé une ligne, en clair : « Lucas Martin gagne 6-4 7-6 », « Lyon 2-1 Lens », « 2-1 ». */
+  /** Le même, avec ce que le score ne dit pas : « Lucas Martin gagne 6-4 7-6. Aces : Martin 9, Durand 4 ». */
   function constat(s) {
+    var t = parScore(s), c = t && s.settle.serv && BK.Precis.service(s.mk) ? BK.Settle.campsOf(s) : null;
+    return c ? t.replace(/[.]$/, '') + '. ' + BK.Precis.releveService(s.mk, s.settle.serv, BK.Form.short(c[0]), BK.Form.short(c[1])) : t;
+  }
+  /** Le résultat qui a réglé une ligne, en clair : « Lucas Martin gagne 6-4 7-6 », « Lyon 2-1 Lens », « 2-1 ». */
+  function parScore(s) {
     var e = s.settle, SE = BK.Settle, c, sc;
     if (!e || !e.score) return '';
     if (e.ab) {
@@ -70,7 +75,7 @@
     if (!w || b.status === 'cashout' || b.betType === 'systeme') return '';
     return l.map(function (s, i) {
       if (!s.settle || !s.settle.ab || !RES[s.result]) return '';
-      return '<div class="fp-q"><h4>' + (l.length > 1 ? esc(s.pick || s.event) + ' : ton' : 'Ton') + ' bookmaker a fait autrement ?</h4><div class="jrow-c">' + ['won', 'lost', 'void'].map(function (v) {
+      return '<div class="fp-q"><h4>' + (l.length > 1 ? esc(BK.Cartes.nom(s)) + ' : ton' : 'Ton') + ' bookmaker a fait autrement ?</h4><div class="jrow-c">' + ['won', 'lost', 'void'].map(function (v) {
         return '<button type="button" class="chip-b" data-act="ab-regle" data-id="' + esc(b.id) + '" data-i="' + i + '" data-v="' + v + '" aria-pressed="' + (s.result === v) + '">' + RES[v][2] + '</button>';
       }).join('') + '</div></div>';
     }).join('');
@@ -89,8 +94,8 @@
     var l = b.selections || [];
     if (l.length < 2) return l[0] ? '<div class="leg-ctx">' + contexte(l[0], b) + '</div>' + BK.Form.ficheMu(l[0]) : '';
     return '<div class="fp-l">' + l.map(function (s) {
-      var r = RES[s.result] || RES.pending;
-      return '<div><span class="' + r[1] + '" title="' + r[2] + '">' + ico(r[0]) + '</span><div><b>' + esc(s.pick || s.event || 'Ligne') + '</b><span>' + esc([s.event !== s.pick ? s.event : '', s.market, s.comp, constat(s)].filter(Boolean).join(' · ')) + '</span></div><span class="mono">' + (U.num(s.odds) ? U.odds(s.odds) : '') + '</span></div>';
+      var r = RES[s.result] || RES.pending, n = BK.Cartes.nom(s);
+      return '<div><span class="' + r[1] + '" title="' + r[2] + '">' + ico(r[0]) + '</span><div><b>' + esc(n || 'Ligne') + '</b><span>' + esc([s.event !== n ? s.event : '', s.market !== n ? s.market : '', s.comp, constat(s)].filter(Boolean).join(' · ')) + '</span></div><span class="mono">' + (U.num(s.odds) ? U.odds(s.odds) : '') + '</span></div>';
     }).join('') + '</div>';
   }
   function etiquettes(b) {

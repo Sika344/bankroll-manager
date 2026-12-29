@@ -248,9 +248,10 @@
     if (!r) return null;
     ab = r.coherent ? BK.Abandon.juger(mk, r, BK.Abandon.contexte({ mu: mu }, pari)) : null;
     if (!r.coherent || (!r.sc.complete && !ab)) return { etat: null, pourquoi: 'data', score: '' };
-    if (ab) return ab.res ? { etat: ab.res, dit: DIT[ab.res], score: r.score, ab: ab.code } : { etat: null, pourquoi: ab.manque === 'libre' ? libre : 'ret', manque: ab.manque, score: r.score };
+    if (ab) return ab.res ? { etat: ab.res, dit: DIT[ab.res], score: r.score, ab: ab.code } : { etat: null, pourquoi: ab.manque === 'libre' ? libre : ab.manque === 'serv' ? 'serv' : 'ret', manque: ab.manque, score: r.score };
     e = M.valid(mk) ? SE.evaluate(mk, r.sc) : null;
-    return e ? { etat: e, dit: DIT[e], score: r.score } : { etat: null, pourquoi: libre, score: r.score };
+    if (e) return { etat: e, dit: DIT[e], score: r.score };
+    return { etat: null, pourquoi: BK.Precis.service(mk) && M.valid(mk) ? (r.sc.serv ? 'autant' : 'serv') : libre, score: r.score };
   }
   /** Ces lignes sont-elles toutes sur des matchs finis ? (le pari est noté après coup) */
   function finis(sels) { return !!(sels && sels.length) && sels.every(function (s) { return !!(s.mu && resultat(s.mu)); }); }
@@ -259,7 +260,7 @@
     var l = (sels || []).filter(function (s) { return s.mu && resultat(s.mu); }).map(function (s) { return s.mu.day; }).sort();
     return l[0] || null;
   }
-  var AVOIR = { ret: 'match arrêté avant la fin', data: 'résultat pas sûr chez MatchUp', market: 'marché libre' };
+  var AVOIR = { ret: 'match arrêté avant la fin', data: 'résultat pas sûr chez MatchUp', market: 'marché libre', serv: 'nombre pas relevé sur ce match', autant: 'autant des deux côtés' };
   /** « gagné, +18,50 € » */
   function bilan(bet) { return DIT[bet.status] + ', ' + U.signMoney(BK.Stats.betProfit(bet), BK.Store.state.settings.currency); }
   /** Enregistre un nouveau pari. Sur un match déjà joué : daté du jour du match au plus tard, et réglé tout de suite par son
@@ -277,7 +278,7 @@
     if (aLire([bet]).length) lireManquants([bet]).then(function () { BK.Store.applyPatches(completer(BK.Store.state.bets), true); });
     if (!j || choisi) return { bet: bet, dit: '', ton: 'ok' };
     if (bet.status !== 'pending') {
-      return { bet: bet, ton: 'ok', dit: ' : ' + (bet.selections.length === 1 && s.settle ? bilan(bet).replace(',', ' (' + s.settle.score + '),') : bilan(bet)) };
+      return { bet: bet, ton: 'ok', dit: ' : ' + (bet.selections.length === 1 && s.settle ? bilan(bet).replace(',', ' (' + (s.settle.serv ? s.settle.serv.join('-') : s.settle.score) + '),') : bilan(bet)) };
     }
     var v = bet.selections.filter(function (x) { return x.review; })[0];
     v = v && v.review;

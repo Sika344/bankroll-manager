@@ -416,7 +416,7 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
 
   essai('ce qui est annoncé tient : la ligne du ticket, l\'attente, et ce que le site ne pourra pas régler', async () => {
     const l = [sim.rencontre('football', 1, 'Ligue 1', 'Paris Saint Germain', 'Marseille', 2), sim.rencontre('basketball', 2, 'NBA', 'Utah Jazz', 'Miami Heat', 3), sim.rencontre('rugby', 3, 'Top 14', 'Castres', 'Pau', 3)], x = siteMonde(l, { sports: ['Football', 'Basketball', 'Rugby'], caps: { acces: true } }), { P, R, M, S, BK } = x;
-    BK.Form = { when: ev => ev.day + ' à ' + ev.time, lireJoueur() {}, autoJoueur: (mk, seul) => (seul ? 'seul' : 'geste') };
+    BK.Form = { when: ev => ev.day + ' à ' + ev.time, lireJoueur() {}, compris: () => null, autoJoueur: (mk, seul) => (seul ? 'seul' : 'geste') };
     await P.agenda();
     const leg = (id, mk) => ({ ev: P.snapshot(P.byId(id)), mk }), dit = (id, mk) => P.autoLine(leg(id, mk)).replace(/<[^>]+>/g, '');
     eq([dit('as:football:1', { type: 'res', side: 'A' }), dit('as:football:1', { type: 'corners', ou: 'over', line: 9.5 }), dit('as:football:1', { type: 'ht_res', side: 'A' }), dit('as:football:1', { type: 'p_goal', player: 'Dembélé', yes: true }), dit('as:football:1', { type: 'other' }), dit('as:football:1', { type: 'total', ou: 'over' })],

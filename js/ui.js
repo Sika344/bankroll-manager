@@ -287,6 +287,9 @@
     var parScore = !BK.Score || BK.Score.attendScore(b);
     var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le ' + (parScore ? 'score' : 'résultat') + '</button>' : '';
     var seul = !btn && BK.Liens.sansAdversaire(b);
+    // Ce qui manque encore : le score, ou les aces qui arrivent un peu après lui.
+    var serv = sels.filter(function (s) { return (!s.result || s.result === 'pending') && BK.Precis.service(s.mk); })[0];
+    var attendu = serv ? BK.Precis.attenteService(serv.mk) : 'En attente du score final (mis à jour toutes les 3 h environ)';
     // Combiné dont tous les matchs sont réglés, mais avec une ligne remboursée : sans la cote des autres, le gain ne se calcule pas.
     var sansCote = b.betType !== 'systeme' && sels.length > 1 && sels.every(function (s) { return s.result && s.result !== 'pending'; });
     if (sansCote) {
@@ -312,6 +315,9 @@
         stats: fin + (sx && BK.Sports.ofSel(sx, b) === 'MMA' ? 'La fin du combat n\'a pas été publiée' : 'Le détail du match (mi-temps, corners, cartons…) n\'a pas été publié') + ' : ' + geste,
         qualif: fin + 'Le score du match ne dit pas qui s\'est qualifié : ' + geste,
         egal: fin + 'Match nul : selon ton bookmaker, « vainqueur du match » est perdu ou remboursé. Regarde ton ticket, puis ' + geste,
+        // Aces, doubles fautes, breaks (js/settle.js).
+        serv: sx && BK.Precis.service(sx.mk) ? fin + BK.Precis.sansService(sx.mk) + ' : ' + geste : '',
+        autant: fin + 'Autant des deux côtés' + (review.serv ? ' (' + review.serv.join('-') + ')' : '') + ' : selon ton bookmaker, c\'est perdu ou remboursé. Regarde ton ticket, puis ' + geste,
         report: 'Match reporté : selon ton bookmaker, le pari est remboursé ou reste ouvert. Règle-le d\'un geste quand tu le sais.',
         arrete: 'Match arrêté avant la fin' + (review.score ? ' (' + review.score + ')' : '') + ' : chaque bookmaker a sa règle. Regarde la tienne, puis ' + geste,
         nul: 'Combat sans vainqueur : c\'est souvent remboursé. Vérifie chez ton bookmaker, puis règle-le d\'un geste.'
@@ -323,13 +329,13 @@
     } else if (linked.length && !(reste && linked.every(function (s) { return s.result && s.result !== 'pending'; }))) {
       var started = linked.filter(function (s) { return s.mu.start && s.mu.start <= now; });
       var tous = started.length === linked.length || linked.some(function (s) { return s.result && s.result !== 'pending'; });
-      var structure = linked.every(function (s) { return M.valid(s.mk); });
-      if (auto && structure && (linked.length === sels.length || BK.Liens.possible(b))) { msg = tous ? 'En attente du score final (mis à jour toutes les 3 h environ)' : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
+      var structure = linked.every(function (s) { return M.valid(s.mk) && (!BK.Precis.service(s.mk) || BK.Finaux.detaille()); });
+      if (auto && structure && (linked.length === sels.length || BK.Liens.possible(b))) { msg = tous ? attendu : BK.Form.when(linked[0].mu) + ' — réglé automatiquement après le match'; ic = tous ? 'refresh' : 'clock'; }
       else if (tous) { msg = 'Match commencé : règle-le dès qu\'il est fini'; ic = 'edit'; }
       else { msg = BK.Form.when(linked[0].mu); ic = 'clock'; }
-    } else if (btn || seul) {
+    } else if (btn || seul || (serv && BK.Liens.possible(b))) {
       var jour = b.eventDate, plusTard = jour && jour > U.today(), bientot = !plusTard && !seul && BK.Liens.bientot(b);
-      msg = bientot ? 'En attente du score final (mis à jour toutes les 3 h environ)' : plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : seul ? 'Il manque l\'adversaire pour retrouver le match' : 'Match joué ?';
+      msg = bientot ? attendu : plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : seul ? 'Il manque l\'adversaire pour retrouver le match' : 'Match joué ?';
       ic = bientot ? 'refresh' : plusTard ? 'calendar' : seul ? 'edit' : 'clock';
       if (seul && !plusTard && writable()) btn = ' <button class="lnk" data-act="edit" data-id="' + esc(b.id) + '">Compléter</button>';
     }

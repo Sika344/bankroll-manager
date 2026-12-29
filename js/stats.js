@@ -163,8 +163,8 @@
     var mk = sel && sel.mk;
     if (!mk) return null;
     if (SIDE_TYPES.indexOf(mk.type) !== -1) return mk.side;
-    // Un 2e set, son score, « sans perdre un set »… Le nombre de ses jeux, lui, ne dit pas qu'il gagne.
-    return BK.Precis.est(mk.type) && mk.type !== 'games_player' ? BK.Precis.joue(mk) : null;
+    // Un 2e set, son score, « sans perdre un set »… Le nombre de ses jeux ou de ses aces, lui, ne dit pas qu'il gagne.
+    return BK.Precis.est(mk.type) && mk.type !== 'games_player' && !BK.Precis.service(mk) ? BK.Precis.joue(mk) : null;
   }
 
   /** true = dans le sens de la value MatchUp, false = contre, null = pas de signal / sans objet. */

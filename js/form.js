@@ -157,13 +157,23 @@
       ret: st ? fin : esc(BK.Abandon.attente(v, true)),
       data: 'Résultat pas sûr chez MatchUp' + (st ? '' : ' : tu le régleras à la main'),
       libre: fin + (st ? '' : '. Marché libre : tu le régleras à la main'),
-      marche: fin + (st ? '' : '. Complète le marché pour le régler tout de suite')
+      marche: fin + (st ? '' : '. Complète le marché pour le régler tout de suite'),
+      serv: fin + (st ? '' : '. ' + (BK.Finaux.detaille() ? P.sansService(mk, true) + ' : s\'ils arrivent, il se réglera tout seul' : 'Tu le régleras d\'un geste (Gagné / Perdu)')),
+      autant: fin + (st ? '' : ', autant des deux côtés : regarde ton ticket, tu le régleras d\'un geste')
     }[v.pourquoi] };
   }
-  /** Ligne d'état du règlement (recalculée à chaque saisie) : automatique pour tout compte connecté. */
-  function autoLine(mk, mu, o) {
+  /** Marché écrit en toutes lettres : s'il est compris, la ligne d'état le redit avec les mots du site, puis ce qui se passera. */
+  function compris(sel, camps, sport, suite) {
+    var mk = M.relire(sel.market, sel.pick, camps, sport), d = mk && M.describe(mk, camps[0], camps[1], sport);
+    return d ? suite(mk).replace(/^(<div class="leg-auto[^"]*">)/, function (x) { return x + 'Compris : <b>' + esc(d.market + ' · ' + d.pick) + '</b><br>'; }) : null;
+  }
+  /** Ligne d'état du règlement (recalculée à chaque saisie) : automatique pour tout compte connecté. texte : le marché écrit en toutes lettres. */
+  function autoLine(mk, mu, o, texte) {
+    var su = texte && mk && mk.type === 'other' && mu ? compris({ market: texte }, [mu.pa, mu.pb], 'Tennis', function (x) { return autoLine(x, mu, o); }) : null;
+    if (su) return su;
     var auto = !!(BK.Caps && BK.Caps.autoSettle), v = BK.Passes.verdict(mu, mk, o), f = v && finiDit(v, mk, o || {});
     if (f) return '<div class="leg-auto ' + f.ton + '">' + f.html + '</div>';
+    if (M.valid(mk) && P.service(mk)) return auto && BK.Finaux.detaille() ? '<div class="leg-auto ok">✓ Réglé automatiquement quelques heures après le match</div>' : '<div class="leg-auto">Tu le règles d\'un geste (Gagné / Perdu) après le match</div>';
     return M.valid(mk)
       ? (auto ? '<div class="leg-auto ok">✓ Réglé automatiquement au score final</div>'
         : '<div class="leg-auto">Tu le règles d\'un geste après le match <span class="dim">· automatique avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span></div>')
@@ -176,7 +186,7 @@
   /** Exemples de marché libre, par famille de sport. */
   var LIBRE = {
     buts: ['But avant la 30e minute', 'Oui'], points: ['Première équipe à 20 points', 'Lakers'], sets: ['Premier à 5 manches', 'Oui'],
-    tennis: ['Aces de Sinner', 'Plus de 9,5'], duel: ['Coups portés par Jones', 'Plus de 60,5']
+    tennis: ['Premier break', 'Sinner'], duel: ['Coups portés par Jones', 'Plus de 60,5']
   };
   /** Camps de la ligne : d'après l'événement saisi (un seul nom : le premier camp), sinon « Équipe 1 / 2 ». */
   function camps(sel, I) {
@@ -311,7 +321,7 @@
     return '<label class="f' + (classe ? ' ' + classe : '') + '"><span>' + esc(nom) + '</span><select data-f="' + f + '">' + l.map(function (x) { return opt(String(x[0]), x[1], x[0] === cur); }).join('') + '</select></label>';
   }
   /* Ce que veut dire « nul » dans un pari à trois issues, et la question posée. */
-  var ISSUES = { first_team: ['Marque en premier', 'Aucun but'], last_team: ['Marque en dernier', 'Aucun but'], stat_most: ['En a le plus', 'Égalité'], per_res: ['Pari', 'Égalité'] };
+  var ISSUES = { first_team: ['Marque en premier', 'Aucun but'], last_team: ['Marque en dernier', 'Aucun but'], stat_most: ['En a le plus', 'Égalité'], serv_most: ['En a le plus', 'Égalité'], per_res: ['Pari', 'Égalité'] };
   var OUI = { tiebreak: 'Tie-break', set_tb: 'Tie-break', res_btts: 'Les deux marquent', dc_btts: 'Les deux marquent', btts_total: 'Les deux marquent' };
   /** Champs propres au marché (joueur, côté, sens, ligne, score…). */
   function mkFields(mk, I, A, B, ctx, i) {
@@ -325,8 +335,8 @@
     if (need.indexOf('quoi') !== -1) h += choix('quoi', 'Quoi', x.quoi.map(function (q) { return [q, P.cap(P.QUOI[q][1])]; }), mk.quoi);
     if (need.indexOf('side') !== -1) h += '<label class="f"><span>' + esc(I.side) + '</span><select data-f="side">' + sideOpts(mk, A, B, '') + '</select></label>';
     if (need.indexOf('side3') !== -1) {
-      // Pas de nul au tennis, dans un set, ni avec le vainqueur d'un match de basket.
-      var iss = ISSUES[mk.type] || ['Pari', 'Match nul'], sansNul = mk.side !== 'X' && (I.kind === 'sets' || I.kind === 'tennis' || (mk.type === 'res_total' && !I.draw));
+      // Pas de nul au tennis (sauf autant d'aces), dans un set, ni avec le vainqueur d'un match de basket.
+      var iss = ISSUES[mk.type] || ['Pari', 'Match nul'], sansNul = mk.side !== 'X' && !P.service(mk) && (I.kind === 'sets' || I.kind === 'tennis' || (mk.type === 'res_total' && !I.draw));
       h += '<label class="f"><span>' + iss[0] + '</span><select data-f="side">' + sideOpts(mk, A, B, sansNul ? '' : iss[1]) + '</select></label>';
     }
     if (need.indexOf('mf') !== -1 || need.indexOf('mf2') !== -1) {
@@ -354,7 +364,7 @@
   }
   /** Ce qui se passera au règlement d'une ligne saisie. */
   function freeAuto(sel, mk, I) {
-    if (mk.type === 'other') return '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
+    if (mk.type === 'other') return compris(sel, SP.sides(sel.event), I.name, function (x) { return freeAuto(sel, x, I); }) || '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
     var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
@@ -425,10 +435,10 @@
       '<div class="leg-grid">' +
       marcheHTML(M.typesFor('Tennis', mk.type), mk, I) +
       (mk.type === 'other' ? '' : mkFields(mk, I, mu.pa, mu.pb, ctx, i)) +
-      (mk.type === 'other' ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M.LABEL.other ? sel.market : '') + '" placeholder="Aces de Sinner : plus de 9,5" autocomplete="off"></label>' : '') +
+      (mk.type === 'other' ? '<label class="f wide"><span>Libellé du pari</span><input data-f="market" value="' + esc(sel.market && sel.market !== M.LABEL.other ? sel.market : '') + '" placeholder="Premier break : Sinner" autocomplete="off"></label>' : '') +
       '<label class="f odds"><span>Cote</span><input data-f="odds" inputmode="decimal" value="' + esc(sel.odds == null ? '' : String(sel.odds).replace('.', ',')) + '" placeholder="1,85"></label>' +
       BK.Styles.champs(sel, [mu.pa, mu.pb]) + '</div>' +
-      '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div><div data-z="mx">' + mxHTML(Object.assign({}, sel, { mk: mk })) + '</div>' + autoLine(mk, mu, ctx && ctx.pari) + '</div>';
+      '<div class="leg-ctx">' + contextChips(Object.assign({}, sel, { mk: mk })) + '</div><div data-z="mx">' + mxHTML(Object.assign({}, sel, { mk: mk })) + '</div>' + autoLine(mk, mu, ctx && ctx.pari, sel.market) + '</div>';
   }
 
   /**
@@ -712,7 +722,7 @@
           // Vu de l'autre côté quand le joueur change ; sinon rien ne bouge (un appui sur la ligne ne se perd pas).
           var mx = row.querySelector('.mx-d'), cote = String(BK.Stats.side(s));
           if (mx && mx.dataset.c !== cote) { mx.dataset.c = cote; mx.querySelector('summary em').innerHTML = brefHTML(s.mu, BK.Stats.side(s)); mx.querySelector('.mx').outerHTML = ficheMu(s); }
-          etat(row, autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1, bookmaker: bookSel, isLive: !!(F('isLive') && F('isLive').checked) }));
+          etat(row, autoLine(s.mk, s.mu, { id: d.id, statut: F('status') ? F('status').value : '', combi: d.selections.length > 1, bookmaker: bookSel, isLive: !!(F('isLive') && F('isLive').checked) }, s.market));
         } else if (s.ev && BK.Prog) {
           if (cx) cx.innerHTML = BK.Prog.chips(s);
           etat(row, BK.Prog.autoLine(s));
@@ -1094,5 +1104,5 @@
 
   BK.Form = { sportOptions: sportOptions, mount: mount, legFromCard: legFromCard, contextChips: contextChips, lieuMu: lieuMu, brefHTML: brefHTML, ficheMu: ficheMu, finiDit: finiDit, when: when, short: short,
     rememberSport: rememberSport, lastSport: lastSport, seedMk: seedMk, mkFields: mkFields, opt: opt,
-    marcheHTML: marcheHTML, lireMk: lireMk, autoJoueur: autoJoueur };
+    marcheHTML: marcheHTML, lireMk: lireMk, autoJoueur: autoJoueur, compris: compris };
 })(window.BK = window.BK || {});

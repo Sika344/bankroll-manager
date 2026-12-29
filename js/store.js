@@ -105,7 +105,7 @@
     _listeners: []
   };
 
-  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [], detail: false }; }
+  function noAccess() { return { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [], detail: false, serv: false }; }
   function on(fn) { S._listeners.push(fn); }
   function emit(reason) { S._listeners.forEach(function (fn) { try { fn(reason); } catch (e) { console.error('[bk/store]', e); } }); }
 
@@ -250,6 +250,8 @@
     if (camps && (sel.mu || sel.ev)) sel.event = camps[0] + ' - ' + camps[1];
     // « Buteur » / « Dembélé » en texte libre : le même pari que par le menu, il compte dans l'analyse des joueurs.
     if (camps && !sel.mu && (!sel.mk || sel.mk.type === 'other')) sel.mk = BK.Markets.parsePlayer(sel.market, sel.pick, camps[0], camps[1], sel.sport) || sel.mk;
+    // Écrit en toutes lettres, encore en attente, et le site sait le lire : le même pari que par le menu, il se règle tout seul.
+    if (camps && (!sel.mk || sel.mk.type === 'other') && sel.result === 'pending') sel.mk = BK.Markets.relire(sel.market, sel.pick, camps, sel.mu ? 'Tennis' : sel.sport) || sel.mk;
     // Un seul nom (« Sinner »), ou un pari sur un joueur sans son match : le marché se dit quand même.
     if (!camps && sel.mk && (sel.event || BK.Markets.surJoueur(sel.mk)) && BK.Markets.seul(sel.mk, sel.sport)) camps = [sel.event, ''];
     // Seulement un marché complet : sinon le texte saisi reste tel quel.
@@ -891,7 +893,8 @@
       formules: Array.isArray(r.formules) ? r.formules.filter(function (f) { return f === 'mensuel' || f === 'annuel'; }) : null,
       // Les sports dont le serveur relève les scores en ce moment, pour tout compte connecté (js/resultats.js).
       scores: Array.isArray(r.scores) ? r.scores : [],
-      detail: r.scoresDetail === true           // quart-temps, périodes, penaltys… relevés aussi
+      detail: r.scoresDetail === true,          // quart-temps, périodes, penaltys… relevés aussi
+      serv: r.tennisDetail === true             // aces, doubles fautes et breaks aussi (js/finaux.js)
     };
     if (!discret || !pareil(avant, S.access)) emit('access');
   }

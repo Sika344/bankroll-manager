@@ -72,9 +72,17 @@
     return {
       raw: sc.raw, sets: sc.sets.map(function (x) { return [x[1], x[0]]; }), tb: sc.tb.slice(),
       setsA: sc.setsB, setsB: sc.setsA, bestOf: sc.bestOf, ret: sc.ret, wo: sc.wo, def: sc.def,
-      complete: sc.complete, swapped: !sc.swapped,
+      complete: sc.complete, swapped: !sc.swapped, serv: sc.serv && envers(sc.serv),
       passe: sc.passe === 'A' ? 'B' : sc.passe === 'B' ? 'A' : undefined     // match arrêté : celui qui continue
     };
+  }
+
+  function envers(v) { return { aces: [v.aces[1], v.aces[0]], df: [v.df[1], v.df[0]], breaks: [v.breaks[1], v.breaks[0]] }; }
+  /** Aces, doubles fautes, breaks d'une ligne de résultat (js/finaux.js, 8e élément), vus de A ; undefined : pas relevés. inverse : la ligne est celle de B. */
+  function service(v, inverse) {
+    if (!Array.isArray(v) || v.length < 6 || !v.slice(0, 6).every(entier)) return undefined;
+    var o = { aces: [v[0], v[1]], df: [v[2], v[3]], breaks: [v[4], v[5]] };
+    return inverse ? envers(o) : o;
   }
 
   function scoreText(sc) {
@@ -416,6 +424,7 @@
       // gagné, l'autre a perdu). Sinon la base se contredit → à vérifier.
       if (fb && String(fb.row[6]) === String(fa.row[6])) { res.coherent = false; res.conflict = true; }
       if (!res.sens && fb && miroir(fa.row[4], fb.row[4])) res.sens = true;
+      if (!res.sc.serv && fb) res.sc.serv = service(fb.row[7], true);
       return res;
     }
     if (fb) return build(fb, true);
@@ -430,6 +439,7 @@
       // premier joueur de l'affiche, que rien ne dit ici : rappelé tel quel.
       var arrete = !sc.complete && !sc.wo, passant = arrete && /\bret\./.test(sc.raw);
       var scA = arrete ? (passant && winner === 'B' ? swap(sc) : sc) : inverse ? swap(sc) : sc;
+      scA.serv = service(row[7], inverse);
       // Le drapeau de victoire doit dire la même chose que le score, et
       // aucune autre ligne du même match ne doit dire autre chose.
       var coherent = !found.conflict && (!sc.complete || ((sc.setsA > sc.setsB) === gagne));
@@ -510,6 +520,10 @@
 
   function memeRevue(a, b) { return JSON.stringify(a || null) === JSON.stringify(b || null); }
 
+  /** Les aces, doubles fautes et breaks de ce match peuvent-ils encore arriver ? Mesuré fin décembre 2026 : dans les 7 heures qui
+   *  suivent le score, ou jamais (petits tournois). */
+  function servArrive(r, now) { return BK.Finaux.detaille() && U.dayDiff(r.date, U.today(now)) < 2; }
+
   /**
    * Règle un pari si possible. Renvoie un patch {selections, status?, …} ou
    * null si rien ne change. idx = {atp: Map, wta: Map} (BK.Finaux.idx()).
@@ -524,9 +538,14 @@
       // Abandon, disqualification, forfait : la règle du bookmaker. Score tronqué sans explication
       // (« 6-4 1-6 » noté gagné : la ligne existe dans la base) → jamais deviné.
       var ab = r.coherent ? BK.Abandon.juger(s.mk, r, BK.Abandon.contexte(s, bet)) : null, revue = null;
+      // Un pari sur les aces, que l'arrêt du match n'a pas déjà remboursé : il se juge avec leur nombre.
+      var serv = r.coherent && BK.Precis.service(s.mk) && !(ab && ab.res);
+      if (serv && !r.sc.serv && servArrive(r, now)) return;
       if (!r.coherent || (!r.sc.complete && !ab)) revue = { reason: 'data', score: r.score, winner: r.winner, date: r.date };
+      else if (serv && !r.sc.serv) revue = { reason: 'serv', score: r.score, winner: r.winner, date: r.date };
       else if (ab && !ab.res) revue = { reason: 'ret', score: r.score, winner: r.winner, date: r.date, manque: ab.manque, flou: r.sens === false || undefined };
       else if (!ab && !M.valid(s.mk)) revue = { reason: 'market', score: r.score, winner: r.winner, date: r.date };
+      else if (serv && !evaluate(s.mk, r.sc)) revue = { reason: 'autant', score: r.score, winner: r.winner, date: r.date, serv: r.sc.serv[s.mk.quoi] };
       if (revue) {
         if (!memeRevue(s.review, revue)) { s.review = revue; changed = true; }
         return;
@@ -535,6 +554,7 @@
       if (!res) return;
       s.result = res;
       s.settle = { by: 'matchup', at: new Date(now).toISOString(), score: r.score, date: r.date, winner: r.winner };
+      if (BK.Precis.service(s.mk) && r.sc.serv) s.settle.serv = r.sc.serv[s.mk.quoi];     // [ceux de A, ceux de B]
       // ab : la règle appliquée (js/abandon.js) ; flou : on ne sait pas de quel joueur ce score est écrit.
       if (ab) { s.settle.ab = ab.code; s.settle.book = bet.bookmaker; if (r.sens === false) s.settle.flou = true; }
       delete s.review;
@@ -570,7 +590,7 @@
     if (!txt || t.reason === 'data' || (t.reason === 'ret' && !t.manque) || !M.valid(s.mk)) return null;
     // Relié aux résultats (js/resultats.js) : le score gardé suffit aux marchés du score. Les autres repartent en attente, jugés au passage suivant.
     var as = !!s.ev && /^as:/.test(s.ev.id);
-    if (as && BK.Resultats.source(sport, s.mk) !== 'score') return null;
+    if ((as && BK.Resultats.source(sport, s.mk) !== 'score') || BK.Precis.service(s.mk)) return null;
     if (k === 'tennis') {
       r = parseScore(txt);
       ab = BK.Abandon.juger(s.mk, { sc: r, winner: t.winner, sens: t.flou ? false : undefined }, BK.Abandon.contexte(s, bet));

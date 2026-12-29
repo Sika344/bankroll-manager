@@ -1620,7 +1620,7 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
     add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.8 }]);
     add([{ sport: 'Football', comp: 'Ligue 1', event: 'OM - PSG', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 },
       { sport: 'Basketball', comp: 'NBA', event: 'Lakers - Celtics', mk: { type: 'hcp', side: 'A', line: -5.5 }, odds: 1.9 }]);
-    add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'other' }, market: 'Nombre de corners', pick: 'Plus de 9,5', odds: 2.6 }]);
+    add([{ sport: 'Football', comp: 'Ligue 1', event: 'PSG - OM', mk: { type: 'other' }, market: 'Premier carton', pick: 'OM', odds: 2.6 }]);
     add([{ sport: 'MMA', comp: 'UFC', event: 'Jones - Aspinall', mk: { type: 'winner', side: 'B' }, odds: 2.5 }]);
   });
   await onglet(page, 'dash');
@@ -1636,7 +1636,7 @@ scenario('tous sports : saisie guidée par sport, score tapé, tous les paris du
   await voir(page, '3 paris concernés', M);
   assert.match(await texte(page, M + ' [data-z=sum]'), /PSG ✓ Gagné \+8,00 €/);
   assert.match(await texte(page, M + ' [data-z=sum]'), /1 ligne réglée, le reste en attente/);
-  assert.match(await texte(page, M + ' [data-z=sum]'), /Plus de 9,5 à régler toi-même/);
+  assert.match(await texte(page, M + ' [data-z=sum]'), /OM à régler toi-même/);
   await capture(page, '20-score-un-match', '#bk-modal .bk-mbox', true);
   await page.click(M + ' button[type=submit]');
   await voir(page, '1 pari réglé par le score', '#bk-toasts');

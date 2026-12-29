@@ -52,7 +52,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       ecrit('ecrit003', 2, 1, 'Tennis', [gagne('Keller - Bruno'), { event: 'Novak - Featherstonehaugh', mk: { type: 'games_ou', ou: 'over', line: 30.5 }, odds: 1.7 }]),
       ecrit('ecrit004', 2, 1, 'Tennis', [gagne('Berg - Faure')]),                                                                    // abandon en Challenger : remboursé
       ecrit('ecrit005', 2, 1, 'Tennis', [gagne('Inconnu - Personne')]),
-      ecrit('ecrit006', 2, 1, 'Tennis', [{ event: 'Martin - Durand', mk: null, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' }]),
+      ecrit('ecrit006', 2, 1, 'Tennis', [{ event: 'Martin - Durand', mk: null, market: 'Premier break', pick: 'Martin' }]),
       ecrit('ecrit007', 2, 1, 'Tennis', [gagne('Martin')]),                                                                          // lequel ? deux joueurs portent ce nom
       ecrit('ecrit008', 2, 1, 'Tennis', [gagne('Keller - Bruno'), gagne('Martin')]) ] });                                            // un combiné : un match trouvé, l'autre pas
     await ouvrir(page);
@@ -196,7 +196,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       ecrit('gratis01', 2, 1, 'Tennis', [gagne('Martin - Durand')]),
       ecrit('gratis02', 2, 1, 'Tennis', [gagne('Bruno - Keller')]),
       ecrit('gratis03', 2, 1, 'Tennis', [gagne('Berg - Faure')], { bookmaker: 'Pinnacle' }),
-      ecrit('gratis04', 2, 1, 'Tennis', [{ event: 'Rossi - Larsson', mk: null, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Rossi' }]),
+      ecrit('gratis04', 2, 1, 'Tennis', [{ event: 'Rossi - Larsson', mk: null, market: 'Premier break', pick: 'Rossi' }]),
       ecrit('gratis05', 2, 1, 'Football', [{ event: 'Lens - Nantes', mk: { type: 'res', side: 'A' } }]) ] });
     await ouvrir(page);
     const paris = () => page.evaluate(() => BK.Store.state.bets.map(b => [b.id, b.status, b.autoSettled, b.selections[0].settle ? b.selections[0].settle.score : b.selections[0].review ? b.selections[0].review.reason : '']).sort());
@@ -263,7 +263,76 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual([monde.data.length, monde.paires.length, monde.lecturesProgramme], [0, 0, 0], 'rien de l\'analyse MatchUp');
   });
 
-  scenario('compte gratuit : créé depuis un pari de tennis, sans abonnement — le ticket en cours reste, les paris de tennis se règlent tout seuls', async ({ page, monde }) => {
+  scenario('match retrouvé : les aces, les doubles fautes, les breaks — d\'un menu ou écrits à la main dans « Autre marché » — se règlent tout seuls quand leur nombre arrive', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    const R = sim.resultats(), SEUL = /^✓ Se règle tout seul quand le site a trouvé le match/, M = 'Martin - Durand', L = 'Rossi - Larsson';
+    monde.cartes = (f, l) => R[f] || l;
+    monde.compte({ email: 'aces@exemple.fr' });
+    await ouvrir(page);
+    await page.evaluate(() => BK.Store.saveSettings({ initialBankroll: 1000, unitValue: 10, initialized: true }));
+    await seConnecter(page, 'aces@exemple.fr', 'secret12');
+    await onglet(page, 'add');
+    let n = 0;
+    const note = (event, marche, champs, dit) => saisir(page, 'Tennis', event, { marche, champs, jour: jour(1), dit, avant: async () => {
+      n++;
+      if (n > 1 && n !== 5) return;
+      await capture(page, 'aces-' + n + '-formulaire', F);
+      await large(page, 'formulaire ' + marche);
+    } });
+    // Martin bat Durand 6-4 7-6 : 9 aces à 4, 2 doubles fautes à 3, 1 break à 0. Rossi - Larsson : pas encore relevés.
+    await note(M, 'serv_player', [['quoi', 'aces'], ['side', 'A'], ['ou', 'over'], ['line', '8,5']], SEUL);
+    await note(M, 'serv_ou', [['quoi', 'df'], ['ou', 'under'], ['line', '4,5']], SEUL);
+    await note(M, 'serv_hcp', [['quoi', 'breaks'], ['side', 'B'], ['line', '+1,5']], SEUL);
+    await note(L, 'serv_most', [['quoi', 'aces'], ['side', 'A']], SEUL);
+    await note(M, 'other', [['market', 'Aces de Durand : plus de 5,5']], /^Compris : Aces d'un joueur · .*Durand : plus de 5,5 aces ✓ Se règle tout seul/);
+    await note(M, 'other', [['market', 'Premier break : Martin']], /^Marché libre : tu le régleras d'un geste/);
+    const paris = () => page.evaluate(() => BK.Store.state.bets.map(b => { const s = b.selections[0]; return [s.mk ? s.mk.type : 'other', b.status, b.autoSettled, s.settle && s.settle.serv ? s.settle.serv.join('-') : s.review ? s.review.reason : '']; }).sort());
+    await attendre(page, () => BK.Store.state.bets.filter(b => b.status !== 'pending').length === 4, null, 'quatre paris réglés');
+    assert.deepEqual(await paris(), [['other', 'pending', false, 'market'], ['serv_hcp', 'won', true, '1-0'], ['serv_most', 'pending', false, ''], ['serv_ou', 'lost', true, '2-3'], ['serv_player', 'lost', true, '9-4'], ['serv_player', 'won', true, '9-4']]);
+    await onglet(page, 'hist');
+    await voir(page, 'En attente des aces (relevés quelques heures après le match)', '#v-hist');
+    // Un marché libre porte le nom qu'on lui a donné, le match n'est dit qu'une fois.
+    const libre = page.locator('#v-hist .brow', { hasText: 'Premier break' });
+    assert.deepEqual([nu(await libre.locator('.brow-o').innerText()), nu(await libre.locator('.brow-s').first().innerText())], ['Premier break : Martin', 'Lucas Martin - Victor Durand · Paris Indoor']);
+    await large(page, 'en cours');
+    await capture(page, 'aces-7-encours', '#v-hist');
+    await sousHist(page, 'fini');
+    await voir(page, 'Durand : plus de 5,5 aces', '#v-hist');
+    await large(page, 'terminés');
+    await capture(page, 'aces-8-termines', '#v-hist');
+    const id = await page.evaluate(() => BK.Store.state.bets.find(b => b.selections[0].mk && b.selections[0].mk.type === 'serv_player' && b.status === 'won').id);
+    await page.locator('#v-hist [data-act=fiche][data-id="' + id + '"]').first().click();
+    await voir(page, 'Lucas Martin gagne 6-4 7-6. Aces : Martin 9, Durand 4', '#bk-modal');
+    await capture(page, 'aces-9-fiche', '#bk-modal .bk-mbox', true);
+    await large(page, 'fiche');
+    await page.click('#bk-modal [data-act=mclose]');
+    // Quelques heures plus tard, ceux de Rossi - Larsson sont relevés.
+    R.recentHistory_v2['Paolo Rossi'].find(x => x[1] === 'Emil Larsson')[7] = [11, 3, 1, 1, 3, 2];
+    await page.evaluate(async () => { await BK.Finaux.lire(BK.Finaux.jours(BK.U.addDays(BK.U.today(), -2), BK.U.today()), true); await BK.App.autoSettle(true); });
+    await attendre(page, () => BK.Store.state.bets.find(b => b.selections[0].mk && b.selections[0].mk.type === 'serv_most').status === 'won', null, 'le dernier est réglé');
+    assert.deepEqual([monde.data.length, monde.paires.length, monde.lecturesProgramme], [0, 0, 0], 'rien de l\'analyse MatchUp');
+  });
+
+  scenario('match retrouvé : un serveur qui ne donne pas les aces — rien n\'est promis, le pari se règle d\'un geste une fois le match fini', async ({ page, monde }) => {
+    page.setDefaultTimeout(T);
+    const R = sim.resultats();
+    monde.aces = false;
+    monde.cartes = (f, l) => R[f] || l;
+    monde.compte({ email: 'sansaces@exemple.fr' });
+    await ouvrir(page);
+    await page.evaluate(() => BK.Store.saveSettings({ initialBankroll: 1000, unitValue: 10, initialized: true }));
+    await seConnecter(page, 'sansaces@exemple.fr', 'secret12');
+    await onglet(page, 'add');
+    await saisir(page, 'Tennis', 'Rossi - Larsson', { marche: 'serv_ou', champs: [['quoi', 'aces'], ['ou', 'over'], ['line', '9,5']], jour: jour(1), dit: /Tu le règles d'un geste \(Gagné \/ Perdu\) après le match$/ });
+    await onglet(page, 'hist');
+    await voir(page, 'Les aces de ce match n\'ont pas été relevés', '#v-hist');
+    await large(page, 'à vérifier');
+    await capture(page, 'aces-10-sans', '#v-hist');
+    await page.locator('#v-hist [data-act=settle][data-st=won]').first().click();
+    await attendre(page, () => BK.Store.state.bets[0].status === 'won', null, 'réglé d\'un geste');
+  });
+
+  scenario('compte gratuit : créé depuis un pari de tennis, sans abonnement — le ticket en cours reste, les paris de tennis se règlent tout seuls', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
     const R = sim.resultats(), cree = async (mail, mdp) => {
       await page.locator('#bk-modal form[data-form=compte]').waitFor();

@@ -285,7 +285,7 @@ essai('déconnexion : l\'accès connu est oublié', async () => {
   BK.Store.boot(null);
   await BK.Store.connect('u1');
   await BK.Store.disconnect();
-  assert.deepEqual(brut(BK.Store.access), { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [], detail: false });
+  assert.deepEqual(brut(BK.Store.access), { connu: false, premium: false, acces: false, abonnement: null, paiement: false, formules: null, scores: [], detail: false, serv: false });
   assert.notEqual(BK.Store.essai(), null);
 });
 
@@ -551,7 +551,7 @@ essai('règlement par le score : tous les paris du match d\'un coup, à l\'enver
   const a = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.8 }]);
   const b = add([{ sport: 'Football', event: 'OM - PSG', mk: { type: 'total', ou: 'over', line: 2.5 }, odds: 1.9 },
     { sport: 'Basketball', event: 'Lakers - Celtics', mk: { type: 'winner', side: 'A' }, odds: 1.5 }]);
-  const c = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'other' }, market: 'Nombre de corners', pick: 'Plus de 9,5', odds: 1.9 }]);
+  const c = add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'other' }, market: 'But avant la 30e minute', pick: 'Oui', odds: 1.9 }]);
   add([{ sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.7 }], { eventDate: '2027-08-15', betDate: '2027-08-15' });
   add([{ sport: 'Handball', event: 'PSG - OM', mk: { type: 'res', side: 'A' }, odds: 1.7 }]);
   const res = BK.Settle.byScore(BK.Store.state.bets, { sport: 'Football', a: 'PSG', b: 'OM', day: t }, { a: 2, b: 1 }, Date.parse('2026-12-21T09:00:00Z'));
@@ -3175,7 +3175,7 @@ essai('pari corrigé : son résultat suit — autre marché, autre bookmaker, co
   S.updateBet(w, { selections: pari(w).selections.map(x => Object.assign({}, x, { result: 'lost', settle: Object.assign({}, x.settle, { ab: 'toi' }) })), status: 'lost', manualLock: true });
   eq(corrige(w, null, { bookmaker: 'Unibet' }), ['lost', 'lost', true]);
   // Tournoi dont la Garantie Abandon ne dit rien : la ligne attend, avec son score. Pris ailleurs en fait : la règle suffit.
-  const g = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov', comp: 'Coupe Davis' })], { bookmaker: 'Winamax' }), gl = ajoute([T({ type: 'other' }, { event: 'Vidal - Antonov', market: 'Aces', pick: 'Plus de 9,5' })]);
+  const g = ajoute([T({ type: 'winner', side: 'A' }, { event: 'Vidal - Antonov', comp: 'Coupe Davis' })], { bookmaker: 'Winamax' }), gl = ajoute([T({ type: 'other' }, { event: 'Vidal - Antonov', market: 'Premier break', pick: 'Vidal' })]);
   score('Tennis', 'Vidal', 'Antonov', r);
   eq([g, gl].map(id => { const v = pari(id).selections[0].review; return [dit(id)[0], v.reason, v.manque, v.score, v.winner]; }), [['pending', 'ret', 'garantie', '6-3 4-1 ab.', 'A'], ['pending', 'ret', 'libre', '6-3 4-1 ab.', 'A']]);
   eq([corrige(g, null, { stake: 20 })[0], !!pari(g).selections[0].review, corrige(g, null, { bookmaker: 'Betclic' })[0], corrige(gl, [{ mk: { type: 'set1', side: 'A' } }])[0]], ['pending', true, 'void', 'won']);
@@ -3197,7 +3197,7 @@ essai('pari corrigé : son résultat suit — autre marché, autre bookmaker, co
   corrige(c, [{}, { odds: 2.5 }, {}]);
   eq([pari(c).settledOdds, pari(c).status], [5, 'won']);
   // « À vérifier » (marché libre) : le vrai marché choisi, le score déjà tapé suffit.
-  const l = ajoute([F({ type: 'other' }, { event: 'Lille - Nice', market: 'Buts', pick: 'Moins de 2,5' })]);
+  const l = ajoute([F({ type: 'other' }, { event: 'Lille - Nice', market: 'Premier carton', pick: 'Nice' })]);
   score('Football', 'Lille', 'Nice', { a: 0, b: 1 });
   eq([dit(l), corrige(l, [{ mk: { type: 'total', ou: 'under', line: 2.5 } }]), pari(l).selections[0].review], [['pending', 'pending', false], ['won', 'won', false], null]);
   // Réglé à la main, statut changé dans la même correction : l'abonné tranche.
@@ -3568,7 +3568,7 @@ essai('tennis pour tous : un compte sans abonnement — son pari trouve son matc
   const n = (event, d, o) => S.addBet(note(U, event, d - 1, d, o)).id, pari = id => S.state.bets.find(b => b.id === id);
   const passe = async () => { await BK.Liens.passer(); S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches); };
   const droit = n('Martin - Durand', -1), envers = n('Durand - L. Martin', -1, { ligne: { mk: { type: 'games_hcp', side: 'A', line: 4.5 } } }), femme = n('Riya Shah', -4),
-    abandon = n('Berg - Faure', -1), garantie = n('Berg - Faure', -1, { pari: { bookmaker: 'Pinnacle' } }), libre = n('Martin - Larsson', -3, { ligne: { mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9,5' } }),
+    abandon = n('Berg - Faure', -1), garantie = n('Berg - Faure', -1, { pari: { bookmaker: 'Pinnacle' } }), libre = n('Martin - Larsson', -3, { ligne: { mk: { type: 'other' }, market: 'Premier break', pick: 'Martin' } }),
     pasSur = n('Rossi - Volkov', -5), vieux = n('Martin - Rossi', -20), inconnu = n('Inconnu - Personne', -1);
   await passe();
   const dit = id => { const b = pari(id), s = b.selections[0]; return [affiche(b), b.status, s.review ? s.review.reason : s.settle ? s.settle.score : '', b.autoSettled]; };
@@ -3578,7 +3578,7 @@ essai('tennis pour tous : un compte sans abonnement — son pari trouve son matc
     ['Riya Shah - Lena Vogt : Riya Shah', 'won', '6-7 6-4 6-1', true],
     ['Jonas Berg - Nicolas Faure : Jonas Berg', 'void', '6-3 4-1 ab.', true],
     ['Jonas Berg - Nicolas Faure : Jonas Berg', 'won', '6-3 4-1 ab.', true],
-    ['Lucas Martin - Emil Larsson : Plus de 9,5', 'pending', 'market', false],
+    ['Lucas Martin - Emil Larsson : Martin', 'pending', 'market', false],
     ['Paolo Rossi - Dmitri Volkov : Paolo Rossi', 'pending', 'data', false],
     ['Lucas Martin - Paolo Rossi : Lucas Martin', 'won', '6-4 6-4', true],
     ['libre : Inconnu', 'pending', '', false]]);
@@ -3711,11 +3711,11 @@ essai('match retrouvé : réservé aux paris en attente sans match ; verrouillé
   const b = S.state.bets.find(x => x.id === c.id);
   eq([affiche(b), b.selections.map(s => s.result), b.status], ['Lucas Martin - Victor Durand : Lucas Martin + Paolo Rossi - Emil Larsson : Emil Larsson + libre : Inconnu', ['won', 'lost', 'pending'], 'lost'], 'une ligne perdue suffit');
   // Marché écrit à sa façon : le match est retrouvé, le score rappelé, le réglage reste à la main.
-  const l = S.addBet(note(U, 'Martin - Durand', -2, -1, { ligne: { mk: { type: 'other' }, market: 'Nombre d\'aces', pick: 'Plus de 9,5 pour Martin' } }));
+  const l = S.addBet(note(U, 'Martin - Durand', -2, -1, { ligne: { mk: { type: 'other' }, market: 'Premier break', pick: 'Martin' } }));
   S.applyPatches(BK.Liens.relier(S.state.bets));
   S.applyPatches((await BK.Settle.run(() => S.state.bets)).patches);
   const y = S.state.bets.find(x => x.id === l.id);
-  eq([y.status, y.selections[0].market, y.selections[0].pick, y.selections[0].review.reason, y.selections[0].review.score], ['pending', 'Nombre d\'aces', 'Plus de 9,5 pour Martin', 'market', '6-4 7-6']);
+  eq([y.status, y.selections[0].market, y.selections[0].pick, y.selections[0].review.reason, y.selections[0].review.score], ['pending', 'Premier break', 'Martin', 'market', '6-4 7-6']);
   // L'abonné à 5 € retrouve son match aussi, sans rien de l'analyse MatchUp ; sans compte, on ne cherche rien.
   BK.Caps = { account: true, acces: true, premium: false, mu: false, autoSettle: true };
   const lien = BK.Liens.relier([n()])[0].patch.selections[0], hier = U.addDays(U.today(), -1);
@@ -3813,16 +3813,16 @@ essai('match retrouvé : ce que le site promet pour un pari en attente', async (
   eq(BK.Liens.possible(f({ sport: 'Tennis', event: 'Sinner - Ruud', mk: { type: 'winner', side: 'A' } })), true);
   // Un seul nom : ce qui manque est dit, seulement si le site cherche vraiment ce match.
   const t = o => f(Object.assign({ sport: 'Tennis', event: 'Alves', mk: { type: 'winner', side: 'A' } }, o)), manque = BK.Liens.sansAdversaire;
-  eq([t(), t({ event: 'Alves - Ruud' }), t({ mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' }), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'games_ou', ou: 'over', line: 20.5 } }), f({ event: 'PSG' }), t({ result: 'won' })].map(manque), [true, false, false, false, true, true, false]);
+  eq([t(), t({ event: 'Alves - Ruud' }), t({ mk: { type: 'other' }, market: 'Premier break', pick: 'Alves' }), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'games_ou', ou: 'over', line: 20.5 } }), f({ event: 'PSG' }), t({ result: 'won' })].map(manque), [true, false, false, false, true, true, false]);
   BK.Caps = { account: true, acces: true, mu: false, premium: false, autoSettle: true };
   eq([t(), f({ event: 'PSG' })].map(manque), [true, true], 'sans Premium, pareil');
   // Tennis d'aujourd'hui ou d'avant-hier : son résultat arrive tout seul, il n'y a rien à faire. Plus vieux : le site ne l'a pas trouvé.
   const le = (d, o) => S.normalizeBet(note(U, 'Sinner - Ruud', d, d, o)), foot = { ligne: { sport: 'Football', event: 'PSG - OM', mk: { type: 'res', side: 'A' } } };
-  eq([le(0), le(-2), le(-3), le(0, foot), le(0, { ligne: { mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' } }), le(0, { plus: [foot.ligne] })].map(BK.Liens.bientot), [true, true, false, false, false, false]);
+  eq([le(0), le(-2), le(-3), le(0, foot), le(0, { ligne: { mk: { type: 'other' }, market: 'Premier break', pick: 'Alves' } }), le(0, { plus: [foot.ligne] })].map(BK.Liens.bientot), [true, true, false, false, false, false]);
   // Son score n'est pas venu après deux jours : le site n'attend plus, il peut être tapé.
   eq([-1, -2, -3].map(n => BK.Settle.tarde({ ev: { id: 'mt:x', sport: 'Tennis', a: 'Sinner', b: 'Ruud', day: U.addDays(U.today(), n), key: 'atp' } })), [false, false, true]);
   // Sans compte : rien ne se cherche, mais le site dit quels paris un compte gratuit règlerait.
-  const cpt = [t({ event: 'Alves - Ruud' }), t(), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'other' }, market: 'Aces', pick: 'Plus de 9' }), f(), le(0, { plus: [foot.ligne] })], avec = () => cpt.map(BK.Liens.avecCompte);
+  const cpt = [t({ event: 'Alves - Ruud' }), t(), t({ event: 'Alves / Ruud' }), t({ mk: { type: 'other' }, market: 'Premier break', pick: 'Alves' }), f(), le(0, { plus: [foot.ligne] })], avec = () => cpt.map(BK.Liens.avecCompte);
   eq(avec(), Array(6).fill(false), 'connecté : rien à proposer');
   BK.Auth.user = null; BK.Caps = { acces: false, mu: false, premium: false, autoSettle: false };
   eq([[t(), f({ event: 'PSG' })].map(manque), [t({ event: 'Alves - Ruud' })].map(BK.Liens.possible)], [[false, false], [false]], 'sans compte, rien ne se cherche');
@@ -4072,13 +4072,15 @@ require('./unitaires-resultats')({ essai, site, eq, brut, affiche });
 require('./unitaires-precis')({ essai, site, eq, brut, affiche });
 // Le changement d'adresse du site, dans le sien.
 require('./unitaires-adresse')({ essai, site, eq, page, brut });
+// Les aces, les doubles fautes, les breaks, et tout ce qui se compte à part.
+require('./unitaires-service')({ essai, site, eq, brut, joues, note, affiche });
 // Le transfert d'un historique venu d'ailleurs, dans le sien.
 require('./unitaires-transfert')({ essai, site, eq, brut });
 
 (async () => {
   let ok = 0;
-  const ko = [];
-  for (const e of essais) {
+  const ko = [], filtre = process.argv[2];                    // node tests/unitaires.js aces : seulement ceux-là
+  for (const e of essais.filter(x => !filtre || x.nom.includes(filtre))) {
     try { await e.fn(); ok++; console.log('✓ ' + e.nom); }
     catch (err) { ko.push(e.nom); console.log("✗ " + e.nom + "\n    " + String(err && err.stack || err).split("\n").slice(0, 14).join("\n    ")); }
     await attendre(5);

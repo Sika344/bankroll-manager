@@ -12,10 +12,13 @@
    tant qu'un résultat peut encore y arriver, de 6 heures ensuite. MatchUp met
    ses résultats à jour toutes les 3 heures environ.
 
-   Une ligne = [aaaammjj, adversaire, tournoi, surface, score, tour, gagné(0/1)]
+   Une ligne = [aaaammjj, adversaire, tournoi, surface, score, tour, gagné(0/1), service]
    sous le nom de chaque joueur, le score étant écrit de son point de vue ; un
    match a donc une ou deux lignes. Celui d'un abandon est le même chez les
    deux : vu de celui qui passe (« … ret. »), ou on ne sait pas duquel (« … RET »).
+   service = [ses aces, ceux de l'autre, ses doubles fautes, celles de l'autre, ses
+   breaks, ceux de l'autre]. Il manque tant qu'ils ne sont pas relevés, quelques
+   heures après le score, et pour toujours dans certains petits tournois.
    ══════════════════════════════════════════════════════════════════════════ */
 (function (BK) {
   'use strict';
@@ -190,6 +193,8 @@
     /** Change à chaque lecture, réussie ou non : ce qui en dépend se redessine. */
     gen: function () { return gen; },
     enCours: function () { return lit > 0; },
+    /** Le serveur donne-t-il aussi les aces, les doubles fautes et les breaks ? L'état du compte le dit (js/store.js). */
+    detaille: function () { var a = BK.Store && BK.Store.access; return !!(a && a.serv); },
     /** Le serveur n'a pas répondu, et rien n'est en train d'être relu. */
     muet: function () { return rate > 0 && !lit; }
   };

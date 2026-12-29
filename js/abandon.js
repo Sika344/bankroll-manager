@@ -100,7 +100,7 @@
   /* ── Ce que devient la ligne ──────────────────────────────────────────── */
   function ok(gagne, code) { return { res: gagne ? 'won' : 'lost', code: code }; }
   function rendu() { return { res: 'void', code: 'rendu' }; }
-  /** Le score ne suffit pas ; manque : 'camp' (qui menait ?), 'score', 'garantie' (ce tournoi est-il couvert ?), 'libre' (marché libre), 'regle' (la règle du bookmaker n'en dit rien). */
+  /** Le score ne suffit pas ; manque : 'camp' (qui menait ?), 'score', 'garantie' (ce tournoi est-il couvert ?), 'libre' (marché libre), 'regle' (la règle du bookmaker n'en dit rien), 'serv' (les aces ne sont pas relevés). */
   function rien(manque) { return { res: null, manque: manque }; }
 
   function vainqueur(passe, mk, e, R, o) {
@@ -165,6 +165,11 @@
     if (sc.wo) return { res: 'void', code: 'forfait' };            // pas joué : tout est remboursé, marché libre compris
     if (!M.valid(mk) || mk.type === 'other') return rien('libre');
     o = o || {}; R = regleDe(o.book);
+    // Aces, doubles fautes, breaks : la ligne déjà passée compte, le reste est remboursé. Ils sont toujours vus de A, même quand le score ne dit pas de qui il est.
+    if (BK.Precis.service(mk)) {
+      a = R.seul || !mk.ou ? null : BK.Precis.arrete(mk, { finis: [], serv: sc.serv });
+      return a === undefined ? rien('serv') : a === null ? rendu() : ok(a, 'joue');
+    }
     a = trancher(mk, sc, r.winner, R, o);
     if (r.sens !== false) return a;
     b = trancher(mk, SE().swap(sc), r.winner, R, o);
@@ -226,6 +231,7 @@
       score: 'On n\'a pas le score au moment de l\'arrêt : ' + toi,
       garantie: 'La garantie de ton bookmaker ne dit pas si elle couvre ce tournoi : regarde ton ticket, ' + (futur ? '' : 'puis ') + toi,
       regle: 'D\'un bookmaker à l\'autre, ce pari est jugé ou remboursé : regarde ton ticket, ' + (futur ? '' : 'puis ') + toi,
+      serv: 'On n\'a pas le nombre au moment de l\'arrêt : ' + toi,
       libre: 'Marché libre : ' + toi
     }[v.manque] || 'Regarde ton ticket, ' + (futur ? '' : 'puis ') + toi);
   }

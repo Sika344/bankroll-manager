@@ -294,7 +294,7 @@ module.exports = function ({ essai, site, eq, brut }) {
   });
 
   essai('une chose que le site ne compte pas (poteaux, remplacements, buts de la tête) n\'est jamais un nombre de buts', () => {
-    const { BK } = site(), CHOSES = { Football: ['poteaux', 'arrêts', 'passes', 'tacles', 'dribbles', 'remplacements', 'centres', 'interventions de la VAR', 'coups francs', 'buts de la tête', 'buts contre son camp'], Basketball: ['rebonds', 'lancers francs', 'balles perdues', 'temps morts'], Tennis: ['aces', 'breaks', 'balles de break', 'minutes'], Rugby: ['pénalités', 'drops', 'mêlées', 'plaquages'], Hockey: ['pénalités', 'arrêts', 'power plays'] };
+    const { BK } = site(), CHOSES = { Football: ['poteaux', 'arrêts', 'passes', 'tacles', 'dribbles', 'remplacements', 'centres', 'interventions de la VAR', 'coups francs', 'buts de la tête', 'buts contre son camp'], Basketball: ['rebonds', 'lancers francs', 'balles perdues', 'temps morts'], Tennis: ['balles de break', 'balles de set', 'points', 'minutes'], Rugby: ['pénalités', 'drops', 'mêlées', 'plaquages'], Hockey: ['pénalités', 'arrêts', 'power plays'] };
     for (const sport of Object.keys(CHOSES)) for (const c of CHOSES[sport]) {
       const [a, b] = PARIS.CAMPS[sport];
       for (const [m, p] of [['', 'Plus de 2,5 ' + c], ['Nombre de ' + c, 'Plus de 2,5'], ['Nombre total de ' + c + ' dans le match', 'Moins de 2,5'], [a + ' : nombre de ' + c, 'Plus de 2,5'], ['Plus de 2,5 ' + c, 'Oui'], ['', a + ' : plus de 2,5 ' + c]]) assert.equal(lis(BK, sport, m, p), 'libre', m + ' | ' + p);
@@ -315,7 +315,7 @@ module.exports = function ({ essai, site, eq, brut }) {
     const { BK } = site(), L = {
       Football: ['Prochain but', 'Course à 3 corners', 'Vainqueur de la Ligue 1', 'Dernier corner', 'Homme du match', 'Équipe qui engage', 'Relégation', 'Podium', 'Meilleure attaque', 'Résultat à la 10e minute', 'Résultat des 10 premières minutes', 'Résultat après 15 minutes', 'Gagne en étant mené', 'Vainqueur en remontant', 'Mène au score à un moment', 'Remontée', 'Premier carton', 'Résultat du reste du match', 'Résultat - temps restant', 'Équipe qui marque le prochain but'],
       Basketball: ['Course à 20 points', 'Vainqueur de la conférence Ouest', 'Première équipe à 10 points', 'Premier panier', 'Vainqueur du titre NBA', 'Quart-temps le plus prolifique', 'Vainqueur de chaque quart-temps', 'Vainqueur après avoir été mené', 'MVP'],
-      Tennis: ['Vainqueur du tournoi', 'Vainqueur du 5e jeu', 'Vainqueur du jeu 6', 'Vainqueur du point 3', 'Premier break', 'Nombre d\'aces', 'Le plus d\'aces', 'Premier à servir', 'Gagne après avoir perdu le 1er set', 'Atteint la finale', 'Remonte un set de retard', 'Remporte le tournoi']
+      Tennis: ['Vainqueur du tournoi', 'Vainqueur du 5e jeu', 'Vainqueur du jeu 6', 'Vainqueur du point 3', 'Premier break', 'Premier ace', 'Nombre d\'aces', 'Aces au 1er set', 'Aces et doubles fautes', 'Balles de break', 'Débreak', 'Premier à servir', 'Gagne après avoir perdu le 1er set', 'Atteint la finale', 'Remonte un set de retard', 'Remporte le tournoi']
     }, LIGUE = { Football: 'Ligue 1', Basketball: 'NBA', Tennis: 'ATP Doha' };
     for (const sport of Object.keys(L)) {
       const [a, b] = PARIS.CAMPS[sport], qui = lis(BK, sport, '', a);

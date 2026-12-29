@@ -325,7 +325,7 @@
   function regleSeul(sel) {
     if (!sel || !sel.ev || !M().valid(sel.mk)) return false;
     if (deResultats(sel.ev.id)) return R().promet(sel.ev.sport, sel.mk);
-    if (M().surJoueur(sel.mk) || M().horsScore(sel.mk)) return false;
+    if (M().surJoueur(sel.mk) || (M().horsScore(sel.mk) && !(BK.Precis.service(sel.mk) && BK.Finaux.detaille()))) return false;
     return auto(sel.ev.sport) || (BK.Caps.autoSettle && !!BK.Settle.matchDe(sel));
   }
 
@@ -377,6 +377,8 @@
   /** Ce qui se passera au règlement, sous la ligne du ticket. */
   function autoLine(sel) {
     var ev = sel.ev, mk = sel.mk, k = SP().kind(ev.sport);
+    var su = mk && mk.type === 'other' ? BK.Form.compris(sel, [ev.a, ev.b], ev.sport, function (x) { return autoLine(Object.assign({}, sel, { mk: x })); }) : null;
+    if (su) return su;
     if (!mk || mk.type === 'other') return '<div class="leg-auto">✍️ Marché libre : tu le régleras d\'un geste après le match (le score te sera rappelé)</div>';
     if (M().surJoueur(mk)) return BK.Form.autoJoueur(mk, regleSeul(sel));
     if (!M().valid(mk)) return '<div class="leg-auto warn">Complète le marché pour le réglage automatique</div>';
@@ -384,7 +386,7 @@
     if (deResultats(ev.id)) return '<div class="leg-auto ok">✓ Réglé automatiquement ' + (R().source(ev.sport, mk) === 'score' && k !== 'duel' ? 'au score final' : 'après le match') + '</div>';
     if (ev.sport === 'Hockey' && mk.type !== 'winner') return '<div class="leg-auto ok">✓ Réglé automatiquement au score final (prolongation : tu confirmes d\'un geste)</div>';
     if (SP().kind(ev.sport) === 'points' && mk.type === 'res') return '<div class="leg-auto">1N2 au temps réglementaire : tu confirmes d\'un geste après le match</div>';
-    return '<div class="leg-auto ok">✓ Réglé automatiquement au score final</div>';
+    return '<div class="leg-auto ok">✓ Réglé automatiquement ' + (M().horsScore(mk) ? 'quelques heures après le match' : 'au score final') + '</div>';
   }
 
   /** La cote prise face au marché, au moment du pari (photo du match). */
@@ -807,6 +809,8 @@
     if (next) return BK.Form.when(next.ev) + (seul ? ' — réglé automatiquement ' + (detail ? 'après le match' : 'au score final')
       : detail ? ' — tu le règles d\'un geste après le match' : ' — tu le règles avec le score');
     if (!seul) return null;
+    var serv = legs.filter(function (s) { return BK.Precis.service(s.mk); })[0];
+    if (serv) return BK.Precis.attenteService(serv.mk);
     if (legs.every(function (s) { return deResultats(s.ev.id); })) return detail ? 'En attente des statistiques du match (dans l\'heure qui suit la fin)' : 'En attente du score final (dans la demi-heure qui suit la fin)';
     return 'En attente du score final (' + (legs.some(function (s) { return !deResultats(s.ev.id) && !auto(s.ev.sport); }) ? 'mis à jour toutes les 3 h environ)' : 'relevé toutes les heures)');
   }

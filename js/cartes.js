@@ -23,21 +23,22 @@
     return '<span class="badge ' + s[1] + '">' + s[2] + ' ' + esc(s[0]) + '</span>';
   }
 
+  /** Ce que dit une ligne : son choix ; sans choix, le marché écrit à la main (« Premier break : Martin ») ; sinon le match. */
+  function nom(s) { return s.pick || (s.market !== 'Autre marché' && s.market) || s.event || ''; }
   function title(b) {
     var sels = b.selections || [];
     if (sels.length > 1) return 'Combiné · ' + sels.length + ' lignes';
-    var s = sels[0] || {};
-    return s.pick || s.event || 'Pari';
+    return nom(sels[0] || {}) || 'Pari';
   }
   function sub(b) {
     var sels = b.selections || [], parts = [];
-    if (sels.length > 1) parts.push(sels.map(function (s) { return s.pick || s.event; }).filter(Boolean).join(' + '));
+    if (sels.length > 1) parts.push(sels.map(nom).filter(Boolean).join(' + '));
     else {
       var s = sels[0] || {};
       if (s.mu) parts.push(s.mu.pa + ' – ' + s.mu.pb);
       else if (s.event && s.event !== s.pick) parts.push(s.event);
       // « Dembélé buteur », « Sinner » : le pari dit déjà son marché.
-      if (s.market && !(s.mk && (s.mk.type === 'winner' || BK.Markets.surJoueur(s.mk)))) parts.push(s.market);
+      if (s.market && s.market !== nom(s) && !(s.mk && (s.mk.type === 'winner' || BK.Markets.surJoueur(s.mk)))) parts.push(s.market);
     }
     if (b.competition) parts.push(b.competition);
     return parts.join(' · ');
@@ -100,7 +101,7 @@
     var n = c.sel.length > 5 ? 4 : c.sel.length;
     return '<ul class="pt-l">' + c.sel.slice(0, n).map(function (s) {
       var r = { won: ['✓', 'pos', 'gagné'], lost: ['✗', 'neg', 'perdu'], void: ['↩', 'flat', 'remboursé'] }[s.result];
-      return '<li><span aria-hidden="true">' + BK.Sports.icon(BK.Sports.canon(s.sport) || 'Autre') + '</span><span><b>' + esc(s.pick || s.event || 'Pari') + '</b>' + (s.event && s.event !== s.pick ? ' <small>' + esc(s.event) + '</small>' : '') + '</span>' +
+      return '<li><span aria-hidden="true">' + BK.Sports.icon(BK.Sports.canon(s.sport) || 'Autre') + '</span><span><b>' + esc(nom(s) || 'Pari') + '</b>' + (s.event && s.event !== nom(s) ? ' <small>' + esc(s.event) + '</small>' : '') + '</span>' +
         (r ? '<i class="' + r[1] + '" role="img" aria-label="' + r[2] + '">' + r[0] + '</i>' : s.odds > 1 ? '<em>' + U.odds(s.odds) + '</em>' : '') + '</li>';
     }).join('') + (n < c.sel.length ? '<li class="dim">et ' + (c.sel.length - n) + ' autres lignes</li>' : '') + '</ul>';
   }
@@ -123,5 +124,5 @@
       '<text x="' + (W - d + 9) + '" y="' + (Y(f) + 4).toFixed(1) + '" fill="#f2f2f4" font-size="12.5" font-weight="800">' + un(f, true) + '</text></svg>';
   }
 
-  BK.Cartes = { COUL: COUL, ico: ico, badge: badge, title: title, sub: sub, av: av, un: un, semaine: semaine, nomMois: nomMois, ilya: ilya, coup: coup, cote: cote, moment: moment, corps: corpsPari, titreDe: titreDe, courbe: courbe };
+  BK.Cartes = { COUL: COUL, ico: ico, badge: badge, nom: nom, title: title, sub: sub, av: av, un: un, semaine: semaine, nomMois: nomMois, ilya: ilya, coup: coup, cote: cote, moment: moment, corps: corpsPari, titreDe: titreDe, courbe: courbe };
 })(window.BK = window.BK || {});

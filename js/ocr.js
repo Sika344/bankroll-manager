@@ -212,20 +212,20 @@
   ];
   const MARKET_SPORT = [
     [/1n2|mi-temps|buteur|corner|carton|clean sheet|les deux équipes/i, 'Football'],
-    [/\bsets?\b|jeux? décisif|tie.?break|double faute|\baces?\b/i, 'Tennis'],
+    [/\bsets?\b|jeux? décisif|tie.?break|doubles? fautes?|(?:^|[^s ] ?|(?:d|l)es |plus |moins |\d )aces?\b|(?:^|(?:nombre|total) (?:total )?(?:de )?|\d )breaks?\b(?! (?:de \d|le plus))/im, 'Tennis'],
     [/rebonds?|passes? décisives?|paniers|double[- ]double|triple[- ]double/i, 'Basketball'],
     [/\bessais?\b/i, 'Rugby'], [/touchdowns?|\byards?\b/i, 'Football US'], [/home ?runs?|strike ?outs?/i, 'Baseball'], [/\bkills?\b/i, 'eSport'],
     [/\brounds?\b|\bko\b/i, 'MMA'],
     [/\bbuts?\b|passeurs? décisi|tirs? cadrés?/i, 'Football']
   ];
-  const MARKET_HINT = /vainqueur|r[ée]sultat|1n2|plus de|moins de|\bover\b|\bunder\b|handicap|score exact|nombre de|buteur|double chance|les deux|mi-temps|\btotal\b|marge|[ée]cart|\bsets?\b|\bjeux?\b|\bbuts?\b|points?|corners?|cartons?|qualifi|passeurs?|\bpasses?\b|marqueurs?|\bessais?\b|rebonds?|\btirs?\b|touchdowns?|\byards?\b|r[ée]ceptions?|paniers?|\bcontres?\b|(?:double|triple)[- ]double|home ?runs?|strike ?outs?|\bkills?\b|performance|\bjoueurs?\b|rembours[ée]+ si|tie.?break|\bprochaine?\b|m[ée]thode de|clean ?sheet|p[ée]nalt(?:y|ies)|[ée]quipe (?:avec|qui)|sans encaisser/i;
+  const MARKET_HINT = /vainqueur|r[ée]sultat|1n2|plus de|moins de|\bover\b|\bunder\b|handicap|score exact|nombre de|buteur|double chance|les deux|mi-temps|\btotal\b|marge|[ée]cart|\bsets?\b|\bjeux?\b|\bbuts?\b|points?|corners?|cartons?|qualifi|passeurs?|\bpasses?\b|marqueurs?|\bessais?\b|rebonds?|\btirs?\b|touchdowns?|\byards?\b|r[ée]ceptions?|paniers?|\bcontres?\b|(?:double|triple)[- ]double|home ?runs?|strike ?outs?|\bkills?\b|(?:^|d['’]|\d\+? |[:–-] ?)aces?\b|doubles? fautes?|\bbreaks?\b|performance|\bjoueurs?\b|rembours[ée]+ si|tie.?break|\bprochaine?\b|m[ée]thode de|clean ?sheet|p[ée]nalt(?:y|ies)|[ée]quipe (?:avec|qui)|sans encaisser/i;
   // Une ligne qui dit le choix (« Plus de 24,5 », « 2 ou plus »), pas le nom d'un marché (« Nombre de buts », « Plus/Moins de 2,5 »).
   const CHOIX = /(?:^|[\s:(–-])(?:(?:plus|moins|\+|-)\s?de|over|under|au moins|\+)\s*\d|\d\s*(?:\+|ou plus|ou moins)(?:\s|\)|$)/i;
   const PLUS_MOINS = /plus\s*(?:\/|ou)\s*moins|over\s*\/\s*under/i;
   // « Total de points » est un marché ; « Total 10,00 € », la fin du ticket.
-  const TOTAL_JOUE = /^[^A-Za-zÀ-ÿ0-9]*total\s+(?:de\s+|des\s+|d['’])?(?:buts?|points?|jeux|sets?|essais?|corners?|cartons?|tirs?|rebonds?|passes?|touchdowns?|yards?|manches?|rounds?|kills?|maps?|du match|pair|impair)\b/i;
+  const TOTAL_JOUE = /^[^A-Za-zÀ-ÿ0-9]*total\s+(?:de\s+|des\s+|d['’])?(?:buts?|points?|jeux|sets?|essais?|corners?|cartons?|tirs?|rebonds?|passes?|touchdowns?|yards?|manches?|rounds?|kills?|maps?|aces?|doubles? fautes?|breaks?|du match|pair|impair)\b/i;
   // Le nom d'un marché commence par là ; un choix, par une équipe, un joueur ou un nombre (« Sinner −3,5 jeux »).
-  const MARCHE = /^(?:le |la |les )?(?:r[ée]sultat|vainqueur|gagnant|nombre|total|handicap|score|buteur|marqueur|passeur|premier|1er|double chance|(?:2|deux) équipes|rembours|points?|rebonds?|passes?|paniers?|tirs?|yards?|touchdowns?|r[ée]ceptions?|contres?|essais?|cartons?|corners?|buts?|jeux|sets?|kills?|coups sûrs|home ?run|strike ?out|(?:double|triple)[- ]double|performance|joueur|mi-temps|qualifi|[ée]cart|marge|tie.?break|gagne au moins|prochaine?|derniers?|(?:derni[èe]re|(?:1|premi)[èe]?re) [ée]quipe|[ée]quipe (?:avec|qui)|m[ée]thode|clean ?sheet|p[ée]nalt(?:y|ys|ies)|prolongation|fin du combat|course à|reste d[eu]|temps restant)(?![a-zà-ÿ])/i;
+  const MARCHE = /^(?:le |la |les )?(?:r[ée]sultat|vainqueur|gagnant|nombre|total|handicap|score|buteur|marqueur|passeur|premier|1er|double chance|(?:2|deux) équipes|rembours|points?|rebonds?|passes?|paniers?|tirs?|yards?|touchdowns?|r[ée]ceptions?|contres?|essais?|cartons?|corners?|buts?|jeux|sets?|kills?|coups sûrs|home ?run|strike ?out|(?:double|triple)[- ]double|aces?(?! de las)|doubles? fautes?|breaks?|performance|joueur|mi-temps|qualifi|[ée]cart|marge|tie.?break|gagne au moins|prochaine?|derniers?|(?:derni[èe]re|(?:1|premi)[èe]?re) [ée]quipe|[ée]quipe (?:avec|qui)|m[ée]thode|clean ?sheet|p[ée]nalt(?:y|ys|ies)|prolongation|fin du combat|course à|reste d[eu]|temps restant)(?![a-zà-ÿ])/i;
   // Lignes du ticket qui ne disent rien du pari : statut, navigation, date seule, précisions de règlement.
   const BRUIT = /^(?:modifier(?:[li/]?ajouter)?|edit|statut|jouer comporte|18 ?\+$|(?:votre |mon |ton )?paris? (?:pris|plac[ée]|valid[ée]|enregistr[ée]|accept[ée]|gratuit|du jour|en cours|n[°o])|bonne chance|(?:super|grosse|maxi|m[ée]ga) ?(?:cote|boost)|(?:à|a) venir$|journée \d|saison r[ée]guli[èe]re|cash ?-?out|d[ée]tails? d[ue]|offre (?:de |sp[ée]ciale)|ajouter|add to|partager|share|suivre|voir (?:le |mon )?(?:pari|ticket|d[ée]tails?|match)|my bets|settled|open bets|live now|mes paris|en cours|termin[ée]s?|historique|gagnés?|perdus?|validés?|annulés?|remboursés?(?! si)|ticket|pari n|réf|n°|hors prolongations?|prolongations? (?:incluses?|comprises?)|(?:incl(?:uding|\.)?|excl(?:uding|\.)?) (?:overtime|ot)|temps réglementaire|multiplex|(?:(?:lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?\s+)?\d{1,2}(?:\/\d{1,2}|\s+(?:janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)))(?![a-zà-ÿ])/i;
   // Plusieurs choix sur un même match, vendus sous une seule cote.
@@ -764,7 +764,7 @@
     /** Le moteur du site reconnaît-il ce marché ? (juge de paix : « Dembélé buteur » se suffit, « Nombre de buts » attend son choix) */
     const moteur = (m, p, ev) => {
       const c = String(ev || '').split(/\s+-\s+/);
-      return BK.Markets ? BK.Markets.parseAny(m || '', p || '', c[0], c[1] || '', sportDe(ev) || trouve(MARKET_SPORT, m + ' ' + p) || defaut) : null;
+      return BK.Markets ? BK.Markets.parseAny(m || '', p || '', c[0], c[1] || '', sportDe(ev) || trouve(MARKET_SPORT, m + ' ' + p) || (/\bpoints?\b/i.test(m + ' ' + p) ? 'Autre' : defaut)) : null;
     };
     const connu = (m, p, ev) => /\s-\s/.test(ev || '') && !!moteur(m, p, ev);
 

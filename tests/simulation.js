@@ -83,6 +83,7 @@ function creerMonde() {
     profilsEcrits: [],     // lignes profiles écrites par le navigateur
     bloquees: [],          // adresses non simulées
     paiementOuvert: true,  // false : Stripe pas encore configuré (503)
+    aces: true,            // false : le serveur ne donne pas les aces, les doubles fautes et les breaks avec les scores du tennis
     horsLigne: false,      // true : plus aucune réponse (le réseau est coupé)
     nouvelle: null,        // l'adresse où js/adresse.js envoie depuis l'ancienne ; null : celle du fichier
     pannes: 0,             // prochaines lectures du compte arrêtées par le pare-feu de l'hébergeur : sans
@@ -181,18 +182,19 @@ function programme(fichier) {
 function jourParis(n) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - (n || 0) * 864e5)); }
 /**
  * Les résultats des derniers jours : {fichier: contenu}, à poser sur m.cartes. Mêmes formes que MatchUp : un match est
- * sur la ligne de ses deux joueurs, le score vu de chacun ; d'un abandon, le même texte des deux côtés.
+ * sur la ligne de ses deux joueurs, le score vu de chacun ; d'un abandon, le même texte des deux côtés. serv : ce que ?tennis= ajoute quand
+ * c'est relevé, [aces du vainqueur, de l'autre, doubles fautes, breaks], vus eux aussi de chacun.
  */
 function resultats() {
   const H = {}, F = {}, vu = s => s.split(' ').map(x => { const y = /^(\d+)-(\d+)(.*)$/.exec(x); return y[2] + '-' + y[1] + y[3]; }).join(' ');
-  function note(T, n, g, p, tournoi, surface, score, tour) {
+  function note(T, n, g, p, tournoi, surface, score, tour, serv) {
     const j = +jourParis(n).replace(/-/g, ''), fini = !/[a-z]/i.test(score);
-    (T[g] = T[g] || []).push([String(j), p, tournoi, surface, score, tour, 1]);
-    (T[p] = T[p] || []).push([String(j), g, tournoi, surface, fini ? vu(score) : score, tour, 0]);
+    (T[g] = T[g] || []).push([String(j), p, tournoi, surface, score, tour, 1].concat(serv ? [serv] : []));
+    (T[p] = T[p] || []).push([String(j), g, tournoi, surface, fini ? vu(score) : score, tour, 0].concat(serv ? [[serv[1], serv[0], serv[3], serv[2], serv[5], serv[4]]] : []));
   }
-  note(H, 1, 'Lucas Martin', 'Victor Durand', 'Paris Indoor', 'H', '6-4 7-6(5)', 'R16');
+  note(H, 1, 'Lucas Martin', 'Victor Durand', 'Paris Indoor', 'H', '6-4 7-6(5)', 'R16', [9, 4, 2, 3, 1, 0]);
   note(H, 1, 'Paolo Rossi', 'Emil Larsson', 'Paris Indoor', 'H', '3-6 6-3 6-4', 'R16');
-  note(H, 1, 'Jonas Berg', 'Nicolas Faure', 'Challenger Lyon', 'C', '6-3 4-1 ret.', 'QF');
+  note(H, 1, 'Jonas Berg', 'Nicolas Faure', 'Challenger Lyon', 'C', '6-3 4-1 ret.', 'QF', [5, 1, 0, 2, 3, 0]);
   note(H, 1, 'Tomas Novak', 'Bartholomew Featherstonehaugh', 'Challenger Lyon', 'C', '7-5 6-7(3) 7-6(8)', 'QF');
   note(H, 2, 'Pablo Ruiz', 'Marco Bianchi', 'La Paz 2 (Bolivia)', 'C', '6-4 6-3', 'F');
   note(H, 3, 'Lucas Martin', 'Emil Larsson', 'Challenger Bogota (Colombia) - Qualification', 'C', '6-1 6-2', 'QF');
@@ -377,7 +379,7 @@ async function apiBankroll(route, m) {
   const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
   const acces = () => premium || actif(c.abonnement);
   const etat = () => Object.assign({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert },
-    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {}, { scores: m.monde ? Object.values(SPORTS) : [] });
+    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {}, { scores: m.monde ? Object.values(SPORTS) : [] }, m.aces ? { tennisDetail: true } : {});
 
   // Les résultats du tennis : tout compte connecté, abonné ou non.
   if (tennis !== null) {

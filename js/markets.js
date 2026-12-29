@@ -27,7 +27,10 @@
    (js/resultats.js) : ht_res, ht_total, ht_ft (mi-temps ; 1re période au
    hockey), corners, cards, first_team ; en MMA fight_end, fight_dec, rounds.
    Un set, une 2e mi-temps, un quart-temps, un écart, les corners d'une équipe,
-   une qualification… : js/precis.js, un tableau où chacun dit tout de lui.
+   une qualification, les aces… : js/precis.js, un tableau où chacun dit tout de lui.
+   Ce qui se compte à part (balles de set, buts refusés, points au pied…) n'est
+   ni un total ni un vainqueur : A_PART et SORTE le laissent en toutes lettres.
+   relire : un « Autre marché » tapé à la main, lu comme un ticket.
    Sports d'équipe, en plus : les paris sur un joueur (types « p_… », table
    JOUEUR). Le score ne dit pas qui a marqué : ils se règlent d'un geste, en
    disant ce que le joueur a fait.
@@ -451,11 +454,21 @@
    * Règle : dans le doute, null (réglage manuel). Un marché mal compris
    * réglerait le pari dans le mauvais sens.
    */
+  var DECISIF = /\bjeux? decisifs?\b/g;
+  // Ce qui se compte à part dans un match de tennis : « balles de set », « jeux blancs », « jeux de service », « coups gagnants »… Ni des sets, ni des jeux, ni un vainqueur.
+  var A_PART = /\bballes? (?:de|d'|neuves?)|\b(?:premieres?|secondes?|deuxiemes?|1eres?|2e(?:me)?s?|nouvelles?) balles?\b|\b(?:coups?|services?|revers|retours?|amorties?|volees?|smashe?s?|passings?|points?)(?: droits?)? gagnants?\b|\b(?:jeux?|games?|sets?|manches?) (?:blancs?|blanches?|perdue?s?|encaissee?s?|concedee?s?|de (?:service|retour)|au service|a zero|sauvee?s?|serree?s?|d'affilee|consecutifs?)\b/;
+  function autreTennis(t, pa, pb) {
+    t = sansNoms(t, pa || '', pb || '');
+    return A_PART.test(t) || (/\b(?:jeux?|games?|sets?) d'ecart\b/.test(t) && !/handicap/.test(t));
+  }
   function parse(market, pick, pa, pb) {
     market = String(market || ''); pick = String(pick || '');
-    var m = low(market), p = low(pick), all = m + ' | ' + p;
+    // « Jeu décisif » : le tie-break, pas un jeu de plus.
+    var m = low(market).replace(DECISIF, 'tie-break'), p = low(pick).replace(DECISIF, 'tie-break'), all = m + ' | ' + p;
     var side = sideOf(pick, pa, pb);
     var mSide = sideOf(market, pa, pb);
+    if (/\bsuper[- ]?tie/.test(all)) return null;                             // celui du double : le score d'un set ne le dit pas
+    if (autreTennis(all, pa, pb)) return null;
     if (!side || !/\bsets?\b/.test(p)) { p = P.seuils(p); all = m + ' | ' + p; }           // « au moins 20 jeux » ; « gagne au moins 1 set » reste tel quel
     if (!m.trim()) {
       // Le marché tient en une phrase. « Un tie-break dans le match », « Pas de tie-break ».
@@ -733,6 +746,8 @@
    * d'un coup (« PSG et plus de 2,5 buts »). undefined : ce n'en est pas un ; null : c'en est un, qu'on ne sait pas lire.
    */
   function partie(m, p, pa, pb, I) {
+    // « Rounds gagnés », « mi-temps gagnées », « tentatives de soumission » : comptés à part.
+    if (GAGNEES.test(m + ' | ' + p) || /\btentatives?\b/.test(m + ' | ' + p)) return null;
     if (I.name === 'MMA') return lireCombat(m, p, pa, pb);
     var all = m + ' | ' + p, side = teamSide(p.replace(/\b(?:a la|en|de la|en premiere|en 1(?:re|ere)) .*$/, ''), pa, pb), mSide = teamSide(m, pa, pb), ou = sensDe(p);
     var camp = side === 'A' || side === 'B' || mSide === 'A' || mSide === 'B', n = P.nombreLu(p), o, parts;
@@ -741,9 +756,11 @@
     if (quoi) {
       // Ceux d'une équipe, d'une mi-temps, d'un joueur, le premier, le handicap… : pas le total du match.
       if (mi || camp || /rouge|\bred\b|joueur|handicap|\b(?:1er|premier|dernier|prochain)\b|\bpair|impair|equipe|domicile|exterieur|\bpoints?\b|chaque|resultat|1n2|minute|\d ?min\b/.test(all)) return null;
-      return ou && n != null ? { type: quoi, ou: ou, line: Math.abs(n) } : null;
+      return ou && n != null && !motDeTrop(all.replace(/\b(?:corners?|cartons?|cards?|jaunes?|yellow|tires?|distribues?|recus?)\b/g, ' '), pa, pb) ? { type: quoi, ou: ou, line: Math.abs(n) } : null;
     }
     if (mi) {
+      // « Essais en 1re mi-temps », « équipe avec le plus de mi-temps gagnées » : ni les points de cette mi-temps, ni son résultat.
+      if (autreStat(all, pa, pb, I) || /\b(?:le|most) (?:plus|moins)? ?(?:de |d'|of )?(?!buts?\b|points?\b|goals?\b)(?:mi-?temps|periodes?)\b/.test(all.replace(/\b(?:dans|pendant|durant|apres|sur|a) (?:la|le)\b/g, ' '))) return null;
       if (/mi-?temps ?(?:\/|-|et|&|puis) ?(?:fin|match|temps|resultat)|half ?-?time ?\/ ?full|\bht ?\/ ?ft\b|double resultat/.test(m)) {
         parts = p.split(/\s*\/\s*/);
         if (parts.length !== 2) parts = p.split(/\s+(?:-|&|et|puis)\s+/);
@@ -752,7 +769,7 @@
         return parts.length === 2 && parts[0] && parts[1] ? { type: 'ht_ft', mf: parts[0] + parts[1] } : null;
       }
       if (/\b(?:2|2e|2nde?|2eme|deux|deuxieme|seconde?|2nd|chaque|quelle|meilleure|both)\b.{0,12}(?:mi-?temps|periode|half)|mi-?temps (?:la plus|avec)|double chance|handicap|score exact|equipes|\bpair|impair|rembourse|marque|gagne au moins|quart|\d ?min\b/.test(all)) return null;
-      if (ou) return n != null && !camp ? { type: 'ht_total', ou: ou, line: Math.abs(n) } : null;
+      if (ou) return n != null && !camp && !motDeTrop(all.replace(/\b(?:mi-?temps|half-?time|half|periode|ht|premiere|1st|1re|1ere)\b/g, ' '), pa, pb) ? { type: 'ht_total', ou: ou, line: Math.abs(n) } : null;
       // « Lakers -3,5 à la mi-temps » : un handicap, pas le résultat (js/precis.js).
       return side && !/\bou\b|\d{2}|\d\.\d|[+-] ?\d|\b(?:ne|pas|aucune?|jamais|perd\w*)\b/.test(p) ? { type: 'ht_res', side: side } : null;
     }
@@ -784,6 +801,17 @@
     var neuf = function (w) { w = U.normName(w); return !!w.replace(MOTS_TOTAL, ' ').trim() && !w.split(' ').some(function (y) { return camps.indexOf(' ' + y + ' ') !== -1; }); };
     while ((x = rx.exec(String(t || '')))) { if (neuf(x[2]) && (x[1].length === 2 || neuf(x[1]))) return true; rx.lastIndex = x.index + x[0].length - x[2].length; }
     return false;
+  }
+  // Ce qui, après un nombre de buts, de points, de corners…, en compte une autre sorte.
+  var SORTE = /\b(?:refuse|annule|encaisse|concede|subi|contre|perdu|consecutif|rentrant|different|rate|manque)e?s\b|\b(?:d'affilee|de suite|d'un remplacant|(?:de|des) (?:remplacant|defenseur|attaquant|milieu)\w*|du (?:banc|gardien)|au pied|en cage vide|en (?:superiorite|inferiorite|contre-?attaque)|(?:dans|pendant) les arrets de jeu|dans la raquette|apres la (?:pause|\d)|avant la \d|sur (?:jet|balle)s?|bonus|tentatives?)\b|\b(?:en|pendant|dans|durant) (?:la |les |l')?prolongations?\b(?! (?:comprise|incluse))/;
+  var GAGNEES = /\b(?:mi-?temps|periodes?|quart-?temps|manches|rounds|reprises|sets|maps) (?:gagne|remporte)e?s\b/;
+  var DECOR_TOTAL = /\b(?:une?|domicile|exterieur|visiteur\w*|receveur\w*|locaux|recevant|alternati\w*|principal\w*|supplementaires?|reguliers?|complet|entier|final\w*|officiel\w*|global\w*|cumules?|sans|avec|pour|par|son|ses|leurs?|live|direct|score\w*|lignes?|parmi|cette|ces|pari|paris|tous|toutes?|entre|lors|pendant|durant|avant|apres|oui|non|yes|option|marche|choix|mi|mt|1n2|minutes?|min|cours|fin|debut|combine\w*|ensemble|realises?|reussis?|obtenus?|accordes?|disputee?s?|jouee?s?|gagnee?s?|remportee?s?|the|and|or|of|in|for|team|both|full|time|game|regular|including|incl|overtime)\b/g;
+  /** Un mot que rien n'explique à côté d'un total (« buts refusés », « points au pied », « à la 1re manche ») : ce n'est pas celui du match. */
+  function motDeTrop(t, pa, pb) {
+    t = sansNoms(t, pa || '', pb || '');
+    if (/\b(?:en|pendant|dans|durant) (?:la |les |l')?(?:prolongations?|overtime)\b/.test(t) && !/\b(?:compris|inclu|hors)/.test(t)) return true;
+    if (GAGNEES.test(t)) return true;
+    return t.replace(MOTS_TOTAL, ' ').replace(DECOR_TOTAL, ' ').split(/[^a-z0-9]+/).some(function (w) { return w.length > 2; });
   }
   /** « Nombre de poteaux », « plus de 2,5 dribbles », « buts de la tête » : ce n'est pas le nombre de buts du match. t : sans les noms des équipes. */
   function autreCompte(t) {
@@ -850,7 +878,9 @@
         } else if (!isX) res = { type: 'hcp', side: hs, line: line };
       }
     } else if (ou && (/total|totaux|nombre|buts|points|plus(?: de)? ?\/ ?moins|over ?\/ ?under|o\/u|sets|maps|frames|manches/.test(m) || /buts?|points?|sets?|maps?|frames?/.test(p) || !m.trim())) {
-      if (autreCompte(sansNoms(all, pa, pb))) return null;
+      if (autreCompte(sansNoms(all, pa, pb)) || motDeTrop(all, pa, pb)) return null;
+      // Au foot, au hockey, au hand, on compte des buts : « points » est autre chose (ceux d'un joueur, du championnat).
+      if (I.unit[1] === 'buts' && I.name !== 'Autre' && /\b(?:points?|pts)\b/.test(all) && !/\b(?:buts?|goals?)\b/.test(all)) return null;
       var ln = P.nombreLu(p);
       if (ln == null) ln = P.nombreLu(m);
       var who = mSide === 'A' || mSide === 'B' ? mSide : (side === 'A' || side === 'B') ? side : null;
@@ -937,6 +967,18 @@
     if (plein && REPONSE.test(low(market))) return repondre(pick, market, pa, pb, sport);
     return plein && REPONSE.test(low(pick)) ? repondre(market, pick, pa, pb, sport) : lireLibelle(market, pick, pa, pb, sport);
   }
+  /**
+   * Un pari écrit en toutes lettres (« Autre marché ») que le site sait lire : le même que par le menu, il se règle tout seul.
+   * camps : les deux du match. null : pas sûr de tout comprendre, le texte reste tel quel et l'abonné règle d'un geste.
+   */
+  function relire(market, pick, camps, sport) {
+    var m = String(market || '').trim(), p = String(pick || '').trim(), mk;
+    if (!camps || !camps[0] || !camps[1] || !sport || sport === 'Autre' || !(m || p) || m === LABEL.other) return null;
+    // « 3 ou plus », tout seul : de quoi ?
+    if (!/[a-z]{3}/.test(low(m + ' ' + p).replace(/\b(?:plus|moins|over|under)\b/g, ' '))) return null;
+    mk = abri(parseAny)(p ? m : '', p || m, camps[0], camps[1], sport);
+    return mk && !mk.deduced && mk.type !== 'other' && valid(mk) ? mk : null;
+  }
   function lireLibelle(market, pick, pa, pb, sport) {
     if (AILLEURS.test(sansNoms(low(market) + ' | ' + low(pick), pa || '', pb || ''))) return null;
     var tennis = S().kind(sport || 'Autre') === 'tennis', c = String(market || '').trim() ? null : couper(pick, pa, pb, sport || 'Autre');
@@ -1012,8 +1054,8 @@
   BK.Markets = {
     groupe: groupe, TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES, FINS: FINS, releve: releve,
     valid: valid, seul: seul, describe: describe, label: label, typesFor: typesFor, parse: abri(parse), parseTeam: abri(parseTeam),
-    parseAny: abri(parseAny), sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
+    parseAny: abri(parseAny), relire: relire, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
     JOUEUR: JOUEUR, surJoueur: surJoueur, horsScore: horsScore, parsePlayer: abri(parsePlayer), question: question, constat: constat,
-    cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, abrege: abrege, plat: plat
+    cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, abrege: abrege, plat: plat, sansNoms: sansNoms, aPart: function (t) { return A_PART.test(t) || SORTE.test(t) || GAGNEES.test(t); }
   };
 })(window.BK = window.BK || {});
