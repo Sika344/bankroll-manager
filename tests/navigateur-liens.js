@@ -287,7 +287,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await note(M, 'other', [['market', 'Aces de Durand : plus de 5,5']], /^Compris : Aces d'un joueur · .*Durand : plus de 5,5 aces ✓ Se règle tout seul/);
     await note(M, 'other', [['market', 'Premier break : Martin']], /^Marché libre : tu le régleras d'un geste/);
     const paris = () => page.evaluate(() => BK.Store.state.bets.map(b => { const s = b.selections[0]; return [s.mk ? s.mk.type : 'other', b.status, b.autoSettled, s.settle && s.settle.serv ? s.settle.serv.join('-') : s.review ? s.review.reason : '']; }).sort());
-    await attendre(page, () => BK.Store.state.bets.filter(b => b.status !== 'pending').length === 4, null, 'quatre paris réglés');
+    await attendre(page, () => { const l = BK.Store.state.bets; return l.length === 6 && l.filter(b => b.status !== 'pending').length === 4 && l.some(b => b.selections[0].review); }, null, 'quatre paris réglés, le marché libre à vérifier');
     assert.deepEqual(await paris(), [['other', 'pending', false, 'market'], ['serv_hcp', 'won', true, '1-0'], ['serv_most', 'pending', false, ''], ['serv_ou', 'lost', true, '2-3'], ['serv_player', 'lost', true, '9-4'], ['serv_player', 'won', true, '9-4']]);
     await onglet(page, 'hist');
     await voir(page, 'En attente des aces (relevés quelques heures après le match)', '#v-hist');
