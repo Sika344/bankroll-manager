@@ -564,7 +564,7 @@
       !items.some(function (x) { return x.j === it.i - 1; });
   }
   /* Ce qui se compte pour un joueur de club, et le pari que c'est (js/sports.js). */
-  var COMPTE = [
+  var SE_COMPTE = [
     [/\brebonds?\b|\b(?:double|triple)[- ]double\b/, ['p_reb']], [/\btouchdowns?\b/, ['p_td']], [/\byards?\b/, ['p_recyd']], [/\bhome ?runs?\b/, ['p_hr']], [/\bstrike ?outs?\b/, ['p_ks']], [/\bkills?\b/, ['p_kills']],
     [/\bessais?\b(?! (?:libres?|qualif))/, ['p_try']], [/\bbuteurs?\b/, ['p_goal', 'p_goals']], [/\b(?:recoit|prend) (?:un|le|son|deux) (?:\w+ )?cartons?\b/, ['p_card']], [/\bpasses? decisives?\b|\bassists?\b|\bpasseurs?\b|\d ?\+? ?passes?\b/, ['p_assist', 'p_ast']],
     [/\b(?:paniers?|tirs?|shoots?) (?:a |de )?(?:3|trois) ?(?:points?|pts)\b/, ['p_3pt']], [/\btirs? cadres?\b/, ['p_sot']]
@@ -573,7 +573,7 @@
   var PAS_LE_SIEN = /\b(?:1er|premier|dernier|prochain|aucun|sans|pas de|\d ?(?:e|eme)) but\b|\bbut (?:en|dans|avant|apres|encaisse|contre|sur|a la|des|de la|pour|par)\b/;
   /* Ce qui se compte pour lui, d'après la phrase. « plus de 14,5 points » : trop peu pour une équipe de basket ; un quart-temps ou une mi-temps, non. */
   function compte(p) {
-    var c = COMPTE.filter(function (x) { return x[0].test(p); })[0];
+    var c = SE_COMPTE.filter(function (x) { return x[0].test(p); })[0];
     return c ? c[1] : pointsJoueur(p) ? ['p_pts'] : /\bbut\b/.test(p) && !PAS_LE_SIEN.test(p) ? ['p_goal'] : null;
   }
   function pointsJoueur(p) { var m = /(\d+(?:\.\d+)?) ?\+? ?(?:points?|pts)\b/.exec(p); return !!m && +m[1] < 46 && !/\bquart|\bmi[- ]?temps\b|\bperiodes?\b|\bsets?\b/.test(p); }
@@ -582,7 +582,7 @@
    * des sports où ce pari n'existe pas : c'est quelqu'un d'autre, gardé comme il est écrit. dit : le sport ou la compétition de la phrase.
    */
   function homonyme(it, items, p, dit) {
-    var t = compte(p), siens = sportsDe(it, true), autre = items.some(function (x) { return x !== it && !estEquipe(x); });
+    var t = compte(p), autre = items.some(function (x) { return x !== it && !estEquipe(x); });
     // « Porro buteur » n'est pas Porto, « Antonio buteur » n'est pas San Antonio : une équipe à moitié reconnue, collée à un mot qui ne se dit que d'un joueur.
     if (!autre && estEquipe(it) && it.l.every(function (e) { return it.flou || e.poids === 1; }) && (/^ ?(?:1er |premier )?(?:buteur|passeur|marqueur|touchdown|home ?run)\b/.test(p.slice(it.j)) || /\b(?:buteur|passeur|marqueur|touchdown|home ?run) ?:? ?$/.test(p.slice(0, it.i)))) return true;
     // « Wolf plus de 14,5 points » n'est pas Wolfsburg, « Palis essai » n'est pas Paris : rien de cela ne se compte dans leur sport.
@@ -593,8 +593,6 @@
     }
     function existe(s) { var J = SP.info(s).joueurs; return !!J && t.some(function (y) { return J.markets.indexOf(y) !== -1; }); }
     if (!t || autre || estEquipe(it) || (dit && !existe(dit))) return false;
-    // « Josh Allen plus de 20,5 points » : lui, nommé en entier ; « Allen » tout court : un joueur de basket.
-    if (/\S \S/.test(it.t) && siens.some(function (s) { return !N.individuel(s); })) return false;
     return !it.l.some(function (e) { return e.poids > 1 && (dit ? e.x.sport === dit : existe(e.x.sport)); });
   }
   /* Des mots courants qui sont aussi un prénom ou un nom (« Max Kilman », « José Sá »), et les petits mots d'un nom (« Micky van de Ven »). */
