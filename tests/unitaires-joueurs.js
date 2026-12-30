@@ -359,6 +359,9 @@ module.exports = function ({ essai, eq, siteMonde, TOUT }) {
     // Une équipe reste une équipe, un duel de tennis un duel, et « joueur », « course » ne sont personne.
     eq([lire('Lakers plus de 110,5 points'), lire('Toulonn plus de 20,5 points'), lire('Sinner plus de 10,5 aces'), lire('Sinner - Fritz : Fritz gagne'), lire('Gane gagne aux points')], ['Basketball team_total over 110.5', 'Rugby total over 20.5', 'Tennis serv_player over 10.5', 'Tennis winner', 'MMA fight_end']);
     ['Lakers plus de 12,5 paniers à 3 points', 'joueur 25+ points', 'course à 20 points', 'Points + Rebonds + Passes'].forEach(t => assert.match(lire(t), /^(?:rien|texte)$/, t));
+    // Un nom composé n'est pas l'une de ses moitiés ; « White » n'est ni Derrick White ni les White Sox avec un autre prénom. « Clermont-Ferrand » est un club.
+    eq([lire('Murray-Boyles plus de 14,5 points'), lire('Gilgeous-Alexander plus de 30,5 points'), lire('Coby White plus de 20,5 points'), lire('White plus de 14,5 points'), lire('Morgan Gibbs-White passeur'), lire('Clermont-Ferrand plus de 20,5 points'), lire('White Sox - Yankees : White Sox gagne')],
+      ['Basketball p_pts Murray-Boyles over 14.5', 'Basketball p_pts Shai Gilgeous-Alexander over 30.5', 'Basketball p_pts Coby White over 20.5', 'Basketball p_pts Derrick White over 14.5', 'Football p_assist Morgan Gibbs-White', 'Rugby total over 20.5', 'Baseball winner']);
     // Une équipe mal écrite à côté d'un joueur connu reste une équipe ; « black list » n'est personne.
     eq([lire('Mbappé buteur Marseile'), lire('black list'), lire('Dort gagne'), lire('Montréal - Dallas : Lane Hutson plus de 0,5 point')], ['Football p_goal Kylian Mbappé', 'rien', 'Football res', 'Hockey p_pts Lane Hutson over 0.5']);
   });

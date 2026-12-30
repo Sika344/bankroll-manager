@@ -624,9 +624,13 @@
     if (!fort && !/\bmarque(?:ra)?\b/.test(L.p)) return out;
     while ((m = re.exec(L.t))) W.push({ t: m[0], i: m.index, j: m.index + m[0].length, n: U.normName(m[0]) });
     var plat = !W.some(function (w, k) { return k && /^[A-ZÀ-ÞŠŽČĆĐŁŚ]/.test(w.t); });            // tout en minuscules : les majuscules ne disent rien
+    /** Assez pour nommer quelqu'un : deux mots, « van Dijk », ou un nom composé (« Murray-Boyles » n'est pas Jamal Murray). */
+    function entier(r) {
+      return r.reduce(function (n, w) { return n + (PETIT.test(w.n) || SUITE.test(w.n) ? 0 : /^[A-ZÀ-Þ][^-]+-[A-ZÀ-Þ][^-]/.test(w.t) ? 2 : 1); }, 0) > (r.length && VAN.test(r[0].n) ? 0 : 1);
+    }
     function finit() {
       while (run.length && PETIT.test(run[run.length - 1].n)) run.pop();
-      if (run.filter(function (w) { return !PETIT.test(w.n) && !SUITE.test(w.n); }).length > (run.length && VAN.test(run[0].n) ? 0 : 1)) runs.push(run);
+      if (entier(run)) runs.push(run);
       run = [];
     }
     W.forEach(function (w, k) {
@@ -639,16 +643,18 @@
     runs.forEach(function (r) {
       function dans(it) { return it.i >= r[0].i && it.j <= r[r.length - 1].j; }
       /** Une équipe nommée sans ambiguïté : « Lakers James », « Sixers Embiid ». */
-      function equipe(it) { return estEquipe(it) && !it.flou; }
+      function equipe(it) { return deClub(it) && !it.flou; }
+      /** « Coby White » : White est Derrick White avant d'être un mot de « Chicago White Sox ». */
+      function deClub(it) { return estEquipe(it) && !fiches(it).every(function (x) { return x.genre === 'joueur'; }); }
       var siens = items.filter(dans), i, j;
       siens.filter(equipe).forEach(function (it) {
         var a = r.filter(function (w) { return w.j <= it.i; }), b = r.filter(function (w) { return w.i >= it.j; });
         r = a.length > b.length ? a : b;
       });
       siens = r.length ? items.filter(dans) : [];
-      if (r.filter(function (w) { return !PETIT.test(w.n) && !SUITE.test(w.n); }).length < (r.length && VAN.test(r[0].n) ? 1 : 2) || siens.some(equipe)) return;
+      if (!entier(r) || siens.some(equipe)) return;
       i = r[0].i; j = r[r.length - 1].j;
-      var mots = r.map(function (w) { return w.n; }).join(' ').split(' '), gens = siens.filter(function (it) { return !estEquipe(it); });
+      var mots = r.map(function (w) { return w.n; }).join(' ').split(' '), gens = siens.filter(function (it) { return !deClub(it); });
       if (siens.length === 1 && !siens[0].flou && siens[0].i <= i && siens[0].j >= j) return;                // un nom connu, en entier
       if (!gens.length && !r.some(function (w) { return AUSSI_NOM.test(w.n) || / /.test(w.n); }) && (!fort || plat || fort[0] === 'p_pts' || !(siens.length || r.some(function (w) { return PETIT.test(w.n); })))) return;
       // « Embiid Maxey » : deux joueurs du même sport, chacun par son nom.
