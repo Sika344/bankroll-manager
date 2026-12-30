@@ -356,9 +356,21 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await saisir(page, 'Tennis', 'Martin - Durand', { camp: 'A', jour: jour(1), dit: /· tout seul avec un compte gratuit$/ });
     assert.equal(monde.tennis.length, 0);
     await onglet(page, 'dash');
-    assert.equal(nu(await page.locator('#v-dash .avec-cpt').innerText()), 'Tes paris peuvent se régler tout seuls après le match. Créer un compte gratuit');
+    assert.equal(nu(await page.locator('#v-dash .avec-cpt').innerText()), 'Tu n\'es pas connecté : rien ne se règle tout seul. Connecte-toi ou crée un compte gratuit');
     await capture(page, 'compte-1-accueil', '#v-dash');
     await large(page, 'accueil');
+    // Dans l'historique aussi, là où on regarde ce qui attend ; et chacun des deux boutons ouvre sa fenêtre.
+    await onglet(page, 'hist');
+    const la = page.locator('#v-hist .avec-cpt');
+    assert.equal(nu(await la.innerText()), 'Tu n\'es pas connecté : rien ne se règle tout seul. Connecte-toi ou crée un compte gratuit');
+    await capture(page, 'compte-1-historique', '#v-hist');
+    await large(page, 'historique');
+    for (const [b, titre] of [['login', 'Connexion'], ['compte', 'Ton compte gratuit']]) {
+      await la.locator('[data-act=' + b + ']').click();
+      await voir(page, titre, '#bk-modal');
+      await page.keyboard.press('Escape');
+      await page.locator('#bk-modal').waitFor({ state: 'hidden' });
+    }
     // Depuis le ticket, à moitié rempli.
     await onglet(page, 'add');
     await page.click('#v-add .modes [data-mode=manual]');

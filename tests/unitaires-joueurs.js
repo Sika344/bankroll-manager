@@ -325,6 +325,76 @@ module.exports = function ({ essai, eq, siteMonde, TOUT }) {
     eq([x.de('match001').selections[0].mk.type, x.de('match001').selections[0].mk.line], ['total', 2.5]);
   });
 
+  /**
+   * Ce que le ticket rapide lit : « Basketball p_pts Joel Embiid over 24.5 » par pari, le match devant s'il est dit, « texte » si rien n'est réglable.
+   * jour : [[sport, A, B], …] les matchs du programme, dont les noms sont lus aussi, comme à l'écran.
+   */
+  function phrase(jour) {
+    const { BK } = scene(NBA(), '30/12 09:00');
+    const ms = (jour || []).map(([sport, a, b]) => ({ sport, a, b, comp: '', start: le('30/12 21:00'), day: '2026-12-30', done: false }));
+    const camps = [].concat(...ms.map(m => ['A', 'B'].map(c => ({ nom: c === 'A' ? m.a : m.b, sport: m.sport, genre: 'camp', rang: 0, match: m, camp: c }))));
+    const O = { noms: BK.Noms.index(camps), matchs: ms, comps: BK.Phrase.competitions([]), livres: BK.U.BOOKS, tags: [], unite: 10, bankroll: 1000, auj: '2026-12-30', now: le('30/12 09:00') };
+    const lignes = t => ((BK.Phrase.lire(t, O) || {}).lignes || []).map(s => ({ match: [s.nomA, s.nomB].filter(Boolean).join(' - '), pari: s.mk ? [s.sport, s.mk.type, s.mk.player].filter(Boolean).join(' ') + (s.mk.line ? ' ' + s.mk.ou + ' ' + s.mk.line : '') : 'texte' }));
+    return { lire: t => lignes(t).map(l => l.pari).join(' + ') || 'rien', entier: t => lignes(t).map(l => (l.match ? l.match + ' : ' : '') + l.pari).join(' + ') || 'rien' };
+  }
+  essai('un joueur écrit avec son prénom : lui, pas un autre du même nom ou du même prénom ; le sport est celui du pari', () => {
+    const { lire } = phrase();
+    const points = ' plus de 14,5 points 10€ à 1,90', lui = (dit, nom) => assert.equal(lire(dit + points), 'Basketball p_pts ' + (nom || dit) + ' over 14.5', dit), buteur = (dit, nom) => assert.equal(lire(dit + ' buteur 10€ à 3'), 'Football p_goal ' + (nom || dit), dit);
+    // Ni Zach LaVine, ni Anthony Edwards, ni Nikola Jokic, ni De'Aaron Fox, ni Mark Williams (snooker), ni Josh Allen (NFL). « Ace », « Max », « Kelly » : des prénoms.
+    ['Zach Collins', 'Carsen Edwards', 'Nikola Topic', 'Aaron Gordon', 'Bronny James', 'Jalen Williams', 'Patrick Williams', 'Grayson Allen', 'Harrison Barnes', 'Nigel Williams-Goss', 'Moritz Wagner', 'AJ Green', 'T.J. McConnell',
+      'Ace Bailey', 'Max Christie', 'Kelly Oubre Jr.'].forEach(n => lui(n));
+    lui('zach collins', 'Zach Collins');
+    // Un nom de famille que le site connaît ailleurs : ni du snooker, ni du MMA, ni Wolfsburg.
+    ['Williams', 'Johnson', 'Allen', 'Wolf'].forEach(n => lui(n));
+    // Celui qu'on connaît, même abrégé ou mal écrit.
+    [['Alex Sarr', 'Alexandre Sarr'], ['Giannis Antetokumpo', 'Giannis Antetokounmpo'], ['Embid', 'Joel Embiid'], ['joel embiid', 'Joel Embiid'], ['Ball', 'LaMelo Ball']].forEach(l => lui(...l));
+    [['Kilian Mbappé', 'Kylian Mbappé'], ['Halland', 'Erling Haaland'], ['Porro', 'Pedro Porro'], ['Kean', 'Moise Kean'], ['Koné'], ['Kone', 'Koné'], ['Manu Koné'], ['De Bruyne', 'Kevin De Bruyne'], ['Harry Wilson'], ['Sam Greenwood'], ['Karamoko Dembélé'], ['Max Kilman'], ['Ben Davies'],
+      ['José Sá'], ['Micky van de Ven'], ['van de Ven'], ['Antonio']].forEach(l => buteur(...l));
+    // Avec son match, ou son équipe.
+    eq([lire('Suns - Lakers : Zach Collins plus de 14,5 points'), lire('Tottenham - Arsenal : Porro buteur'), lire('Tottenham - Arsenal : Micky van de Ven buteur'), lire('Thunder Williams plus de 14,5 points')],
+      ['Basketball p_pts Zach Collins over 14.5', 'Football p_goal Pedro Porro', 'Football p_goal Micky van de Ven', 'Basketball p_pts Williams over 14.5']);
+    // Ce qui se compte autrement.
+    eq([lire('Tim Hardaway Jr plus de 2,5 paniers à 3 points'), lire('Chris Paul plus de 7,5 passes'), lire('Points + Rebonds + Passes de Victor Wembanyama plus de 39,5'), lire('Dillon Mitchell plus de 7,5 rebonds')],
+      ['Basketball p_3pt Tim Hardaway Jr over 2.5', 'Basketball p_ast Chris Paul over 7.5', 'Basketball p_pra Victor Wembanyama over 39.5', 'Basketball p_reb Dillon Mitchell over 7.5']);
+    // Une équipe reste une équipe, un duel de tennis un duel, et « joueur », « course » ne sont personne.
+    eq([lire('Lakers plus de 110,5 points'), lire('Toulonn plus de 20,5 points'), lire('Sinner plus de 10,5 aces'), lire('Sinner - Fritz : Fritz gagne'), lire('Gane gagne aux points')], ['Basketball team_total over 110.5', 'Rugby total over 20.5', 'Tennis serv_player over 10.5', 'Tennis winner', 'MMA fight_end']);
+    ['Lakers plus de 12,5 paniers à 3 points', 'joueur 25+ points', 'course à 20 points', 'Points + Rebonds + Passes'].forEach(t => assert.match(lire(t), /^(?:rien|texte)$/, t));
+    // Une équipe mal écrite à côté d'un joueur connu reste une équipe ; « black list » n'est personne.
+    eq([lire('Mbappé buteur Marseile'), lire('black list'), lire('Dort gagne'), lire('Montréal - Dallas : Lane Hutson plus de 0,5 point')], ['Football p_goal Kylian Mbappé', 'rien', 'Football res', 'Hockey p_pts Lane Hutson over 0.5']);
+  });
+
+  essai('pari sur un joueur dit en trois mots : « Embiid 25+ », « Trossard but », « Woki essai » ; « Sixers - Kings » ; un total à deux reste un seul pari', () => {
+    const { lire, entier } = phrase();
+    // Sans dire quoi, à partir de 16 : des points. En dessous, ce pourrait être ses rebonds ; au-delà de 45, les trois ensemble.
+    ['Joel Embiid plus de 24,5', 'Embiid + de 24,5', 'Embiid 25+', 'Embiid : plus de 24,5', 'Embiid over 24,5 10€ à 2,32', 'Embiid 25 ou plus'].forEach(t => assert.equal(lire(t), 'Basketball p_pts Joel Embiid over 24.5', t));
+    eq([lire('Embiid moins de 24,5'), lire('Embiid 25'), lire('Gobert plus de 12,5'), lire('Jokic plus de 50,5'), lire('Lakers plus de 24,5')],
+      ['Basketball p_pts Joel Embiid under 24.5', 'Basketball p_other Joel Embiid', 'Basketball p_other Rudy Gobert', 'Basketball p_other Nikola Jokic', 'texte']);
+    // Un joueur que le site ne connaît pas, un seul but ou un seul essai, rien d'autre : le sien.
+    eq([lire('Trossard but 10€ à 3'), lire('un but de Merino'), lire('Joshua Zirkzee but'), lire('Woki essai 10€ à 4'), lire('Fernandez essai'), entier('Arsenal - Chelsea : Trossard but'), entier('Trossard but, Arsenal - Chelsea'), entier('Toulouse - Bordeaux : Woki essai'),
+      lire('PSG gagne et Trossard but'), lire('Mbappé et Trossard but')],
+      ['Football p_goal Trossard', 'Football p_goal Merino', 'Football p_goal Joshua Zirkzee', 'Rugby p_try Woki', 'Rugby p_try Fernandez', 'Arsenal - Chelsea : Football p_goal Trossard', 'Arsenal - Chelsea : Football p_goal Trossard', 'Toulouse - Bordeaux-Bègles : Rugby p_try Woki',
+        'Football res + Football p_goal Trossard', 'Football p_goal Kylian Mbappé + Football p_goal Trossard']);
+    ['Aucun but dans le match', 'Arsenal - Trifouilly but', '1er but Trossard', 'But en 1re mi-temps', 'Essai gratuit', 'Arsenal but'].forEach(t => assert.doesNotMatch(lire(t), /p_/, t));
+    // « Kings », « Magic », « Jazz », « Wolves » : une équipe à côté d'un nom de leur ligue ; Wolverhampton reste Wolverhampton.
+    eq([entier('Sixers - Kings : Embiid plus de 24,5 points'), entier('Kings - Sixers : Embiid 25+'), entier('Oilers - Kings : McDavid plus de 1,5 points'), entier('Thunder - Wolves : SGA plus de 30,5 points'), entier('Magic - Jazz : Magic gagne'), entier('Wolves - Kings : Kings gagne'), entier('Wolves - Arsenal : Arsenal gagne')],
+      ['Philadelphia 76ers - Sacramento Kings : Basketball p_pts Joel Embiid over 24.5', 'Sacramento Kings - Philadelphia 76ers : Basketball p_pts Joel Embiid over 24.5', 'Edmonton Oilers - Los Angeles Kings : Hockey p_pts Connor McDavid over 1.5',
+        'Oklahoma City Thunder - Minnesota Timberwolves : Basketball p_pts Shai Gilgeous-Alexander over 30.5', 'Orlando Magic - Utah Jazz : Basketball winner', 'Minnesota Timberwolves - Sacramento Kings : Basketball winner', 'Wolverhampton - Arsenal : Football res']);
+    // Toutes les affiches de ces deux ligues dites par leurs surnoms ; pareil quand le programme du jour redit ces noms.
+    const NBA30 = 'Hawks|Celtics|Nets|Hornets|Bulls|Cavs|Mavs|Nuggets|Pistons|Warriors|Rockets|Pacers|Clippers|Lakers|Grizzlies|Heat|Bucks|Wolves|Pelicans|Knicks|Thunder|Magic|Sixers|Suns|Blazers|Kings|Spurs|Raptors|Jazz|Wizards'.split('|');
+    const NHL = 'Ducks|Bruins|Sabres|Flames|Hurricanes|Blackhawks|Avalanche|Stars|Oilers|Kings|Wild|Canadiens|Predators|Devils|Islanders|Rangers|Senators|Flyers|Penguins|Sharks|Kraken|Blues|Lightning|Canucks|Capitals|Jets'.split('|');
+    const jour = phrase([['Basketball', 'Sacramento Kings', 'Philadelphia 76ers'], ['Basketball', 'Orlando Magic', 'Minnesota Timberwolves'], ['Hockey', 'Los Angeles Kings', 'Dallas Stars'], ['Football', 'Wolverhampton', 'Arsenal']]);
+    [['Basketball', NBA30], ['Hockey', NHL]].forEach(([sport, l]) => [entier, jour.entier].forEach(dit => {
+      eq(l.map((a, i) => { const b = l[(i + 7) % l.length], r = dit(a + ' - ' + b); return new RegExp('^\\S.* - \\S.* : ' + sport + ' ').test(r) ? null : a + ' - ' + b + ' → ' + r; }).filter(Boolean), []);
+      ['Kings', 'Magic', 'Jazz', 'Wolves', 'Wild', 'Stars', 'Blues'].filter(n => l.includes(n)).forEach(a => eq(l.filter(b => b !== a && !new RegExp(' : ' + sport + ' ').test(dit(a + ' - ' + b))), [], a));
+    }));
+    eq([jour.entier('Sixers - Kings : Embiid 25+'), jour.entier('Kings - Stars'), jour.entier('Wolves - Arsenal : Wolves gagne'), jour.entier('Wolves - Magic : Magic gagne')],
+      ['Sacramento Kings - Philadelphia 76ers : Basketball p_pts Joel Embiid over 24.5', 'Los Angeles Kings - Dallas Stars : Hockey res', 'Wolverhampton - Arsenal : Football res', 'Orlando Magic - Minnesota Timberwolves : Basketball winner']);
+    // Leur total à tous les deux : un seul pari, à la main. « et » : chacun le sien, sauf un nombre que personne ne promet à chacun.
+    ['Embiid + Maxey plus de 50,5 points', 'Embiid et Maxey plus de 50,5 points', 'Embiid + Maxey : 51+ points', 'Embiid + Maxey + George plus de 70,5 points', 'Jokic + Murray plus de 20,5 rebonds', 'Points Embiid + points Maxey plus de 50,5'].forEach(t => assert.equal(lire(t), 'texte', t));
+    eq([lire('Curry et Durant plus de 20,5 points'), lire('Embiid plus de 24,5 points + Maxey plus de 20,5 points'), lire('Mbappé + Haaland buteurs')],
+      ['Basketball p_pts Stephen Curry over 20.5 + Basketball p_pts Kevin Durant over 20.5', 'Basketball p_pts Joel Embiid over 24.5 + Basketball p_pts Tyrese Maxey over 20.5', 'Football p_goal Kylian Mbappé + Football p_goal Erling Haaland']);
+  });
+
   essai('paris sur un joueur dits court : « Mbappé but », « Dupont 1 essai », « plus de 0,5 but » ; pas pour une équipe', () => {
     const x = scene([], '29/12 23:10'), M = x.M, lire = (sport, t, a, b) => { const mk = M.parsePlayer('', t, a || '', b || '', sport); return mk ? mk.type + ' ' + mk.player : null; };
     const oui = { Football: { 'Mbappé but': 'p_goal Mbappé', 'Mbappé : un but': 'p_goal Mbappé', '1 but Mbappé': 'p_goal Mbappé', 'Mbappé 1+ but': 'p_goal Mbappé', 'Mbappé au moins un but': 'p_goal Mbappé', 'Mbappé 1 but ou plus': 'p_goal Mbappé', 'Mbappé plus de 0,5 but': 'p_goal Mbappé', 'Mbappé +0,5 but': 'p_goal Mbappé', 'Mbappé but à tout moment': 'p_goal Mbappé',

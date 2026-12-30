@@ -84,11 +84,13 @@
   /* Joueurs de sports d'équipe : ils ne sont jamais un camp, mais « Mbappé buteur » dit le sport. */
   var JOUEURS = {
     'Football': 'Kylian Mbappé|Ousmane Dembélé|Erling Haaland|Harry Kane|Mohamed Salah=mo salah|Robert Lewandowski|Lamine Yamal|Raphinha|Vinícius Júnior=vinicius,vini,vini jr,vini junior|Jude Bellingham|Lautaro Martínez=lautaro|Viktor Gyökeres|Michael Olise|Bradley Barcola|Désiré Doué|Khvicha Kvaratskhelia=kvara|Gonçalo Ramos|' +
-      'Mason Greenwood|Pierre-Emerick Aubameyang|Alexandre Lacazette|Jonathan David|Antoine Griezmann|Cristiano Ronaldo=cr7,ronaldo|Lionel Messi|Julián Álvarez|Cole Palmer|Bukayo Saka|Alexander Isak|Marcus Thuram|Randal Kolo Muani=kolo muani|Hugo Ekitike|Rayan Cherki|Folarin Balogun|Serhou Guirassy|Bruno Fernandes|Kevin De Bruyne|Florian Wirtz|Jamal Musiala|Phil Foden|Achraf Hakimi|Vitinha',
+      'Mason Greenwood|Pierre-Emerick Aubameyang|Alexandre Lacazette|Jonathan David|Antoine Griezmann|Cristiano Ronaldo=cr7,ronaldo|Lionel Messi|Julián Álvarez|Cole Palmer|Bukayo Saka|Alexander Isak|Marcus Thuram|Randal Kolo Muani=kolo muani|Hugo Ekitike|Rayan Cherki|Folarin Balogun|Serhou Guirassy|Bruno Fernandes|Kevin De Bruyne|Florian Wirtz|Jamal Musiala|Phil Foden|Achraf Hakimi|Vitinha|' +
+      'Moise Kean|Koné|Keane|Sadio Mané|Pedro Porro|Jhon Durán',
     'Basketball': 'Victor Wembanyama=wemby,wemba|LeBron James=lebron|Stephen Curry|Nikola Jokic|Luka Doncic|Giannis Antetokounmpo=giannis|Shai Gilgeous-Alexander=sga,shai|Jayson Tatum|Jaylen Brown|Kevin Durant|Anthony Edwards|Jalen Brunson|Rudy Gobert|Bilal Coulibaly|Zaccharie Risacher|Alexandre Sarr|Joel Embiid|Donovan Mitchell|Devin Booker|Damian Lillard|Tyrese Haliburton|Cade Cunningham|Karl-Anthony Towns|Anthony Davis|Ja Morant|Trae Young|James Harden|Jimmy Butler|Domantas Sabonis|Cooper Flagg|Paolo Banchero|Chet Holmgren|' +
       'Alperen Sengun|Evan Mobley|Darius Garland|Pascal Siakam|Bam Adebayo|Tyler Herro|Zion Williamson=zion|Brandon Ingram|Franz Wagner|Scottie Barnes|Jamal Murray|Kawhi Leonard=kawhi|Kyrie Irving=kyrie|Austin Reaves|Rui Hachimura|Desmond Bane|De\'Aaron Fox=fox|Stephon Castle|Amen Thompson|' +
       'Kristaps Porzingis|Derrick White|Payton Pritchard|Mikal Bridges|OG Anunoby|Julius Randle|Naz Reid|Nikola Vucevic|Josh Giddey|Zach LaVine|DeMar DeRozan=derozan|Deandre Ayton|Deni Avdija|Jalen Duren|Tobias Harris|Myles Turner|Trey Murphy|Michael Porter Jr=porter jr|Jaren Jackson Jr|' +
-      'Lauri Markkanen|Dyson Daniels|Norman Powell|Jordan Poole|Guerschon Yabusele|Nolan Traoré|Nicolas Batum|Moussa Diabaté|Maxime Raynaud|Klay Thompson|Draymond Green|Mike James|Nadir Hifi|Sasha Vezenkov|Kendrick Nunn',
+      'Lauri Markkanen|Dyson Daniels|Norman Powell|Jordan Poole|Guerschon Yabusele|Nolan Traoré|Nicolas Batum|Moussa Diabaté|Maxime Raynaud|Klay Thompson|Draymond Green|Mike James|Nadir Hifi|Sasha Vezenkov|Kendrick Nunn|' +
+      'Tyrese Maxey|LaMelo Ball=lamelo|Jalen Green|Paul George|Reed|Boozer',
     'Rugby': 'Antoine Dupont|Louis Bielle-Biarrey|Damian Penaud|Thomas Ramos|Romain Ntamack|Grégory Alldritt|Matthieu Jalibert|Gaël Fickou|Peato Mauvaka|Ange Capuozzo|Juan Cruz Mallia',
     'Hockey': 'Connor McDavid|David Pastrnak|Auston Matthews|Nathan MacKinnon|Leon Draisaitl|Nikita Kucherov|Alexander Ovechkin|Sidney Crosby|Cale Makar|Artemi Panarin',
     'Football US': 'Patrick Mahomes|Josh Allen|Lamar Jackson|Travis Kelce|Saquon Barkley|Jalen Hurts|Joe Burrow|Justin Jefferson|Derrick Henry|Christian McCaffrey',
@@ -113,6 +115,9 @@
     'manchester madrid milano belgrade prague tel aviv bay west east south north nord sud est ouest grand petit de la le les du des van von den der el al bin ben and the of rugby basket basketball football tennis ' +
     'sport sports star stars martin manuel gabriela hugues lennard junior wild magic heat jazz kings blues young boys real dame blanc rouge verts bleus bleu rose main tete pied but buts set sets jeu jeux point points match cote mise euro euros nul plus moins ' +
     'simple double combine live pari paris victoire vainqueur gagne gagner perd bat contre sur chez pour avec dans').split(' ').forEach(function (m) { FAIBLES[m] = 1; });
+
+  // Ceux d'ici qui sont le surnom d'une équipe américaine (« wolves » : aussi Wolverhampton) : lus à côté d'un nom de leur ligue, « Sixers - Kings ».
+  var A_COTE = { kings: ['Sacramento Kings', 'Los Angeles Kings'], magic: ['Orlando Magic'], jazz: ['Utah Jazz'], wolves: ['Minnesota Timberwolves'], wild: ['Minnesota Wild'], stars: ['Dallas Stars'], blues: ['St. Louis Blues'] };
 
   // Des noms de famille d'ici qui sont surtout des prénoms : « Paul Pogba » n'est pas Tommy Paul.
   var PRENOMS = Object.create(null);
@@ -397,6 +402,18 @@
       passe(3, 2, flou, true);
       passe(5, 1, function (g, a) { var l = seul(g) ? null : exact(g); return homonyme(l, g, a) ? null : l; });
       passe(1, 1, flou, true);
+      // « Sixers - Kings » : Sacramento ; « Oilers - Kings » : Los Angeles ; « Thunder - Wolves » : Minnesota ; « Magic - Jazz ». Seul, ou à côté d'un club de foot : rien de plus.
+      function ligue(w) { return Object.prototype.hasOwnProperty.call(A_COTE, w.m) ? [].concat.apply([], A_COTE[w.m].map(function (n) { return cles[U.normName(n)] || []; })) : []; }
+      W.map(function (w, a) {
+        var ici = out.filter(function (x) { return x.i <= w.i && x.j >= w.j; })[0], l = ligue(w), autres;
+        if (!l.length || (ici && ici.j - ici.i > w.m.length)) return null;
+        autres = out.filter(function (x) { return x !== ici && !x.flou; }).map(function (x) { return x.l.concat(ligue({ m: texte.slice(x.i, x.j) })); });
+        if (!autres.length) autres = [W[a - 1], W[a + 1]].filter(function (v) { return v && ligue(v).length && / [-\/] /.test(texte.slice(Math.min(v.j, w.j), Math.max(v.i, w.i))); }).map(ligue);
+        function partage(y) { return autres.length > 0 && autres.every(function (x) { return x.some(function (z) { return z.x.sport === y.x.sport; }); }); }
+        l = l.filter(partage);
+        // Le programme du jour redit les mêmes noms : une seule équipe, même citée deux fois.
+        return !l.length || l.some(function (y) { return U.normName(y.x.nom) !== U.normName(l[0].x.nom); }) || (ici && ici.l.some(partage)) ? null : function () { if (ici) { ici.l = l; ici.flou = false; } else garde(a, 1, l); };
+      }).forEach(function (f) { if (f) f(); });
       return out.sort(function (x, y) { return x.i - y.i; });
     }
     return {

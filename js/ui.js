@@ -277,6 +277,12 @@
       fb.map(function (t) { return '<div class="alert fb">' + esc(t) + ' <button type="button" class="lnk" data-act="soldes">Mes bookmakers</button></div>'; }).join('');
   }
 
+  /** Des paris attendent, et personne n'est connecté : rien ne se règlera. Le dire là où on les regarde (tableau de bord, historique). */
+  function sansCompte(l) {
+    if (!writable() || caps().account || !l.some(BK.Liens.avecCompte)) return '';
+    return '<p class="hint avec-cpt">Tu n\'es pas connecté\u00a0: rien ne se règle tout seul. <button type="button" class="lnk" data-act="login">Connecte-toi</button> ou <button type="button" class="lnk" data-act="compte">crée un compte gratuit</button></p>';
+  }
+
   /* ── Tableau de bord ──────────────────────────────────────────────────── */
   function affiche(e) { return e.a + ' – ' + e.b; }
   /** « Quel match ? » : les matchs possibles, en boutons (js/joueurs.js). plusieurs : des joueurs différents, chacun est nommé. */
@@ -557,7 +563,7 @@
       '<div class="cols2">' +
       '<div class="card"><div class="card-h"><h3>' + ico('clock') + 'En attente' + (pending.length ? ' <span class="cnt">' + pending.length + '</span>' : '') + '</h3>' +
       '<span class="hint">' + (pending.length ? money(g.exposure) + ' engagés' : '') + '</span></div>' +
-      (writable() && !caps().account && pending.some(BK.Liens.avecCompte) ? '<p class="hint avec-cpt">Tes paris peuvent se régler tout seuls après le match. <button type="button" class="lnk" data-act="compte">Créer un compte gratuit</button></p>' : '') +
+      sansCompte(pending) +
       (aSaisir.length >= 2 ? '<button class="btn btn-sm btn-ghost sc-all" data-act="score">' + ico('zap') + BK.Score.titre(aSaisir) + ' · ' + aSaisir.length + ' matchs joués</button>' : '') +
       (pending.length ? pending.slice(0, 12).map(function (b) { return betRow(b, { quick: true }); }).join('') +
         (pending.length > 12 ? '<button class="lnk" data-act="go" data-view="hist" data-htab="cours">Voir les ' + pending.length + ' paris en attente →</button>' : '')
@@ -820,7 +826,7 @@
         : 'Aucun pari en cours : tout est réglé. ' + (finis.length ? '<button type="button" class="lnk" data-act="hnav" data-v="fini">Voir les terminés →</button>' : w ? '<button type="button" class="lnk" data-act="go" data-view="add">Ajouter un pari →</button>' : ''))
       : (filtre ? 'Aucun pari terminé ne correspond à ces filtres.' + effacer : 'Pas encore de pari terminé : un pari arrive ici dès qu\'il est réglé.');
     z.querySelector('[data-z=list]').innerHTML = list.length
-      ? jours.map(function (j) {
+      ? (tab === 'cours' ? sansCompte(list) : '') + jours.map(function (j) {
         var regles = j.paris.filter(ST.isSettled), p = regles.reduce(function (a, b) { return a + ST.betProfit(b); }, 0);
         return (parJour ? '<div class="hday"><span>' + esc(jourTitre(j.d)) + '</span>' + (regles.length ? '<b class="' + U.cls(p) + '">' + smoney(p) + '</b>' : '') + '</div>' : '') +
           '<div class="hgrp">' + j.paris.map(function (b) {

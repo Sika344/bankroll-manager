@@ -56,7 +56,7 @@ module.exports = [
   ['Lakers Warriors plus de 226 points et demi 10 € à 1,90', 'Basketball | Los Angeles Lakers – Golden State Warriors | Plus de 226,5 points | 1.9 || 10'],
   ['LeBron James plus de 24 points et demi 10 € à 1,85 Betclic', 'Basketball | ? – ? | LeBron James : plus de 24,5 points | 1.85 || 10 Betclic'],
   ['Le Bron James plus de 24,5 points 10 € à 1,85', 'Basketball | ? – ? | LeBron James : plus de 24,5 points | 1.85 || 10'],
-  ['LeBron James plus de 24 et demi 10 € à 1,85', 'Basketball | ? – ? | LeBron James : plus de 24,5 | 1.85 || 10'],
+  ['LeBron James plus de 24 et demi 10 € à 1,85', 'Basketball | ? – ? | LeBron James : plus de 24,5 points | 1.85 || 10'],
   ['LeBron James plus de 25 points 10 € à 1,85', 'Basketball | ? – ? | LeBron James : plus de 25 points | 1.85 || 10'],
   ['Lebron James + de 24,5 points 10 € à 1,85', 'Basketball | ? – ? | LeBron James : plus de 24,5 points | 1.85 || 10'],
   ['Wembanyama plus de 3 contres et demi 10 € à 1,85', 'Basketball | ? – ? | Victor Wembanyama : plus de 3,5 contres | 1.85 || 10'],

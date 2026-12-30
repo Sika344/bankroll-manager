@@ -693,7 +693,7 @@
       var a = plat(x);
       if (!x || rate || LIENS.test(a)) return;
       if (compteur && +a === mk.line) return;                          // la ligne, écrite deux fois
-      var nom = PAS_UN_NOM.test(a) ? null : nomDe(x, libre, esport);
+      var nom = PAS_UN_NOM.test(plat(x.replace(/^M(?:axi?|AXI?) (?=[A-ZÀ-Þ])/, ''))) ? null : nomDe(x, libre, esport);   // « Max Kilman » : un prénom
       if (!nom) { rate = true; return; }
       var w = U.normName(x).split(' ').filter(function (v) { return v.length > 2; });
       if (w.length && w.every(function (v) { return camps.indexOf(v) !== -1; })) return;      // son équipe

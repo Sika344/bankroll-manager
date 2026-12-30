@@ -79,6 +79,11 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await seConnecter(page, 'abonne@exemple.fr', 'secret12');
     await synchro(page, 0);
     await onglet(page, 'add');
+    // En trois mots, le match dit par ses surnoms : le même pari, sur son match.
+    await page.fill('#v-add [data-xp-z=t]', 'Sixers - Kings : Embiid 25+ 37,50€ à 2,32');
+    await voir(page, 'Joel Embiid : plus de 24,5 points', '#v-add .xp-m');
+    assert.match(nu(await page.locator('#v-add .xp-m').first().innerText()), /Sacramento Kings – Philadelphia 76ers · NBA · demain 04:00 Relié au programme/);
+    await capture(page, 'joueurs-3-court', '#v-add');
     await page.fill('#v-add [data-xp-z=t]', 'Embiid plus de 24,5 points 37,50€ à 2,32');
     await voir(page, 'Le site trouve son match et règle le pari tout seul', '#v-add .xp-m');
     await capture(page, 'joueurs-3-phrase', '#v-add');
@@ -177,7 +182,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await attendre(page, () => BK.Store.state.bets.length === 1, null, 'pari noté');
     await onglet(page, 'dash');
     const mot = page.locator('#v-dash .avec-cpt');
-    assert.match(nu(await mot.innerText()), /^Tes paris peuvent se régler tout seuls après le match\. Créer un compte gratuit/);
+    assert.match(nu(await mot.innerText()), /^Tu n'es pas connecté : rien ne se règle tout seul\. Connecte-toi ou crée un compte gratuit/);
     assert.equal(monde.lecturesScores.length, 0, 'sans compte, rien ne part');
     await capture(page, 'joueurs-7-sans-compte', '#v-dash .avec-cpt');
     await h.a('30/12 09:55');
