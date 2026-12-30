@@ -315,6 +315,23 @@
     await etape('autres sports', passeSports);
     await etape('programme MatchUp', passeMatchUp);
     await etape('scores du tennis', passeTennis);
+    annoncerReglement(n);
+    // Un pari sur un joueur, noté sans son match : son équipe d'abord, son match ensuite (js/joueurs.js). Plus long que le reste, donc après.
+    if (!BK.Joueurs.reste(S.state.bets)) return;
+    n = { regles: 0, revues: 0 };
+    await etape('match du joueur', async function () {
+      var x = await BK.Joueurs.passer();
+      n.revues += x.perdus;
+      if (!x.lies.length) return;
+      if (dire) annoncerLiens(x.lies);
+      await passeSports(n);
+    });
+    annoncerReglement(n);
+    // Rien n'a changé dans les paris, mais on en sait plus : la ligne sous chacun le dit.
+    if (app.view === 'dash' || app.view === 'hist') renderAll();
+    U.apresAppui(BK.Fiche.maj);
+  }
+  function annoncerReglement(n) {
     if (n.regles) UI.toast(n.regles + ' pari' + (n.regles > 1 ? 's réglés' : ' réglé') + ' automatiquement ✓', 'ok');
     if (n.revues) UI.toast(n.revues + ' pari' + (n.revues > 1 ? 's' : '') + ' à vérifier (abandon, report, marché libre…)', 'warn');
   }
@@ -470,6 +487,14 @@
         case 'demo': exemple(); go('dash'); window.scrollTo(0, 0); break;
         case 'demo-stop': S.stopDemo(); go('dash'); break;
         case 'depart-non': UI.departPlusTard(); break;
+        // « Quel match ? » : celui qu'on vient de toucher (js/joueurs.js). Déjà joué, le pari se règle dans la foulée.
+        case 'lier':
+          if (BK.Joueurs.choisir(b.dataset.id, +b.dataset.i, b.dataset.m, b.dataset.n)) {
+            var relie = S.state.bets.find(function (x) { return x.id === b.dataset.id; });
+            UI.toast(BK.Prog.regleSeul(relie.selections[+b.dataset.i]) ? 'Match choisi : ton pari se règle tout seul ✓' : 'Match choisi ✓', 'ok');
+            autoSettle(true);
+          } else renderAll();
+          break;
         case 'settle': {
           var st = b.dataset.st;
           S.updateBet(b.dataset.id, { status: st }, { manual: true });

@@ -318,7 +318,8 @@
     'perdu perdus perdue perdues blanc blancs blanche blanches affilee consecutif consecutifs gagnants gagnantes ecart heure heures coup coups balle balles service services retour retours revers amortie amorties ' +
     'directe directes neuve neuves avertissement avertissements raquette raquettes cassee cassees echange echanges ' +
     'reussi reussis reussie reussies refuse refuses annule annules encaisses remplacant remplacants defenseurs attaquants banc superiorite inferiorite numerique cage vide pied subies contres rentrants differents ' +
-    'degagements changements spectateurs penalites drops bonus offensif offensifs arrets exclusions morts blocs bulles lets tentatives');
+    'degagements changements spectateurs penalites drops bonus offensif offensifs arrets exclusions morts blocs bulles lets tentatives ' +
+    'touchdown touchdowns td tds home run runs homerun homeruns anytime scorer scorers');
   function arret(m) { return ARRET[m] === true || /^\d+(?:er|ere|re|e|eme|nde?)?$/.test(m); }
 
   /* Ce qu'une ligne parie, du plus précis au plus général. Chacun rend de quoi écrire le marché (js/markets.js). */

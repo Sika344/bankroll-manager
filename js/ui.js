@@ -278,6 +278,27 @@
   }
 
   /* ── Tableau de bord ──────────────────────────────────────────────────── */
+  function affiche(e) { return e.a + ' – ' + e.b; }
+  /** « Quel match ? » : les matchs possibles, en boutons (js/joueurs.js). plusieurs : des joueurs différents, chacun est nommé. */
+  function quelMatch(b, x) {
+    var id = esc(b.id), plusieurs = x.faute || x.choix.some(function (c) { return c.nom && c.nom !== x.choix[0].nom; });
+    return '<span class="quel">' + x.choix.map(function (c) {
+      return '<button type="button" class="chip-b" data-act="lier" data-id="' + id + '" data-i="' + x.i + '" data-m="' + esc(c.e.id) + '" data-n="' + esc(c.nom || '') + '">' + esc((plusieurs ? c.nom + ' : ' : '') + affiche(c.e) + ' · ' + BK.Form.when(c.e)) + '</button>';
+    }).join('') + (x.juste === true ? '' : '<button type="button" class="chip-b" data-act="edit" data-id="' + id + '">Un autre</button>') + '</span>';
+  }
+  /** Le match d'un joueur, ou d'une équipe écrite seule : ce qu'on demande, ou ce qu'on attend. { msg, ic, question, completer } */
+  function matchCherche(x) {
+    if (x.choix) {
+      return { question: true, ic: 'search', msg: x.faute ? 'On ne trouve pas ' + x.nom + '. C\'est lui ?' : x.sans ? x.nom + ' n\'est pas dans la feuille de match de ' + affiche(x.sans) + '. Quel match as-tu joué ?'
+        : x.juste === true ? x.nom + ' venait de jouer quand tu as noté ce pari. C\'est ce match ? Sinon, rien à faire : on attend le suivant.'
+        : x.juste ? x.nom + ' venait de jouer quand tu as noté ce pari. Quel match as-tu joué ?' : 'Quel match pour ' + x.nom + ' ?' };
+    }
+    if (x.absent) {
+      return { ic: 'search', completer: true, msg: x.nom + ' n\'était dans aucun match du ' + U.fdate(x.absent) + (x.saisi ? ' : on regarde aussi les jours suivants.' : ' : vérifie la date, ou ajoute le match.') };
+    }
+    return x.jour > U.today() ? { ic: 'calendar', msg: U.fdate(x.jour) + ' · on trouvera le match de ' + x.nom + ' tout seul' }
+      : { ic: 'search', msg: 'On cherche le match de ' + x.nom + ' : tu n\'as rien à faire' };
+  }
   function pendingLine(b) {
     var sels = b.selections || [], now = Date.now(), msg = '', cls = '', ic = '';
     var review = sels.map(function (s) { return s.review; }).filter(Boolean)[0];
@@ -287,6 +308,8 @@
     var parScore = !BK.Score || BK.Score.attendScore(b);
     var btn = writable() && BK.Score && BK.Score.aRegler(b) ? ' <button class="lnk" data-act="score" data-id="' + esc(b.id) + '">Saisir le ' + (parScore ? 'score' : 'résultat') + '</button>' : '';
     var seul = !btn && BK.Liens.sansAdversaire(b);
+    var quel = writable() && BK.Joueurs.etat(b, now), dit = quel && matchCherche(quel);
+    var completer = writable() ? ' <button class="lnk" data-act="edit" data-id="' + esc(b.id) + '">Compléter</button>' : '';
     // Ce qui manque encore : le score, ou les aces qui arrivent un peu après lui.
     var serv = sels.filter(function (s) { return (!s.result || s.result === 'pending') && BK.Precis.service(s.mk); })[0];
     var attendu = serv ? BK.Precis.attenteService(serv.mk) : 'En attente du score final (mis à jour toutes les 3 h environ)';
@@ -321,11 +344,16 @@
         // Le match n'est plus dans les résultats, ou son résultat n'y est jamais arrivé.
         perdu: 'Ce match n\'est plus dans les résultats, sans doute parce qu\'il a été reporté. Quand tu connais la suite, ' + geste,
         muet: 'Le résultat de ce match n\'a pas été publié : ' + geste,
+        // Un pari sur un joueur, noté sans son match : il n'était dans aucune feuille (js/joueurs.js).
+        introuvable: 'On n\'a pas trouvé le match de ' + (sx && sx.mk && sx.mk.player || 'ce joueur') + '. Vérifie son nom, ou ajoute le match : le pari se règlera tout seul.',
         report: 'Match reporté : selon ton bookmaker, le pari est remboursé ou reste ouvert. Règle-le d\'un geste quand tu le sais.',
         arrete: 'Match arrêté avant la fin' + (review.score ? ' (' + review.score + ')' : '') + ' : chaque bookmaker a sa règle. Regarde la tienne, puis ' + geste,
         nul: 'Combat sans vainqueur : c\'est souvent remboursé. Vérifie chez ton bookmaker, puis règle-le d\'un geste.'
       };
       msg = R[review.reason] || 'À vérifier.'; cls = 'warn'; ic = 'alert';
+      if (review.reason === 'introuvable') btn = completer;
+    } else if (dit && dit.question) {
+      msg = dit.msg; ic = dit.ic; btn = quelMatch(b, quel);
     } else if (BK.Prog && sels.some(function (s) { return s.ev; }) && !linked.length && BK.Prog.attente(b, now)) {
       msg = BK.Prog.attente(b, now);
       ic = /^En attente/.test(msg) ? 'refresh' : 'calendar';
@@ -340,10 +368,23 @@
       var jour = b.eventDate, plusTard = jour && jour > U.today(), bientot = !plusTard && !seul && BK.Liens.bientot(b);
       msg = bientot ? attendu : plusTard ? U.fdate(jour) + (BK.Liens.possible(b) ? ' · se règlera tout seul si son match est trouvé' : parScore ? ' · se règle avec le score' : ' · se règle d\'un geste après le match') : seul ? 'Il manque l\'adversaire pour retrouver le match' : 'Match joué ?';
       ic = bientot ? 'refresh' : plusTard ? 'calendar' : seul ? 'edit' : 'clock';
-      if (seul && !plusTard && writable()) btn = ' <button class="lnk" data-act="edit" data-id="' + esc(b.id) + '">Compléter</button>';
+      if (seul && !plusTard) btn = completer;
+    } else if (dit) {
+      msg = dit.msg; ic = dit.ic;
+      if (dit.completer) btn = completer;
+    } else if (writable() && caps().account) {
+      // Rien ne le règlera tout seul : le dire, plutôt que de laisser attendre.
+      msg = sansMatch(b) ? 'Il manque le match : avec lui, le pari se règle tout seul' : 'Celui-ci ne se règle pas tout seul : touche Gagné ou Perdu à la fin'; ic = 'edit';
+      if (sansMatch(b)) btn = completer;
     }
     msg = msg.charAt(0).toUpperCase() + msg.slice(1);   // « aujourd'hui 21:00 — … » en début de ligne
     return msg || btn ? '<div class="pline ' + cls + '">' + (msg && ic ? ico(ic) : '') + esc(msg) + btn + '</div>' : '';
+  }
+
+  /** Un marché que le site sait régler, noté ou importé sans dire quel match : avec lui, tout le pari se règlerait seul. */
+  function sansMatch(b) {
+    var avec = Object.assign({}, b, { selections: b.selections.map(function (s) { return s.event ? s : Object.assign({}, s, { event: 'A - B' }); }) });
+    return b.selections.some(function (s) { return !s.event; }) && BK.Liens.possible(avec);
   }
 
   /** Régler d'un geste : Gagné, Perdu (en toutes lettres), Remboursé, Modifier. */

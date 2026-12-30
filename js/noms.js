@@ -216,6 +216,13 @@
       return j === s.length;
     }).map(function (x) { return x.q; });
   }
+  /** Le joueur que tout le monde comprend (« Embiid », « J. Embiid », « SGA »), s'il n'y en a qu'un dans ce sport ; sinon null. */
+  function joueurConnu(nom, sport) {
+    function ceux(t) { return connus(t).filter(function (x) { return x.genre === 'joueur' && x.sport === sport; }); }
+    var mots = BK.Markets.motsNom, l = ceux(nom), m = mots(nom);
+    if (!l.length && m.length > 1 && m[0].length === 1) l = ceux(m.slice(1).join(' ')).filter(function (x) { return mots(x.nom)[0].charAt(0) === m[0]; });
+    return l.length === 1 ? l[0] : null;
+  }
   /** Les noms publics qui s'écrivent exactement ainsi : nom, surnom, ou nom de famille d'un joueur ; ou la ville en sigle et le surnom. */
   function connus(t) {
     if (!CONNUS) {
@@ -399,5 +406,5 @@
     };
   }
 
-  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics, connus: connus, compose: compose, ligue: ligue };
+  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics, connus: connus, joueurConnu: joueurConnu, compose: compose, ligue: ligue };
 })(window.BK = window.BK || {});

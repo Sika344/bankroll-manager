@@ -3,14 +3,17 @@
    changent ailleurs : le programme (js/prog.js), les matchs retrouvés
    (js/liens.js), le règlement. Chargé par tests/unitaires.js, qui prête ses
    outils ; le faux serveur est celui des essais du navigateur (simulation.js).
+   Le match d'un joueur (js/joueurs.js) a son fichier : unitaires-joueurs.js.
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 const assert = require('assert/strict');
+const vm = require('vm');
 const sim = require('./simulation');
 
 module.exports = function ({ essai, site, eq, brut, affiche }) {
   const H = 36e5;
-  /** Un site relié au faux serveur de scores. monde : [sim.rencontre()…] ou une fonction. o : { caps, sports (suivis d'après le compte), panne(), prog (matchs du programme avec cotes), plus (sim.vueScores ; ou une fonction) }. */
+  /** Un site relié au faux serveur de scores. monde : [sim.rencontre()…] ou une fonction. o : { caps, sports (suivis d'après le compte), panne(), prog (matchs du programme avec cotes), plus (sim.vueScores ; ou une fonction), heure (l'heure qu'il est sur le site,
+   *  en ms : x.horloge.t la change ensuite) }. */
   function siteMonde(monde, o) {
     o = o || {};
     const lus = [], r = site((methode, corps, url) => {
@@ -21,11 +24,15 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
       if (o.panne && o.panne()) return { status: 503, data: { error: 'scores_indisponibles' } };
       const d = sim.vueScores(typeof monde === 'function' ? monde() : monde, q.get('scores'), q.get('details'), typeof o.plus === 'function' ? o.plus() : o.plus);
       return d ? { status: 200, data: d } : { status: 400, data: { error: 'demande_invalide' } };
-    }, { ESSAI: 1000 });
+    }, { ESSAI: 1000 }, o.quota ? { quota: o.quota } : undefined);
+    if (o.heure) {
+      r.ctx.horloge = r.horloge = { t: o.heure };
+      vm.runInContext('(function (D) { Date = class extends D { constructor(...a) { super(...(a.length ? a : [horloge.t])); } static now() { return horloge.t; } }; })(Date);', r.ctx);
+    }
     r.BK.Caps = Object.assign({ account: true, autoSettle: true, premium: false, mu: false, acces: false }, o.caps);
     r.BK.Store.boot(null);
     r.BK.Store.access.scores = o.sports || Object.keys(r.BK.Resultats.SLUG);
-    return Object.assign(r, { lus, R: r.BK.Resultats, P: r.BK.Prog, S: r.BK.Store, U: r.BK.U, L: r.BK.Liens, M: r.BK.Markets });
+    return Object.assign(r, { lus, R: r.BK.Resultats, P: r.BK.Prog, S: r.BK.Store, U: r.BK.U, L: r.BK.Liens, M: r.BK.Markets, J: r.BK.Joueurs });
   }
   /** Un match du monde vu par le site, sans serveur : { e, ev } (ev : la photo gardée dans le pari). */
   function fini(x, sport, a, b, m) {
@@ -585,4 +592,6 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
     assert.equal(n, 30);
     assert.ok(premier < 4000 && second < 1500 && cherche < 400 && liste < 400, [premier, second, cherche, liste].map(Math.round).join(' / ') + ' ms');
   });
+
+  require('./unitaires-joueurs')({ essai, eq, siteMonde, TOUT });
 };

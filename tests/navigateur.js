@@ -2918,6 +2918,9 @@ require('./navigateur-abandon')({ scenario, sim, assert, T, MOBILE, ouvrir, atte
 /* ── Tous les sports : le score, les buteurs, les corners, sans rien faire ── */
 require('./navigateur-resultats')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, capture, deborde });
 
+/* ── Un pari sur un joueur, noté sans son match : trouvé, puis réglé ─────── */
+require('./navigateur-joueurs')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, capture, deborde });
+
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });
 

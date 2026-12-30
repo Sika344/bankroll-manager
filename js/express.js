@@ -272,7 +272,7 @@
     h += '<div class="xp-l"><span class="flag" aria-hidden="true">' + (s.rien && !s.seul ? '❔' : m && m.mu && window.tFlag ? window.tFlag(m.mu.tournament, m.mu.country) : SP.icon(s.sport || 'Autre')) + '</span>' +
       '<div class="xp-m"><b>' + esc(titre) + '</b>' + (s.incertain && !ouvert ? ' <span class="badge b-amber">à vérifier</span>' : '') +
       (sous.length ? '<small>' + esc(sous.join(' · ')) + '</small>' : '') +
-      (m ? relie(x, s, ouvert) : '') +
+      (m ? relie(x, s, ouvert) : s.joueur && !match && !x.lu.statut && x.d.selections[i] && BK.Liens.promet(x.d.selections[i], {}) ? '<small class="xp-r">' + ico('check') + 'Le site trouve son match et règle le pari tout seul</small>' : '') +
       (m && m.mu ? '<small>' + BK.Form.brefHTML(m.mu, ouvert ? null : BK.Stats.side({ mk: s.mk })) + '</small>' : '') +
       (s.corrige && s.corrige.length ? '<small class="xp-x">' + s.corrige.map(function (c) { return 'Compris « ' + esc(c.nom) + ' » pour « ' + esc(c.dit) + ' »'; }).join('<br>') + '</small>' : '') +
       (s.reste && s.reste.length ? '<small class="xp-x">Pas compris : « ' + esc(s.reste.join(' », « ')) + ' »</small>' : '') + '</div>' +

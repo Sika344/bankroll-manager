@@ -23,8 +23,11 @@
      quand le pari a été noté, et personne d'autre qui porte ce nom (« Lyon »
      n'est ni Lyon La Duchère, ni Lyon Féminines). Heure du
      match inconnue : on attend 5 jours, et c'est celui-là s'il n'a joué qu'une
-     fois, ce jour-là ou le lendemain.
+     fois, ce jour-là ou le lendemain. Une équipe qui ne joue pas ce jour-là :
+     js/joueurs.js regarde son match suivant.
    - Un seul match possible, sinon aucun.
+   - Un pari sur un joueur, sans aucun nom d'équipe (« Embiid, plus de 24,5
+     points ») : js/joueurs.js trouve son équipe, donc son match.
 
    Relié plus d'une heure après la saisie (tard), le match n'est plus tel qu'il
    était au moment du pari : value et cotes du marché restent « non relevées ».
@@ -37,18 +40,23 @@
   /* ── Où et quand chercher ─────────────────────────────────────────────── */
   /** Une équipe connue de ce sport : le seul nom écrit d'un pari sur un joueur peut aussi être le sien. */
   function club(t, sport) { return BK.Noms.connus(t).some(function (x) { return x.genre === 'camp' && x.sport === sport; }); }
-  /** Les camps écrits : [a, b], ou un seul nom [a] si le pari se comprend sans l'autre. null : rien à chercher. */
+  /** Un pari sur un joueur, sans son match ni son équipe : c'est js/joueurs.js qui le trouve, dans les feuilles de match. */
+  function joueurSeul(s, sport) {
+    return M.surJoueur(s.mk) && M.valid(s.mk) && !SP.sides(s.event) && !(s.event && club(s.event, sport)) && BK.Resultats.cherchable(sport, s.mk);
+  }
+  /** Les camps écrits : [a, b], un seul nom [a] si le pari se comprend sans l'autre, [] pour un joueur seul. null : rien à chercher. */
   function camps(s, sport) {
-    return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && (!M.surJoueur(s.mk) || club(s.event, sport)) ? [s.event] : null);
+    return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && (!M.surJoueur(s.mk) || club(s.event, sport)) ? [s.event] : joueurSeul(s, sport) ? [] : null);
   }
   /** D'où viendrait le match de cette ligne : 'mu' (tennis, avec l'analyse MatchUp : Premium), 'fin' (tennis, l'affiche et le score :
    *  tout autre compte connecté), 'prog' (les autres sports), '' (rien à chercher). */
   function source(s, b) {
-    var sp = SP.ofSel(s, b);
-    if (s.mu || s.ev || s.review || (s.result && s.result !== 'pending') || !camps(s, sp)) return '';
+    if (s.mu || s.ev || s.review || (s.result && s.result !== 'pending')) return '';
+    var sp = SP.ofSel(s, b), c = camps(s, sp);
+    if (!c) return '';
     // « / », « & », « + » : un double, les résultats n'ont que les simples.
     if (sp === 'Tennis') return !F.ouvert() || /[\/&+]/.test(s.event) ? '' : BK.Caps && BK.Caps.mu ? 'mu' : 'fin';
-    return BK.Resultats.suit(sp) || (BK.Prog.ok() && BK.Prog.auto(sp)) ? 'prog' : '';
+    return BK.Resultats.suit(sp) || (c.length && BK.Prog.ok() && BK.Prog.auto(sp)) ? 'prog' : '';
   }
   function enAttente(b) { return !!b && b.status === 'pending' && !b.manualLock; }
   /** Quand le pari a été noté (pris), ce jour-là (note), et le jour qu'il porte (dit). */
@@ -179,9 +187,9 @@
     (bets || []).forEach(function (b) {
       if (!enAttente(b)) return;
       var j = quand(b, now), seul = (b.selections || []).length === 1, jour = null, sels = (b.selections || []).map(function (s) {
-        var q = source(s, b), sp = SP.ofSel(s, b), x = null;
-        if (q === 'prog') x = equipe(camps(s, sp), j, sp, U.normName(compet(s, b)));
-        else if (q) x = tennis(camps(s, sp), j, L || (L = cartes(q)), now, connus(s, fenetre(j)));
+        var q = source(s, b), sp = SP.ofSel(s, b), c = q && camps(s, sp), x = null;
+        if (q === 'prog') x = c.length ? equipe(c, j, sp, U.normName(compet(s, b))) : null;
+        else if (q) x = tennis(c, j, L || (L = cartes(q)), now, connus(s, fenetre(j)));
         if (!x) return s;
         jour = x.jour;
         return poser(s, x, j, now, q);
@@ -213,7 +221,7 @@
   }
   /** Un seul nom écrit (« Alves gagne »), et son match n'est pas retrouvé : avec l'adversaire, il le serait. */
   function sansAdversaire(b) {
-    return possible(b) && b.selections.some(function (s) { return source(s, b) && !SP.sides(s.event); });
+    return possible(b) && b.selections.some(function (s) { return source(s, b) && !SP.sides(s.event) && !joueurSeul(s, SP.ofSel(s, b)); });
   }
 
   /** Sans compte, rien n'est lu : ce pari se règlerait-il tout seul avec un compte gratuit ? */
@@ -245,5 +253,9 @@
     return faits;
   }
 
-  BK.Liens = { passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, bientot: bientot, sansAdversaire: sansAdversaire, avecCompte: avecCompte };
+  BK.Liens = {
+    passer: passer, relier: relier, reste: reste, source: source, promet: promet, possible: possible, bientot: bientot, sansAdversaire: sansAdversaire, avecCompte: avecCompte,
+    /* Pour js/joueurs.js, qui suit les mêmes règles. */
+    AVANCE: AVANCE, DUREE: DUREE, enAttente: enAttente, quand: quand, compet: compet, joueurSeul: joueurSeul, poser: poser
+  };
 })(window.BK = window.BK || {});

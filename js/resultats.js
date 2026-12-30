@@ -143,8 +143,9 @@
     return { id: 'as:' + slug + ':' + m[0], sport: sport, comp: String(k[0] || sport), key: String(k[1] || ''), start: t, day: p.jour, time: p.heure, a: String(m[4]), b: String(m[5]),
       odds: null, close: null, done: m[2] === 'f', score: duo(m[6]), st: m[2], jour: jour, d: { m: duo(d.m), p: duo(d.p), t: duo(d.t), q: duos(d.q), g: d.g === 0 || d.g === 1 || d.g === 2 ? d.g : null, e: d.e === 0 ? 0 : null, v: d.v === 1 || d.v === 2 ? d.v : null } };
   }
-  /** Ces journées ont-elles toutes été lues ? */
+  /** Ces journées ont-elles toutes été lues ? Et entières : aucune source ne manquait ? */
   function lues(l) { return l.every(function (k) { return !!J[k]; }); }
+  function entieres(l) { return l.every(function (k) { return !!J[k] && J[k].su; }); }
 
   /** Tous les matchs lus, chacun une fois : { l, ids }. Un match qui a changé de date est resté « reporté » à l'ancienne : la nouvelle compte. */
   function tous() {
@@ -221,6 +222,9 @@
   function tenable(sport, mk, comp) { return couvre(sport, comp) && M().valid(mk) && mk.type !== 'qualif' && !!source(sport, mk); }
   /** Sans compte, rien n'est lu : un compte gratuit règlerait-il ce marché tout seul ? */
   function avecCompte(sport, mk, comp) { return !ouvert() && AVANT.sports.indexOf(sport) !== -1 && tenable(sport, mk, comp); }
+  /** Un pari sur un joueur noté sans son match : les fiches de ce sport disent-elles qui joue où (js/joueurs.js) ? Seulement si le serveur les
+   *  donne toutes (joueurs) : les autres sources comptent les demandes. */
+  function cherchable(sport, mk) { return source(sport, mk) === 'fiche' && complet(); }
   /** « tennis, football, basket, rugby et NHL » : les sports réglés tout seuls pour ce compte ; avant la connexion, avec un compte gratuit. */
   function enClair() {
     var l = ['Tennis'].concat(ouvert() ? suivis() : AVANT.sports).map(function (n) {
@@ -548,8 +552,8 @@
   }
 
   BK.Resultats = {
-    SLUG: SLUG, AGE: AGE, ouvert: ouvert, suivis: suivis, suit: suit, cles: cles, lire: lire, lues: lues, tous: function () { return tous().l; }, parId: parId,
-    agenda: agenda, agendaLu: agendaLu, connu: connu, source: source, promet: promet, avecCompte: avecCompte, enClair: enClair, detaille: detaille, lireFiches: lireFiches, fiche: fiche,
+    SLUG: SLUG, AGE: AGE, ouvert: ouvert, suivis: suivis, suit: suit, cles: cles, lire: lire, lues: lues, entieres: entieres, tous: function () { return tous().l; }, parId: parId,
+    agenda: agenda, agendaLu: agendaLu, connu: connu, source: source, promet: promet, avecCompte: avecCompte, cherchable: cherchable, enClair: enClair, detaille: detaille, lireFiches: lireFiches, fiche: fiche,
     couvre: couvre, besoins: besoins, fiches: fiches, juger: juger, perdu: perdu, dire: dire, memeNom: memeNom, joueur: joueur, REPORT: REPORT,
     /** Change à chaque lecture, réussie ou non : ce qui en dépend se redessine. */
     gen: function () { return gen; },

@@ -563,7 +563,7 @@
     ['p_td', 'marqueur (?:de |d\'un )' + TD + '|marque(?:ra)? (?:au moins )?(?:un|1) ' + TD + '|(?:anytime )?' + TD + ' ?scorer|anytime ' + TD],
     ['p_tdbl', 'triple[- ]double'],
     ['p_dd', 'double[- ]double'],
-    ['p_hr', '(?:(?:frappe(?:ra)?|reussit|realise|to hit) (?:au moins )?(?:un|a|1) )?home ?run(?: d\'un joueur)?'],
+    ['p_hr', '(?:(?:frappe(?:ra)?|reussit|realise|to hit) )?(?:(?:au moins )?(?:\\bun|\\ba|\\b1)(?: ?\\+| (?:ou|et) plus)? ?)?home ?runs?\\b(?: (?:ou|et) plus)?(?: d\'un joueur)?'],
     ['p_pra', PTS + ET + REB + ET + PAS + '|' + PTS + ET + PAS + ET + REB + '|\\bpra\\b'],
     ['p_pr', PTS + ET + REB + '|' + REB + ET + PTS],
     ['p_pa', PTS + ET + PAS + '|' + PAS + ET + PTS],
@@ -577,6 +577,16 @@
     ['p_goals', '\\bbuts?\\b(?: marques)?'],
     ['p_goal', '\\bbuteurs?\\b|(?:anytime )?(?:goal ?)?scorer|marque(?:ra)? (?:au moins )?(?:un|1) but|\\bmarque(?:ra)?\\b']
   ].map(function (x) { return [x[0], new RegExp(x[1])]; });
+  /* Dit plus court, quand rien d'au-dessus n'y est : « Mbappé but », « Dupont 1 essai », « Kelce touchdown à tout moment ». « Plus de 0,5 but » : un
+     suffit (la ligne s'efface) ; « plus de 1,5 but » : deux. Une équipe s'écrit aussi comme ça : seulement pour un joueur connu (js/noms.js), ou,
+     sans ligne, un prénom et un nom. */
+  var PLUS_DE = '(?:\\bplus de|\\bover|\\+(?: ?de)?) ?', UN = '(?:(?:\\bau moins |\\bminimum )?(?:\\bune?\\b|\\b1\\b)(?: ?\\+| (?:ou|et) plus)? ?)?\\b', OUPLUS = '(?: (?:ou|et) plus)?';
+  var SEULS = { p_goal: 'buts?\\b', p_assist: '(?:passes? decisives?|assists?)\\b', p_try: 'essais?\\b', p_td: TD + '\\b(?! (?:a la |de |par la )passe)', p_hr: 'home ?runs?\\b', p_card: 'cartons?(?: jaunes?)?\\b(?! rouge)' };
+  var COURTS = [
+    ['p_goalassist', UN + 'buts? ou (?:une )?(?:passes?(?: decisives?)?|assists?)\\b'],
+    ['p_first', '(?:\\b1er|\\bpremier) but\\b', true], ['p_try1', '(?:\\b1er|\\bpremier) essai\\b', true],
+    ['p_goals2', PLUS_DE + '1\\.5 ?' + SEULS.p_goal, true], ['p_try2', PLUS_DE + '1\\.5 ?' + SEULS.p_try, true], ['p_td2', PLUS_DE + '1\\.5 ?' + SEULS.p_td, true]
+  ].concat(['p_goal', 'p_assist', 'p_try', 'p_td', 'p_card'].map(function (x) { return [x, UN + SEULS[x] + OUPLUS]; })).map(function (x) { return [x[0], new RegExp(x[1]), !!x[2]]; });
   // Une partie du match, le contraire du pari, ou plus qu'on ne sait lire : à la main.
   var ILLISIBLE = new RegExp('mi-?temps|\\bhalf\\b|periode|quart-?temps|\\bquart\\b|\\bq[1-4]\\b|\\b[12](?:ere|re|eme|e|nde|nd)? ?mt\\b|\\d+ ?(?:min\\b|minutes?|\'(?:\\s|$))|' +
     'dernier|\\blast\\b|\\btriple\\b(?![- ]double)|hat-?trick|coup du chapeau|carton rouge|red card|meilleur|\\btop\\b|\\bduel\\b|face a face|\\bne marque|\\| ?(?:non|no)\\b|\\bexact|\\becarts?\\b|\\bmarges?\\b|\\bhandicap|\\bspread\\b');
@@ -648,9 +658,15 @@
       });
     }
     ote(/buts \+ passes/g);                                             // « Points d'un joueur (buts + passes) » au hockey
-    for (var i = 0; i < MOTS.length && !type; i++) {
-      if (J.markets.indexOf(MOTS[i][0]) !== -1 && MOTS[i][1].test(t)) { type = MOTS[i][0]; o = MOTS[i][1]; }
-    }
+    var ligne = false, court = false;
+    Object.keys(SEULS).forEach(function (k) {
+      if (J.markets.indexOf(k) !== -1) ote(new RegExp(PLUS_DE + '0\\.5 ?(?=' + SEULS[k] + ')', 'g'), function () { return (ligne = court = true); });
+    });
+    [MOTS, COURTS].forEach(function (L) {
+      for (var i = 0; i < L.length && !type; i++) {
+        if (J.markets.indexOf(L[i][0]) !== -1 && L[i][1].test(t)) { type = L[i][0]; o = L[i][1]; if (L === COURTS) { court = true; ligne = ligne || L[i][2]; } }
+      }
+    });
     if (!type) return null;
     var mk = { type: type }, compteur = !!JOUEUR[type].unite, libre = !compteur || /\bjoueur\b/.test(t);
     ote(/plus ?\/ ?moins|plus ou moins|over ?\/ ?under|\bo ?\/ ?u\b/g);
@@ -693,6 +709,9 @@
       if (n1[n1.length - 1] === n2[n2.length - 1] && n1[0].charAt(0) === n2[0].charAt(0)) noms = [noms[0].length >= noms[1].length ? noms[0] : noms[1]];
     }
     if (noms.length !== 1) return null;
+    if (court && !(BK.Noms && BK.Noms.joueurConnu(noms[0], S().canon(sport)))) {
+      if (ligne || !/\S \S/.test(noms[0]) || brut.indexOf(noms[0]) === -1 || !BK.Noms || BK.Noms.connus(noms[0]).length) return null;
+    }
     mk.player = noms[0];
     return valid(mk) ? mk : null;
   }

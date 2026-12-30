@@ -215,6 +215,30 @@
     return c || str(v, 40) || null;
   }
 
+  /**
+   * « Joel Embiid : plus de 24,5 points » écrit en toutes lettres, avec ou sans son match : le même pari que par le menu, js/joueurs.js trouve le
+   * match et il se règle tout seul. null : pas sûr de lire un joueur (une équipe connue n'en est pas un), le texte reste.
+   */
+  function joueurEcrit(sel, camps) {
+    var l = sel.mk && sel.mk.type === 'p_other', M = BK.Markets, c = camps || ['', ''], mk;
+    if (!sel.sport || !BK.Noms) return null;
+    mk = l ? M.parsePlayer('', sel.mk.player + ' : ' + sel.mk.texte, c[0], c[1], sel.sport) : M.parsePlayer(sel.market, sel.pick, c[0], c[1], sel.sport);
+    if (!mk || mk.type === 'p_other' || !M.valid(mk) || BK.Noms.connus(mk.player).some(function (x) { return x.genre === 'camp'; })) return null;
+    return l && M.cleJoueur(mk.player) !== M.cleJoueur(sel.mk.player) ? null : mk;
+  }
+  /**
+   * La case du match ne contient pas un match : tout le pari (« Joel Embiid - plus de 24,5 points »), ou seulement le joueur (« Joel Embiid », puis
+   * « plus de 24,5 points » ou « Total de points » : aucun match de basket ne finit à moins de 80). Le pari sur lui, ou null.
+   */
+  function joueurDansMatch(sel) {
+    var N = BK.Noms, mk = sel.mk, l = enLettres(mk) && (!mk || mk.type === 'other');
+    if (!sel.event || !sel.sport || !N || N.individuel(sel.sport)) return null;
+    if (l && !sel.market && !sel.pick) return joueurEcrit({ sport: sel.sport, market: '', pick: sel.event.replace(/ [-–—] /, ' : ') }, null);
+    if (BK.Sports.sides(sel.event) || !N.joueurConnu(sel.event, sel.sport) || N.connus(sel.event).some(function (x) { return x.genre === 'camp'; })) return null;
+    if (l) return joueurEcrit({ sport: sel.sport, market: sel.market, pick: sel.event + ' : ' + sel.pick }, null);
+    return mk.type === 'total' && sel.sport === 'Basketball' && mk.line < 80 ? { type: 'p_pts', player: sel.event, ou: mk.ou, line: mk.line } : null;
+  }
+
   var QUALIF_RX = /\s*[-–,]\s*(qualifications?|qualifying|qualif\.?|quals?)\s*$/i;
   function normSel(s, sportPari) {
     s = s || {};
@@ -252,6 +276,10 @@
     if (camps && !sel.mu && (!sel.mk || sel.mk.type === 'other')) sel.mk = BK.Markets.parsePlayer(sel.market, sel.pick, camps[0], camps[1], sel.sport) || sel.mk;
     // Écrit en toutes lettres, encore en attente, et le site sait le lire : le même pari que par le menu, il se règle tout seul.
     if (camps && (!sel.mk || sel.mk.type === 'other') && sel.result === 'pending') sel.mk = BK.Markets.relire(sel.market, sel.pick, camps, sel.mu ? 'Tennis' : sel.sport) || sel.mk;
+    // Un pari sur un joueur resté en texte : noté sans son match, ou par « Autre pari sur un joueur ».
+    if (sel.result === 'pending' && !sel.mu && (sel.mk ? sel.mk.type === 'p_other' || (!camps && sel.mk.type === 'other') : !camps)) sel.mk = joueurEcrit(sel, camps) || sel.mk;
+    var ici = sel.result === 'pending' && !sel.mu && !sel.ev && (camps ? !sel.mk : !BK.Markets.surJoueur(sel.mk) || sel.mk.type === 'p_other') && joueurDansMatch(sel);
+    if (ici) { sel.mk = ici; sel.event = ''; camps = null; }
     // Un seul nom (« Sinner »), ou un pari sur un joueur sans son match : le marché se dit quand même.
     if (!camps && sel.mk && (sel.event || BK.Markets.surJoueur(sel.mk)) && BK.Markets.seul(sel.mk, sel.sport)) camps = [sel.event, ''];
     // Seulement un marché complet : sinon le texte saisi reste tel quel.
@@ -440,12 +468,29 @@
     }
     return o;
   }
-  /** Lignes du compte → paris d'un côté, mouvements de l'autre. */
+  /** Lignes du compte (ou de l'appareil) → paris d'un côté, mouvements de l'autre. */
   function trier(rows) {
     var bets = [], mvts = [];
-    (rows || []).forEach(function (x) { (estMvt(x) ? mvts : bets).push(x); });
+    (rows || []).forEach(function (x) { if (estMvt(x)) mvts.push(x); else bets.push(relireEcrit(x)); });
     return { bets: bets, mvts: mvts };
   }
+  /** Un pari en attente gardé en toutes lettres par une version d'avant, et que le site sait lire maintenant : relu comme s'il venait d'être saisi,
+   *  il se règlera tout seul. Rien ne part au compte ici : ce sera gardé avec son match ou son résultat. */
+  function relireEcrit(b) {
+    if (!b || b.status !== 'pending' || !Array.isArray(b.selections)) return b;
+    var lu = false, sels = b.selections.map(function (s) {
+      if (!s || (s.result && s.result !== 'pending') || !(enLettres(s.mk) || s.mk.type === 'total')) return s;
+      var n;
+      try { n = normSel(s, b.sport); } catch (e) { return s; }
+      if (enLettres(n.mk) || (s.mk && n.mk.type === s.mk.type)) return s;
+      // « Marché libre : règle-le toi-même » n'est plus vrai.
+      if (n.review && (n.review.reason === 'libre' || n.review.reason === 'market')) n.review = null;
+      lu = true;
+      return n;
+    });
+    return lu ? Object.assign({}, b, { selections: sels }) : b;
+  }
+  function enLettres(mk) { return !mk || mk.type === 'other' || mk.type === 'p_other'; }
 
   /** Union par identifiant : à identifiant égal, la version la plus récente gagne. */
   function union(a, b) {

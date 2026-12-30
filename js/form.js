@@ -368,6 +368,9 @@
     var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
+      if (seul && mk.line % 1 !== 0 && BK.Liens.joueurSeul(Object.assign({}, sel, { mk: mk }), I.name)) {
+        return '<div class="leg-auto ok">✓ ' + esc('Le site trouve le match de ' + mk.player + ' et règle le pari tout seul') + '. Tu peux aussi l\'écrire' + exe + '</div>';
+      }
       if (M.surJoueur(mk) && !(un && seul)) return '<div class="leg-auto">Ajoute le match' + exe + (BK.Resultats.promet(I.name, mk, sel.comp) ? ' : le site le retrouve et règle le pari tout seul' : ' pour le retrouver facilement') + '. Sans lui, tu règles le pari d\'un geste (Gagné / Perdu)</div>';
       return un ? '<div class="leg-auto">Avec l\'adversaire' + exe + (seul || BK.Resultats.promet(I.name, mk, sel.comp) ? ', le site retrouve le match et règle le pari tout seul. Avec un seul nom, pas toujours</div>' : M.horsScore(mk) ? ', on sait de quel match il s\'agit. Tu le règles d\'un geste (Gagné / Perdu)</div>' : ', le score suffit à le régler. Sans lui, tu le règles d\'un geste (Gagné / Perdu)</div>')
         : '<div class="leg-auto warn">Écris le match' + exe + '</div>';
@@ -991,7 +994,8 @@
 
     function collect() {
       var sels = d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick || U.num(s.odds); }).map(function (s) {
-        var o = { odds: U.num(s.odds), result: s.result || 'pending', settle: s.settle || null, review: s.review || null };
+        // « On n'a pas trouvé son match » : corrigé, on cherche à nouveau.
+        var o = { odds: U.num(s.odds), result: s.result || 'pending', settle: s.settle || null, review: s.review && s.review.reason !== 'introuvable' ? s.review : null };
         if (s.mu) { o.mu = s.mu; o.mk = s.mk; if (s.mk && s.mk.type === 'other') o.market = s.market || ''; }
         else if (s.ev) { o.ev = s.ev; o.mk = s.mk; o.sport = s.ev.sport; o.comp = s.ev.comp; if (s.mk && s.mk.type === 'other') o.market = s.market || ''; }
         else {

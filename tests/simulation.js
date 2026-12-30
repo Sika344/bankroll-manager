@@ -101,6 +101,8 @@ function creerMonde() {
                            // null = le serveur n'en relève pas (sa clé n'est pas posée)
     lecturesScores: [],    // lectures de ?scores=…&details=… : {uid, scores: […], details: […]}
     refusScores: 0,        // ses n prochaines lectures arrêtées avant d'arriver
+    plus: null,            // ce qu'un serveur récent ajoute aux scores : { detail, joueurs, sans }, et heure (ms) quand l'essai règle l'horloge ; ou une
+                           // fonction (vueScores)
     potes: true,           // false : sql/potes.sql pas encore lancé (la porte n'existe pas)
     modePotes: null,       // true, false : le mode potes ouvert, ou mis de côté ; null : comme dans js/config.js
     avantGeste: null,      // (geste, p, compte) : appelé avant chaque geste du mode potes (attendre, couper)
@@ -241,13 +243,14 @@ function rencontre(sport, id, comp, a, b, debut, x) {
 }
 /** Réponse à ?scores=football:jour,…&details=football:jour:1234,… d'après ces matchs. Comme le vrai serveur : 12 journées et 40 fiches par
  *  lecture au plus, journées UTC, rien au-delà de 60 jours ni d'après-demain. null : demande refusée (400). */
-/** plus : ce qu'un serveur récent ajoute ({ detail, joueurs, sans }), et les journées qu'il n'a lues qu'en partie ({ trous: ['basketball:2026-12-28'] }). */
+/** plus : ce qu'un serveur récent ajoute ({ detail, joueurs, sans }), les journées qu'il n'a lues qu'en partie ({ trous: ['basketball:2026-12-28'] }), et
+ *  l'heure qu'il est pour lui (heure, en ms ; sinon la vraie). */
 function vueScores(l, scores, details, plus) {
-  const suite = v => [...new Set(String(v || '').split(',').filter(Boolean))], J = suite(scores), D = suite(details), jourUTC = n => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
+  const suite = v => [...new Set(String(v || '').split(',').filter(Boolean))], J = suite(scores), D = suite(details), jourUTC = n => new Date((plus && plus.heure || Date.now()) + n * 86400e3).toISOString().slice(0, 10);
   if ((!J.length && !D.length) || J.length > 12 || D.length > 40) return null;
   const mj = J.map(x => /^([a-z-]+):(\d{4}-\d{2}-\d{2})$/.exec(x)), md = D.map(x => /^([a-z-]+):(\d{4}-\d{2}-\d{2}):(\d{1,12})$/.exec(x));
   if (mj.concat(md).some(m => !m || !SPORTS[m[1]])) return null;
-  const { trous, ...dit } = plus || {}, o = Object.assign({ v: 1, sports: l ? Object.values(SPORTS) : [], jours: {}, details: {} }, dit);
+  const { trous, heure, ...dit } = plus || {}, o = Object.assign({ v: 1, sports: l ? Object.values(SPORTS) : [], jours: {}, details: {} }, dit);
   mj.forEach(m => {
     if (m[2] < jourUTC(-60) || m[2] > jourUTC(1)) return;
     if (!l) { o.jours[m[0]] = null; return; }
@@ -261,6 +264,35 @@ function vueScores(l, scores, details, plus) {
   md.forEach(m => { const e = l && l.find(x => x.sport === m[1] && x.id === +m[3]); o.details[m[1] + ':' + +m[3]] = (e && e.st === 'f' && e.fiche) || null; });
   return o;
 }
+/* ── Une petite saison inventée, vue à une heure donnée ──────────────────── */
+/* Des clubs et des joueurs connus ; les dates, les scores et les points sont imaginés. */
+const DUREE = { basketball: 2.5, football: 2, rugby: 2, hockey: 2.7, 'football-us': 3.2, baseball: 3 };
+/** « 29/12 23:10 » : cette heure-là, à Paris, l'hiver de la saison. */
+const le = t => { const m = /^(\d\d)\/(\d\d) (\d\d:\d\d)$/.exec(t); return Date.parse((+m[2] > 6 ? 2026 : 2027) + '-' + m[2] + '-' + m[1] + 'T' + m[3] + ':00+01:00'); };
+/** Un match : son heure, son sport, sa compétition, ses camps, et sa feuille une fois fini. x : { fin: score, st: reporté…, paru: heures avant que la feuille sorte }. */
+function match(id, quand, slug, comp, a, b, feuille, x) {
+  const t = le(quand);
+  return Object.assign(rencontre(slug, id, comp, a, b, 0, { t: t / 1000, jour: new Date(t).toISOString().slice(0, 10) }), { fin: [100, 90], feuille }, x);
+}
+/** Les matchs tels que le serveur les voit à cette heure-là : à venir, en jeu, finis ; la feuille quand elle est parue. */
+const aLHeure = (l, T) => l.map(e => {
+  const fin = e.t * 1000 + DUREE[e.sport] * 36e5, st = 'vf'.includes(e.st) ? (T < e.t * 1000 ? 'v' : T < fin ? 'j' : 'f') : e.st;
+  return Object.assign({}, e, { st, score: st === 'f' ? e.fin : null, fiche: st === 'f' && T >= fin + (e.paru || 0) * 36e5 ? e.feuille : null });
+});
+/** Une feuille de basket : { nom: points } de chaque camp ; null : sur la feuille, mais resté sur le banc. */
+const basket = (a, b) => ({ joueurs: [a, b].flatMap((l, e) => Object.keys(l).map(n => ({ n, e, min: l[n] == null ? 0 : 30, pts: l[n] || 0, reb: 5, pd: 4, p3: 1, int: 0, ctr: 0 }))) });
+const nba = (id, quand, a, b, ja, jb, x) => match(id, quand, 'basketball', 'NBA', a, b, basket(ja, jb), x);
+const CLUBS = { PHI: 'Philadelphia 76ers', SAC: 'Sacramento Kings', PHX: 'Phoenix Suns', LAC: 'LA Clippers', CHI: 'Chicago Bulls', OKC: 'Oklahoma City Thunder' }, { PHI, SAC, PHX, LAC, CHI, OKC } = CLUBS;
+/** Quatre nuits de NBA. Philadelphie joue les 28, 30 et 31 : 31, 18 puis 40 points pour Embiid. x : { id: ce qui change }. */
+const nuitsNBA = x => [
+  nba(1, '27/12 01:00', SAC, PHX, { 'Domantas Sabonis': 20, 'Zach LaVine': 22 }, { 'Devin Booker': 30, 'Dillon Brooks': 11 }),
+  nba(2, '28/12 02:00', OKC, CHI, { 'Shai Gilgeous-Alexander': 33, 'Jalen Williams': 21, 'Jaylin Williams': 6 }, { 'Coby White': 19, 'Patrick Williams': 9 }),
+  nba(3, '28/12 03:00', LAC, PHI, { 'Kawhi Leonard': 25, 'James Harden': 17 }, { 'Joel Embiid': 31, 'Tyrese Maxey': 24, 'Paul George': 15, 'Andre Drummond': 4 }),
+  nba(4, '30/12 02:00', CHI, OKC, { 'Coby White': 14, 'Patrick Williams': 12 }, { 'Shai Gilgeous-Alexander': 28, 'Jalen Williams': 25, 'Jaylin Williams': 3 }),
+  nba(5, '30/12 04:00', SAC, PHI, { 'Domantas Sabonis': 24, 'Zach LaVine': 16 }, { 'Joel Embiid': 18, 'Tyrese Maxey': 27, 'Andre Drummond': null }, { fin: [85, 128] }),
+  nba(6, '31/12 03:00', PHX, PHI, { 'Devin Booker': 26, 'Dillon Brooks': 9 }, { 'Joel Embiid': 40, 'Tyrese Maxey': 20, 'Paul George': 22, 'Andre Drummond': 8 })
+].map(e => (x && x[e.id] ? Object.assign(e, x[e.id]) : e));
+
 /** Fiches des joueurs (forme de /api/h2h-paire), avec leurs derniers résultats. */
 const FICHES = { 'Lucas Martin': ['Big Server', 1902, 82], 'Victor Durand': ['Pur Terrien', 1768, 44], 'Paolo Rossi': ['Counter Puncher Offensif', 1816, 47], 'Jonas Berg': ['Pur Terrien', 1655, 31], 'Pablo Ruiz': ['Pur Terrien', 1702, 38], 'Marco Bianchi': ['Big Server', 1688, 71],
   'Anna Keller': ['Serveuse-Puncheuse', 1955], 'Sofia Bruno': ['Contre-Attaquante', 1890] };
@@ -379,8 +411,10 @@ async function apiBankroll(route, m) {
   if (!c || cl.exp * 1000 < Date.now()) return rep(401, { error: 'invalid_token' });
   const premium = !!(c.premium && !(c.beta_until && Date.parse(c.beta_until) < Date.now()));
   const acces = () => premium || actif(c.abonnement);
+  const plus = (typeof m.plus === 'function' ? m.plus() : m.plus) || {};
   const etat = () => Object.assign({ premium, acces: acces(), abonnement: resume(c.abonnement), paiement: m.paiementOuvert },
-    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {}, { scores: m.monde ? Object.values(SPORTS) : [] }, m.aces ? { tennisDetail: true } : {});
+    m.annuel ? { formules: m.paiementOuvert ? ['mensuel', 'annuel'] : [] } : {}, { scores: m.monde ? Object.values(SPORTS) : [] }, m.aces ? { tennisDetail: true } : {},
+    plus.detail ? { scoresDetail: true, scoresJoueurs: !!plus.joueurs, scoresSans: plus.sans || {} } : {});
 
   // Les résultats du tennis : tout compte connecté, abonné ou non.
   if (tennis !== null) {
@@ -391,7 +425,7 @@ async function apiBankroll(route, m) {
   }
   // Les scores des autres sports : pareil.
   if (scores) {
-    const v = vueScores(typeof m.monde === 'function' ? m.monde() : m.monde, demande.get('scores'), demande.get('details'));
+    const v = vueScores(typeof m.monde === 'function' ? m.monde() : m.monde, demande.get('scores'), demande.get('details'), plus);
     return v ? rep(200, v) : rep(400, { error: 'demande_invalide', max: 12, max_details: 40 });
   }
   if (prog) {
@@ -610,4 +644,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, APP, ORIGINE, ANCIENNE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, APP, ORIGINE, ANCIENNE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, saison: { le, match, aLHeure, basket, nuitsNBA, CLUBS }, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

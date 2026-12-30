@@ -391,6 +391,9 @@ a{color:var(--em)}
 .pline>.i{margin-right:5px;font-size:13px;vertical-align:-.17em;color:var(--s500)}
 .pline.warn>.i{color:var(--amber)}
 .pline.warn{color:var(--amber)}
+/* « Quel match ? » : les matchs possibles, un par bouton ; une affiche longue passe à la ligne. */
+.quel{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
+.quel .chip-b{height:auto;min-height:34px;padding:6px 13px;white-space:normal;text-align:left;line-height:1.3;color:var(--txt)}
 /* Un pari en attente : Gagné, Perdu, Remboursé, Modifier, sous le pari. */
 .brow.pend{grid-template-columns:40px minmax(0,1fr) auto;grid-template-areas:"f m n" ". r r"}
 .brow.pend .brow-r{flex-direction:row;justify-content:flex-start;align-items:center;margin-top:6px}
