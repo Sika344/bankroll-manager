@@ -19,6 +19,9 @@
    - Le jour est celui du pari ; pour une affiche complète, à un jour près
      (heure du tournoi). Un pari daté du jour où il a été noté peut aussi
      attendre un match des 4 jours suivants : la date a pu rester telle quelle.
+   - Un ticket en papier, pris en photo : ses matchs tombent entre le jour de
+     l'achat et celui du dernier match imprimé ; s'il ne l'est pas, dans les 4
+     jours qui suivent l'achat.
    - Un seul nom (« Sinner gagne ») : son match de ce jour-là, pas encore fini
      quand le pari a été noté, et personne d'autre qui porte ce nom (« Lyon »
      n'est ni Lyon La Duchère, ni Lyon Féminines). Heure du
@@ -59,14 +62,19 @@
     return BK.Resultats.suit(sp) || (c.length && BK.Prog.ok() && BK.Prog.auto(sp)) ? 'prog' : '';
   }
   function enAttente(b) { return !!b && b.status === 'pending' && !b.manualLock; }
-  /** Quand le pari a été noté (pris), ce jour-là (note), et le jour qu'il porte (dit). */
+  /** Quand le pari a été noté (pris), ce jour-là (note), et le jour qu'il porte (dit). Un ticket en papier dit le jour de son achat, et
+   *  celui de son dernier match s'il est imprimé : tous ses matchs tombent entre les deux (du, au). */
   function quand(b, now) {
-    var t = Date.parse(b.createdAt || ''), pris = isFinite(t) ? t : now, note = U.today(pris);
-    return { pris: pris, note: note, dit: b.eventDate || b.betDate || note };
+    var t = Date.parse(b.createdAt || ''), pris = isFinite(t) ? t : now, note = U.today(pris), j = { pris: pris, note: note, dit: b.eventDate || b.betDate || note };
+    if (b.source === 'papier' && b.betDate && (b.betDate < j.dit ? (b.selections || []).length > 1 : b.betDate === j.dit && j.dit < note)) {
+      j.du = b.betDate;
+      j.au = b.betDate < j.dit ? j.dit : U.addDays(b.betDate, AVANCE);
+    }
+    return j;
   }
   /** Premier et dernier jour où son match peut tomber. */
   function fenetre(j) {
-    return j.dit === j.note ? [j.note, U.addDays(j.note, AVANCE)] : [U.addDays(j.dit, -1), U.addDays(j.dit, 1)];
+    return j.du ? [j.du, U.addDays(j.au, 1)] : j.dit === j.note ? [j.note, U.addDays(j.note, AVANCE)] : [U.addDays(j.dit, -1), U.addDays(j.dit, 1)];
   }
   /** Les jours de résultats à lire pour cette ligne de tennis. Un seul nom : deux semaines de plus, pour voir si d'autres joueurs le portent. */
   function joursDe(s, f) { return F.jours(SP.sides(s.event) ? f[0] : U.addDays(f[0], -JOURS), f[1]); }
@@ -144,6 +152,13 @@
   /* ── Les autres sports ────────────────────────────────────────────────── */
   function equipe(n, j, sport, comp) {
     if (!n[1] && BK.Prog.plusieurs(n[0], sport)) return null;
+    if (j.du) {
+      // Un ticket acheté chez le buraliste : ni un match de la nuit d'avant, ni un autre que le seul de ces jours-là.
+      var seuls = BK.Prog.candidats(n[0], n[1], sport, j.du, U.addDays(j.au, 1)).filter(function (x) {
+        return (x.e.day > j.du || !x.e.time || x.e.time >= '06:00') && (x.e.day <= j.au || U.duJour(x.e, j.au)) && (!comp || comp === U.normName(x.e.comp));
+      });
+      return seuls.length === 1 ? { c: { ev: seuls[0].e }, sens: seuls[0].swapped ? -1 : 1, jour: seuls[0].e.day } : null;
+    }
     var l = BK.Prog.candidats(n[0], n[1], sport, j.dit, U.addDays(j.dit, AVANCE)), ce = l.filter(function (x) { return U.duJour(x.e, j.dit); });
     // Date laissée à celle de la saisie : les jours suivants aussi, si la compétition écrite est la même (championnat, puis coupe).
     if (!ce.length && n[1] && j.dit === j.note) {

@@ -324,7 +324,7 @@
       settledAt: b.settledAt || null,
       autoSettled: !!b.autoSettled,
       manualLock: !!b.manualLock,
-      source: ['matchup', 'prog', 'ocr', 'manual', 'import'].indexOf(b.source) !== -1 ? b.source : 'manual'
+      source: ['matchup', 'prog', 'ocr', 'papier', 'manual', 'import'].indexOf(b.source) !== -1 ? b.source : 'manual'
     };
     // Bankroll du pari (absent : la principale).
     if (BKID_RX.test(String(b.bk || ''))) bet.bk = String(b.bk);

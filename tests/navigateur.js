@@ -2921,6 +2921,9 @@ require('./navigateur-resultats')({ scenario, sim, assert, T, MOBILE, ouvrir, at
 /* ── Un pari sur un joueur, noté sans son match : trouvé, puis réglé ─────── */
 require('./navigateur-joueurs')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, capture, deborde });
 
+/* ── La photo d'un ticket en papier du bureau de tabac ───────────────────── */
+require('./navigateur-recus')({ scenario, sim, assert, MOBILE, ouvrir, attendre, voir, texte, onglet, bankrollDeDepart, abonneProgramme, capture, deborde });
+
 /* ── Mode potes : plusieurs personnes, chacune son appareil ──────────────── */
 require('./navigateur-potes')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousHist, seConnecter, capture, deborde });
 

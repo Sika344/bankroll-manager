@@ -868,10 +868,13 @@ details.more summary em{font-style:normal;font-weight:600;color:var(--s500);min-
 .dz-ico{width:58px;height:58px;margin:0 auto 6px;border-radius:18px;display:grid;place-items:center;font-size:27px;color:var(--em);background:rgba(74,222,128,.1);border:1px solid var(--emline)}
 .dz-main{font-weight:800;font-size:16.5px;margin:8px 0 3px;letter-spacing:-.01em}
 .dz-sub{font-size:13px;color:var(--s500)}
+.dz-papier{display:flex;gap:9px;align-items:flex-start;margin:12px 2px 0}
+.dz-papier .i{flex:none;font-size:17px;margin-top:1px;color:var(--em)}
+.dz-papier b{color:var(--txt)}
 .ocrstatus{margin-top:12px;font-size:13.5px;color:var(--s400)}
 .detected .det-h{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px}
 .det-t{flex:1;min-width:0}
-.det-h img{width:84px;border-radius:10px;border:1px solid var(--border2)}
+.det-h img{width:84px;max-height:200px;object-fit:cover;object-position:top;border-radius:10px;border:1px solid var(--border2)}
 .saved{color:var(--em);font-weight:800;padding:6px 0}
 /* Plusieurs tickets lus d'un coup : un seul bouton pour ceux qui sont complets. */
 .ocr-tous{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 16px;border-color:var(--emline);background:linear-gradient(180deg,rgba(74,222,128,.1),rgba(74,222,128,.03))}

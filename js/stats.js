@@ -401,7 +401,7 @@
         // Libellé du sport (« Nombre de buts », « Total de points »…) ; marché libre : son texte.
         if (s0.mk && s0.mk.type !== 'other') return BK.Markets.label(s0.mk.type, s0.mu ? 'Tennis' : BK.Sports.ofSel(s0, b));
         return s0.market || 'Autre';
-      case 'source': return { matchup: 'Programme MatchUp', prog: 'Programme tous sports', ocr: 'Capture d\'écran', manual: 'Saisie manuelle', import: 'Import' }[b.source] || 'Saisie manuelle';
+      case 'source': return { matchup: 'Programme MatchUp', prog: 'Programme tous sports', ocr: 'Capture d\'écran', papier: 'Ticket papier', manual: 'Saisie manuelle', import: 'Import' }[b.source] || 'Saisie manuelle';
       default: return 'Autre';
     }
   }

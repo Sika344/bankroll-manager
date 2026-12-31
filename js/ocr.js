@@ -23,6 +23,9 @@
    lire reste en toutes lettres, réglé à la main : dans le doute, jamais « elle gagne ».
    Match en direct : le tableau de score dit le match. Une équipe seule à côté d'un pari sur un joueur n'est jamais un
    deuxième pari, et un montant à côté de « Cash Out » n'est ni une cote ni un gain.
+   Un ticket en PAPIER, pris en photo (bureau de tabac) : js/papier.js le trouve et le redresse, js/recu.js le comprend.
+   Un écran bien lu ne passe jamais par là ; une photo revient ici si rien n'y ressemble à du papier écrit. Dans le doute, les
+   deux lectures, et la mieux comprise reste.
    Tickets d'essai : tests/tickets.js.
    Le lien avec les programmes (MatchUp, tous sports) se fait APRÈS, dans
    js/add.js (BK.MU.matchText, BK.Prog.matchText).
@@ -1180,8 +1183,15 @@
     if (blocs.length < 2 && !coupes) return seul;
     return Object.assign(blocs, { coupes });
   }
-  /** Les paris d'une capture : un, ou plusieurs empilés (même bookmaker). .coupes : voir decouper. */
+  /** Les paris d'une capture : un, ou plusieurs empilés (même bookmaker). .coupes : voir decouper. papier : la photo d'un papier. */
   function parseAll(raw, opts = {}) {
+    // Le reçu d'un buraliste a ses mots à lui : js/recu.js. L'écran d'une appli, jamais. Sur une photo où ils manquent (le haut est coupé), le mieux compris des deux.
+    const sur = !!BK.Recu && BK.Recu.est(raw, opts.papier), recu = sur || (BK.Recu && opts.papier) ? BK.Recu.lire(raw, opts) : null;
+    if (recu && sur && (!recu._empty || recu._loto)) return Object.assign([recu], { coupes: 0 });
+    const l = ecrans(raw, opts), n = recu ? compris([recu]) - compris(l) : -1;
+    return n > 0 || (n === 0 && sur) ? Object.assign([recu], { coupes: 0 }) : l;
+  }
+  function ecrans(raw, opts) {
     const net = propre(raw), blocs = decouper(net), tout = lire(net, opts);
     if (blocs.length < 2 && !blocs.coupes) return Object.assign([tout], { coupes: 0 });
     const book = opts.forcedBook || tout.bookmaker || undefined;
@@ -1193,15 +1203,69 @@
     return Object.assign(bets.length ? bets : [tout], { coupes: bets.length ? blocs.coupes : 0 });
   }
 
+  const camps = s => BK.Sports.sides(s.event), connu = x => !!(camp(x) || BK.Noms.connus(x).length);
+  /** Le moteur comprend-il ce pari (js/markets.js) ? */
+  const clair = (s, b) => { const c = camps(s) || [s.event || '', ''], sp = BK.Sports.canon(s.sport || b.sport); return !!(sp && BK.Markets.parseAny(s.market, s.pick, c[0], c[1], sp)); };
+  /** Ce qu'une lecture a compris du mieux lu de ses paris, sur 5 : le match (2), le pari, la cote, la mise. Une grille Loto Foot : tout ce qu'il y a à y lire. */
+  function compris(l) {
+    return l.reduce((max, b) => {
+      const S = b.selections || [], tous = f => S.length > 0 && S.every(f);
+      return b._loto ? 5 : Math.max(max, (tous(camps) ? 2 : 0) + (tous(s => clair(s, b)) ? 1 : 0) + (b.totalOdds > 1 || tous(s => s.odds) ? 1 : 0) + (b.stake > 0 ? 1 : 0));
+    }, 0);
+  }
+
+  /** Bien un pari, sur cette photo ? Une note d'épicerie, un journal ont aussi des lignes et des sommes. papier : un papier y a été lu ; sinon, c'est peut-être l'écran d'une appli au fond travaillé. */
+  function pari(b, papier) {
+    const n = compris([b]), S = b.selections || [];
+    if (b._sur || (b._engine !== 'recu' && b.bookmaker)) return n > 2;
+    return (n > 2 && S.some(s => (camps(s) || []).some(connu))) || (!papier && (n > 3 || S.some(s => clair(s, b) || (camps(s) || [0]).every(x => x && connu(x)))));
+  }
+
   /* ── API principale ───────────────────────────────────────────────────── */
+  const bout = (c, w) => { const p = document.createElement('canvas'), k = Math.min(1, w / c.width); p.width = Math.round(c.width * k); p.height = Math.round(c.height * k); p.getContext('2d').drawImage(c, 0, 0, p.width, p.height); return p.toDataURL('image/jpeg', 0.8); };
+  /** Une image prête → { text, confidence }. Un moteur muet ou refusé arrête tout (e.moteur) ; une image abîmée, non. */
+  async function lecture(canvas) {
+    let w;
+    try { w = await getWorker(); } catch (e) { e.moteur = true; throw e; }
+    const g = garde(90000, 'lecture');
+    try { return (await Promise.race([w.recognize(canvas), g.p])).data || {}; }
+    catch (e) { const x = messageEchec(e); x.moteur = /^timeout|wasm|webassembly|aborted\(/i.test(String(e && e.message || e)); throw x; }
+    finally { g.off(); }
+  }
+  /** Les lignes d'un papier dont le moteur est à peu près sûr. Un code-barres donne des mots sans suite, qu'il ne croit pas lui-même (0 à 17 sur 100) ; une vraie ligne, même abîmée, a 20 et plus. */
+  function sures(d) {
+    if (!d.lines) return { text: d.text || '', confidence: d.confidence || 0 };
+    const L = d.lines.filter(x => x.confidence >= 19), poids = x => x.words ? x.words.length : 1, n = L.reduce((t, x) => t + poids(x), 0);
+    return { text: L.map(x => x.text.trim()).join('\n'), confidence: n ? L.reduce((t, x) => t + x.confidence * poids(x), 0) / n : 0 };
+  }
+  /** Les tickets en papier d'une photo, redressés et lus un par un. Lu de travers, un ticket est peut-être tête en bas : la meilleure des deux lectures reste. .net : un vrai texte y a été lu, et bien. */
+  async function papiers(img, o) {
+    const l = [];
+    let net = false;
+    for (const f of BK.Papier.feuilles(img)) {
+      let c = f.canvas, d = sures(await lecture(c));
+      if (d.confidence < 70) {
+        const r = BK.Papier.retourne(c), e = sures(await lecture(r)), mieux = e.confidence > d.confidence;
+        (mieux ? c : r).width = 0;
+        if (mieux) { c = r; d = e; }
+      }
+      if (d.confidence >= 60 && d.text.length > 80) net = true;
+      parseAll(d.text, Object.assign({}, o, { papier: true })).forEach(b => { b._papier = true; b._vue = bout(c, 480); l.push(b); });
+      c.width = c.height = 0;
+    }
+    // Un bout de table pris pour un ticket, à côté du vrai : seuls restent ceux où l'on comprend quelque chose.
+    const bons = l.filter(b => compris([b]) > 1);
+    return Object.assign(bons.length ? bons : l.slice(0, 1), { net });
+  }
   /**
-   * Rend {bets, previews, coupes, rates} ; rates : le rang des captures pas lues.
+   * Rend {bets, previews, coupes, rates, photos} ; rates : le rang des captures pas lues ; photos : celui des photos.
+   * Sur un pari, _papier et _vue : un ticket en papier, et le voici redressé, à montrer à la place de la photo ; _flou : photo illisible.
    * Une capture à la fois : des dizaines d'images agrandies tenues ensemble
    * font tomber l'onglet d'un téléphone. Une image abîmée n'arrête pas les
    * autres ; un moteur absent ou muet, si (ce qui est déjà lu est gardé).
    */
   async function analyze(files, onStatus, opts = {}) {
-    const bets = [], previews = [], rates = [];
+    const bets = [], previews = [], rates = [], photos = [];
     let coupes = 0, echec = null;
     statusCb = onStatus || null;
     total = files.length;
@@ -1209,31 +1273,40 @@
       for (rang = 0; rang < total; rang++) {
         statusPrefix = total > 1 ? `Je lis ta capture ${rang + 1} sur ${total}…` : '';
         statusCb && statusCb(statusPrefix || 'Lecture du ticket… 0 %', rang / total);
-        let p = null, moteur = false;
+        let p = null;
         try {
-          p = prep(await loadImage(files[rang]));
-          moteur = true;
-          const w = await getWorker(), g = garde(90000, 'lecture');
-          let data;
-          try { ({ data } = await Promise.race([w.recognize(p.canvas), g.p])); }
-          catch (e) { moteur = /^timeout|wasm|webassembly|aborted\(/i.test(String(e && e.message || e)); throw messageEchec(e); }
-          finally { g.off(); }
-          const lus = parseAll(data.text || '', { colorCandidates: p.colorCandidates, forcedBook: opts.forcedBook, today: opts.today });
-          previews[rang] = p.preview;
+          const img = await loadImage(files[rang]), o = { forcedBook: opts.forcedBook, today: opts.today }, photo = !!BK.Papier && BK.Papier.photo(img);
+          let lus = [], n = 0, net = false;
+          const recu = l => l.some(b => b._sur), papier = async () => { try { return await papiers(img, o); } catch (e) { if (e.moteur) throw e; return []; } };
+          if (photo) {
+            photos.push(rang);
+            lus = await papier(); n = compris(lus); net = !!lus.net;
+          }
+          // Une capture d'écran, ou une photo dont le papier n'a pas tout dit (l'écran d'un ordinateur photographié).
+          if (n < 4 || !recu(lus)) {
+            p = prep(img);
+            const d = await lecture(p.canvas), t = d.text || '', l = parseAll(t, Object.assign({ colorCandidates: p.colorCandidates }, o)), m = compris(l);
+            if (!lus.length || m > n || (m === n && !recu(lus))) { lus = l; n = m; }
+            // Pas vue comme une photo, mais mal lue, ou avec les mots d'un reçu : un papier quand même ?
+            if (!photo && BK.Papier && (m < 4 || (!(d.confidence >= 85) && BK.Recu.est(t)))) { const r = await papier(), q = compris(r); if (q > m || (q === m && recu(r))) { lus = r; n = q; } }
+          }
+          // Une photo où rien ne se comprend, ou qui n'a pas l'air d'un pari : une fiche vide à remplir, plutôt que des bouts de phrases.
+          if (photo && !lus.some(b => pari(b, net))) lus = [Object.assign(lus.find(b => b._sur) || parseAll('', o)[0], { _empty: true, _flou: true })];
+          previews[rang] = p ? p.preview : bout(img, 480);
           lus.forEach(b => { b._img = rang; bets.push(b); });
           coupes += lus.coupes || 0;
         } catch (e) {
           echec = e;
           rates.push(rang);
-          if (moteur) { while (++rang < total) rates.push(rang); }
+          if (e.moteur) { while (++rang < total) rates.push(rang); }
         } finally { if (p) p.canvas.width = p.canvas.height = 0; }
       }
       if (!bets.length && echec) throw echec;
-      return { bets, previews, coupes, rates };
+      return { bets, previews, coupes, rates, photos };
     } finally {
       statusCb = null; statusPrefix = '';
     }
   }
 
-  BK.Ocr = { analyze, parseText, parseAll, decouper, propre };
+  BK.Ocr = { analyze, parseText, parseAll, decouper, propre, camp };
 })(window.BK = window.BK || {});

@@ -56,7 +56,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'precis', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'joueurs', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
+  for (const f of ['config', 'core', 'sports', 'precis', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'joueurs', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'recu', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;

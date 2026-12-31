@@ -1,0 +1,93 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Reçus en papier du bureau de tabac, pour essayer js/recu.js et js/papier.js.
+
+   Tous inventés : les mots sont ceux du règlement des paris en point de vente
+   (« Montant total », « gain potentiel maximum », « N° 315 », « 1/N/2 »,
+   « Combi Boosté »…), les mises en page sont plausibles, aucune n'est présentée
+   comme la vraie. Le lecteur cherche ce que les lignes disent, pas leur place.
+
+   TEXTES : [nom, texte lu sur la photo, ce qu'il faut en comprendre], fautes de
+   lecture comprises (« UN/2 », « Lique 1 », « 148 » pour 1,48…). dire(BK, pari)
+   met une lecture sous la même forme :
+     match|pari|cote + … // mise @cote totale  type  compétition  dernier match  « joué » jour de l'achat
+   scene(tickets, o) : la page à photographier, un ou plusieurs tickets posés sur
+   une table, de travers, avec une ombre et le grain d'un appareil photo.
+   ══════════════════════════════════════════════════════════════════════════ */
+'use strict';
+
+const TEXTES = [
+ ['1. simple, date du match', `PARIONS SPORT\nPOINT DE VENTE\n31/12/2026 18:02 064512\nN° 0045 1N2\nSIMPLE\nN°315 FOOTBALL 02/01 20h45\nReal Madrid-Getafe\n1/N/2 : 1 1,35\nMise 10,00 €\nGain potentiel maximum 13,50 €\nMontant total 10,00 €\n1234 5678 9012 3456 78`, 'Real Madrid - Getafe|res A|1.35 // 10 @1.35 simple 2027-01-02 joué 2026-12-31'],
+ ['2. combiné de 3', `PARIONS SPORT\npoint de vente\nEnregistré le 31/12/2026 à 18:02\nPoint 064512 - 0046\nCOMBINÉ 3 PARIS\nN°128 Football 1,72\nParis SG-Marseille\n1/N/2 : 1\nN°131 Football 1,65\nLyon-Lens\nPlus/Moins 2,5 buts : Plus\nN°204 Basketball 1,48\nBoston-Miami\nFace à Face : 1\nCote totale 4,20\nMise 5,00 €\nGain potentiel maximum 21,00 €\nDu 02/01/2027 au 03/01/2027\nMontant total 5,00 €\n9876 5432 1098 7654 32`, 'Paris Saint-Germain - Marseille|res A|1.72 + Lyon - Lens|total over 2.5|1.65 + Boston Celtics - Miami|winner A|1.48 // 5 @4.2 combine 2027-01-03 joué 2026-12-31'],
+ ['3. double chance et buts', `PARIONS SPORT\n31/12/2026 18:02\nCOMBINE 2/2\nN° 045 FOOTBALL Ligue 1\nLille - Rennes\nDouble chance 1N 1,22\nN° 052 FOOTBALL Ligue 1\nNice - Monaco\nLes 2 équipes marquent Oui 1,60\nCote 1,95\nMise jouée 20,00 EUR\nGain potentiel 39,00 EUR\nMontant total 20,00 EUR`, 'Lille - Rennes|dc 1X|1.22 + Nice - Monaco|btts Oui|1.6 // 20 @1.95 combine Ligue 1 joué 2026-12-31'],
+ ['4. mal lu : simple', `* PARIONS SPORT\nPOINT DE VENTE\n31/12/2026 18:02 064512 |\nN° 60045 1N2\nSIMPLE\nN*315 FOOTBALL 02/01 20h45\nReal Madrid-Getafe .\n| UN2:1 1,35 .\nMise : 10,00 €\nGain potentiel maximum 13,50€\nMontant total 10,600 €\n12345678901234568.`, 'Real Madrid - Getafe|res A|1.35 // 10 @1.35 simple 2027-01-02 joué 2026-12-31'],
+ ['5. mal lu : combiné', `PARIONS SPORT\npoint de vente\nEnregistré le 31/12/2026 à 18:02\nPoint 064512 - 60046\nCOMBINÉ 3 PARIS\n| N°128 Football 172\nParis SG-Marseille\n| UIN/2:1 \\\nà N°131 Football 1,65\nLyon-Lens\n* Plus/Moins 2.5 buts : Plus\n| N°204 Basketball 148 *\nBoston-Miami\n{ Face à Face : 1\nCote totale 4,20\nMise 5,00 €\nGain potentiel maximum 21,60 €\nDu 02/01/2027 au 03/01/2027\nMontant total 5,600 €\n9876 57/7 7654 32`, 'Paris Saint-Germain - Marseille|res A|1.72 + Lyon - Lens|total over 2.5|1.65 + Boston Celtics - Miami|winner A|1.48 // 5 @4.2 combine 2027-01-03 joué 2026-12-31'],
+ ['6. mal lu : tille - Rennes', `PARIONS SPORT\n| 31/12/2026 18:02\nCOMBINE 2/2\nN° 045 FOOTBALL Lique 1 |\ntille - Rennes\nDouble chance IN 122\nN° 052 FOOTBALL Lique 1\nNice - Monaco\nLes 2 équipes marquent 0ui 1,60\n| co 1,95 |\n| Mise jouée 20,00 EUR,\nGain potentiel 39,060 EUR\nMontant total 20,600 EUR`, 'Lille - Rennes|dc 1X|1.22 + Nice - Monaco|btts Oui|1.6 // 20 @1.95 combine Ligue 1 joué 2026-12-31'],
+ ['7. tout sur une ligne, capitales', `PARIONS SPORT POINT DE VENTE\nJEU COMBINE\n31/12/26 12:14\n045 LILLE - RENNES 1 1,85\n052 NICE - MONACO N 3,40\n061 SAINT-ETIENNE-NANTES 2 2,30\nCOTE TOTALE 14,47\nMISE 2,00 EUR\nGAIN POTENTIEL 28,94 EUR\nMONTANT TOTAL 2,00 EUR`, 'Lille - Rennes|res A|1.85 + Nice - Monaco|res X|3.4 + Saint-Étienne - Nantes|res B|2.3 // 2 @14.47 combine joué 2026-12-31'],
+ ['8. le nom choisi en toutes lettres', `Parions Sport\nPoint de vente\nJeu Simple\nN° 118 1/N/2\nMan.City-Arsenal\nMan.City 1,95\nMontant total 5,00 €\nGain potentiel 9,75 €`, 'Manchester City - Arsenal|res A|1.95 // 5 @1.95 simple'],
+ ['9. deux équipes l\'une sous l\'autre', `PARIONS SPORT\npoint de vente\nSIMPLE\nN° 210 BASKET NBA\nLakers\nWarriors\nFace à Face : 2 2,10\nMontant total 10,00 €\nGain potentiel 21,00 €`, 'Los Angeles Lakers - Golden State Warriors|winner B|2.1 // 10 @2.1 simple NBA'],
+ ['10. mi-temps', `PARIONS SPORT point de vente\nN° 316 FOOTBALL\nReal Madrid-Getafe\n1/N/2 - MT : N 2,20\nMontant total 3,00 €`, 'Real Madrid - Getafe|ht_res X|2.2 // 3 @2.2 simple'],
+ ['11. handicap 0:1', `PARIONS SPORT point de vente\nN° 317 FOOTBALL\nReal Madrid-Getafe\n1/N/2 Handicap (0:1) : 1 1,90\nMontant total 3,00 €`, 'Real Madrid - Getafe|hcp3 A -1|1.9 // 3 @1.9 simple'],
+ ['12. handicap 1:0, le 2', `PARIONS SPORT point de vente\nN° 317 FOOTBALL\nLorient-Marseille\nHandicap [1:0] : 2 2,90\nMontant total 3,00 €`, 'Lorient - Marseille|hcp3 B 1|2.9 // 3 @2.9 simple'],
+ ['13. score exact', `PARIONS SPORT point de vente\nN° 318 FOOTBALL\nLyon-Lens\nScore Exact : 2-1 8,50\nMontant total 2,00 €`, 'Lyon - Lens|score 2-1|8.5 // 2 @8.5 simple'],
+ ['14. buteur', `PARIONS SPORT point de vente\nN° 319 FOOTBALL\nReal Madrid-Getafe\nButeur : Kylian Mbappé 1,75\nMontant total 2,00 €`, 'Real Madrid - Getafe|p_goal Kylian Mbappé|1.75 // 2 @1.75 simple'],
+ ['15. basket 1/N/2 : les mots du reçu', `PARIONS SPORT point de vente\nN° 401 BASKET\nBoston-Miami\n1/N/2 : 1 1,50\nMontant total 2,00 €`, 'Boston Celtics - Miami|texte « 1/N/2 / 1 »|1.5 // 2 @1.5 simple'],
+ ['16. tennis', `PARIONS SPORT point de vente\nN° 501 TENNIS\nSinner J.-Alcaraz C.\nFace à Face : 1 1,72\nMontant total 10,00 €`, 'Sinner J. - Alcaraz C|winner A|1.72 // 10 @1.72 simple'],
+ ['17. mi-temps / fin de match', `PARIONS SPORT point de vente\nN° 320 FOOTBALL\nLyon-Lens\nMi-temps / Fin de match : N/1 5,00\nMontant total 2,00 €`, 'Lyon - Lens|ht_ft XA|5 // 2 @5 simple'],
+ ['18. résultat et buts', `PARIONS SPORT point de vente\nN° 321 FOOTBALL\nLyon-Lens\nRésultat & Plus/Moins 2,5 : 1 et Plus 2,75\nMontant total 2,00 €`, 'Lyon - Lens|res_total A over 2.5|2.75 // 2 @2.75 simple'],
+ ['19. combi boosté', `PARIONS SPORT point de vente\nCOMBINE\nN° 101 FOOTBALL\nMarseille-Nantes\n1/N/2 : 1 1,82\nN° 102 FOOTBALL\nSunderland-Leeds\n1/N/2 : 1 1,60\nCote totale 2,91\nMontant total 5,00 €\nCombi Boosté 0,35 €\nGain potentiel maximum 14,90 €`, 'Marseille - Nantes|res A|1.82 + Sunderland - Leeds|res A|1.6 // 5 @2.98 boost 2.91 combine'],
+ ['20. multiple', `PARIONS SPORT point de vente\nJeu Multiple : 2 sur 3 paris\nN° 101 FOOTBALL\nMarseille-Nantes\n1/N/2 : 1 1,82\nN° 102 FOOTBALL\nSunderland-Leeds\n1/N/2 : 1 1,60\nN° 103 FOOTBALL\nLyon-Lens\nDouble chance : N2 1,55\nMise de base 2,00 €\nMontant total 6,00 €\nGain potentiel maximum 16,42 €`, 'Marseille - Nantes|res A|1.82 + Sunderland - Leeds|res A|1.6 + Lyon - Lens|dc X2|1.55 // 6 @2.74 systeme'],
+ ['21. équipes inconnues, tiret serré', `PARIONS SPORT point de vente\nN° 640 FOOTBALL\nVillefranche-Quevilly\n1/N/2 : 2 3,10\nMontant total 2,00 €`, 'Villefranche - Quevilly|res B|3.1 // 2 @3.1 simple'],
+ ['22. tirets dans les noms', `PARIONS SPORT point de vente\nN° 641 BASKET Betclic Elite\nBourg-en-Bresse-Boulogne-Levallois\nFace à Face : 1 1,40\nMontant total 2,00 €`, 'Bourg-en-Bresse - Boulogne-Levallois|winner A|1.4 // 2 @1.4 simple Betclic Élite'],
+ ['23. libellés et valeurs sur deux lignes (appli)', `Parions Sport Point de vente\nN°315\nFootball - Ligue 1\nParis SG - Marseille\n1/N/2\n1\n1,72\nMise\n5,00 €\nGains potentiels\n8,60 €`, 'Paris Saint-Germain - Marseille|res A|1.72 // 5 @1.72 simple Ligue 1'],
+ ['24. rugby double chance', `PARIONS SPORT point de vente\nN° 700 RUGBY TOP 14\nToulouse-Clermont\nPlus/Moins 45,5 pts : Moins 1,80\nMontant total 2,00 €`, 'Toulouse - Clermont|total under 45.5|1.8 // 2 @1.8 simple Top 14'],
+ ['25. deux équipes marquent : non', `PARIONS SPORT point de vente\nN° 322 FOOTBALL\nLyon-Lens\nLes 2 équipes marquent : Non 1,95\nMontant total 2,00 €`, 'Lyon - Lens|btts Non|1.95 // 2 @1.95 simple'],
+ ['26. un pari sur trois pas lu', `PARIONS SPORT point de vente\nCOMBINÉ 3 PARIS\nN° 101 FOOTBALL\nMarseille-Nantes\n1/N/2 : 1 1,82\nN° 102 FOOTBALL\nSunderland-Leeds\n1/N/2 : 1 1,60\nCote totale 4,51\nMontant total 5,00 €\nGain potentiel 22,55 €`, 'Marseille - Nantes|res A|1.82 + Sunderland - Leeds|res A|1.6 // 5 @4.51 combine manque 1'],
+ ['27. plus/moins en signes', `PARIONS SPORT point de vente\nN° 323 FOOTBALL\nLyon-Lens\n+/- 2,5 buts : + 1,85\nMontant total 2,00 €`, 'Lyon - Lens|total over 2.5|1.85 // 2 @1.85 simple'],
+ ['28. une ligne, double chance', `PARIONS SPORT point de vente\nSIMPLE\n045 LILLE - RENNES 1N 1,22\nMONTANT TOTAL 20,00 EUR\nGAIN POTENTIEL 24,40 EUR`, 'Lille - Rennes|dc 1X|1.22 // 20 @1.22 simple'],
+ ['29. marché que l\'outil n\'a pas', `PARIONS SPORT point de vente\nN° 324 FOOTBALL\nLyon-Lens\nEcart : 1 par 1 but 4,10\nMontant total 2,00 €`, 'Lyon - Lens|texte|4.1 // 2 @4.1 simple'],
+ ['30. sans décimales, étiquettes à deux points', `PARIONS SPORT point de vente\nN°330 Football Ligue des Champions\nAtl.Madrid-B.Munich\n1/N/2 : 2\nCote : 2,45\nMise : 2 €\nMontant total : 2€\nGains : 4,90€`, 'Atl.Madrid - B.Munich|res B|2.45 // 2 @2.45 simple Ligue des champions'],
+ ['31. seulement le nom choisi', `PARIONS SPORT point de vente\nCOMBINE\nN° 101 FOOTBALL\nMarseille 1,82\nN° 102 FOOTBALL\nSunderland 1,60\nCote totale 2,91\nMontant total 2,00 €\nGain potentiel maximum 5,82 €`, 'Marseille|res A|1.82 + Sunderland|res A|1.6 // 2 @2.91 combine'],
+ ['32. la date de chaque pari', `PARIONS SPORT point de vente\nEnregistré le 28/12/2026 11:04\nN° 101 FOOTBALL Sam 02/01 20H45\nMarseille-Nantes\n1/N/2 : 1 1,82\nN° 102 FOOTBALL Dim 03/01 15H00\nSunderland-Leeds\n1/N/2 : 1 1,60\nCote totale 2,91\nMontant total 2,00 €`, 'Marseille - Nantes|res A|1.82 + Sunderland - Leeds|res A|1.6 // 2 @2.91 combine 2027-01-03 joué 2026-12-28'],
+ ['33. plus de 224,5 points', `PARIONS SPORT point de vente\nN° 402 BASKET NBA\nBoston-Miami\nPlus/Moins 224,5 pts : Plus 1,75\nMontant total 2,00 €`, 'Boston Celtics - Miami|total over 224.5|1.75 // 2 @1.75 simple NBA'],
+ ['34. sport inconnu', `PARIONS SPORT point de vente\nN° 402\nToulouse-Montpellier\n1/N/2 : 1 1,75\nMontant total 2,00 €`, 'Toulouse - Montpellier|texte|1.75 // 2 @1.75 simple']
+];
+
+/** Un pari lu, en une ligne. « texte » : un pari gardé avec les mots du reçu, à régler à la main. */
+function dire(BK, d) {
+  const mk = s => {
+    const c = BK.Sports.sides(s.event) || [s.event || '', ''], k = BK.Markets.parseAny(s.market, s.pick, c[0], c[1], s.sport || 'Autre');
+    return k ? [k.type, k.dc || k.score || k.mf || k.player || k.side || (k.yes === true ? 'Oui' : k.yes === false ? 'Non' : ''), k.ou, k.line].filter(x => x != null && x !== '').join(' ') : 'texte « ' + s.market + ' / ' + s.pick + ' »';
+  };
+  return !d ? 'null' : d.selections.map(s => s.event + '|' + mk(s) + '|' + s.odds).join(' + ') + ' // ' + d.stake + ' @' + d.totalOdds + (d.isBoost ? ' boost ' + d.baseOdds : '') + ' ' + d.betType +
+    (d.competition ? ' ' + d.competition : '') + (d.eventDate ? ' ' + d.eventDate : '') + (d.betDate ? ' joué ' + d.betDate : '') + (d._manque ? ' manque ' + d._manque : '');
+}
+
+/* ── La photo ─────────────────────────────────────────────────────────────── */
+/** Un ticket : ses lignes, « gauche | droite », « # » pour un titre, « - » pour un trait de points, « = » pour le code-barres. */
+function ticket(lignes) {
+  const barres = Array.from({ length: 54 }, (_, i) => '<i style="width:' + (1 + i * 7 % 4) + 'px;margin-right:' + (1 + i * 5 % 3) + 'px"></i>').join('');
+  return '<div class="t">' + lignes.map(l => l === '-' ? '<div class="s"></div>' : l === '=' ? '<div class="b">' + barres + '</div>' : /^# /.test(l) ? '<div class="g">' + l.slice(2) + '</div>' :
+    '<div class="l">' + l.split(' | ').map(x => '<span>' + x + '</span>').join('') + '</div>').join('') + '</div>';
+}
+/** tickets : [{ lignes, x, y, angle }] ; o : { w, h, fond: 'bois' | 'noir', ombre }. */
+function scene(tickets, o) {
+  o = Object.assign({ w: 1100, h: 1500, fond: 'bois', ombre: .45 }, o);
+  const fond = o.fond === 'noir' ? '#23262b' : 'repeating-linear-gradient(93deg,#7a5330 0 9px,#865c36 9px 21px,#71492a 21px 26px,#8a6039 26px 44px)';
+  return '<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}html,body{width:' + o.w + 'px;height:' + o.h + 'px;overflow:hidden;background:' + fond + '}' +
+    '.t{position:absolute;width:640px;padding:30px 28px;background:#efece4;color:#26262a;font:27px/1.45 "Liberation Mono","DejaVu Sans Mono",monospace;box-shadow:0 14px 30px rgba(0,0,0,.5)}' +
+    '.l{display:flex;justify-content:space-between;gap:14px}.g{text-align:center;font-weight:700;font-size:34px}.s{height:20px;border-bottom:3px dashed #666;margin-bottom:18px}.b{display:flex;justify-content:center;height:70px;margin:22px 0 8px}.b i{background:#26262a}' +
+    '.o,.n{position:absolute;inset:0}.o{background:linear-gradient(118deg,rgba(0,0,0,' + o.ombre + ') 0 34%,rgba(0,0,0,0) 62%)}.n{opacity:.22;mix-blend-mode:overlay}</style><body>' +
+    tickets.map(t => ticket(t.lignes).replace('<div class="t">', '<div class="t" style="left:' + t.x + 'px;top:' + t.y + 'px;transform:rotate(' + (t.angle || 0) + 'deg)">')).join('') +
+    '<div class="o"></div><svg class="n" width="' + o.w + '" height="' + o.h + '"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="7"/></filter><rect width="100%" height="100%" filter="url(#g)"/></svg></body>';
+}
+/** Cette scène, comme la donne un téléphone : une photo JPEG. */
+async function photo(ctx, tickets, o) {
+  const p = await ctx.newPage(), w = (o && o.w) || 1100, h = (o && o.h) || 1500;
+  await p.setViewportSize({ width: w, height: h });
+  await p.setContent(scene(tickets, o));
+  const image = await p.screenshot({ type: 'jpeg', quality: 84 });
+  await p.close();
+  return image;
+}
+
+module.exports = { TEXTES, dire, ticket, scene, photo };

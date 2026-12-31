@@ -2,9 +2,10 @@
    Bankroll Manager — vue « Ajouter » (BK.Add)
    En haut, la saisie express : une phrase écrite ou dictée (js/express.js).
    Puis quatre entrées : le programme tous sports, le programme tennis MatchUp,
-   une capture d'écran, la saisie à la main. Toutes aboutissent au même
-   formulaire (BK.Form) ; les deux programmes partagent le même ticket (un
-   combiné peut mêler un match de tennis MatchUp et un match de football).
+   une capture d'écran ou la photo d'un ticket papier (js/ocr.js), la saisie à
+   la main. Toutes aboutissent au même formulaire (BK.Form) ; les deux
+   programmes partagent le même ticket (un combiné peut mêler un match de tennis
+   MatchUp et un match de football).
    Tennis MatchUp : les matchs à venir, et ceux des 14 derniers jours (js/passes.js)
    pour noter un pari après coup ; il est alors réglé dès l'enregistrement.
    Programme tous sports (js/prog.js : les matchs d'aujourd'hui et de demain,
@@ -38,6 +39,8 @@
   function $(id) { return document.getElementById(id); }
   function z() { return $('v-add'); }
 
+  /** La photo d'un ticket papier : comment la réussir. */
+  var POSE = ' à plat sur une table unie, bien éclairé, et prends-le de près, en entier.';
   function skeleton() {
     var el = z();
     el.innerHTML =
@@ -46,7 +49,7 @@
       '<div class="modes" role="tablist" aria-label="Comment ajouter ton pari">' +
       '<button type="button" data-act="mode" data-mode="tous" role="tab">' + ico('calendar') + '<span class="ml">Tous sports</span><span data-z="tlock"></span></button>' +
       '<button type="button" data-act="mode" data-mode="prog" role="tab">' + ico('tennis') + '<span class="ml">Tennis MatchUp</span><span data-z="lock"></span></button>' +
-      '<button type="button" data-act="mode" data-mode="ocr" role="tab">' + ico('camera') + '<span class="ml">Capture d\'écran</span></button>' +
+      '<button type="button" data-act="mode" data-mode="ocr" role="tab">' + ico('camera') + '<span class="ml">Photo ou capture</span></button>' +
       '<button type="button" data-act="mode" data-mode="manual" role="tab">' + ico('edit') + '<span class="ml">À la main</span></button></div>' +
       '<div data-pane="prog"><div data-z="proglock" hidden></div><div class="addgrid" data-z="addgrid">' +
       '<div class="prog"><div class="pfilters" data-z="pf-mu">' +
@@ -78,11 +81,12 @@
       '<div data-pane="ocr" hidden><div class="card">' +
       '<div class="ocr-top"><label class="f"><span>Bookmaker du ticket</span><select data-z="ocrbook"><option value="">Détecter automatiquement</option>' +
       U.books(BK.Store.state.settings).map(function (b) { return '<option>' + esc(b) + '</option>'; }).join('') + '</select></label>' +
-      '<p class="hint">La lecture se fait dans ton navigateur : la capture ne quitte pas ton téléphone.<span data-z="ocrmu"> Les matchs MatchUp, à venir ou déjà joués, sont reconnus et reliés tout seuls.</span></p></div>' +
-      '<div class="dropzone" data-z="drop" tabindex="0" role="button" aria-label="Choisir une capture">' +
-      '<div class="dz-ico">' + ico('camera') + '</div><div class="dz-main">Glisse ta capture ici</div>' +
-      '<div class="dz-sub">ou touche pour la choisir · ou colle-la avec Ctrl+V · plusieurs tickets acceptés</div>' +
+      '<p class="hint">La lecture se fait dans ton navigateur : l\'image ne quitte pas ton téléphone.<span data-z="ocrmu"> Les matchs MatchUp, à venir ou déjà joués, sont reconnus et reliés tout seuls.</span></p></div>' +
+      '<div class="dropzone" data-z="drop" tabindex="0" role="button" aria-label="Choisir une capture ou une photo de ticket">' +
+      '<div class="dz-ico">' + ico('camera') + '</div><div class="dz-main">Ta capture, ou la photo de ton ticket</div>' +
+      '<div class="dz-sub">Touche ici pour la choisir ou la prendre<span class="tr-ordi"> · glisse-la · ou colle-la avec Ctrl+V</span> · plusieurs tickets acceptés</div>' +
       '<input type="file" accept="image/*" multiple hidden data-z="file"></div>' +
+      '<p class="hint dz-papier">' + ico('ticket') + '<span><b>Ticket du bureau de tabac\u00a0?</b> Pose-le' + POSE + '</span></p>' +
       '<div data-z="ocrstatus" class="ocrstatus"></div></div><div class="card ocr-tous" data-z="ocrtous" hidden><div class="ot-t"></div><div class="ot-b"></div>' +
       '<label class="f ot-d" hidden><span></span><input type="date" data-z="ocrdate"></label></div><div data-z="ocrres"></div></div>' +
       '<div data-pane="manual" hidden><div class="card"><div class="card-h"><h3>' + ico('edit') + 'Saisie à la main</h3>' +
@@ -549,9 +553,14 @@
         status.innerHTML += '<div class="warnline">' + (r.rates.length > 1 ? r.rates.length + ' captures n\'ont pas pu être lues (n<sup>os</sup> ' + r.rates.slice(0, 12).map(function (i) { return i + 1; }).join(', ') + ')' : 'La capture n<sup>o</sup> ' + (r.rates[0] + 1) + ' n\'a pas pu être lue') +
           '. Reprends-' + (r.rates.length > 1 ? 'les' : 'la') + ', les autres sont là.</div>';
       }
+      var flous = r.bets.filter(function (d) { return d._flou; }).length;
+      if (flous) {
+        status.innerHTML += '<div class="warnline">' + (flous > 1 ? flous + ' photos sont trop difficiles à lire. Pose chaque ticket' : 'Cette photo est trop difficile à lire. Pose le ticket') + POSE +
+          ' Ou remplis la fiche ci-dessous à la main.</div>';
+      }
       doubles(r.bets);
       res.innerHTML = '';
-      A.tickets = r.bets.map(function (d, i) { return detected(res, d, r.previews[d._img != null ? d._img : i], i, r.bets.length); });
+      A.tickets = r.bets.map(function (d, i) { return detected(res, d, d._vue || r.previews[d._img != null ? d._img : i], i, r.bets.length); });
       A.lus = r.bets.length;
       A.mis = 0;
       el.querySelector('[data-z=ocrdate]').value = '';
@@ -569,6 +578,9 @@
   function restants() { return (A.tickets || []).filter(function (t) { return t.box.isConnected && !t.fait; }); }
   function complets() { return restants().filter(function (t) { return t.bon; }); }
   function pl(n, un, des) { return n + '\u00a0' + (n > 1 ? des : un); }
+  function manquent(n) { return 'Il manque ' + pl(n, 'match', 'matchs') + ' du combiné'; }
+  /** D'où vient ce pari : un ticket en papier dit le jour de son achat, un écran non (js/liens.js). */
+  function origine(d) { return d._papier || d._engine === 'recu' ? 'papier' : 'ocr'; }
   /** Relit un ticket : sa ligne, et ce qui l'empêche d'entrer avec les autres. */
   function relu(t) {
     var raw = t.form.brut(), b = BK.Store.normalizeBet(raw), C = BK.Cartes, dit = t.form.manque();
@@ -576,6 +588,7 @@
     t.sansDate = regle(raw) && !raw.eventDate;
     if (!dit && t.sansDate) dit = 'Il manque sa date';
     if (t.d._partiel && !(raw.stake > 0)) dit = 'Ticket coupé : il manque sa mise';
+    else if (t.d._manque && !t.touche) dit = manquent(t.d._manque);
     else if (t.d._empty && !t.touche) dit = 'Lecture partielle : à compléter';
     if (t.d._double) dit = 'Vu sur deux captures : gardé une seule fois';
     else if (t.deja) dit = 'Déjà enregistré ?';
@@ -622,7 +635,7 @@
     b.disabled = true;
     l.forEach(function (x) {
       var w = x.raw;
-      Object.assign(w, { id: x.t.id, source: 'ocr' });
+      Object.assign(w, { id: x.t.id, source: origine(x.t.d) });
       if (w.status === 'pending') return;
       w.manualLock = true;
       // Déjà joué : il compte au jour du match, pas au jour où il est recopié.
@@ -721,30 +734,34 @@
     var box = document.createElement('div');
     box.className = 'card detected' + (serie ? ' serie' : '');
     // En série : une ligne, qui se déplie sur la capture et le formulaire.
-    box.innerHTML = (serie ? '<button type="button" class="det-r" data-act="ocr-plier" aria-expanded="false"></button>' : '') + '<div class="det-c"' + (serie ? ' hidden' : '') + '><div class="det-h">' + (preview ? '<img src="' + preview + '" alt="Capture ' + (i + 1) + '">' : '') +
+    box.innerHTML = (serie ? '<button type="button" class="det-r" data-act="ocr-plier" aria-expanded="false"></button>' : '') + '<div class="det-c"' + (serie ? ' hidden' : '') + '><div class="det-h">' + (preview ? '<img src="' + preview + '" alt="' + (d._vue ? 'Ton ticket, redressé' : 'Capture ' + (i + 1)) + '">' : '') +
       '<div class="det-t"><b>Ticket ' + (n > 1 ? (i + 1) + '/' + n : 'lu') + '</b>' +
-      (d._empty ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
+      (d._empty || d._manque ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
       (d._partiel ? ' <span class="badge b-amber">Ticket coupé</span>' : '') +
       (deja ? ' <span class="badge b-amber">Déjà enregistré ?</span>' : '') +
       '<div class="hint">' +
       (d._partiel ? 'Le bas du ticket n\'est pas sur la capture : complète la mise, ou ignore ce ticket. ' : '') +
+      (d._loto ? 'Une grille Loto Foot n\'a pas de cote : elle ne se lit pas toute seule. Une fois le résultat connu, note-la ici ; sa cote est le gain divisé par la mise. ' : '') +
+      (d._manque ? manquent(d._manque) + ' : ajoute-' + (d._manque > 1 ? 'les' : 'le') + ', ou reprends la photo. ' : '') +
       (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + (sels.some(function (s) { return s.mu && s.mu.passe; }) ? ' à un match MatchUp. ' : ' au programme MatchUp. ') : '') +
       (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
       (!linked && !linkedP && (mu() || progOk()) ? sansLien(sels) : '') +
       'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div></div>';
     root.appendChild(box);
+    // Le jour du pari : celui de l'achat, écrit sur le ticket ; jamais après son match.
+    var joue = BK.Passes.jourMax(sels), achat = d.betDate && !(joue && joue < d.betDate) ? d.betDate : '';
     var t = { box: box, d: d, id: U.uid(), touche: false, deja: !!deja, ligne: box.querySelector('.det-r'), corps: box.querySelector('.det-c') };
     t.form = BK.Form.mount(box.querySelector('[data-z=f]'), {
       selections: sels, bookmaker: d.bookmaker || '', stake: d.stake, totalOdds: d.totalOdds,
       isLive: d.isLive, isFreebet: d.isFreebet, isBoost: d.isBoost, baseOdds: d.baseOdds,
       status: ['won', 'lost', 'void', 'cashout'].indexOf(d.status) !== -1 ? d.status : 'pending',
       cashoutAmount: d.cashoutAmount, eventDate: d.eventDate || (sels[0].mu && sels[0].mu.day) || (sels[0].ev && sels[0].ev.day) || '',
-      betDate: BK.Passes.jourMax(sels) || (fini && d.eventDate && d.eventDate < U.today() ? d.eventDate : ''), competition: d.competition || '', source: 'ocr'
+      betDate: achat || joue || (fini && d.eventDate && d.eventDate < U.today() ? d.eventDate : ''), competition: d.competition || '', source: origine(d)
     }, {
       full: true, saveLabel: 'Enregistrer ce pari', linkPicker: lien(), progPicker: choix(), toast: BK.UI.toast,
       cancelLabel: 'Ignorer ce ticket', onCancel: function () { box.remove(); tousMaj(); },
       onSave: function (raw) {
-        raw.source = 'ocr';
+        raw.source = origine(d);
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
         var bet = noter(raw, function (b) {
           return b.status === 'pending' && b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul après le match' : '';
