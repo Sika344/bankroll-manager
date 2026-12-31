@@ -122,7 +122,7 @@
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => { URL.revokeObjectURL(url); res(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Image illisible')); };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(/hei[cf]/i.test(file.type + ' ' + file.name) ? 'Cette photo est au format HEIC, que ce navigateur n\'ouvre pas. Affiche-la en grand, fais-en une capture d\'écran, et donne la capture.' : 'Cette image ne s\'ouvre pas : le fichier est abîmé, ou d\'un format que ce navigateur ne connaît pas.')); };
       img.src = url;
     });
   }

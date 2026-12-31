@@ -526,7 +526,8 @@
   }
 
   async function files(list) {
-    var imgs = Array.from(list || []).filter(function (f) { return /^image\//.test(f.type); });
+    // Une photo d'iPhone (.HEIC) arrive sans type sur certains ordinateurs : son nom suffit.
+    var imgs = Array.from(list || []).filter(function (f) { return /^image\//.test(f.type) || (!f.type && /\.(?:hei[cf]|jpe?g|png|webp|avif|gif|bmp)$/i.test(f.name || '')); });
     if (!imgs.length) { BK.UI.toast('Aucune image reconnue', 'err'); return; }
     if (!BK.Ocr) { BK.UI.toast('La lecture de capture n\'est pas disponible sur ce navigateur', 'err'); return; }
     var el = z(), status = el.querySelector('[data-z=ocrstatus]'), res = el.querySelector('[data-z=ocrres]');

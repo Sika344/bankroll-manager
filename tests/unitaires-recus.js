@@ -8,7 +8,7 @@
 'use strict';
 const assert = require('assert/strict');
 const sim = require('./simulation');
-const { TEXTES, dire } = require('./recus');
+const { TEXTES, PARIS, FACONS, dire } = require('./recus');
 
 module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
   const AUJ = '2026-12-31', lire = (BK, t, o) => BK.Ocr.parseAll(t, Object.assign({ today: AUJ }, o));
@@ -21,6 +21,18 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
       // « texte » : un marché que le site ne règle pas seul garde les mots du reçu.
       const lu = dire(BK, l[0]);
       assert.equal(/\|texte\|/.test(voulu) ? lu.replace(/texte « .*? »/, 'texte') : lu, voulu, nom);
+    }
+  });
+
+  essai('ticket du tabac : le même pari écrit de ' + Object.keys(FACONS).length + ' façons se lit pareil, seul ou en combiné', () => {
+    const { BK } = site(), n = v => parseFloat(v.replace(',', '.')), eur = v => v.toFixed(2).replace('.', ',') + ' €';
+    const paquets = PARIS.map(p => [p]).concat([PARIS.slice(0, 3), PARIS.slice(2, 5), PARIS.slice(5)]);
+    for (const [nom, facon] of Object.entries(FACONS)) for (const l of paquets) for (const mot of [6, 7]) {
+      const cote = Math.floor(l.reduce((a, p) => a * n(p[8]), 1) * 100 + 1e-6) / 100;
+      const texte = ['PARIONS SPORT', 'point de vente', '28/12/2026 11:04', l.length > 1 ? 'COMBINE' : 'SIMPLE'].concat(...l.map((p, i) => facon(p, p[mot], i)))
+        .concat(l.length > 1 ? ['Cote totale ' + String(cote).replace('.', ',')] : [], ['Mise 5,00 €', 'Gain potentiel maximum ' + eur(Math.round(cote * 50) / 10), 'Montant total 5,00 €']).join('\n');
+      const d = lire(BK, texte, { papier: true })[0];
+      eq([dire(BK, d).split(' // ')[0].replace(/\.(?= -|\|)/g, '').split(' + '), d.stake, d.totalOdds, d.betDate], [l.map(p => p[9]), 5, cote, '2026-12-28'], nom + ' :\n' + texte);
     }
   });
 

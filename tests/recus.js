@@ -10,6 +10,8 @@
    lecture comprises (« UN/2 », « Lique 1 », « 148 » pour 1,48…). dire(BK, pari)
    met une lecture sous la même forme :
      match|pari|cote + … // mise @cote totale  type  compétition  dernier match  « joué » jour de l'achat
+   PARIS × FACONS : les mêmes paris, écrits de toutes les façons imaginables. On
+   ne sait pas laquelle est la vraie : elles doivent toutes se lire pareil.
    scene(tickets, o) : la page à photographier, un ou plusieurs tickets posés sur
    une table, de travers, avec une ombre et le grain d'un appareil photo.
    ══════════════════════════════════════════════════════════════════════════ */
@@ -52,6 +54,52 @@ const TEXTES = [
  ['34. sport inconnu', `PARIONS SPORT point de vente\nN° 402\nToulouse-Montpellier\n1/N/2 : 1 1,75\nMontant total 2,00 €`, 'Toulouse - Montpellier|texte|1.75 // 2 @1.75 simple']
 ];
 
+/** Huit paris : [numéro, sport, compétition, A, B, pari, choix par sa place, choix par son nom, cote, ce qu'il faut en comprendre]. */
+const PARIS = [
+  [315, 'FOOTBALL', 'Ligue 1', 'Real Madrid', 'Getafe', '1/N/2', '1', 'Real Madrid', '1,35', 'Real Madrid - Getafe|res A|1.35'],
+  [128, 'FOOTBALL', 'Ligue 1', 'Lyon', 'Lens', '1/N/2', 'N', 'Nul', '3,30', 'Lyon - Lens|res X|3.3'],
+  [402, 'FOOTBALL', 'Ligue 1', 'Paris SG', 'Marseille', 'Double Chance', '1N', '1N', '1,22', 'Paris Saint-Germain - Marseille|dc 1X|1.22'],
+  [77, 'FOOTBALL', 'Ligue 1', 'Nice', 'Monaco', 'Les 2 équipes marquent', 'Oui', 'Oui', '1,60', 'Nice - Monaco|btts Oui|1.6'],
+  [1204, 'FOOTBALL', 'Ligue 1', 'Lille', 'Rennes', 'Plus/Moins 2,5 buts', 'Plus', 'Plus', '1,85', 'Lille - Rennes|total over 2.5|1.85'],
+  [233, 'TENNIS', 'ATP', 'Sinner J.', 'Alcaraz C.', 'Face à Face', '2', 'Alcaraz C.', '2,10', 'Sinner J - Alcaraz C|winner B|2.1'],
+  [561, 'BASKET', 'NBA', 'Boston', 'Miami', 'Face à Face', '1', 'Boston', '1,48', 'Boston Celtics - Miami|winner A|1.48'],
+  [640, 'FOOTBALL', 'Ligue 1', 'Saint-Etienne', 'Nantes', 'Score exact', '2-1', '2-1', '8,50', 'Saint-Étienne - Nantes|score 2-1|8.5']
+];
+/** Les façons d'écrire un pari sur un reçu : (pari, choix, rang) → ses lignes. */
+const FACONS = {
+  'numéro et sport, match, pari : choix cote': (p, c) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]} : ${c} ${p[8]}`],
+  'numéro et match, pari choix cote': (p, c) => [`N°${p[0]} ${p[3]} - ${p[4]}`, `${p[5]} ${c} ${p[8]}`],
+  'la cote derrière le match': (p, c) => [`${p[0]} ${p[3]}-${p[4]} ${p[8]}`, `${p[5]} : ${c}`],
+  'tout sur une ligne': (p, c) => [`${p[0]} ${p[3]}-${p[4]} ${p[5]} ${c} ${p[8]}`],
+  'le pari avant le match': (p, c) => [`N°${p[0]} ${p[5]}`, `${p[3]}-${p[4]}`, `${c} ${p[8]}`],
+  'une ligne chacun': (p, c) => [`N°${p[0]} ${p[5]}`, `${p[3]}-${p[4]}`, `Pronostic : ${c}`, `Cote : ${p[8]}`],
+  'choix et cote devant': (p, c) => [`${c} ${p[8]} ${p[3]}-${p[4]}`, `${p[5]}`],
+  'numéro, choix et cote devant': (p, c) => [`${p[0]} ${c} ${p[8]} ${p[3]}/${p[4]}`, `${p[5]}`],
+  'compétition dessus, date dessous': (p, c) => [`${p[1]} - ${p[2]}`, `${p[0]} - ${p[3]} - ${p[4]}`, `${p[5]} : ${c}  ${p[8]}`, 'le 02/01 à 20h45'],
+  'date et sport au-dessus': (p, c) => [`02/01 20:45 ${p[1]}`, `${p[3]} - ${p[4]}`, `${p[5]}`, `${c} ${p[8]}`],
+  'équipes sur deux lignes': (p, c) => [`N° ${p[0]} ${p[1]}`, p[3], p[4], `${p[5]} : ${c} ${p[8]}`],
+  'tiret en bout de ligne': (p, c) => [`N° ${p[0]} ${p[1]}`, `${p[3]} -`, p[4], `${p[5]} : ${c} ${p[8]}`],
+  'paris comptés 1. 2. 3.': (p, c, i) => [`${i + 1}. ${p[3]} - ${p[4]}`, `${p[5]} : ${c}`, `Cote ${p[8]}`],
+  'PARI 1, PARI 2': (p, c, i) => [`PARI ${i + 1}`, `${p[1]} ${p[2]}`, `${p[3]} - ${p[4]}`, p[5], c, p[8]],
+  'en capitales': (p, c) => [`N°${p[0]} ${p[1]}`, `${p[3]} VS ${p[4]}`.toUpperCase(), `${p[5]} : ${c} ${p[8]}`.toUpperCase()],
+  'cote entre parenthèses': (p, c) => [`N°${p[0]} ${p[3]}-${p[4]}`, `${p[5]} : ${c} (${p[8]})`],
+  'choix à cote': (p, c) => [`${p[3]} - ${p[4]}`, `${p[5]} > ${c} à ${p[8]}`],
+  'ligne coupée après le pari': (p, c) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]} :`, `${c}      ${p[8]}`],
+  'cote seule dessous': (p, c) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]} : ${c}`, p[8]],
+  'cote à côté du numéro': (p, c) => [`N° ${p[0]}  ${p[8]}`, `${p[1]} ${p[2]}`, `${p[3]}-${p[4]}`, `${p[5]} : ${c}`],
+  'date à côté du numéro': (p, c) => [`N°${p[0]} ${p[1]} 02/01 20H45`, `${p[3]}-${p[4]}`, `${p[5]} : ${c} ${p[8]}`],
+  'fin de validité sous le match': (p, c) => [`N°${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, 'Fin de valid. 02/01 20h40', `${p[5]} : ${c} ${p[8]}`],
+  'compétition entre parenthèses': (p, c) => [`${p[0]} ${p[3]}-${p[4]} (${p[2]})`, `${p[5]} : ${c} ${p[8]}`],
+  'compétition sous le match': (p, c) => [`N°${p[0]} ${p[3]} - ${p[4]}`, `${p[1]} ${p[2]}`, `${p[5]} : ${c} ${p[8]}`],
+  'numéro collé au sport': (p, c) => [`N°${p[0]}${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]}:${c} ${p[8]}`],
+  'une flèche devant le choix': (p, c) => [`N° ${p[0]}`, `${p[3]} - ${p[4]}`, p[5], `-> ${c} ${p[8]}`],
+  'une croix devant le choix': (p, c) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, p[5], `X ${c} ${p[8]}`],
+  'entre guillemets, « Votre prono »': (p, c) => [`N° ${p[0]}`, `"${p[3]}-${p[4]}"`, p[5], `Votre prono : ${c}`, `Cote : ${p[8]}`],
+  'des points jusqu\'à la cote': (p, c) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]} : ${c} ........ ${p[8].replace(',', '.')}`],
+  'numéro derrière le match': (p, c) => [`${p[3]}-${p[4]}  N°${p[0]}`, `${p[5]} : ${c} ${p[8]}`],
+  'x ou @ devant la cote': (p, c, i) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]} : ${c} ${i % 2 ? '@ ' : 'x'}${p[8]}`]
+};
+
 /** Un pari lu, en une ligne. « texte » : un pari gardé avec les mots du reçu, à régler à la main. */
 function dire(BK, d) {
   const mk = s => {
@@ -90,4 +138,4 @@ async function photo(ctx, tickets, o) {
   return image;
 }
 
-module.exports = { TEXTES, dire, ticket, scene, photo };
+module.exports = { TEXTES, PARIS, FACONS, dire, ticket, scene, photo };

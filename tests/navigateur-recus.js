@@ -94,6 +94,9 @@ module.exports = ({ scenario, sim, assert, MOBILE, ouvrir, attendre, voir, texte
     assert.deepEqual([vide.mise, vide.partiel, vide.lignes.length], ['', 1, 1], 'aucun prix du supermarché dans le pari');
     assert.doesNotMatch(vide.lignes[0], /\d,\d|Pain|Lait/);
     await capture(page, '36f-photo-illisible', '#v-add [data-pane=ocr]');
+    // Le format des iPhone, que tous les navigateurs n'ouvrent pas : dit clairement, avec quoi faire.
+    await page.setInputFiles('#v-add [data-z=file]', [{ name: 'IMG_0412.HEIC', mimeType: 'image/heic', buffer: Buffer.from('....ftypheic....') }]);
+    await voir(page, 'au format HEIC, que ce navigateur n\'ouvre pas', '#v-add [data-z=ocrstatus]');
     await donner(page, images.slice(1));
     await attendre(page, () => document.querySelectorAll('#v-add .card.detected').length === 2, null, 'deux fiches');
     await page.locator(D).first().scrollIntoViewIfNeeded();
