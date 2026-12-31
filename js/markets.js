@@ -380,14 +380,16 @@
     return /\b(?:tournoi|competition|titre|groupe|poule|saison|trophee|coupe|cup|championnat|champion\w*|conference|division|ligue \d|league|nba|euroligue|top 14|wimbledon|roland|masters|open|epreuve|serie|play-?offs?|finales?|quart|demie?s?)\b/.test(m) && !/\b(?:match|rencontre|duel|partie)\b/.test(m);
   }
 
-  /** Mots du nom de famille d'un joueur (tout sauf le premier mot, ≥ 3 lettres).
+  var ARTICLE = /^(?:l[ae]s?|d[eu]s?|et|the|of)$/;
+  /** Mots du nom de famille d'un joueur (tout sauf le premier mot, ≥ 3 lettres ; deux s'il n'a que ça : « Li », « Wu »).
    *  « Maria Camila Osorio Serrano » → camila, osorio, serrano : un bookmaker
    *  qui écrit « C. Osorio » est ainsi reconnu. */
   function surnameTokens(name) {
     var t = U.normName(name).split(' ').filter(Boolean), fin = t.length - 1;
     // « Paolini J. » : l'initiale est derrière, le nom devant.
     var rest = fin > 0 && t[fin].length === 1 && t[0].length > 1 ? t.slice(0, fin) : fin > 0 ? t.slice(1) : t;
-    return rest.filter(function (w) { return w.length >= 3; });
+    var longs = rest.filter(function (w) { return w.length >= 3; });
+    return longs.length ? longs : rest.filter(function (w) { return w.length === 2 && !ARTICLE.test(w); });
   }
 
   /** Quel joueur le texte désigne-t-il ? 'A', 'B' ou null (aucun / les deux). */
@@ -402,7 +404,6 @@
     return null;
   }
 
-  var ARTICLE = /^(?:l[ae]s?|d[eu]s?|et|the|of)$/;
   /** Quel camp (équipe, combattant…) le texte désigne-t-il ? 'A', 'B', 'X'
    *  (nul) ou null. Tous les mots du nom comptent (« Paris SG » ↔ « Paris
    *  Saint-Germain »), « 1 » / « 2 » / « N » aussi. */

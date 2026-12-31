@@ -591,6 +591,7 @@
     if (t.d._partiel && !(raw.stake > 0)) dit = 'Ticket coupé : il manque sa mise';
     else if (t.d._manque && !t.touche) dit = manquent(t.d._manque);
     else if (t.d._empty && !t.touche) dit = 'Lecture partielle : à compléter';
+    else if (t.doute && !t.touche) dit = 'Sport à vérifier';
     if (t.d._double) dit = 'Vu sur deux captures : gardé une seule fois';
     else if (t.deja) dit = 'Déjà enregistré ?';
     t.bon = !dit;
@@ -702,7 +703,7 @@
   }
   /** Ticket lu → brouillon : chaque ligne est cherchée dans le programme, puis, si le ticket est passé, parmi les matchs déjà joués. */
   function detected(root, d, preview, i, n) {
-    var linked = 0, linkedP = 0;
+    var linked = 0, linkedP = 0, doute = false;
     var fini = regle(d);
     var sels = (d.selections && d.selections.length ? d.selections : [{}]).map(function (s) {
       var hit = mu() ? BK.MU.matchText(s.event, s.pick) || (passe(d) ? BK.Passes.chercher(s.event, s.pick, d.eventDate) : null) : null;
@@ -712,6 +713,7 @@
         var p = progOk() && camps ? BK.Prog.matchText(s.event, { sport: dit, day: d.eventDate, fini: fini }) : null;
         if (p) {
           linkedP++;
+          s = Object.assign({}, s, s._sports && s._sports[p.e.sport]);
           mk = BK.Markets.parseAny(s.market, s.pick, camps[0], camps[1], p.e.sport);
           if (mk && p.swapped) mk = BK.Markets.flip(mk);
           var leg = BK.Prog.legFromEvent(p.e, mk || { type: 'other' });
@@ -721,7 +723,9 @@
         }
         // Hors programme : sport lu sur le ticket, marché structuré si le
         // libellé est reconnu sans ambiguïté (sinon texte, réglé à la main).
-        var sport = BK.Sports.canon(dit) || BK.Form.lastSport() || null;
+        // « Lyon-Toulouse » sur un ticket qui ne dit pas le sport : celui de ces sports-là que l'abonné joue, sinon le premier. À vérifier.
+        var der = BK.Form.lastSport(), entre = !BK.Sports.canon(dit) && s._sports, sport = BK.Sports.canon(dit) || (entre && !entre[der] ? Object.keys(entre)[0] : der) || null;
+        if (entre) { doute = true; s = Object.assign({}, s, entre[sport]); }
         if (sport) mk = BK.Markets.parseAny(s.market, s.pick, camps ? camps[0] : s.event || '', camps ? camps[1] : '', sport);
         // Sans l'affiche, « LeBron James + de 24,5 points » ou « Les Lakers gagnent » se comprennent ; « Nul », non.
         if (mk && !camps && !BK.Markets.seul(mk, sport)) mk = null;
@@ -744,6 +748,7 @@
       (d._partiel ? 'Le bas du ticket n\'est pas sur la capture : complète la mise, ou ignore ce ticket. ' : '') +
       (d._loto ? 'Une grille Loto Foot n\'a pas de cote : elle ne se lit pas toute seule. Une fois le résultat connu, note-la ici ; sa cote est le gain divisé par la mise. ' : '') +
       (d._manque ? manquent(d._manque) + ' : ajoute-' + (d._manque > 1 ? 'les' : 'le') + ', ou reprends la photo. ' : '') +
+      (doute ? 'Le sport n\'est pas écrit sur ton ticket : est-ce le bon\u00a0? ' : '') +
       (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + (sels.some(function (s) { return s.mu && s.mu.passe; }) ? ' à un match MatchUp. ' : ' au programme MatchUp. ') : '') +
       (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
       (!linked && !linkedP && (mu() || progOk()) ? sansLien(sels) : '') +
@@ -751,7 +756,7 @@
     root.appendChild(box);
     // Le jour du pari : celui de l'achat, écrit sur le ticket ; jamais après son match.
     var joue = BK.Passes.jourMax(sels), achat = d.betDate && !(joue && joue < d.betDate) ? d.betDate : '';
-    var t = { box: box, d: d, id: U.uid(), touche: false, deja: !!deja, ligne: box.querySelector('.det-r'), corps: box.querySelector('.det-c') };
+    var t = { box: box, d: d, id: U.uid(), touche: false, deja: !!deja, doute: doute, ligne: box.querySelector('.det-r'), corps: box.querySelector('.det-c') };
     t.form = BK.Form.mount(box.querySelector('[data-z=f]'), {
       selections: sels, bookmaker: d.bookmaker || '', stake: d.stake, totalOdds: d.totalOdds,
       isLive: d.isLive, isFreebet: d.isFreebet, isBoost: d.isBoost, baseOdds: d.baseOdds,

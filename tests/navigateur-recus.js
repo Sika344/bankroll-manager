@@ -79,6 +79,35 @@ module.exports = ({ scenario, sim, assert, MOBILE, ouvrir, attendre, voir, texte
     assert.deepEqual(await page.evaluate(() => BK.Store.state.bets.map(x => [x.bookmaker, x.source, x.stake]).sort()), [['Betclic', 'ocr', 12], ['ParionsSport', 'papier', 10], ['ParionsSport', 'papier', 5]]);
   });
 
+  scenario('ticket en papier : le sport n\'est pas écrit, et ces deux villes jouent au foot comme au rugby ; l\'outil en propose un et demande de vérifier', async ({ page, ctx }) => {
+    const sansSport = (a, b) => ['# PARIONS SPORT', 'point de vente', '-', le(0) + ' 08:12 | 064512', '# SIMPLE', 'N°402', a + '-' + b, '1/N/2 : 1 | 1,75', '-', 'Gain potentiel maximum | 17,50 €', 'Montant total | 10,00 €', '=', '1234 5678 9012 3456'];
+    const photo = (lignes, angle) => recus.photo(ctx, [{ lignes, x: 210, y: 150, angle }], {});
+    const un = await photo(sansSport('Toulouse', 'Montpellier'), 3), autre = await photo(sansSport('Lyon', 'Toulouse'), 2), simple = await photo(SIMPLE(), -3);
+    await ouvrir(page);
+    await bankrollDeDepart(page, 200);
+    await onglet(page, 'add');
+    await donner(page, [un]);
+    await voir(page, 'Le sport n\'est pas écrit sur ton ticket : est-ce le bon\u00a0?', D);
+    assert.deepEqual((await fiches(page))[0].lignes, ['Football · Toulouse - Montpellier · res · A · 1,75']);
+    assert.deepEqual(await deborde(page, MOBILE ? 390 : 1280, MOBILE ? 844 : 900), []);
+    await capture(page, '36k-sport-pas-ecrit', D);
+    // Le bon sport se choisit sur la fiche : le pari garde ses équipes, son choix et sa cote.
+    await page.selectOption(D + ' [data-f=sport]', 'Rugby');
+    await attendre(page, () => { const f = document.querySelector('#v-add .card.detected .leg'); return f.querySelector('[data-f=type]').value === 'res' && f.querySelector('[data-f=side]').value === 'A'; }, null, 'le choix suit le sport');
+    await page.click(D + ' button[type=submit]');
+    await voir(page, 'Pari enregistré', '#v-add');
+    const paris = () => page.evaluate(() => BK.Store.state.bets.map(b => b.selections.map(s => [s.sport || b.sport, s.event, s.mk && s.mk.type, s.mk && s.mk.side, s.odds, Object.keys(s).filter(k => k[0] === '_').length])[0]));
+    assert.deepEqual(await paris(), [['Rugby', 'Toulouse - Montpellier', 'res', 'A', 1.75, 0]]);
+    // Plusieurs tickets : celui-là dit « Sport à vérifier », l'autre s'enregistre d'un geste ; et l'abonné joue maintenant au rugby.
+    await donner(page, [autre, simple]);
+    await voir(page, 'Sport à vérifier', '#v-add');
+    assert.deepEqual((await fiches(page)).map(x => x.lignes[0]).sort(), ['Football · Real Madrid - Getafe · res · A · 1,35', 'Rugby · Lyon - Toulouse · res · A · 1,75']);
+    await capture(page, '36l-sport-a-verifier', '#v-add [data-z=ocrtous]');
+    await page.click('#v-add [data-act=ocr-tous]');
+    await voir(page, 'Pari enregistré', '#v-add');
+    assert.deepEqual((await paris()).map(x => x[1]).sort(), ['Real Madrid - Getafe', 'Toulouse - Montpellier'], 'le ticket à vérifier attend un regard');
+  });
+
   scenario('ticket en papier : une photo où rien ne se comprend donne une fiche vide et un conseil, une grille Loto Foot le dit, un pari pas lu est signalé', async ({ page, ctx }) => {
     const courses = ['# SUPERETTE DU COIN', '12 rue des Lilas', '-', 'Pain complet | 2,10', 'Lait demi-écrémé | 1,15', 'Pommes golden | 3,40', 'Café moulu | 4,95', '-', 'TOTAL | 11,60', 'CB | 11,60', 'Merci de votre visite'];
     const grille = ['# LOTO FOOT 7', 'point de vente', '-', le(0) + ' 08:12 | 064512', '1 Lyon-Lens | 1', '2 Nice-Monaco | N', '3 Lille-Rennes | 2', '4 Metz-Angers | 1', '-', 'Montant total | 8,00 €', '='];

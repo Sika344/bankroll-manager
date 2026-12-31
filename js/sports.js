@@ -205,7 +205,8 @@
   function sides(event) {
     var s = String(event || '').replace(/\s+/g, ' ').trim();
     if (!s) return null;
-    var m = s.match(/^(.+?)\s+(?:-|–|—|vs\.?|v\.?|contre|@)\s+(.+)$/i) || serre(s);
+    // « Kopriva V. - Ruud C. » : le « V. » d'une initiale n'est pas « versus ».
+    var m = s.match(/^(.+?)\s+(?:-|–|—|[vV][sS]\.?|v\.?(?!\s+[-–—@]\s)|[cC][oO][nN][tT][rR][eE]|@)\s+(.+)$/) || s.match(/^(.+?)\s+V\.?\s+(.+)$/) || serre(s);
     if (!m) return null;
     var a = m[1].trim(), b = m[2].trim();
     return a && b && a.toLowerCase() !== b.toLowerCase() ? [a, b] : null;

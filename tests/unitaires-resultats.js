@@ -595,4 +595,5 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
 
   require('./unitaires-joueurs')({ essai, eq, siteMonde, TOUT });
   require('./unitaires-recus')({ essai, eq, site, siteMonde, TOUT });
+  require('./unitaires-noms')({ essai, eq, site });
 };
