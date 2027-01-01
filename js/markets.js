@@ -673,9 +673,10 @@
    * de 24,5 », « Dupont marqueur d'essai »), ou null. On retire du texte le
    * marché, la ligne et les mots de décor : il doit rester UN nom de personne
    * (et au plus son équipe), ou deux pour un pari sur deux joueurs (paire).
-   * Sinon, dans le doute, null.
+   * Sinon, dans le doute, null. joueurs : des noms dont on sait déjà que ce
+   * sont des joueurs, même inconnus du site (js/phrase.js).
    */
-  function parsePlayer(market, pick, pa, pb, sport) {
+  function parsePlayer(market, pick, pa, pb, sport, joueurs) {
     var J = S().info(sport).joueurs, type = null, esport = S().canon(sport) === 'eSport';
     if (!J) return null;
     var brut = (String(market || '').trim() + ' | ' + String(pick || '').trim()).replace(/\s/g, ' ').normalize('NFC'), t = plat(brut);
@@ -788,8 +789,9 @@
       r = sens && !mi && restants((tous || un) && !et && !ou ? /[|:;,)\[\]\/•·]|\s-+\s/ : /[|:;)\[\]\/•·]|\s-+\s/, true, null);
       l = r && !r.sigles.length ? r.noms : [];
       brut = b0; t = t0;
+      var dits = (joueurs || []).map(U.normName);
       var sur = l.length === 2 && !l.some(function (n) { return equipeConnue(n, sp); }) && (tous || un || l.every(function (n) {
-        return !!BK.Noms && !!BK.Noms.joueurConnu(n, sp) || (/\S \S/.test(n) && (parle || (!!pa && !!pb)));
+        return dits.indexOf(U.normName(n)) !== -1 || (!!BK.Noms && !!BK.Noms.joueurConnu(n, sp)) || (/\S \S/.test(n) && (parle || (!!pa && !!pb)));
       }));
       r = sur ? { type: sens, player: l.join(' & ') } : null;
       return r && valid(r) ? r : tous || un ? null : undefined;
@@ -1141,11 +1143,11 @@
   }
   /** Le même lecteur, à l'abri des chiffres des noms. */
   function abri(lire) {
-    return function (market, pick, pa, pb, sport) {
+    return function (market, pick, pa, pb, sport, joueurs) {
       var c = chiffresDe([pa, pb]), mk;
       function net(t) { return t == null ? t : c.reduce(function (x, y) { return x.replace(y.rx, function (z, av, w) { return av + enLettres(w); }); }, String(t)); }
-      if (!c.length) return lire(market, pick, pa, pb, sport);
-      mk = lire(net(market), net(pick), net(pa), net(pb), sport);
+      if (!c.length) return lire(market, pick, pa, pb, sport, joueurs);
+      mk = lire(net(market), net(pick), net(pa), net(pb), sport, joueurs);
       if (mk && mk.player) c.forEach(function (y) { mk.player = mk.player.split(enLettres(y.dit)).join(y.dit); });
       return mk;
     };

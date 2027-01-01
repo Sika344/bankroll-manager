@@ -1853,7 +1853,9 @@ select.xp-i{-webkit-appearance:none;appearance:none;max-width:260px;padding-righ
 .pont p{flex:1 1 300px;font-size:14px;color:var(--s400);line-height:1.5}
 .pont p b{color:var(--txt)}
 .card.pont .btn{margin:0}
-@media(max-width:620px){.xp{padding:16px 14px}.xp-f .btn{min-width:0;padding-left:14px;padding-right:14px}.xp-f .btn-primary{max-width:none}.xp-g{gap:8px}.xp-g .f input,.xp-g .f select{padding-left:11px;padding-right:8px}}
+@media(max-width:620px){.xp{padding:16px 14px}.xp-f .btn{min-width:0;padding-left:14px;padding-right:14px}.xp-f .btn-primary{max-width:none}.xp-g{gap:8px;grid-template-columns:1fr 1fr 1.6fr}.xp-g .f input,.xp-g .f select{padding-left:11px;padding-right:8px}
+  /* « ParionsSport » en entier, sans toucher la flèche */
+  .xp-g .f select{padding-right:18px;background-position:right 6px center;background-size:12px}}
 
 /* ── MatchUp : le match en chiffres, et l'analyse par famille ─────────── */
 .mx-l{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}

@@ -200,6 +200,12 @@
     if (sel.market || sel.pick) return { type: 'other' };
     return seedMk(I.markets[0], null, I.name);
   }
+  /** Quelque chose est écrit sur cette ligne : elle est gardée (la ligne vide qui attend en bas du ticket ne l'est pas).
+   *  « Dembélé buteur », sans son match ni sa cote, est un pari : le perdre ferait gagner le combiné sans lui. */
+  function ecrite(s) {
+    var mk = s.mk || {};
+    return !!(s.mu || s.ev || s.event || s.pick || U.num(s.odds) || String(mk.player || '').trim() || String(mk.texte || '').trim() || U.num(mk.line) != null);
+  }
   /** Marché vierge d'un type, en gardant le camp choisi si possible. */
   function seedMk(type, prev, sport) {
     var mk = { type: type }, need = M.NEEDS[type] || [];
@@ -1000,7 +1006,7 @@
     }
 
     function collect() {
-      var sels = d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick || U.num(s.odds); }).map(function (s) {
+      var sels = d.selections.filter(ecrite).map(function (s) {
         // « On n'a pas trouvé son match » : corrigé, on cherche à nouveau.
         var o = { odds: U.num(s.odds), result: s.result || 'pending', settle: s.settle || null, review: s.review && s.review.reason !== 'introuvable' ? s.review : null };
         if (s.mu) { o.mu = s.mu; o.mk = s.mk; if (s.mk && s.mk.type === 'other') o.market = s.market || ''; }
@@ -1087,7 +1093,7 @@
       addLeg: function (card, side) {
         snapshotInputs();
         // Ligne vide de départ remplacée par la première sélection.
-        if (d.selections.length === 1 && !d.selections[0].mu && !d.selections[0].event && !d.selections[0].pick && !U.num(d.selections[0].odds)) d.selections = [];
+        if (d.selections.length === 1 && !ecrite(d.selections[0])) d.selections = [];
         var dup = d.selections.find(function (s) { return s.mu && s.mu.id === card.id && s.mu.src === card.src && s.mk && s.mk.type === 'winner'; });
         if (dup) { dup.mk.side = side; dup.odds = at(card.odds, side); }
         else d.selections.push(legFromCard(card, side));
@@ -1096,7 +1102,7 @@
       },
       addEvent: function (ev, mk) {
         snapshotInputs();
-        if (d.selections.length === 1 && !d.selections[0].mu && !d.selections[0].ev && !d.selections[0].event && !d.selections[0].pick && !U.num(d.selections[0].odds)) d.selections = [];
+        if (d.selections.length === 1 && !ecrite(d.selections[0])) d.selections = [];
         if (!BK.Prog) return;
         var l = BK.Prog.legFromEvent(ev, mk);
         var k = d.selections.findIndex(function (s) { return s.ev && s.ev.id === ev.id && s.mk && l.mk && s.mk.type === l.mk.type; });
@@ -1105,7 +1111,7 @@
         if (ev.start <= Date.now()) d.isLive = true;
         render();
       },
-      count: function () { return d.selections.filter(function (s) { return s.mu || s.ev || s.event || s.pick; }).length; }
+      count: function () { return d.selections.filter(ecrite).length; }
     };
     render();
     // Programme pas encore lu : s'il n'y en a pas, les boutons qui y mènent s'en vont.

@@ -2901,7 +2901,7 @@ require('./navigateur-outils')({ scenario, sim, assert, T, MOBILE, ouvrir, atten
 require('./navigateur-styles')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, texte, onglet, sousOnglet, sousHist, seConnecter, deborde });
 
 /* ── Saisie express : une phrase écrite ou dictée ───────────────────────── */
-require('./navigateur-express')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde });
+require('./navigateur-express')({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde, capture });
 
 /* ── Option MatchUp : ce qu'un match du programme remplit tout seul ──────── */
 require('./navigateur-matchup')({ scenario, sim, assert, T, ouvrir, attendre, voir, texte, onglet, sousOnglet, seConnecter, abonneProgramme, deborde });

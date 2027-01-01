@@ -2769,6 +2769,26 @@ essai('phrase : un nom inconnu n\'est jamais remplacé par une vedette, même s\
   Object.keys(cas).forEach(t => assert.equal(dit(t), cas[t], t));
 });
 
+essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne se perd ; un nom entier n\'est pas celui d\'un plus connu', () => {
+  const { BK, lire } = lecteurDePhrases(), l = require('./phrases');
+  const ordre = ['type', 'per', 'player', 'side', 'fin', 'ou', 'line', 'dc', 'set', 'score', 'yes'];
+  const ecrire = mk => ordre.filter(k => mk[k] !== undefined).map(k => (mk[k] === true ? 'oui' : mk[k] === false ? 'non' : mk[k])).join(' ');
+  const dire = t => {
+    const r = lire(t);
+    return r && r.lignes.map(s => [s.sport || '?', [s.nomA, s.nomB].filter(Boolean).join(' - '), (s.mk ? ecrire(s.mk) : s.texte ? '« ' + s.texte + ' »' : '-') + (s.deduit ? ' ?' : '') + (s.odds ? ' @' + s.odds : '')].join(' | ')).join(' + ') + (r.livre ? ' || ' + r.livre : '');
+  };
+  assert.ok(l.length > 75);
+  lues(dire, l);
+  // Avec les matchs du jour : autant de paris, du même genre, et chaque équipe trouve son match.
+  const avec = lecteur([['Football', 'Ligue 1', 'Paris Saint-Germain', 'Marseille', 6], ['Football', 'Ligue 1', 'Lens', 'Lille', 6], ['Tennis', 'ATP 250', 'Jannik Sinner', 'Casper Ruud', 3],
+    ['Basketball', 'NBA', 'Los Angeles Lakers', 'Boston Celtics', 9], ['Rugby', 'Top 14', 'Toulouse', 'Lyon', 5]]).lire, genre = r => r.lignes.map(s => (s.mk ? s.mk.type : null));
+  l.forEach(([t]) => eq(genre(avec(t)), genre(lire(t)), t));
+  eq(avec('PSG, Lens et Lille gagnent').lignes.map(s => s.nomA + ' - ' + s.nomB + ' ' + s.mk.side), ['Paris Saint-Germain - Marseille A', 'Lens - Lille A', 'Lens - Lille B']);
+  eq(avec('Toulouse gagne et Dupont essai').lignes.map(s => s.sport + ' ' + !!s.match), ['Rugby true', 'Rugby false']);
+  // Ce que le site sait régler : chaque pari sur un joueur garde un nom que la feuille du match retrouve.
+  assert.equal(BK.Resultats.memeNom('Amine Gouiri', lire('a. gouiri buteur').lignes[0].mk.player), true);
+});
+
 essai('phrase : le sport où les deux noms existent, même quand le premier est plus connu ailleurs', () => {
   const { lire, ecrire } = lecteurDePhrases();
   const cas = { 'Rangers battent Bruins': 'Hockey | New York Rangers - Boston Bruins | res A', 'Panthers gagnent contre Saints': 'Football US | Carolina Panthers - New Orleans Saints | winner A', 'Rangers - Bruins prolongation': 'Hockey | New York Rangers - Boston Bruins | overtime oui',

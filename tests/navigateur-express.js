@@ -10,7 +10,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 
-module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde }) => {
+module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, onglet, sousHist, seConnecter, abonneProgramme, deborde, capture }) => {
   const X = '#v-add .xp', C = X + ' textarea', K = X + ' .xp-t', nu = s => s.replace(/\s+/g, ' ').trim();
   const image2 = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   /** Attend qu'une zone dise quelque chose (espaces insécables compris) ; rend son texte. */
@@ -197,6 +197,43 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await dit(page, X + ' [data-xp-z=etat]', /Continue : le match, ton choix, la mise et la cote/);
     await ecrire(page, 'Alcaraz bat Ruud, 20 € à 1,85 winamax');
     await dit(page, lignes, /Carlos Alcaraz/);
+  });
+
+  scenario('express : deux paris séparés par une virgule font un combiné, aucun ne se perd ; « Gouiri ou Nadir buteur » fait un seul pari, même avec des joueurs que le site ne connaît pas', async ({ page }) => {
+    const lignes = K + ' [data-xp-z=lignes]', joues = () => page.evaluate(() => BK.Store.state.bets.map(b => [b.betType, b.stake, BK.Stats.oddsOf(b), b.selections.map(s => [s.sport, s.event || '', s.pick, s.odds || null])]));
+    const garder = async n => { await page.click(K + ' .xp-f [data-xp=ok]'); await attendre(page, n => BK.Store.state.bets.length === n, n, n + ' pari(s) gardé(s)'); };
+    await pret(page);
+    await ecrire(page, 'Dembélé buteur, PSG gagne, 10 € à 3,50 winamax');
+    await dit(page, lignes, /Ousmane Dembélé buteur .*Paris Saint-Germain/);
+    assert.equal(await page.locator(lignes + ' .xp-l').count(), 2, 'deux paris');
+    await capture(page, 'express-deux-paris', K);
+    await garder(1);
+    await ecrire(page, 'Sinner 1,20, Alcaraz 1,30, 10 € unibet');
+    await dit(page, lignes, /Jannik Sinner .*Carlos Alcaraz/);
+    await garder(2);
+    await ecrire(page, 'PSG - OM : Gouiri ou Nadir buteur, 10 € à 1,80 au tabac');
+    await dit(page, lignes, /Gouiri ou Nadir/);
+    assert.equal(await champ(page, 'livre').inputValue(), 'ParionsSport');
+    await capture(page, 'express-un-des-deux', K);
+    await garder(3);
+    const l = await joues();
+    assert.deepEqual(l.find(b => b[1] === 10 && b[2] === 3.5), ['combine', 10, 3.5, [['Football', '', 'Ousmane Dembélé buteur', null], ['Football', 'Paris Saint-Germain', 'Paris Saint-Germain', null]]]);
+    assert.deepEqual(l.find(b => b[2] === 1.56), ['combine', 10, 1.56, [['Tennis', 'Jannik Sinner', 'Jannik Sinner', 1.2], ['Tennis', 'Carlos Alcaraz', 'Carlos Alcaraz', 1.3]]]);
+    assert.deepEqual(l.find(b => b[2] === 1.8).slice(0, 3), ['simple', 10, 1.8]);
+    assert.deepEqual(await page.evaluate(() => BK.Store.state.bets.find(b => BK.Stats.oddsOf(b) === 1.8).selections[0].mk), { type: 'p_goalany', player: 'Gouiri & Nadir' });
+    assert.deepEqual(await deborde(page), [], 'rien ne déborde');
+    // Par « Modifier » : le joueur sans match ni cote est gardé aussi ; une ligne restée vide n'est pas un pari.
+    const F = X + ' [data-xp-z=forme] form';
+    await ecrire(page, 'LeBron plus de 25,5 points et Lakers gagnent, 10 € à 2,80 betclic');
+    await dit(page, lignes, /LeBron James .*Los Angeles Lakers/);
+    await page.click(K + ' [data-xp=modifier]');
+    await page.locator(F).waitFor({ timeout: T });
+    assert.equal(await page.locator(F + ' .leg').count(), 2);
+    await page.click(F + ' [data-act=add-free]');
+    assert.equal(await page.locator(F + ' .leg').count(), 3);
+    await page.click(F + ' button[type=submit]');
+    await attendre(page, () => BK.Store.state.bets.length === 4, null, 'enregistré par le formulaire');
+    assert.deepEqual((await joues()).find(b => b[2] === 2.8), ['combine', 10, 2.8, [['Basketball', '', 'LeBron James : plus de 25,5 points', null], ['Basketball', 'Los Angeles Lakers', 'Los Angeles Lakers', null]]]);
   });
 
   scenario('express : une liste collée fait autant de tickets, tout s\'enregistre d\'un coup ; le doublon et l\'incomplet restent, l\'essai s\'arrête à 20 paris', async ({ page }) => {
