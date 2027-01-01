@@ -1320,8 +1320,10 @@
   /** Les lignes d'un papier dont le moteur est à peu près sûr. Un code-barres donne des mots sans suite, qu'il ne croit pas lui-même (0 à 17 sur 100) ; une vraie ligne, même abîmée, a 20 et plus. */
   function sures(d) {
     if (!d.lines) return { text: d.text || '', confidence: d.confidence || 0 };
-    const L = d.lines.filter(x => x.confidence >= 19), poids = x => x.words ? x.words.length : 1, n = L.reduce((t, x) => t + poids(x), 0);
-    return { text: sansMarges({ lines: L, text: L.map(x => x.text.trim()).join('\n') }), confidence: n ? L.reduce((t, x) => t + x.confidence * poids(x), 0) / n : 0 };
+    // Dans le tableau de la FDJ, une ligne courte collée à un dessin de la marge (« Exact », « [0-1] ») n'est pas crue non plus : elle y reste.
+    const z = BK.Recu && BK.Recu.fdj(d.text || '') ? BK.Recu.zone(d.lines.map(x => x.text)) : null, sur = x => x.confidence >= 19, poids = x => x.words ? x.words.length : 1;
+    const L = d.lines.filter((x, i) => sur(x) || (z && i > z[0] && i < z[1] && /[A-Za-zÀ-ÿ]{3}|[a-z\d]\s?-\s?\d/i.test(x.text))), S = L.filter(sur), n = S.reduce((t, x) => t + poids(x), 0);
+    return { text: sansMarges({ lines: L, text: L.map(x => x.text.trim()).join('\n') }), confidence: n ? S.reduce((t, x) => t + x.confidence * poids(x), 0) / n : 0 };
   }
   /** Le texte d'une image. Le reçu de la FDJ a son logo imprimé dans les deux marges : lu, il colle des lettres au bout des lignes (« 3 Stuttgart-Atl. Madrid - Buteur ou son Z »).
    *  Ce qui est court et tombe hors de la colonne du texte s'en va ; une lettre isolée peut compter (« Equipe mène de 2 »), sa place seule le dit. */

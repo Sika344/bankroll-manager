@@ -8,7 +8,7 @@
 'use strict';
 const assert = require('assert/strict');
 const sim = require('./simulation');
-const { TEXTES, PARIS, FACONS, dire } = require('./recus');
+const { TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire } = require('./recus');
 
 module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
   const AUJ = '2026-12-31', lire = (BK, t, o) => BK.Ocr.parseAll(t, Object.assign({ today: AUJ }, o));
@@ -34,6 +34,83 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
       const d = lire(BK, texte, { papier: true })[0];
       eq([dire(BK, d).split(' // ')[0].replace(/\.(?= -|\|)/g, '').split(' + '), d.stake, d.totalOdds, d.betDate], [l.map(p => p[9]), 5, cote, '2026-12-28'], nom + ' :\n' + texte);
     }
+  });
+
+  /* ── Le modèle de la FDJ ──────────────────────────────────────────────── */
+  const un = (BK, t, o) => { const l = lire(BK, t, Object.assign({ papier: true, today: '2027-01-01' }, o)); eq(l.length, 1, t); return l[0]; };
+  const paris = (BK, d) => dire(BK, d).split(' // ')[0].split(' + ');
+
+  essai('ticket du tabac, le modèle de la FDJ : chaque pari du tableau est compris, où que sa phrase soit coupée', () => {
+    const { BK } = site(), produit = l => l.reduce((a, p) => a * parseFloat(p[6].replace(',', '.')), 1);
+    for (const large of [33, 34, 35, 36, 37, 38, 40]) for (const l of TABLE.map(p => [p]).concat([TABLE.slice(0, 4), TABLE.slice(4, 8), TABLE.slice(8), TABLE.slice(0, 8)])) {
+      const boost = l.length > 3 ? 2 : 0, t = lu(tableau(l, { mise: 5, boost, large })), d = un(BK, t), cote = +produit(l).toFixed(2);
+      eq(paris(BK, d), l.map(p => p[8]), large + ' lettres par ligne :\n' + t);
+      eq([d.stake, d.baseOdds || d.totalOdds, !!d.isBoost, d.betType, d.eventDate, d.status, d._manque, d._ecart], [5, cote, boost > 0, l.length > 1 ? 'combine' : 'simple', '2027-01-03', 'pending', 0, false], t);
+    }
+  });
+
+  essai('ticket du tabac, le modèle de la FDJ : un papier froissé, des logos dans les marges, des lettres mal lues n\'en font pas un autre pari', () => {
+    const { BK } = site(), t = lu(tableau(TABLE.slice(0, 8), { mise: 2, boost: 10 }));
+    const abime = (...l) => l.reduce((x, [a, b]) => { assert.ok(x.includes(a), 'l\'essai cherche « ' + a + ' »'); return x.replace(a, b); }, t);
+    for (const x of [
+      abime(['- Atl.\n', '- Atl\n'], [' Atl. Madrid 1,42', ' Ati. Madrid 2 1,42'], ['Lille-Bodo', 'Li lle-Bodo'], ['Kylian', 'kylian'], ['Humbert\nU.-', 'Humbert\ny.-']),
+      abime(['15204', 'A 15204'], ['@ Football - L1', 'fr @ Football - L1'], ['1,28', '1,28 15'], [' Atl. Madrid 1,42', ' At .P Madrid 1,42'], ['Plus 2,5', 'Plus2,5'], ['son remplaçant', 'remplaçant']),
+      abime(['Football - Europa League', 'Fooiball - Europa League'], ['Nul ou', '- Nulou'], ['1742', '4 1742'], ['Paris SG 1,28\n', 'Paris SG 1,28\n= ——iiisisssss\n'], ['Mise jouée 2 €', 'Misc j0uée 2 €'])
+    ]) {
+      const d = un(BK, x);
+      eq([paris(BK, d), d.stake, d._manque, d._ecart], [TABLE.slice(0, 8).map(p => p[8]), 2, 0, false], x);
+    }
+    // Une ligne de cote pas lue : le match reste, sa cote se déduit des autres ; un pari entier pas lu est compté, et rien ne se déduit.
+    const sans = un(BK, lu(tableau(TABLE.slice(0, 3), {})).replace(/Paris SG 1,28/, 'Paris SG'));
+    eq([sans.selections.map(s => s.odds), sans._manque], [[1.42, 1.28, 1.7], 0]);
+    const moins = un(BK, lu(tableau(TABLE.slice(0, 3), {})).replace(/@ Football - Europa League[^]*?1,70\n/, '').replace('Paris SG 1,28', 'Paris SG'));
+    eq([moins.selections.map(s => s.odds), moins._manque], [[1.42, null], 1], 'la cote qui manque n\'est pas celle de deux matchs');
+  });
+
+  essai('ticket du tabac, le modèle de la FDJ : « J.Sinner-F.Auger-Aliassime », l\'initiale collée au nom, le nom composé, le joueur inconnu', () => {
+    const { BK } = site(), nu = t => t.replace(/[^A-Za-zÀ-ÿ]/g, '');
+    for (const J of [['J.Sinner', 'F.Auger-Aliassime', 'T.Martin Etcheverry', 'P.-H.Herbert', 'X.Inconnu', 'K.Nom-Compose'], ['Sinner J.', 'Auger-Aliassime F.', 'Martin Etcheverry T.', 'Herbert P.H.', 'Inconnu X.'], ['Sinner', 'Auger-Aliassime', 'Martin Etcheverry', 'Herbert']])
+      for (const a of J) for (const b of J) if (a !== b) for (const [k, cote] of [[a, 'A'], [b, 'B']]) for (const large of [34, 37]) {
+        const t = lu(tableau([['Tennis', 'Open d\'Australie', a, b, 'Face à Face', k, '1,83', 15204, '']], { mise: 5, large })), s = un(BK, t).selections[0], [A, B] = BK.Sports.sides(s.event);
+        eq([nu(A), nu(B), (BK.Markets.parseAny(s.market, s.pick, A, B, 'Tennis') || {}).side], [nu(a), nu(b), cote], t);
+      }
+    // Le buteur d'un match de foot garde son initiale, lisible.
+    const but = un(BK, lu(tableau([['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur (Temps Réglementaire)', 'K.Mbappe', '1,60', 20231, '']], {})));
+    eq([but.selections[0].market, but.selections[0].pick, but.competition], ['Buteur', 'K. Mbappe', 'Liga']);
+  });
+
+  essai('ticket du tabac, le modèle de la FDJ : la mise mal lue se retrouve par la cote et le gain, sinon elle reste comme elle est écrite', () => {
+    const { BK } = site(), t = lu(tableau([TABLE[5]], { mise: 50 })), deux = lu(tableau(TABLE.slice(8, 12), { mise: 20 }));
+    for (const [texte, voulu] of [[t, 50], [t.replace('50 €', '5o €'), 50], [t.replace('50 €', '5 €'), 50], [t.replace('50 €', '500 €'), 50], [deux.replace('20 €', '1 a 20 €'), 20], [deux.replace('20 €', '26 €'), 20], [deux.replace(/Gain.*\n/, ''), 20], [deux.replace(/Gain.*\n/, '').replace('20 €', '26 €'), 26]])
+      eq(un(BK, texte).stake, voulu, texte);
+  });
+
+  essai('ticket du tabac, le modèle de la FDJ : plusieurs paris simples, un multiple, un reçu déjà gagné ou perdu, des cotes qui ne tombent pas juste', () => {
+    const { BK } = site(), lignes = l => lu(tableau(l, {})).split('\n').slice(0, -5).join('\n') + '\n', trois = [TABLE[0], TABLE[5], TABLE[7]];
+    // Trois paris simples : trois paris, chacun sa mise. Le gain dit que la somme écrite vaut pour un seul.
+    const s = lire(BK, lignes(trois).replace(/Jeu .*/, 'Jeu Simple à 3 paris') + 'Mise jouée par pari 5 €\nMise totale 15 €\nGain potentiel Max 103,70 €\nDate premier événement : 02/01/2027\nDate dernier événement : 03/01/2027', { papier: true, today: '2027-01-01' });
+    eq(s.map(d => [d.betType, d.stake, d.totalOdds, d.sport, d.selections.length]), [['simple', 5, 1.42, 'Football', 1], ['simple', 5, 1.83, 'Tennis', 1], ['simple', 5, 17.5, 'Rugby', 1]]);
+    const s2 = lire(BK, lignes(trois).replace(/Jeu .*/, 'Jeu Simple à 3 paris').replace(' 17,50', '') + 'Mise jouée par pari 5 €\nMise totale 15 €\nGain potentiel Max 103,70 €', { papier: true, today: '2027-01-01' });
+    eq(s2.map(d => [d.stake, d.totalOdds]), [[5, 1.42], [5, 1.83], [5, null]], 'une cote pas lue ne se devine pas avec celles des autres paris');
+    // « Multiple 2/3 » : un seul pari, réglé à la main ; sa cote est le gain sur la mise entière.
+    const m = un(BK, lignes(trois).replace(/Jeu .*/, 'Jeu Multiple 2/3') + 'Nombre de combinaisons 3\nMise par combinaison 5 €\nMontant total 15 €\nGain potentiel Max 297,00 €');
+    eq([m.betType, m.stake, m.totalOdds, paris(BK, m)], ['systeme', 15, 19.8, trois.map(p => p[8])]);
+    // L'appli de la FDJ relit un reçu : elle écrit son verdict au-dessus.
+    const fini = (mot, l) => un(BK, mot + '\nPARIONS SPORT POINT DE VENTE\n' + lu(tableau(l, { mise: 10 })) + '\nMONTANT TOTAL 10 €');
+    eq([fini('GAGNÉ\nBIEN JOUÉ !', trois).status, fini('PERDU', [TABLE[0]]).status, fini('', [TABLE[0]]).status], ['won', 'lost', 'pending']);
+    // « 1,42 » lu « 1,12 » : la cote totale imprimée le dit, l'outil demande de vérifier au lieu de choisir.
+    const e = un(BK, lu(tableau(trois, {})).replace('1,42', '1,12'));
+    eq([e._ecart, e.totalOdds, e.selections[0].odds, e._manque], [true, 45.48, 1.12, 0]);
+  });
+
+  essai('ticket du tabac, l\'appli de la FDJ : le panier donne le pari, la liste des matchs et les QR codes n\'en inventent aucun', () => {
+    const { BK } = site(), voir = t => lire(BK, t, { today: '2027-01-01' });
+    const [p] = voir('Mon Panier (2)\nSimple Combiné Multiple\nMetz-Red Star\nN°524 1/N/2 Metz 1,75\nLyon-Lens\nN°530 Plus/Moins 2,5 Plus 1,66\nÀ valider avant le : 02/01 à 18h40\nMise : Cote totale : 2,90\n2 €\nGain potentiel maximum : 5,80 €');
+    eq(dire(BK, p), 'Metz - Red Star|res A|1.75 + Lyon - Lens|total over 2.5|1.66 // 2 @2.9 combine 2027-01-02');
+    const l = voir('Tous les paris du jour\nMetz-Red Star Afficher\nLigue 2 BKT\nN°524 1/N/2 | Fin de valid. 02/01 20h00\n1 1,75 N 3,40 2 4,20\nLyon-Lens Afficher\nL1 McDonald\'s\nN°528 1/N/2 | Fin de valid. 02/01 21h00\n1 2,05 N 3,30 2 3,50');
+    eq(l.map(d => [d.bookmaker, d._offre, d._empty, d.selections.length, d.stake, d.totalOdds]), [['ParionsSport', true, true, 0, null, null]]);
+    const q = voir('Mes QR codes\nPARIS COMBINÉS\nMise totale : 2,00 €\nCote totale : 2,90\nÀ valider avant le : 02/01 à 18h40');
+    eq(q.map(d => [d._muet, d.betType, d.stake, d.totalOdds, d.selections.length]), [[true, 'combine', 2, 2.9, 0]]);
   });
 
   essai('ticket du tabac : l\'écran d\'une appli n\'est jamais pris pour un reçu, et se lit comme avant', () => {
@@ -108,6 +185,41 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
     eq(await photo(saison, '28/12 18:00', pari, lignes), ['pending', '28/12 pending', '29/12 pending', '- pending'], 'le soir de l\'achat : le serveur donne les matchs jusqu\'au lendemain');
     eq(await photo(saison, '28/12 18:00', pari, lignes, '31/12 10:00'), ['won', '28/12 won', '29/12 won', '30/12 won'], 'l\'outil rouvert deux jours après');
     eq(await photo(saison, '31/12 10:00', pari, lignes), ['won', '28/12 won', '29/12 won', '30/12 won'], 'pris en photo une fois tout joué');
+  });
+
+  essai('ticket du tabac, le modèle de la FDJ : pris en photo avant ou après ses matchs, chaque ligne retrouve le sien et se règle toute seule ; les paris propres à la FDJ attendent leur abonné', async () => {
+    const but = (m, c, j) => ({ m, c, j, t: 'but', p: null }), la = (n, c, b) => ({ n, c, min: 90, tit: 1, b, p: 0, t: null, tc: null, k: 0 });
+    const S = [
+      match(21, '02/01 18:45', FOOT, 'Ligue 1', 'Lille', 'Brest', BUTS(), { fin: [2, 0] }),
+      match(22, '02/01 21:00', FOOT, 'LaLiga', 'Real Madrid', 'Real Betis', { v: 1, complet: true, buts: [but(12, 'A', 'Kylian Mbappé'), but(70, 'A', 'Vinícius Júnior')], joueurs: [la('Kylian Mbappé', 'A', 1), la('Vinícius Júnior', 'A', 1), la('Isco', 'B', 0)] }, { fin: [2, 0] }),
+      match(23, '03/01 17:00', FOOT, 'Bundesliga', 'VfB Stuttgart', 'Bayern Munich', BUTS(), { fin: [1, 3] }),
+      match(24, '04/01 20:45', FOOT, 'Serie A', 'AS Roma', 'Napoli', BUTS(), { fin: [1, 1] })
+    ];
+    const L = [['Football', 'L1 McDonald\'s', 'Lille', 'Brest', '1/N/2 (Temps Réglementaire)', 'Lille', '1,72', 20117, ''], ['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur (Temps Réglementaire)', 'K.Mbappe', '1,60', 20231, ''],
+      ['Football', 'Bundesliga 1', 'Stuttgart', 'Bayern Munich', 'Plus/Moins (Temps Réglementaire)', 'Plus 2,5', '1,45', 20302, ''], ['Football', 'Serie A', 'AS Rome', 'Naples', 'Double chance', 'AS Rome ou Nul', '1,38', 20417, '']];
+    const date = t => t.replace(/premier événement : \S+/, 'premier événement : 02/01/2027').replace(/dernier événement : \S+/, 'dernier événement : 04/01/2027');
+    /** Ce texte lu à cette heure-là, gardé comme le fait l'écran « Ajouter », puis l'outil rouvert (plus). */
+    const garder = async (texte, heure, plus) => {
+      const x = siteMonde(() => aLHeure(S, x.horloge.t), { heure: le(heure), plus: () => Object.assign({ heure: x.horloge.t }, TOUT) }), { BK } = x, d = BK.Ocr.parseAll(texte, { papier: true, today: BK.U.today(x.horloge.t) })[0];
+      Object.assign(x.S.access, { detail: true, joueurs: true, sans: {} });
+      const id = x.S.addBet({ source: 'papier', bookmaker: d.bookmaker, stake: d.stake, totalOdds: d.totalOdds, betType: d.betType, betDate: d.betDate || undefined, eventDate: d.eventDate, selections: d.selections.map(s => { const [a, b] = BK.Sports.sides(s.event); return { sport: 'Football', event: s.event, market: s.market, pick: s.pick, odds: s.odds, mk: BK.Markets.parseAny(s.market, s.pick, a, b, 'Football') }; }) }).id;
+      if (plus) x.horloge.t = le(plus);
+      for (let i = 0; i < 2; i++) {
+        await x.L.passer(); await x.R.lire(x.R.besoins(x.S.state.bets)); await x.R.lireFiches(x.R.fiches(x.S.state.bets));
+        x.S.applyPatches(x.P.refresh(x.S.state.bets).map(({ id: k, patch }) => ({ id: k, patch })));
+      }
+      const b = x.S.state.bets.find(y => y.id === id);
+      return [b.status, b.betDate.slice(5), b.selections.map(s => s.result).join(' ')];
+    };
+    const t = date(lu(tableau(L, { mise: 5, boost: 2 })));
+    eq(await garder(t, '02/01 12:00'), ['pending', '01-02', 'pending pending pending pending']);
+    eq(await garder(t, '02/01 12:00', '05/01 10:00'), ['won', '01-02', 'won won won won'], 'pris en photo avant, l\'outil rouvert après');
+    eq(await garder(t, '05/01 10:00'), ['won', '01-02', 'won won won won'], 'pris en photo une fois tout joué : ses matchs sont entre le premier et le dernier imprimés');
+    eq(await garder(t, '04/01 12:00', '05/01 10:00'), ['won', '01-02', 'won won won won'], 'pris en photo entre les deux');
+    eq(await garder(t.replace('K.Mbappe', 'Vinicius Jr').replace('AS Rome ou Nul', 'AS Rome ou Naples'), '05/01 10:00'), ['lost', '01-02', 'won won won lost'], 'un match nul : la dernière ligne est perdue');
+    // « Equipe mène de 2 buts ou gagne » : compris et gardé, l'abonné dit s'il est gagné.
+    const fdj = date(lu(tableau(L.slice(0, 2).concat([L[2].slice(0, 4).concat(['Equipe mène de 2 buts ou gagne', 'Bayern Munich', '1,45', 20302, ''])]), { mise: 5 })));
+    eq(await garder(fdj, '05/01 10:00'), ['pending', '01-02', 'won won pending']);
   });
 
   essai('ticket du tabac : acheté il y a quelques jours, sans date de match imprimée : le seul match qui suit l\'achat, jamais celui d\'avant', async () => {

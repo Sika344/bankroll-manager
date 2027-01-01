@@ -59,6 +59,42 @@ module.exports = ({ scenario, sim, assert, MOBILE, ouvrir, attendre, voir, texte
     assert.deepEqual([envois, monde.data], [[], []], 'ni image, ni pari envoyé');
   });
 
+  scenario('ticket en papier, le modèle de la FDJ : un long combiné de travers et un pari simple ; les logos des marges restent dehors, la colonne des cotes est entière', async ({ page, ctx }) => {
+    const { TABLE, tableau } = recus, huit = TABLE.slice(0, 8);
+    const long = await recus.photo(ctx, [{ lignes: tableau(huit, { mise: 2, boost: 10 }), marges: true, x: 180, y: 130, angle: -4 }], { h: 2150, ombre: .4 });
+    const court = await recus.photo(ctx, [{ lignes: tableau([TABLE[9]], { mise: 50 }), marges: true, x: 170, y: 240, angle: 3 }], { h: 1100, fond: 'noir', ombre: .2 });
+    await ouvrir(page);
+    await bankrollDeDepart(page, 200);
+    await onglet(page, 'add');
+    await donner(page, [long, court]);
+    const l = (await fiches(page)).sort((a, b) => b.lignes.length - a.lignes.length);
+    assert.deepEqual(l.map(x => [x.mise, x.livre, x.match.slice(5), x.partiel]), [['2', 'ParionsSport', '01-03', 0], ['50', 'ParionsSport', '01-03', 0]]);
+    assert.deepEqual(l[0].lignes, ['Football · Atlético Madrid - Galatasaray · res · A · 1,42', 'Football · Saint-Étienne - Paris Saint-Germain · other · 1,28', 'Football · Lille - Bodo/Glimt · total · over · 2,5 · 1,7',
+      'Football · Strasbourg - Rapid Vienne · dc · 2,15', 'Football · Real Madrid - Betis Séville · other · 1,55', 'Tennis · Humbert U. - Rune H. · winner · B · 1,83', 'Basketball · Boston Celtics - Miami · winner · A · 1,36', 'Rugby · Stade Français - Racing 92 · res · X · 17,5']);
+    assert.deepEqual(l[1].lignes, ['Football · Saint-Étienne - Red Star · score · 8,5']);
+    assert.deepEqual(await deborde(page, MOBILE ? 390 : 1280, MOBILE ? 844 : 900), []);
+    await capture(page, '36m-recu-fdj', D);
+  });
+
+  scenario('ticket en papier, l\'appli de la FDJ : la capture du panier donne le pari ; la liste des matchs et les QR codes disent quoi donner à la place', async ({ page, ctx }) => {
+    const t = await ctx.newPage(), images = [];
+    await t.setViewportSize({ width: 390, height: 700 });
+    for (const nom of ['panier', 'liste', 'qr']) { await t.setContent(recus.ecran(nom)); images.push(await t.screenshot()); }
+    await t.close();
+    await ouvrir(page);
+    await bankrollDeDepart(page, 200);
+    await onglet(page, 'add');
+    await donner(page, images);
+    const l = await fiches(page);
+    assert.deepEqual(l.map(x => [x.mise, x.livre, x.match.slice(5), x.partiel]), [['2', 'ParionsSport', '01-02', 0], ['', 'ParionsSport', '', 1], ['2', 'ParionsSport', '01-02', 1]]);
+    assert.deepEqual(l[0].lignes, ['Football · Metz - Red Star · res · A · 1,75', 'Football · Lyon - Lens · total · over · 2,5 · 1,66']);
+    assert.ok(l.slice(1).every(x => x.lignes.length === 1 && !/[A-Z][a-z]+ - [A-Z]|\d/.test(x.lignes[0].replace('Football', ''))), 'aucun match ni aucune cote inventés : ' + JSON.stringify(l.slice(1)));
+    const dit = nu(await page.evaluate(() => Array.from(document.querySelectorAll('#v-add .card.detected')).map(c => c.textContent).join(' ')));
+    assert.match(dit, /C'est la liste des matchs, pas un pari joué/);
+    assert.match(dit, /Cet écran ne dit pas quels matchs tu as joués/);
+    await capture(page, '36n-appli-fdj', '#v-add [data-pane=ocr]');
+  });
+
   scenario('ticket en papier : deux tickets sur la même photo, l\'un tête en bas, et une capture d\'écran, donnés ensemble : trois paris, enregistrés d\'un geste', async ({ page, ctx }) => {
     const deux = await recus.photo(ctx, [{ lignes: COMBI(), x: 90, y: 120, angle: 4 }, { lignes: SIMPLE(), x: 880, y: 300, angle: 176 }], { w: 1620, h: 1500, fond: 'noir', ombre: .3 });
     const t = await ctx.newPage();

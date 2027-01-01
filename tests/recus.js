@@ -1,19 +1,26 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Reçus en papier du bureau de tabac, pour essayer js/recu.js et js/papier.js.
 
-   Tous inventés : les mots sont ceux du règlement des paris en point de vente
-   (« Montant total », « gain potentiel maximum », « N° 315 », « 1/N/2 »,
-   « Combi Boosté »…), les mises en page sont plausibles, aucune n'est présentée
-   comme la vraie. Le lecteur cherche ce que les lignes disent, pas leur place.
+   Aucun n'est celui de quelqu'un : matchs, numéros, cotes et sommes sont
+   inventés. Deux familles :
+   - TABLE et tableau() : la mise en page des reçus que la FDJ imprime, un
+     tableau « N° Pari / Pronostic / Cote » où chaque pari est une phrase coupée
+     en fin de ligne, son logo couché dans les deux marges ;
+   - TEXTES, PARIS et FACONS : d'autres mises en page, plausibles, avec les mots
+     du règlement (« Montant total », « 1/N/2 », « Combi Boosté »…). Le lecteur
+     y cherche ce que les lignes disent, pas leur place.
 
    TEXTES : [nom, texte lu sur la photo, ce qu'il faut en comprendre], fautes de
    lecture comprises (« UN/2 », « Lique 1 », « 148 » pour 1,48…). dire(BK, pari)
    met une lecture sous la même forme :
      match|pari|cote + … // mise @cote totale  type  compétition  dernier match  « joué » jour de l'achat
-   PARIS × FACONS : les mêmes paris, écrits de toutes les façons imaginables. On
-   ne sait pas laquelle est la vraie : elles doivent toutes se lire pareil.
+   PARIS × FACONS : les mêmes paris, écrits de toutes les façons imaginables :
+   elles doivent toutes se lire pareil.
+   tableau(paris, o) : les lignes d'un reçu de la FDJ, pour ticket() ; lu() : ce
+   qu'une bonne lecture en rend.
    scene(tickets, o) : la page à photographier, un ou plusieurs tickets posés sur
    une table, de travers, avec une ombre et le grain d'un appareil photo.
+   ecran(corps) : la page à capturer, pour les écrans de l'appli de la FDJ.
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -121,7 +128,7 @@ const TABLE = [
 function couper(t, n) {
   return t.split(' ').reduce((l, m) => { const d = l[l.length - 1]; if (d && (d + ' ' + m).length > n) l.push(m); else l[l.length - 1] = d ? d + ' ' + m : m; return l; }, ['']);
 }
-/** Ce reçu, pour ticket(). o : { mise, boost (en %), large, sans : pas d'en-tête de tableau }. Le gain est arrondi en dessous, comme sur les vrais. */
+/** Ce reçu, pour ticket(). o : { mise, boost (en %), large : lettres par ligne }. Le gain est arrondi en dessous, comme sur les vrais. */
 function tableau(paris, o) {
   o = Object.assign({ mise: 5, boost: 0, large: 35 }, o);
   const n = o.large + 2, eur = v => v.toFixed(2).replace('.', ',') + ' €', cote = paris.reduce((a, p) => a * parseFloat(p[6].replace(',', '.')), 1), gain = Math.floor(cote * o.mise * (1 + o.boost / 100) * 10 + 1e-6) / 10;
@@ -155,7 +162,7 @@ function ticket(lignes, marges) {
   return '<div class="t' + (marges ? ' fdj' : '') + '">' + logos + lignes.map(l => /^[>@] /.test(l) ? '<div class="p"' + taille + '>' + (l[0] === '@' ? '<i class="k"></i>' : '') + l.slice(2) + '</div>' : /^: /.test(l) ? '<div class="c">' + l.slice(2) + '</div>' : l === '-' ? '<div class="s"></div>' : l === '=' ? '<div class="b">' + barres + '</div>' : /^# /.test(l) ? '<div class="g">' + l.slice(2) + '</div>' :
     '<div class="l">' + l.split(' | ').map(x => '<span>' + x + '</span>').join('') + '</div>').join('') + '</div>';
 }
-/** tickets : [{ lignes, x, y, angle }] ; o : { w, h, fond: 'bois' | 'noir', ombre }. */
+/** tickets : [{ lignes, x, y, angle, marges }] ; o : { w, h, fond: 'bois' | 'noir', ombre }. */
 function scene(tickets, o) {
   o = Object.assign({ w: 1100, h: 1500, fond: 'bois', ombre: .45 }, o);
   const fond = o.fond === 'noir' ? '#23262b' : 'repeating-linear-gradient(93deg,#7a5330 0 9px,#865c36 9px 21px,#71492a 21px 26px,#8a6039 26px 44px)';
@@ -178,4 +185,15 @@ async function photo(ctx, tickets, o) {
   return image;
 }
 
-module.exports = { TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire, ticket, scene, photo };
+/* ── Les écrans de l'appli ────────────────────────────────────────────────── */
+/** Ses trois écrans où un joueur peut croire montrer son pari : le panier, la liste des matchs, les QR codes à montrer au buraliste. Matchs inventés. */
+const ECRANS = {
+  panier: '<h1>Mon Panier (2)</h1><div class="o"><span>Simple</span><b>Combiné</b><span>Multiple</span></div><div class="f"><h2>Metz-Red Star</h2><p><i>N°524</i> 1/N/2 <b>Metz</b> <u>1,75</u></p></div><div class="f"><h2>Lyon-Lens</h2><p><i>N°530</i> Plus/Moins 2,5 <b>Plus</b> <u>1,66</u></p></div>' +
+    '<p>À valider avant le : 02/01 à 18h40</p><div class="o"><span>Mise :</span><span>Cote totale : <b>2,90</b></span></div><div class="f">2 €</div><p>Gain potentiel maximum : <b>5,80 €</b></p>',
+  liste: '<h1>Tous les paris du jour</h1><p>AUJOURD\'HUI</p>' + [['Metz-Red Star', 'Ligue 2 BKT', 'N°524', '20h00', '1,75', '3,40', '4,20'], ['Lyon-Lens', 'L1 McDonald\'s', 'N°528', '21h00', '2,05', '3,30', '3,50'], ['Getafe-Celta Vigo', 'LaLiga', 'N°561', '21h00', '2,40', '2,95', '3,10']]
+    .map(m => '<div class="f"><div class="o"><b>' + m[0] + '</b><span>Afficher</span></div><p>' + m[1] + '</p><p>' + m[2] + ' 1/N/2 | Fin de valid. 02/01 ' + m[3] + '</p><div class="o"><span>1 <b>' + m[4] + '</b></span><span>N <b>' + m[5] + '</b></span><span>2 <b>' + m[6] + '</b></span></div></div>').join(''),
+  qr: '<h1>Mes QR codes</h1><div class="f"><p><b>PARIS COMBINÉS</b></p><p>Mise totale : <b>2,00 €</b></p><p>Cote totale : <b>2,90</b></p><p>À valider avant le : 02/01 à 18h40</p></div>'
+};
+const ecran = nom => '<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}body{width:390px;min-height:640px;padding:18px 16px;background:#f3f5f9;color:#10204a;font:16px/1.5 "Liberation Sans",Arial,sans-serif}h1{font-size:22px;margin-bottom:14px}h2{font-size:17px}.f{background:#fff;border-radius:10px;padding:12px 14px;margin:12px 0}.o{display:flex;justify-content:space-between;gap:12px;margin:8px 0}i,u{font-style:normal;text-decoration:none}u{float:right;font-weight:700}</style>' + ECRANS[nom];
+
+module.exports = { ecran, TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire, ticket, scene, photo };

@@ -12,10 +12,13 @@
 
    Dans l'ordre :
    1. fond() : le blanc du papier en chaque point, ombres comprises ; l'encre est ce qui est plus sombre que lui ;
-   2. taches() : les lettres, une par une ;
+   2. taches() : les lettres, une par une ; celles d'un logo, claires sur un bloc sombre, sont mises de côté (logo()) ;
    3. papiers() : les cases qui forment un même papier ; ses lettres disent où il est, le reste de la photo est ignoré ;
    4. sens() puis bosse() : la direction des lignes, et la courbe qui les rend droites ;
-   5. rendu() : le ticket redressé, l'encre poussée au noir, le papier au blanc.
+   5. rendu() : le ticket redressé, l'encre poussée au noir, le papier au blanc. Il s'arrête où s'arrêtent les lignes, pas
+      où s'arrête le gros du texte : la colonne des cotes est souvent loin du reste (bord()). La FDJ imprime son logo,
+      couché, dans les deux marges : lu, il collerait des lettres aux lignes, il reste dehors. Les filets qui séparent les
+      paris sont effacés (traits()) : la lecture en ferait une ligne de lettres.
    À l'endroit ou à l'envers, les lignes ont le même sens : c'est la lecture qui tranche (retourne()).
    Pas de « ctx.filter » (Safari l'ignore), pas plus de 12 millions de points (un canevas d'iPhone reste vide au-delà).
    ══════════════════════════════════════════════════════════════════════════ */
