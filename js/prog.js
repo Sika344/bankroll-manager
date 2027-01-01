@@ -501,7 +501,7 @@
     'republique tcheque': 'czech republic', tchequie: 'czech republic', czechia: 'czech republic', 'etats unis': 'usa', 'united states': 'usa', 'coree du sud': 'south korea', 'korea republic': 'south korea',
     'cote d ivoire': 'ivory coast', 'rd congo': 'congo dr', rdc: 'congo dr', 'republique democratique du congo': 'congo dr', 'dr congo': 'congo dr', 'cap vert': 'cape verde', 'cape verde islands': 'cape verde',
     'macedoine du nord': 'macedonia', 'north macedonia': 'macedonia', 'fyr macedonia': 'macedonia', 'afrique du sud': 'south africa', 'emirats arabes unis': 'united arab emirates',
-    'all blacks': 'new zealand', springboks: 'south africa', wallabies: 'australia', pumas: 'argentina', 'xv de france': 'france', 'equipe de france': 'france', 'les bleus': 'france', 'les bleues': 'france', bleues: 'france'
+    'all blacks': 'new zealand', springboks: 'south africa', wallabies: 'australia', pumas: 'argentina', 'xv de france': 'france', 'quinze de france': 'france', 'equipe de france': 'france', 'les bleus': 'france', 'les bleues': 'france', bleues: 'france'
   };
   // Un surnom qui change de club avec le sport.
   var DU_SPORT = {
@@ -546,6 +546,7 @@
     var p = aPart(nom), dit = U.normName(nom), n, tous = [];
     // « PSG Féminines » : le PSG, et son équipe féminine à part.
     if (p) dit = dit.replace(PART, ' ').replace(/(?: [wfb2-9])+ *$/, '').replace(/ +/g, ' ').trim() || dit;
+    if (/^(?:ol )?lyonnes$/.test(dit)) dit = 'lyon';                                      // « OL Lyonnes » : « Lyon (F) » dans les résultats ; « Lyon » tout court, jamais (p)
     dit = dit.replace(/\b([a-z]) (?=[a-z]\b)/g, '$1');                                   // « D.C. United », « L.A. Galaxy »
     n = surnom(dit);
     n.split(' ').forEach(function (w) {

@@ -298,6 +298,32 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual(await deborde(page), [], 'rien ne déborde');
   });
 
+  scenario('express : « les Bleues », « au hand », « les Lions de l\'Atlas », un pari dit de deux joueurs : gardés sous la bonne équipe, dans le bon sport', async ({ page }) => {
+    const lignes = K + ' [data-xp-z=lignes]';
+    await pret(page);
+    const V = [
+      ['Les Bleues battent l\'Espagne 10 € à 2,10 winamax', /France féminines/, [['Football', 'France féminines - Espagne féminines', 'France féminines', 'res']]],
+      ['France bat Norvège au hand 10 € à 2,20 unibet', /Norvège/, [['Handball', 'France - Norvège', 'France', 'res']]],
+      ['Le XV de France bat l\'Angleterre 10 € à 1,60 betclic', /Angleterre/, [['Rugby', 'France - Angleterre', 'France', 'res']]],
+      ['les Lions de l\'Atlas ne perdent pas contre le Sénégal 10 € à 1,40 winamax', /Maroc/, [['Football', 'Maroc - Sénégal', 'Maroc ou nul', 'dc']]],
+      ['Toulouse marque plus de 25,5 points contre Toulon 10 € à 1,90 unibet', /Toulon/, [['Rugby', 'Toulouse - Toulon', 'Toulouse : plus de 25,5 points', 'team_total']]],
+      ['Mbappé au moins un tir cadré 10 € à 1,30 betclic', /Mbappé/, [['Football', '', 'Kylian Mbappé : plus de 0,5 tir cadré', 'p_sot']]],
+      ['Sinner et Alcaraz gagnent le 1er set 10 € à 1,80 winamax', /Carlos Alcaraz/, [['Tennis', 'Jannik Sinner', 'Jannik Sinner', 'set1'], ['Tennis', 'Carlos Alcaraz', 'Carlos Alcaraz', 'set1']]]
+    ];
+    let n = 0;
+    for (const [t, re, voulu] of V) {
+      await ecrire(page, t);
+      await dit(page, lignes, re);
+      assert.equal(await page.locator(lignes + ' .xp-l').count(), voulu.length, t);
+      if (!n || n === V.length - 1) await capture(page, 'express-equipes-' + n, K);
+      await page.click(K + ' .xp-f [data-xp=ok]');
+      await attendre(page, k => BK.Store.state.bets.length === k, ++n, t + ' : gardé');
+      const b = await page.evaluate(() => BK.Store.state.bets.slice().sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1))[0].selections.map(s => [s.sport, s.event || '', s.pick.replace(/\u00a0/g, ' '), s.mk && s.mk.type]));
+      assert.deepEqual(b, voulu, t);
+    }
+    assert.deepEqual(await deborde(page), [], 'rien ne déborde');
+  });
+
   scenario('express : une liste collée fait autant de tickets, tout s\'enregistre d\'un coup ; le doublon et l\'incomplet restent, l\'essai s\'arrête à 20 paris', async ({ page }) => {
     await pret(page);
     await page.evaluate(() => BK.Store.addBet({ selections: [{ sport: 'Tennis', event: 'Jannik Sinner - Casper Ruud', mk: { type: 'winner', side: 'A' }, odds: 1.85 }], stake: 20, bookmaker: 'Winamax' }));

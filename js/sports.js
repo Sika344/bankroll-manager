@@ -146,9 +146,9 @@
   var ALIAS = {
     foot: 'Football', soccer: 'Football', basket: 'Basketball', nba: 'Basketball', rugby: 'Rugby',
     'hockey sur glace': 'Hockey', 'ice hockey': 'Hockey', nhl: 'Hockey', volley: 'Volleyball', 'volley-ball': 'Volleyball',
-    'football americain': 'Football US', 'american football': 'Football US', nfl: 'Football US', mlb: 'Baseball',
-    ufc: 'MMA', boxing: 'Boxe', darts: 'Fléchettes', flechettes: 'Fléchettes', 'ping-pong': 'Tennis de table',
-    'table tennis': 'Tennis de table', esport: 'eSport', 'e-sport': 'eSport', esports: 'eSport', 'formule 1': 'F1',
+    'football americain': 'Football US', 'american football': 'Football US', 'foot americain': 'Football US', 'foot us': 'Football US', nfl: 'Football US', mlb: 'Baseball', hand: 'Handball',
+    ufc: 'MMA', boxing: 'Boxe', darts: 'Fléchettes', flechettes: 'Fléchettes', 'ping-pong': 'Tennis de table', 'ping pong': 'Tennis de table',
+    'table tennis': 'Tennis de table', esport: 'eSport', 'e-sport': 'eSport', esports: 'eSport', 'e-sports': 'eSport', 'formule 1': 'F1',
     'formula 1': 'F1', cycling: 'Cyclisme', velo: 'Cyclisme', 'multi sports': MULTI, 'multi-sport': MULTI, multisport: MULTI
   };
   function sans(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }

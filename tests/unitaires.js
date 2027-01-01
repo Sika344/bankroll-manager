@@ -2807,6 +2807,28 @@ essai('phrase : un nom que le site ne connaît pas reste entier, une équipe fé
     ['Tennis | Jannik Sinner - Tiziano Berrettini | winner A @1.5', 'Tennis | Tiziano Berrettini - Jannik Sinner | winner A', 'Football | Paris Saint-Germain féminines - Lyon féminines | res A']);
 });
 
+essai('phrase : « les Bleues », « au hand », « les Lions de l\'Atlas » sont la bonne équipe ; au pluriel comme au singulier ; un pari dit de plusieurs noms va à chacun', () => {
+  const { lire } = lecteurDePhrases(), l = require('./phrases-equipes'), dire = t => parisDits(lire(t));
+  assert.ok(l.length > 100);
+  lues(dire, l);
+  // Dit tout court, puis avec la mise et la cote ; en capitales ; coupé au milieu d'un mot, pendant qu'on l'écrit.
+  const court = r => r.lignes.map(s => [s.sport, s.nomA, s.nomB, s.mk && s.mk.type, s.mk && s.mk.side]);
+  l.filter(([t]) => !/€|\d$|1,40/.test(t)).forEach(([t]) => eq(court(lire(t + ', 10 € à 1,85')), court(lire(t)), t));
+  l.forEach(([t]) => t.split(' ').forEach((_, n, m) => lire(m.slice(0, n + 1).join(' '))));
+  // « Les Lakers perdent », « Lakers perd » : le même pari, pour chaque verbe et chaque sport.
+  const V = [['gagnent', 'gagne'], ['perdent', 'perd'], ['ne perdent pas', 'ne perd pas'], ['ne gagnent pas', 'ne gagne pas'], ['s\'imposent', 's\'impose'], ['vont perdre', 'va perdre'], ['perdront', 'perdra'], ['font nul', 'fait nul'], ['mènent à la mi-temps', 'mène à la mi-temps'], ['gagnent de 2', 'gagne de 2']];
+  [['les Bleus', 'France'], ['les Lakers', 'Lakers'], ['les Bruins', 'Bruins'], ['les Toulousains', 'Toulouse']].forEach(([n, u]) => V.forEach(([x, y]) => eq(dire(n + ' ' + x + ' 10 € à 2').replace(/^[^|]*/, ''), dire(u + ' ' + y + ' 10 € à 2').replace(/^[^|]*/, ''), n + ' ' + x)));
+  // L'un contre l'autre ce soir : « plus de 2,5 buts » est leur match, « plus de 110,5 points » reste pour chacun.
+  const soir = lecteur([['Football', 'Ligue 1', 'Paris Saint-Germain', 'Marseille', 6], ['Football', 'Ligue 1', 'Lens', 'Lille', 6], ['Tennis', 'ATP 250', 'Jannik Sinner', 'Casper Ruud', 3], ['Tennis', 'ATP 250', 'Carlos Alcaraz', 'Alexander Zverev', 3], ['Basketball', 'NBA', 'Los Angeles Lakers', 'Boston Celtics', 9], ['Rugby', 'Top 14', 'Toulouse', 'Toulon', 5]]).lire;
+  lues(t => parisDits(soir(t)), [
+    ['PSG et OM marquent plus de 2,5 buts', 'Football | Paris Saint-Germain - Marseille | total over 2.5'], ['PSG et Lens marquent plus de 2,5 buts', 'Football | Paris Saint-Germain - Marseille | team_total A over 2.5 + Football | Lens - Lille | team_total A over 2.5'],
+    ['PSG et OM marquent', 'Football | Paris Saint-Germain - Marseille | btts oui'], ['PSG et OM marquent au moins 1 but', 'Football | Paris Saint-Germain - Marseille | btts oui'],
+    ['Sinner et Ruud jouent plus de 22,5 jeux', 'Tennis | Jannik Sinner - Casper Ruud | games_ou over 22.5'], ['Sinner et Ruud vont au 3e set', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou over 2.5'],
+    ['Sinner et Alcaraz vont au 3e set', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou over 2.5 + Tennis | Carlos Alcaraz - Alexander Zverev | sets_ou over 2.5'], ['Sinner et Ruud font plus de 8,5 jeux', 'Tennis | Jannik Sinner - Casper Ruud | games_player A over 8.5 + Tennis | Jannik Sinner - Casper Ruud | games_player B over 8.5'],
+    ['Lakers et Celtics marquent plus de 110,5 points', 'Basketball | Los Angeles Lakers - Boston Celtics | team_total A over 110.5 + Basketball | Los Angeles Lakers - Boston Celtics | team_total B over 110.5'], ['Toulouse et Toulon marquent plus de 40,5 points', 'Rugby | Toulouse - Toulon | total over 40.5']
+  ]);
+});
+
 essai('phrase : le programme du jour tient les deux équipes, ou deux joueurs du même nom : le bon match, ou « à vérifier »', () => {
   const { lire } = lecteur([['Football', 'Ligue 1', 'Lyon', 'Paris Saint-Germain', 9], ['Football', 'Arkema Première Ligue', 'Lyon (F)', 'Paris Saint-Germain (F)', 3], ['Football', 'Ligue des nations', 'France', 'Espagne', 8],
     ['Football', 'Euro U21', 'France U21', 'Espagne U21', 4], ['Football', 'Euro féminin', 'France (F)', 'Espagne (F)', 5], ['Football', 'Liga F', 'Barcelone (F)', 'Real Madrid (F)', 5], ['Football', 'LaLiga', 'Barcelone', 'Gérone', 6],

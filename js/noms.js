@@ -60,8 +60,8 @@
       'Bayern Munich|Valence=valencia|Baskonia=baskonia vitoria|Anadolu Efes=efes,efes istanbul|Hapoel Tel-Aviv=hapoel|Besiktas=besiktas istanbul|Dubaï Basketball|Cholet|Dijon=jda|Bourg-en-Bresse=bourg,jl bourg,jl bourg en bresse,cosea jl bourg en bresse|Nanterre|Strasbourg=sig|Limoges=csp|Chalon|Gravelines|Le Portel|Saint-Quentin|Nancy|Le Mans=msb,le mans sb,le mans sarthe basket|Boulazac|' +
       // La WNBA, sous leur nom entier seulement : « Aces » est aussi un pari du tennis.
       'Las Vegas Aces|New York Liberty|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Indiana Fever|Atlanta Dream|Chicago Sky|Connecticut Sun|Dallas Wings|Los Angeles Sparks|Washington Mystics|Golden State Valkyries|Toronto Tempo|Portland Fire|Houston Comets',
-    'Rugby': 'Toulouse=stade toulousain|La Rochelle=stade rochelais|Bordeaux-Bègles=ubb,bordeaux begles,bordeaux,union bordeaux begles|Toulon=rct,rc toulonnais|Clermont=asm clermont,asm clermont auvergne,clermont ferrand|Racing 92=racing|Stade Français=stade francais paris,sf paris|Lyon=lou,lou rugby|Montpellier=mhr,montpellier herault|Castres=castres olympique|Bayonne=aviron bayonnais|Pau=section paloise|Perpignan=usap|Montauban|Vannes|Grenoble|Brive|' +
-      'Biarritz|Agen|Oyonnax|Provence Rugby|Leinster|Munster|Ulster|Connacht|Saracens|Northampton=northampton saints|Harlequins=quins|Bath=bath rugby|Sale=sale sharks|Exeter=exeter chiefs|Bristol=bristol bears,bristol rugby|Glasgow=glasgow warriors|Leicester Tigers|Gloucester=gloucester rugby|Newcastle Falcons|Edinburgh Rugby=edimbourg rugby|Cardiff Blues=cardiff rugby|Scarlets|Ospreys|Benetton Trévise=benetton treviso,benetton|Zebre Parme=zebre,zebre parma|Stormers|France|Angleterre|Irlande|Écosse|Pays de Galles|Italie|Afrique du Sud=springboks|Nouvelle-Zélande=all blacks|Australie=wallabies|Argentine=pumas|Fidji|Japon|Géorgie',
+    'Rugby': 'Toulouse=stade toulousain|La Rochelle=stade rochelais|Bordeaux-Bègles=ubb,bordeaux begles,bordeaux,union bordeaux begles|Toulon=rct,rc toulonnais|Clermont=asm clermont,asm clermont auvergne,clermont ferrand|Racing 92=racing,racingmen|Stade Français=stade francais paris,sf paris|Lyon=lou,lou rugby|Montpellier=mhr,montpellier herault|Castres=castres olympique|Bayonne=aviron bayonnais|Pau=section paloise|Perpignan=usap|Montauban|Vannes|Grenoble|Brive|' +
+      'Biarritz|Agen|Oyonnax|Provence Rugby|Leinster|Munster|Ulster|Connacht|Saracens|Northampton=northampton saints|Harlequins=quins|Bath=bath rugby|Sale=sale sharks|Exeter=exeter chiefs|Bristol=bristol bears,bristol rugby|Glasgow=glasgow warriors|Leicester Tigers|Gloucester=gloucester rugby|Newcastle Falcons|Edinburgh Rugby=edimbourg rugby|Cardiff Blues=cardiff rugby|Scarlets|Ospreys|Benetton Trévise=benetton treviso,benetton|Zebre Parme=zebre,zebre parma|Stormers|France|Angleterre|Irlande|Écosse|Pays de Galles|Italie|Afrique du Sud=springboks|Nouvelle-Zélande=all blacks|Australie=wallabies|Argentine=pumas|Fidji|Japon|Géorgie|Samoa|Tonga',
     'Hockey': 'New York Rangers|Boston Bruins=bruins|Montréal Canadiens=canadiens,habs|Toronto Maple Leafs=maple leafs,leafs|Edmonton Oilers=oilers,edmonton|Colorado Avalanche=avalanche,colorado|Florida Panthers|Tampa Bay Lightning=lightning,tampa|Vegas Golden Knights=golden knights,vegas|Dallas Stars|Los Angeles Kings|Utah Mammoth|' +
       'Carolina Hurricanes=hurricanes,carolina|New Jersey Devils=devils|New York Islanders=islanders|Pittsburgh Penguins=penguins,pittsburgh|Washington Capitals=capitals|Philadelphia Flyers=flyers|Detroit Red Wings=red wings|Chicago Blackhawks=blackhawks|Minnesota Wild|Winnipeg Jets=winnipeg|Nashville Predators=predators,nashville|' +
       'St. Louis Blues|Calgary Flames=flames,calgary|Vancouver Canucks=canucks,vancouver|Seattle Kraken=kraken,seattle|Anaheim Ducks=ducks,anaheim|San Jose Sharks=sharks,san jose|Ottawa Senators=senators,ottawa|Buffalo Sabres=sabres|Columbus Blue Jackets=blue jackets,columbus',
@@ -106,7 +106,11 @@
     'Al-Ahli Djeddah=al ahli,al ahli saudi|Al-Ettifaq|Al-Qadsiah=al qadisiyah,al qadsiyah|Al-Shabab|Al-Taawoun|Al-Fateh|Al-Fayha|Al-Khaleej|Al-Riyadh|Al-Hazem|Neom SC=neom|Al-Kholood|Al-Ain|Al-Sadd|Al-Duhail|Al-Wahda|Shabab Al-Ahli|Al-Gharafa|Al-Rayyan|Al-Wasl|Al-Jazira|' +
     'Al Ahly=al ahly le caire,al ahly cairo|Zamalek|Pyramids FC|Wydad Casablanca=wydad|Raja Casablanca=raja|RS Berkane=renaissance berkane|FAR Rabat=as far|Mamelodi Sundowns=sundowns|Orlando Pirates|Kaizer Chiefs|Espérance de Tunis=esperance tunis,esperance sportive de tunis,est tunis|Étoile du Sahel=etoile sportive du sahel|Club Africain|MC Alger|USM Alger|JS Kabylie=jsk|CR Belouizdad|ES Sétif|TP Mazembe=mazembe|Simba SC|Young Africans|ASEC Mimosas=asec|' +
     'Melbourne City=melbourne city fc|Melbourne Victory|Sydney FC|Western Sydney Wanderers|Adelaide United|Brisbane Roar|Perth Glory|Central Coast Mariners|Newcastle Jets|Wellington Phoenix|Auckland FC|Macarthur FC|Urawa Reds=urawa red diamonds|Kawasaki Frontale|Yokohama F. Marinos=yokohama marinos|Vissel Kobe|Gamba Osaka|Cerezo Osaka|Kashima Antlers|Sanfrecce Hiroshima|FC Tokyo|Tokyo Verdy=tokyo verdy 1969|Nagoya Grampus|Shimizu S-Pulse|Machida Zelvia|Kashiwa Reysol|Kyoto Sanga|Avispa Fukuoka|Ulsan HD=ulsan hyundai|Jeonbuk Hyundai Motors=jeonbuk|Pohang Steelers|FC Séoul|Shanghai Port=shanghai port fc|Shanghai Shenhua|Beijing Guoan|' +
-    'Bulgarie|Irlande du Nord|Monténégro|Macédoine du Nord|Kosovo|Luxembourg|Chypre|Malte|Estonie|Biélorussie|Moldavie|Arménie|Azerbaïdjan|Kazakhstan|Israël|Îles Féroé|Andorre|Saint-Marin|Gibraltar|Liechtenstein|Chili|Pérou|Bolivie|Venezuela|Costa Rica|Panama|Jamaïque|Honduras|Haïti|Curaçao|Salvador|Guatemala|Iran|Irak|Jordanie|Émirats arabes unis|Ouzbékistan|Oman|Bahreïn|Koweït|Liban|Syrie|Palestine|Chine|Inde|Indonésie|Thaïlande|Vietnam|Malaisie|Angola|Bénin|Togo|Zambie|Zimbabwe|Mozambique|Madagascar|Comores|Mauritanie|Ouganda|Tanzanie|Kenya|Éthiopie|Rwanda|Libye|Botswana|Centrafrique|Tchad|Liberia|Sierra Leone|Gambie';
+    'Bulgarie|Irlande du Nord|Monténégro|Macédoine du Nord|Kosovo|Luxembourg|Chypre|Malte|Estonie|Biélorussie|Moldavie|Arménie|Azerbaïdjan|Kazakhstan|Israël|Îles Féroé|Andorre|Saint-Marin|Gibraltar|Liechtenstein|Chili|Pérou|Bolivie|Venezuela|Costa Rica|Panama|Jamaïque|Honduras|Haïti|Curaçao|Salvador|Guatemala|Iran|Irak|Jordanie|Émirats arabes unis|Ouzbékistan|Oman|Bahreïn|Koweït|Liban|Syrie|Palestine|Chine|Inde|Indonésie|Thaïlande|Vietnam|Malaisie|Angola|Bénin|Togo|Zambie|Zimbabwe|Mozambique|Madagascar|Comores|Mauritanie|Ouganda|Tanzanie|Kenya|Éthiopie|Rwanda|Libye|Botswana|Centrafrique|Tchad|Liberia|Sierra Leone|Gambie|' +
+    'Canada|Qatar|Australie|Nouvelle-Zélande|Cuba|Russie|Lituanie|Lettonie|Philippines|Singapour|Hong Kong|Corée du Nord|Trinité-et-Tobago|République dominicaine|Nicaragua|Suriname|Porto Rico|Namibie|Malawi|Burundi|Lesotho|Eswatini|Érythrée|Djibouti|Somalie|' +
+    'Kirghizistan|Tadjikistan|Turkménistan|Pakistan|Bangladesh|Népal|Cambodge|Tahiti|Nouvelle-Calédonie';
+  // Ceux-là, on les joue d'abord au rugby : au foot seulement si l'adversaire le dit (« Australie - France », rugby ; « Australie - Égypte », foot).
+  var PLUTOT_RUGBY = { 'australie': 1, 'nouvelle zelande': 1 };
   /* Joueurs de sports d'équipe : ils ne sont jamais un camp, mais « Mbappé buteur » dit le sport. */
   var JOUEURS = {
     'Football': 'Kylian Mbappé|Ousmane Dembélé|Erling Haaland|Harry Kane|Mohamed Salah=mo salah|Robert Lewandowski|Lamine Yamal|Raphinha|Vinícius Júnior=vinicius,vini,vini jr,vini junior|Jude Bellingham|Lautaro Martínez=lautaro|Viktor Gyökeres|Michael Olise|Bradley Barcola|Désiré Doué|Khvicha Kvaratskhelia=kvara|Gonçalo Ramos|' +
@@ -124,7 +128,9 @@
     'eSport': 'ZywOo|donk|NiKo|m0NESY|apEX'
   };
   /* Ce que la dictée d'un téléphone écrit à la place d'un nom : « rude » pour Ruud, « Chviontek » pour Swiatek. Le nom, puis ce qu'on lit.
-     Une étoile : aussi un mot courant (« signer un doublé »), pris pour ce nom seulement là où un nom est attendu (« signer bat Ruud »). */
+     Une étoile : aussi un mot courant (« signer un doublé »), pris pour ce nom seulement là où un nom est attendu (« signer bat Ruud »).
+     À la fin, des surnoms que plusieurs équipes portent : « les Blues », c'est Chelsea face à Arsenal, Saint-Louis face à Boston. Ceux-là ne valent
+     qu'au foot, et seulement si l'adversaire y joue ; un plus : même sans adversaire (« les Reds gagnent », Liverpool). */
   var ENTENDU = 'Jannik Sinner=si nerf,sineur,*signer,siner,sinneur,cinner,cineur,*sin heure,sine heure|Carlos Alcaraz=alcaras,al caraz,al karaz,al caras,alcazar,alcatraz,el caraz|Casper Ruud=*rude,roude,rud,*rut,roud|Novak Djokovic=djokovitch,jokovic,jokovitch,djocovitch,djocovic|' +
     'Alexander Zverev=zvereff,sverev,zverif,sverev|Daniil Medvedev=medvedeff,mede vedev|Stefanos Tsitsipas=sitsipas,citsipas,tsi tsi pas,titi pas,zitsipas,tsitsipasse|Holger Rune=roune,rounet,rouner,*runes|Arthur Fils=fisse,fiss,arthur fisse|Ugo Humbert=un bert,umbert,humber|Gael Monfils=*mon fils,montfils|' +
     'Alex de Minaur=*de mineur,demineur,de minor,deminor|Taylor Fritz=*frites,fritch|Ben Shelton=chelton|Hubert Hurkacz=hurkatch,urkatch,ourkatch|Jakub Mensik=menchik,menshik|Andrey Rublev=roublev,roubleff|Karen Khachanov=katchanov,kachanov|Denis Shapovalov=chapovalov|Alexander Bublik=boublik,bublique|' +
@@ -134,10 +140,10 @@
     'Jayson Tatum=tatoum,tateum|Joel Embiid=embid,embide|Jalen Brunson=bronson|Stephen Curry=*curie,currie|Shai Gilgeous-Alexander=*chai,gilgeous|Ja Morant=jamorant|Alperen Sengun=shengun,chengun|Domantas Sabonis=sabonisse|Tyrese Haliburton=aliburton|' +
     'New York Knicks=nicks,*nix,niks,knix,*niques|Los Angeles Lakers=laker,lakeurs,lakeur|Boston Celtics=celtiques,celtique,seltics,seltic|Golden State Warriors=warrior,worriors,wariors,*guerriers|Milwaukee Bucks=bux,*bugs,*buck|Oklahoma City Thunder=sunder,thunders|San Antonio Spurs=spur,speurs|' +
     'Philadelphia 76ers=sixeurs,sixer|Denver Nuggets=nugget,nuguets|Los Angeles Clippers=clipper,clippeurs|Memphis Grizzlies=grizzly,grizzli|Miami Heat=miami hit|Orlando Magic=le magic,du magic,*magique|Utah Jazz=le jazz,du jazz|Sacramento Kings=les kings,des kings|' +
-    'Kylian Mbappé=embappe,em bappe,m bappe,bappe,un bappe,mbappe|Erling Haaland=*holland,*aland,*allande|Ousmane Dembélé=dembouz|Lens=*lance,lans|Lille=lil,*l ile|FC Barcelone=barsa,barka|Paris Saint-Germain=p s g|Marseille=o m|Bayern Munich=baillerne,bayer munich,bayer de munich|Juventus=la juve';
+    'Kylian Mbappé=embappe,em bappe,m bappe,bappe,un bappe,mbappe|Erling Haaland=*holland,*aland,*allande|Ousmane Dembélé=dembouz|Lens=*lance,lans|Lille=lil,*l ile|Liverpool=+reds|Chelsea=blues|Tottenham=spurs|Southampton=saints|Crystal Palace=eagles|Strasbourg=racingmen|FC Barcelone=barsa,barka|Paris Saint-Germain=p s g|Marseille=o m|Bayern Munich=baillerne,bayer munich,bayer de munich|Juventus=la juve';
   // Des mots à la fois noms de club et mots courants, ou portés par trop d'équipes : jamais tout seuls.
   var FAIBLES = Object.create(null);
-  ('real union racing sporting stade club olympique saint sainte san los new york city united state angeles jose louis red blue green golden great team town county derby athletic atletico inter milan ' +
+  ('real union racing sporting stade francais club olympique saint sainte san los new york city united state angeles jose louis red blue green golden great team town county derby athletic atletico inter milan ' +
     'manchester madrid milano belgrade prague tel aviv bay west east south north nord sud est ouest grand petit de la le les du des van von den der el al bin ben and the of rugby basket basketball football tennis ' +
     'sport sports star stars martin manuel gabriela hugues lennard junior wild magic heat jazz kings blues young boys real dame blanc rouge verts bleus bleu rose main tete pied but buts set sets jeu jeux point points match cote mise euro euros nul plus moins ' +
     'simple double combine live pari paris victoire vainqueur gagne gagner perd bat contre sur chez pour avec dans').split(' ').forEach(function (m) { FAIBLES[m] = 1; });
@@ -315,6 +321,7 @@
           if (g && i < g[1]) q.ligue = g[0];
           // Les pays ferment la liste du foot.
           if (sport === 'Football' && x[1] === 'camp' && (pays = pays || p[0] === 'France')) q.pays = true;
+          if (/^(?:Samoa|Tonga)$/.test(p[0])) q.loin = true;                                      // jamais à peu près : Zamora, Tonya
           PUBLICS.push(q);
         });
       });
@@ -404,10 +411,11 @@
     (sources || []).concat(publics()).forEach(function (x) {
       var n = U.normName(x.nom), m = n.split(' ');
       if (!n) return;
-      pose(n, x, 3, m.length > 1 && (x.genre === 'joueur' || individuel(x.sport)));
+      pose(n, x, x.loin && PLUTOT_RUGBY[n] ? 2 : 3, m.length > 1 && (x.genre === 'joueur' || individuel(x.sport)));
       (x.alias || []).forEach(function (a) { pose(U.normName(a), x, 3); });
+      if (n === 'canada') pose('canadiens', x, 2);                                            // « les Canadiens battent les Américains » ; seuls, ceux de Montréal
       if (x.loin) return;
-      (dit[n] || []).forEach(function (a) { if (a.charAt(0) === '*') courant[a.slice(1)] = 1; pose(a.replace('*', ''), x, 2); });
+      (dit[n] || []).forEach(function (a) { if (a.charAt(0) === '*') courant[a.slice(1)] = 1; if (x.sport === 'Football' || !/^\+?(?:reds|blues|spurs|saints|eagles|racingmen)$/.test(a)) pose(a.replace(/^[*+]/, ''), x, a.charAt(0) === '+' ? 3 : 2); });
       if (x.genre === 'joueur' || individuel(x.sport)) {
         var fam = m.length > 1 ? m.slice(1) : m;
         if (m.length > 1 && m[0].length > 1) pose(m.slice(1).concat(m[0]).join(' '), x, 3, true);     // « Sinner Jannik »
@@ -824,10 +832,14 @@
         if (!l.length || (ici && ici.j - ici.i > w.m.length)) return null;
         autres = out.filter(function (x) { return x !== ici && !x.flou; }).map(function (x) { return x.l.concat(ligue({ m: texte.slice(x.i, x.j) })); });
         if (!autres.length) autres = [W[a - 1], W[a + 1]].filter(function (v) { return v && ligue(v).length && / [-\/] /.test(texte.slice(Math.min(v.j, w.j), Math.max(v.i, w.i))); }).map(ligue);
-        function partage(y) { return autres.length > 0 && autres.every(function (x) { return x.some(function (z) { return z.x.sport === y.x.sport; }); }); }
-        l = l.filter(partage);
+        /** Ce nom joue au même sport que tous les autres ; sur : sans aller chercher leurs surnoms partagés (« Spurs », Tottenham). */
+        function partage(y, sur) { return autres.length > 0 && autres.every(function (x) { return x.some(function (z) { return z.x.sport === y.x.sport && (!sur || z.poids > 2); }); }); }
+        l = l.filter(function (y) { return partage(y); });
         // Le programme du jour redit les mêmes noms : une seule équipe, même citée deux fois.
-        return !l.length || l.some(function (y) { return U.normName(y.x.nom) !== U.normName(l[0].x.nom); }) || (ici && ici.l.some(partage)) ? null : function () { if (ici) { ici.l = l; ici.flou = false; } else garde(a, 1, l); };
+        return !l.length || l.some(function (y) { return U.normName(y.x.nom) !== U.normName(l[0].x.nom); }) || (ici && ici.l.some(function (y) { return y.poids > 2 && partage(y, true); })) ? null : function () {
+          // « Wolves - Spurs » : la NBA d'abord, et l'Angleterre si le pari parle de buts.
+          if (ici) { ici.l = l.concat(ici.l.filter(function (y) { return y.poids > 2 && partage(y); })); ici.flou = false; } else garde(a, 1, l);
+        };
       }).forEach(function (f) { if (f) f(); });
       out.sort(function (x, y) { return x.i - y.i; });
       out.entiers = entiers;

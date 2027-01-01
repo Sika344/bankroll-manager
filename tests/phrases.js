@@ -191,7 +191,7 @@ module.exports = [
   ['PSG - OM nul à la mi-temps, PSG gagne', 'Football | Paris Saint-Germain - Marseille | ht_ft XA'],
   ['PSG gagne la 1re mi-temps et Lyon gagne', 'Football | Paris Saint-Germain | ht_res A + Football | Lyon | res A'],
   ['Lakers gagnent à la mi-temps et gagnent le match', 'Basketball | Los Angeles Lakers | ht_ft AA'],
-  ['Lakers gagnent le 1er quart-temps et le match', 'Basketball | Los Angeles Lakers | « Los Angeles Lakers gagnent le 1er quart-temps et le match »'],
+  ['Lakers gagnent le 1er quart-temps et le match', 'Basketball | Los Angeles Lakers | « Los Angeles Lakers gagne le 1er quart-temps et le match »'],
   ['PSG mène à la mi-temps mais ne gagne pas', 'Football | Paris Saint-Germain | « Paris Saint-Germain : Mène à la mi-temps mais ne gagne pas »'],
   ['PSG va mener', 'Football | Paris Saint-Germain | « Paris Saint-Germain : Mène »'],
   // Une saison, un tableau : pas le prochain match
