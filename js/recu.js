@@ -183,6 +183,11 @@
   const casse = t => /[a-zà-ÿ]/.test(t) || t.length < 4 ? t : t.replace(/[A-ZÀ-Ý]{4,}|[A-ZÀ-Ý]{2,3}(?=['’])/g, w => w[0] + w.slice(1).toLowerCase());
   /** « J.Sinner », « P.-H.Herbert » → « J. Sinner », « P.-H. Herbert ». */
   const initiales = t => t.replace(/(^|\s)((?:[A-ZÀ-Ý]\.-?){1,3})(?=[A-ZÀ-Ý]['’]?[A-Za-zÀ-ÿ]{2})/g, '$1$2 ');
+  /** « LYamal et D.Doue » : le point trop petit n'a pas été lu. Rendu à un joueur connu, et à lui seul : « McTominay », « NDiaye » restent comme ils sont. */
+  const pointPerdu = (t, sport) => t.split(/(\s*[\/&+,]\s*|\s+(?:et|ou)\s+)/i).map(u => {
+    const m = /^([A-ZÀ-Ý])([A-ZÀ-Ý][a-zà-ÿ].*)$/.exec(u), n = m && m[1] + '. ' + m[2];
+    return n && !BK.Noms.joueurConnu(u, sport) && BK.Noms.joueurConnu(n, sport) ? n : u;
+  }).join('');
   function equipe(t, sport) {
     t = t.replace(/^[^A-Za-zÀ-ÿ\d]+|[^A-Za-zÀ-ÿ\d).]+$/g, '').trim();
     // Un joueur, dans un sport qui se joue seul. « M.Gladbach », « St.Etienne » restent comme ils sont.
@@ -488,7 +493,7 @@
     else cotes2.forEach(x => [x[0].brut, x[0].nom].forEach(n => {
       for (let i; net(n).length > 2 && (i = plat(q).indexOf(plat(n))) >= 0;) q = q.slice(0, i) + x[1] + q.slice(i + n.length);
     }));
-    if (seul.length !== 1) clair = initiales(clair.replace(/^[a-zà-ÿ](?=[a-zà-ÿ]{2})/, c => c.toUpperCase()));      // « kylian Mbappe », « K.Mbappe et D.Doue »
+    if (seul.length !== 1) clair = pointPerdu(initiales(clair.replace(/^[a-zà-ÿ](?=[a-zà-ÿ]{2})/, c => c.toUpperCase())), sport);      // « kylian Mbappe », « K.Mbappe et D.Doue »
     const x = b && sport && traduire(lib + ' : ' + q.trim(), A, B, sport), mk = x && M.parseAny(x.market, x.pick, A, B, sport);
     return mk && !mk.deduced && mk.type !== 'other' ? x : { market: lib, pick: clair };
   }

@@ -86,6 +86,10 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
     // Le buteur d'un match de foot garde son initiale, lisible.
     const but = un(BK, lu(tableau([['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur (Temps Réglementaire)', 'K.Mbappe', '1,60', 20231, '']], {})));
     eq([but.selections[0].market, but.selections[0].pick, but.competition], ['Buteur', 'K. Mbappe', 'Liga']);
+    // Le point de l'initiale, trop petit, n'a pas été lu : rendu à un joueur connu, jamais à un autre nom.
+    const nomme = (marche, nom) => { const s = un(BK, lu(tableau([['Football', 'ChampionsLeague', 'Paris SG', 'FC Barcelone', marche, nom, '5,10', 16518, '']], {}))).selections[0]; return BK.Markets.parseAny(s.market, s.pick, 'Paris SG', 'FC Barcelone', 'Football').player; };
+    eq(['LYamal et D.Doue', 'LYamal et DDoue'].map(n => nomme('Combiné Buteur (Temps Réglementaire)', n)), ['L. Yamal & D. Doue', 'L. Yamal & D. Doue']);
+    eq(['KMbappe', 'KDe Bruyne', 'MBappe', 'NDiaye', 'McTominay'].map(n => nomme('Buteur (Temps Réglementaire)', n)), ['K. Mbappe', 'K. De Bruyne', 'MBappe', 'NDiaye', 'McTominay']);
   });
 
   essai('ticket du tabac, le modèle de la FDJ : la mise mal lue se retrouve par la cote et le gain, sinon elle reste comme elle est écrite', () => {
