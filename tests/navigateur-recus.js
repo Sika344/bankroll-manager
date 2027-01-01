@@ -69,8 +69,8 @@ module.exports = ({ scenario, sim, assert, MOBILE, ouvrir, attendre, voir, texte
     await donner(page, [long, court]);
     const l = (await fiches(page)).sort((a, b) => b.lignes.length - a.lignes.length);
     assert.deepEqual(l.map(x => [x.mise, x.livre, x.match.slice(5), x.partiel]), [['2', 'ParionsSport', '01-03', 0], ['50', 'ParionsSport', '01-03', 0]]);
-    assert.deepEqual(l[0].lignes, ['Football · Atlético Madrid - Galatasaray · res · A · 1,42', 'Football · Saint-Étienne - Paris Saint-Germain · other · 1,28', 'Football · Lille - Bodo/Glimt · total · over · 2,5 · 1,7',
-      'Football · Strasbourg - Rapid Vienne · dc · 2,15', 'Football · Real Madrid - Betis Séville · other · 1,55', 'Tennis · Humbert U. - Rune H. · winner · B · 1,83', 'Basketball · Boston Celtics - Miami · winner · A · 1,36', 'Rugby · Stade Français - Racing 92 · res · X · 17,5']);
+    assert.deepEqual(l[0].lignes, ['Football · Atlético Madrid - Galatasaray · res · A · 1,42', 'Football · Saint-Étienne - Paris Saint-Germain · win_lead2 · B · 1,28', 'Football · Lille - Bodo/Glimt · total · over · 2,5 · 1,7',
+      'Football · Strasbourg - Rapid Vienne · dc · 2,15', 'Football · Real Madrid - Betis Séville · p_goalsub · 1,55', 'Tennis · Humbert U. - Rune H. · winner · B · 1,83', 'Basketball · Boston Celtics - Miami · winner · A · 1,36', 'Rugby · Stade Français - Racing 92 · res · X · 17,5']);
     assert.deepEqual(l[1].lignes, ['Football · Saint-Étienne - Red Star · score · 8,5']);
     assert.deepEqual(await deborde(page, MOBILE ? 390 : 1280, MOBILE ? 844 : 900), []);
     await capture(page, '36m-recu-fdj', D);

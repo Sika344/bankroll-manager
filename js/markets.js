@@ -132,7 +132,7 @@
     return l.join(' ' + (lien || duo(mk)) + ' ');
   }
   /** Deux noms d'une même personne (« L. Yamal », « Lamine Yamal ») ? */
-  function pareils(x, y) { var a = motsNom(x), b = motsNom(y); return cleJoueur(x) === cleJoueur(y) || (a.length <= b.length ? abrege(a, b) : abrege(b, a)); }
+  function pareils(x, y) { var a = motsNom(x), b = motsNom(y); return cleJoueur(x) === cleJoueur(y) || abrege(a, b) || abrege(b, a); }
 
   var NEEDS = {
     winner: ['side'], set1: ['side'], win_a_set: ['side'],

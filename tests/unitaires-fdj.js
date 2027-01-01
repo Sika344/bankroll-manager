@@ -30,7 +30,7 @@ module.exports = function ({ essai, eq, site, siteMonde, avecFiche, TOUT }) {
     eq([M.describe({ type: 'win_lead2', side: 'B' }, 'PSG', 'OM', 'Football'), M.flip({ type: 'win_lead2', side: 'A' })], [{ market: 'Mène de 2 buts ou gagne', pick: 'OM mène de 2 buts ou gagne' }, { type: 'win_lead2', side: 'B' }]);
     eq([M.describe({ type: 'p_goalduo', player: DB }, 'PSG', 'OM', 'Football'), M.describe({ type: 'p_goalany', player: DB }, 'PSG', 'OM', 'Football').pick, M.describe({ type: 'p_goalduo', player: D }, 'PSG', 'OM', 'Football').pick],
       [{ market: 'Combiné buteurs', pick: D + ' et ' + B + ' buteurs' }, D + ' ou ' + B + ' buteur', D + ' et ? buteurs']);
-    eq([M.valid({ type: 'p_goalduo', player: DB }), M.valid({ type: 'p_goalduo', player: D }), M.valid({ type: 'p_goalduo', player: 'O. Dembélé & ' + D }), M.valid({ type: 'p_goal', player: D })], [true, false, false, true]);
+    eq([M.valid({ type: 'p_goalduo', player: DB }), M.valid({ type: 'p_goalduo', player: D }), M.valid({ type: 'p_goalduo', player: 'O. Dembélé & ' + D }), M.valid({ type: 'p_goalany', player: D + ' & O. Dembélé' }), M.valid({ type: 'p_goalany', player: D + ' & Dembélé' }), M.valid({ type: 'p_goalduo', player: 'L. Hernandez & T. Hernandez' }), M.valid({ type: 'p_goal', player: D })], [true, false, false, false, false, true, true]);
     eq([{ type: 'p_goalduo', player: 'A & B' }, { type: 'p_goalany', player: 'Yamal / Doué' }, { type: 'p_goalduo', player: 'Yamal et Doué' }, { type: 'p_goalduo', player: 'Yamal, Doué' }, { type: 'p_goal', player: 'Son' }, { type: 'res', side: 'A' }, null].map(x => M.joueurs(x)),
       [['A', 'B'], ['Yamal', 'Doué'], ['Yamal', 'Doué'], ['Yamal', 'Doué'], ['Son'], [], []]);
   });
@@ -71,11 +71,13 @@ module.exports = function ({ essai, eq, site, siteMonde, avecFiche, TOUT }) {
     const p = n => ({ type: 'p_goalsub', player: n }), x = await feuille();
     eq(['Tolisso', 'A. Lacazette', 'Jonathan David', 'Benjamin André', 'Cherki', 'Fofana', 'Nuamah', 'Kylian Mbappé'].map(n => x.dire(p(n))), ['won', '? joueur', 'won', 'lost', 'void', '? joueur', '? joueur', '? joueur']);
     eq([ditUn(x.tout(p('Tolisso'))), ditUn(x.tout(p('Benjamin André'))), ditUn(x.tout(p('Lacazette')))], ['Tolisso a marqué', 'Benjamin André n\'a pas marqué, son remplaçant non plus',
-      'Malick Fofana, entré en cours de match, a marqué. Si c\'est lui qui a remplacé Lacazette, c\'est gagné. Sinon, c\'est perdu.']);
+      'Malick Fofana, entré en cours de match, a marqué : c\'est gagné s\'il a remplacé Lacazette, perdu sinon.']);
     assert.match(ditUn(x.tout(p('Fofana'))), /^Fofana n'a pas débuté le match, mais il a marqué\. Ce pari demande un titulaire/);
     // La feuille dit qui entre pour qui : plus de question. Le remplaçant du remplaçant ne compte pas.
     const y = await feuille({ remp: [['Alexandre Lacazette', 'Ernest Nuamah'], ['Ernest Nuamah', 'Malick Fofana'], ['Benjamin André', 'Angel Gomes']] }), z = await feuille({ remp: [['Alexandre Lacazette', 'Malick Fofana']] });
     eq([y.dire(p('Lacazette')), z.dire(p('Lacazette')), z.dire(p('Tagliafico')), ditUn(z.tout(p('Lacazette')))], ['lost', 'won', 'lost', 'Malick Fofana, entré à la place de Lacazette, a marqué']);
+    const court = await feuille({ remp: [['Alexandre Lacazette', 'Malick Fofana']], buts: F.buts.slice(0, 2).concat(BUT(75, 'A', 'M. Fofana')) });
+    assert.equal(court.dire(p('Lacazette')), 'won', 'les buts disent « M. Fofana »');
     // Ni but contre son camp, ni but en prolongation ; sans composition, un buteur n'est pas sûrement titulaire.
     const csc = await feuille({ buts: [Object.assign(BUT(45, 'A', 'Benjamin André'), { t: 'csc' }), F.buts[1], F.buts[2]], joueurs: F.joueurs.map(j => Object.assign({}, j, /Tolisso/.test(j.n) ? { b: 0 } : {})) });
     assert.equal(csc.dire(p('Benjamin André')), 'lost');

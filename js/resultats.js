@@ -354,10 +354,11 @@
       j = r.j;
     }
     if (r.flou) return flou(mk);
-    /** Les buts disent parfois « A. Lacazette », la composition « Alexandre Lacazette » : lui, si personne d'autre ne peut s'appeler ainsi. */
-    function lui(n) {
-      return !!j && !!n && (n === j.n || M().cleJoueur(n) === M().cleJoueur(j.n) || (memeNom(n, j.n) && !J1.some(function (y) { return y.n !== j.n && memeNom(n, y.n); })));
+    /** Les buts disent parfois « A. Lacazette », la composition « Alexandre Lacazette » (nom) : lui, si personne d'autre ne peut s'appeler ainsi. */
+    function est(n, nom) {
+      return !!n && (n === nom || M().cleJoueur(n) === M().cleJoueur(nom) || (memeNom(n, nom) && !J1.some(function (y) { return y.n !== nom && memeNom(n, y.n); })));
     }
+    function lui(n) { return !!j && est(n, j.n); }
     var nb = siens.filter(function (b) { return lui(b.j); }).length, np = siens.filter(function (b) { return lui(b.p); }).length;
     var joue = !!j && j.min > 0, banc = !!j && j.min === 0;
     /** A-t-il fait une passe décisive ? 'oui', 'non', 'doute' ; '' : la liste des buts seule le dit. Le serveur récent (reg) lit ses
@@ -389,10 +390,10 @@
       if (perdu.oui !== false) return perdu;
       if (Array.isArray(f.remp)) {
         sorti = f.remp.filter(function (x) { return lui(x[0]); })[0];
-        return sorti && siens.some(function (b) { return b.j && M().cleJoueur(b.j) === M().cleJoueur(sorti[1]); }) ? { oui: true, dit: sorti[1] + ', entré à la place de ' + n + ', a marqué' } : perdu;
+        return sorti && siens.some(function (b) { return est(b.j, sorti[1]); }) ? { oui: true, dit: sorti[1] + ', entré à la place de ' + n + ', a marqué' } : perdu;
       }
       l = siens.filter(function (b) { var y = trouver(b.j || '', J1, 'n').j; return b.c === j.c && !(y && y.tit === 1); }).map(function (b) { return b.j || 'Un joueur'; }).filter(function (x, i, tous) { return tous.indexOf(x) === i; });
-      return !l.length ? perdu : { doute: l.join(' et ') + (l.length > 1 ? ', entrés en cours de match, ont marqué. Si l\'un d\'eux' : ', entré en cours de match, a marqué. Si c\'est lui qui') + ' a remplacé ' + n + ', c\'est gagné. Sinon, c\'est perdu.' };
+      return !l.length ? perdu : { doute: l.join(' et ') + (l.length > 1 ? ', entrés en cours de match, ont marqué : c\'est gagné si l\'un d\'eux' : ', entré en cours de match, a marqué : c\'est gagné s\'il') + ' a remplacé ' + n + ', perdu sinon.' };
     }
     switch (mk.type) {
       // Un but de plus dans ses statistiques que dans la liste : l'un des deux se trompe.
