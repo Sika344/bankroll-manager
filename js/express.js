@@ -224,6 +224,8 @@
   }
   /** Le camp joué n'a pas de nom (« victoire contre Ruud ») : le pari ne se dit pas sans lui. */
   function sansNom(s) { return !s.match && !s.titre && !!s.mk && !s.nomB && !M.seul(s.mk, s.sport); }
+  /** « victoire contre Ruud » : il manque le camp joué ; « PSG ne gagne pas » : il manque l'adversaire. */
+  function ditContre(x) { return /\b(?:contre|face a|vs)\b/.test(M.plat(x.t || '')); }
   /** Ce qui manque pour enregistrer : [{k, i}]. */
   function trous(x) {
     var out = [];
@@ -232,7 +234,7 @@
       if (s.seul && s.rien) out.push({ k: 'pari', i: i });
       else if (!s.match && !s.nomA && !s.joueur) out.push({ k: 'match', i: i });
       else if (!s.mk && !s.texte) out.push({ k: 'pari', i: i });
-      else if (sansNom(s)) out.push({ k: SP.individuel(s.sport || 'Tennis') ? 'qui' : 'equipe', i: i });
+      else if (sansNom(s)) out.push({ k: !ditContre(x) ? 'face' : SP.individuel(s.sport || 'Tennis') ? 'qui' : 'equipe', i: i });
       else if (s.deduit) out.push({ k: 'camp', i: i });
     });
     if (!(coteDe(x.d) > 1) && x.d.status !== 'void') out.push({ k: 'cote' });
@@ -296,8 +298,8 @@
         return nom ? puce('choix', camp, s.bout, nom, dit === camp) : '';
       }).join('') + (gagne && I.draw && s.mk.type === 'res' ? puce('choix', 'X', s.bout, 'Match nul', dit === 'X') : ''), s.deduit);
     }
-    // L'exemple n'est pas l'équipe déjà dite : « Qui joues-tu contre Paris Saint-Germain ? », « OM ».
-    if (sansNom(s)) return h + question('Qui joues-tu contre ' + esc(s.nomA) + ' ?', saisie('avant', s.bout, BK.Resultats.memeNom(s.nomA, I.exA) || (I.exA === 'PSG' && /^paris/i.test(s.nomA)) ? I.exB : I.exA, r.dit), true);
+    // L'exemple n'est pas l'équipe déjà dite : « Contre qui joue Paris Saint-Germain ? », « OM ».
+    if (sansNom(s)) return h + question((ditContre(x) ? 'Qui joues-tu contre ' : 'Contre qui joue ') + esc(s.nomA) + ' ?', saisie('avant', s.bout, BK.Resultats.memeNom(s.nomA, I.exA) || (I.exA === 'PSG' && /^paris/i.test(s.nomA)) ? I.exB : I.exA, r.dit), true);
     // L'adversaire, le match d'un pari sur un joueur : facultatifs. Un lien, puis un champ.
     var k = r.k === 'match' || r.k === 'contre' ? r.k : !m && !s.titre && (s.joueur ? !match : s.nomA && !s.nomB) ? (s.joueur ? 'match' : 'contre') : '';
     // « PSG bat Lyon et Dembélé buteur » : sans doute le même match. D'un geste, jamais tout seul.
@@ -342,7 +344,7 @@
     else if (manque && x.lu.unites) h += '<p class="warnline">Tu parles en unités, mais la tienne n\'est pas encore réglée. <button type="button" class="lnk" data-act="go" data-view="set">Dire ce que vaut 1 unité</button></p>';
     return h;
   }
-  var NOMS = { sport: 'le sport', pari: 'ton pari', match: 'le match', qui: 'le nom de ton joueur', equipe: 'le nom de ton équipe', camp: 'ton choix', cote: 'la cote', mise: 'la mise' };
+  var NOMS = { sport: 'le sport', pari: 'ton pari', match: 'le match', qui: 'le nom de ton joueur', equipe: 'le nom de ton équipe', face: 'l\'adversaire', camp: 'ton choix', cote: 'la cote', mise: 'la mise' };
   /** « ton choix, la mise et la cote » ; '' quand tout est dit. */
   function manqueDit(x) {
     var l = [];

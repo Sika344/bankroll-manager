@@ -129,6 +129,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     // « victoire contre Ruud » : de qui ?
     await ecrire(page, 'victoire contre ruud 10€ 1,5');
     await manque(/Il manque le nom de ton joueur/);
+    await dit(page, K, /Qui joues-tu contre Casper Ruud \?/);
     await page.click(ok);
     await page.keyboard.type('alcaraz');
     await page.keyboard.press('Enter');
@@ -276,9 +277,9 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
       await ecrire(page, t);
       await dit(page, lignes, /Dembélé|Embiid|Paris Saint-Germain/);
       assert.equal(await page.locator(lignes + ' .xp-l').count(), 1, t);
-      // « PSG ne va pas gagner » : nul, ou l'autre équipe. Laquelle ? L'écran la demande, sans parler de joueur.
+      // « PSG ne va pas gagner » : nul, ou l'autre équipe. Laquelle ? L'écran la demande, sans parler de « ton joueur ».
       if (/ne va pas/.test(t)) {
-        assert.match(await dit(page, K, /Il manque/), /Qui joues-tu contre Paris Saint-Germain \?.*Il manque le nom de ton équipe/);
+        assert.match(await dit(page, K, /Il manque/), /Contre qui joue Paris Saint-Germain \?.*Il manque l'adversaire/);
         assert.equal(await page.getAttribute(K + ' [data-xp-f=avant]', 'placeholder'), 'OM', 'l\'exemple n\'est pas l\'équipe déjà dite');
         await page.fill(K + ' [data-xp-f=avant]', 'lyon');
         await page.press(K + ' [data-xp-f=avant]', 'Enter');

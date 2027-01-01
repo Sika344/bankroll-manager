@@ -289,6 +289,10 @@ module.exports = function ({ essai, eq, siteMonde, TOUT }) {
     const libres = [['Basketball', 'Lakers : plus de 110,5 points'], ['Basketball', 'Plus de 220,5'], ['Football', 'PSG gagne la Ligue 1'], ['Football', 'PSG plus de 2,5 buts'], ['Football', 'Marseille buteur'], ['Basketball', 'Embiid + Maxey plus de 50,5 points'], ['Rugby', 'France plus de 80,5 points'], ['Football', 'Prochain but', 'Lyon - Lille']];
     libres.forEach(l => assert.ok(/^(null|other)$/.test(String(texte(...l))), l.join(' | ') + ' → ' + texte(...l)));
     assert.equal(menu('Football', 'Kylian Mbappé', 'plus de 1,5 faute'), 'p_other Kylian Mbappé');
+    // Noté quand le site ne comprenait pas encore un pari raconté (js/phrase.js) : relu de la même façon. Le contraire, ou plus que le pari : jamais.
+    eq(['va marquer', 'qui marque', 'met un but', 'met un doublé', 'prend un jaune', 'donne une passe décisive'].map(t => menu('Football', 'Ousmane Dembélé', t)), ['p_goal', 'p_goal', 'p_goal', 'p_goals2', 'p_card', 'p_assist'].map(t => t + ' Ousmane Dembélé'));
+    eq(['met plus de 24,5 points', 'fait un triple double'].map(t => menu('Basketball', 'Joel Embiid', t)), ['p_pts Joel Embiid over 24.5', 'p_tdbl Joel Embiid']);
+    ['ne va pas marquer', 'va pas marquer', 'marque sur penalty', 'va marquer et PSG gagne', 'marque en 2e mi-temps', 'marque le dernier but'].forEach(t => assert.equal(menu('Football', 'Ousmane Dembélé', t), 'p_other Ousmane Dembélé', t));
     // Dans la case du match : tout le pari, ou le joueur seul. Le match reste à trouver, la case se vide.
     const dans = (sport, event, o) => { const s = S.normalizeBet({ stake: 5, selections: [Object.assign({ sport, event, odds: 2 }, o)] }).selections[0]; return (s.mk ? s.mk.type + (s.mk.player ? ' ' + s.mk.player : '') + (s.mk.line ? ' ' + s.mk.ou + ' ' + s.mk.line : '') : 'texte') + ' | ' + s.event; };
     const points = 'p_pts Joel Embiid over 24.5 | ', total = line => ({ mk: { type: 'total', ou: 'over', line } });

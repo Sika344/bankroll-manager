@@ -220,9 +220,11 @@
    * match et il se règle tout seul. null : pas sûr de lire un joueur (une équipe connue n'en est pas un), le texte reste.
    */
   function joueurEcrit(sel, camps) {
-    var l = sel.mk && sel.mk.type === 'p_other', M = BK.Markets, c = camps || ['', ''], mk;
+    var l = sel.mk && sel.mk.type === 'p_other', M = BK.Markets, c = camps || ['', ''], mk, nom, dit;
     if (!sel.sport || !BK.Noms) return null;
     mk = l ? M.parsePlayer('', sel.mk.player + ' : ' + sel.mk.texte, c[0], c[1], sel.sport) : M.parsePlayer(sel.market, sel.pick, c[0], c[1], sel.sport);
+    // « Dembélé : va marquer », « Embiid : met plus de 24,5 points » : noté quand le site ne comprenait pas encore un pari raconté (js/phrase.js).
+    if (!mk && l && BK.Phrase && (nom = sel.mk.player + ' ') && (dit = BK.Phrase.propre(nom + sel.mk.texte)).indexOf(nom) === 0) mk = M.parsePlayer('', sel.mk.player + ' : ' + dit.slice(nom.length), c[0], c[1], sel.sport);
     if (!mk || mk.type === 'p_other' || !M.valid(mk) || M.joueurs(mk).some(function (n) { return BK.Noms.connus(n).some(function (x) { return x.genre === 'camp'; }); })) return null;
     return l && M.cleJoueur(mk.player) !== M.cleJoueur(sel.mk.player) ? null : mk;
   }
