@@ -1271,10 +1271,10 @@
   /** Les paris d'une capture : un, ou plusieurs empilés (même bookmaker). .coupes : voir decouper. papier : la photo d'un papier. */
   function parseAll(raw, opts = {}) {
     // Le reçu d'un buraliste a ses mots à lui : js/recu.js. L'écran d'une appli, jamais. Sur une photo où ils manquent (le haut est coupé), le mieux compris des deux.
-    const sur = !!BK.Recu && BK.Recu.est(raw, opts.papier), recu = sur || (BK.Recu && opts.papier) ? BK.Recu.lire(raw, opts) : null;
-    if (recu && sur && (!recu._empty || recu._loto)) return Object.assign([recu], { coupes: 0 });
-    const l = ecrans(raw, opts), n = recu ? compris([recu]) - compris(l) : -1;
-    return n > 0 || (n === 0 && sur) ? Object.assign([recu], { coupes: 0 }) : l;
+    const sur = !!BK.Recu && BK.Recu.est(raw, opts.papier), recus = sur || (BK.Recu && opts.papier) ? BK.Recu.tous(raw, opts) : [], recu = recus[0];
+    if (recu && sur && (!recu._empty || recu._loto || recu._offre)) return Object.assign(recus, { coupes: 0 });
+    const l = ecrans(raw, opts), n = recu ? compris(recus) - compris(l) : -1;
+    return n > 0 || (n === 0 && sur) ? Object.assign(recus, { coupes: 0 }) : l;
   }
   function ecrans(raw, opts) {
     const net = propre(raw), blocs = decouper(net), tout = lire(net, opts);
@@ -1295,7 +1295,7 @@
   function compris(l) {
     return l.reduce((max, b) => {
       const S = b.selections || [], tous = f => S.length > 0 && S.every(f);
-      return b._loto ? 5 : Math.max(max, (tous(camps) ? 2 : 0) + (tous(s => clair(s, b)) ? 1 : 0) + (b.totalOdds > 1 || tous(s => s.odds) ? 1 : 0) + (b.stake > 0 ? 1 : 0));
+      return b._loto || b._offre ? 5 : Math.max(max, (tous(camps) ? 2 : 0) + (tous(s => clair(s, b)) ? 1 : 0) + (b.totalOdds > 1 || tous(s => s.odds) ? 1 : 0) + (b.stake > 0 ? 1 : 0));
     }, 0);
   }
 
@@ -1321,7 +1321,18 @@
   function sures(d) {
     if (!d.lines) return { text: d.text || '', confidence: d.confidence || 0 };
     const L = d.lines.filter(x => x.confidence >= 19), poids = x => x.words ? x.words.length : 1, n = L.reduce((t, x) => t + poids(x), 0);
-    return { text: L.map(x => x.text.trim()).join('\n'), confidence: n ? L.reduce((t, x) => t + x.confidence * poids(x), 0) / n : 0 };
+    return { text: sansMarges({ lines: L, text: L.map(x => x.text.trim()).join('\n') }), confidence: n ? L.reduce((t, x) => t + x.confidence * poids(x), 0) / n : 0 };
+  }
+  /** Le texte d'une image. Le reçu de la FDJ a son logo imprimé dans les deux marges : lu, il colle des lettres au bout des lignes (« 3 Stuttgart-Atl. Madrid - Buteur ou son Z »).
+   *  Ce qui est court et tombe hors de la colonne du texte s'en va ; une lettre isolée peut compter (« Equipe mène de 2 »), sa place seule le dit. */
+  function sansMarges(d) {
+    const L = d.lines, lettres = m => m.text.replace(/[^A-Za-zÀ-ÿ\d]/g, '').length;
+    if (!L || !L.length || !L[0].words || !BK.Recu || !BK.Recu.fdj(d.text)) return d.text || '';
+    const surs = L.map(x => x.words.filter(m => m.confidence > 60 && lettres(m) > 2)), hauts = [].concat(...surs).map(m => m.bbox.y1 - m.bbox.y0).sort((a, b) => a - b), H = hauts[hauts.length >> 1] || 20;
+    // Le bord où s'alignent le plus de lignes : à gauche leur premier mot, à droite les cotes et les sommes.
+    const bord = l => l.map(x => [x, l.filter(y => Math.abs(y - x) < H * .8).length]).sort((a, b) => b[1] - a[1])[0] || [0, 0];
+    const g = bord(surs.filter(l => l.length).map(l => l[0].bbox.x0)), r = bord([].concat(...L.map(x => x.words.filter(m => m.confidence > 60 && /\d[.,]?\d+\s?€?$|\d\s?€$|^€$|^cote$/i.test(m.text)).slice(-1))).map(m => m.bbox.x1));
+    return L.map(x => x.words.filter(m => lettres(m) > 3 || /\d{3}/.test(m.text) || !((g[1] > 3 && m.bbox.x1 < g[0] - H * .4) || (r[1] > 2 && m.bbox.x0 > r[0] + H * .4))).map(m => m.text).join(' ').trim()).filter(Boolean).join('\n');
   }
   /** Les tickets en papier d'une photo, redressés et lus un par un. Lu de travers, un ticket est peut-être tête en bas : la meilleure des deux lectures reste. .net : un vrai texte y a été lu, et bien. */
   async function papiers(img, o) {
@@ -1370,10 +1381,10 @@
           // Une capture d'écran, ou une photo dont le papier n'a pas tout dit (l'écran d'un ordinateur photographié).
           if (n < 4 || !recu(lus)) {
             p = prep(img);
-            const d = await lecture(p.canvas), t = d.text || '', l = parseAll(t, Object.assign({ colorCandidates: p.colorCandidates }, o)), m = compris(l);
+            const d = await lecture(p.canvas), t = sansMarges(d), l = parseAll(t, Object.assign({ colorCandidates: p.colorCandidates }, o)), m = compris(l);
             if (!lus.length || m > n || (m === n && !recu(lus))) { lus = l; n = m; }
             // Pas vue comme une photo, mais mal lue, ou avec les mots d'un reçu : un papier quand même ?
-            if (!photo && BK.Papier && (m < 4 || (!(d.confidence >= 85) && BK.Recu.est(t)))) { const r = await papier(), q = compris(r); if (q > m || (q === m && recu(r))) { lus = r; n = q; } }
+            if (!photo && BK.Papier && (m < 4 || (!(d.confidence >= 85) && BK.Recu.est(t)))) { const r = await papier(), q = compris(r); if (q > m || (q === m && recu(r) && !recu(l))) { lus = r; n = q; } }
           }
           // Une photo où rien ne se comprend, ou qui n'a pas l'air d'un pari : une fiche vide à remplir, plutôt que des bouts de phrases.
           if (photo && !lus.some(b => pari(b, net))) lus = [Object.assign(lus.find(b => b._sur) || parseAll('', o)[0], { _empty: true, _flou: true })];

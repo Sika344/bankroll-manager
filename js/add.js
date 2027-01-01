@@ -741,18 +741,21 @@
     // En série : une ligne, qui se déplie sur la capture et le formulaire.
     box.innerHTML = (serie ? '<button type="button" class="det-r" data-act="ocr-plier" aria-expanded="false"></button>' : '') + '<div class="det-c"' + (serie ? ' hidden' : '') + '><div class="det-h">' + (preview ? '<img src="' + preview + '" alt="' + (d._vue ? 'Ton ticket, redressé' : 'Capture ' + (i + 1)) + '">' : '') +
       '<div class="det-t"><b>Ticket ' + (n > 1 ? (i + 1) + '/' + n : 'lu') + '</b>' +
-      (d._empty || d._manque ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
+      (d._empty || d._manque || d._ecart ? ' <span class="badge b-amber">Lecture partielle</span>' : '') +
       (d._partiel ? ' <span class="badge b-amber">Ticket coupé</span>' : '') +
       (deja ? ' <span class="badge b-amber">Déjà enregistré ?</span>' : '') +
       '<div class="hint">' +
       (d._partiel ? 'Le bas du ticket n\'est pas sur la capture : complète la mise, ou ignore ce ticket. ' : '') +
       (d._loto ? 'Une grille Loto Foot n\'a pas de cote : elle ne se lit pas toute seule. Une fois le résultat connu, note-la ici ; sa cote est le gain divisé par la mise. ' : '') +
+      (d._offre ? 'C\'est la liste des matchs, pas un pari joué : donne plutôt la photo de ton reçu, ou la capture de ton panier. Tu peux aussi le noter ici. ' : '') +
+      (d._muet ? 'Cet écran ne dit pas quels matchs tu as joués : ajoute-les, ou donne la photo de ton reçu. ' : '') +
       (d._manque ? manquent(d._manque) + ' : ajoute-' + (d._manque > 1 ? 'les' : 'le') + ', ou reprends la photo. ' : '') +
+      (d._ecart ? 'Les cotes lues ne donnent pas la cote totale de ton ticket : vérifie-les, et qu\'il ne manque pas un match. ' : '') +
       (doute ? 'Le sport n\'est pas écrit sur ton ticket : est-ce le bon\u00a0? ' : '') +
       (deja ? 'Un pari identique (même match, même mise, même cote) est déjà dans ta liste. ' : '') + (linked ? '🎾 ' + linked + ' ligne' + (linked > 1 ? 's' : '') + ' reliée' + (linked > 1 ? 's' : '') + (sels.some(function (s) { return s.mu && s.mu.passe; }) ? ' à un match MatchUp. ' : ' au programme MatchUp. ') : '') +
       (linkedP ? '📅 ' + linkedP + ' ligne' + (linkedP > 1 ? 's' : '') + ' reliée' + (linkedP > 1 ? 's' : '') + ' au programme tous sports. ' : '') +
       (!linked && !linkedP && (mu() || progOk()) ? sansLien(sels) : '') +
-      'Vérifie, complète, puis enregistre.</div></div></div><div data-z="f"></div></div>';
+      (d._offre ? '' : 'Vérifie, complète, puis enregistre.') + '</div></div></div><div data-z="f"></div></div>';
     root.appendChild(box);
     // Le jour du pari : celui de l'achat, écrit sur le ticket ; jamais après son match.
     var joue = BK.Passes.jourMax(sels), achat = d.betDate && !(joue && joue < d.betDate) ? d.betDate : '';

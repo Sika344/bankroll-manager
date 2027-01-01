@@ -47,7 +47,7 @@ const TEXTES = [
  ['27. plus/moins en signes', `PARIONS SPORT point de vente\nN° 323 FOOTBALL\nLyon-Lens\n+/- 2,5 buts : + 1,85\nMontant total 2,00 €`, 'Lyon - Lens|total over 2.5|1.85 // 2 @1.85 simple'],
  ['28. une ligne, double chance', `PARIONS SPORT point de vente\nSIMPLE\n045 LILLE - RENNES 1N 1,22\nMONTANT TOTAL 20,00 EUR\nGAIN POTENTIEL 24,40 EUR`, 'Lille - Rennes|dc 1X|1.22 // 20 @1.22 simple'],
  ['29. marché que l\'outil n\'a pas', `PARIONS SPORT point de vente\nN° 324 FOOTBALL\nLyon-Lens\nEcart : 1 par 1 but 4,10\nMontant total 2,00 €`, 'Lyon - Lens|texte|4.1 // 2 @4.1 simple'],
- ['30. sans décimales, étiquettes à deux points', `PARIONS SPORT point de vente\nN°330 Football Ligue des Champions\nAtl.Madrid-B.Munich\n1/N/2 : 2\nCote : 2,45\nMise : 2 €\nMontant total : 2€\nGains : 4,90€`, 'Atl.Madrid - B.Munich|res B|2.45 // 2 @2.45 simple Ligue des champions'],
+ ['30. sans décimales, étiquettes à deux points', `PARIONS SPORT point de vente\nN°330 Football Ligue des Champions\nAtl.Madrid-B.Munich\n1/N/2 : 2\nCote : 2,45\nMise : 2 €\nMontant total : 2€\nGains : 4,90€`, 'Atlético Madrid - Bayern Munich|res B|2.45 // 2 @2.45 simple Ligue des champions'],
  ['31. seulement le nom choisi', `PARIONS SPORT point de vente\nCOMBINE\nN° 101 FOOTBALL\nMarseille 1,82\nN° 102 FOOTBALL\nSunderland 1,60\nCote totale 2,91\nMontant total 2,00 €\nGain potentiel maximum 5,82 €`, 'Marseille|res A|1.82 + Sunderland|res A|1.6 // 2 @2.91 combine'],
  ['32. la date de chaque pari', `PARIONS SPORT point de vente\nEnregistré le 28/12/2026 11:04\nN° 101 FOOTBALL Sam 02/01 20H45\nMarseille-Nantes\n1/N/2 : 1 1,82\nN° 102 FOOTBALL Dim 03/01 15H00\nSunderland-Leeds\n1/N/2 : 1 1,60\nCote totale 2,91\nMontant total 2,00 €`, 'Marseille - Nantes|res A|1.82 + Sunderland - Leeds|res A|1.6 // 2 @2.91 combine 2027-01-03 joué 2026-12-28'],
  ['33. plus de 224,5 points', `PARIONS SPORT point de vente\nN° 402 BASKET NBA\nBoston-Miami\nPlus/Moins 224,5 pts : Plus 1,75\nMontant total 2,00 €`, 'Boston Celtics - Miami|total over 224.5|1.75 // 2 @1.75 simple NBA'],
@@ -100,6 +100,40 @@ const FACONS = {
   'x ou @ devant la cote': (p, c, i) => [`N° ${p[0]} ${p[1]}`, `${p[3]}-${p[4]}`, `${p[5]} : ${c} ${i % 2 ? '@ ' : 'x'}${p[8]}`]
 };
 
+/* ── Le modèle de la FDJ ──────────────────────────────────────────────────── */
+/** Celui que la borne du buraliste imprime : un tableau, chaque pari en une phrase coupée là où la ligne est pleine, puis son numéro, le nom joué et sa cote.
+ *  [sport, compétition, A, B, pari, choix, cote, numéro, ce qu'il faut en comprendre]. Matchs, numéros et cotes : inventés. */
+const TABLE = [
+  ['Football', 'ChampionsLeague', 'Atl. Madrid', 'Galatasaray', '1/N/2 (Temps Réglementaire)', 'Atl. Madrid', '1,42', 15204, 'Atlético Madrid - Galatasaray|res A|1.42'],
+  ['Football', 'L1 McDonald\'s', 'Saint-Etienne', 'Paris SG', 'Equipe mène de 2 buts ou gagne', 'Paris SG', '1,28', 14817, 'Saint-Étienne - Paris Saint-Germain|texte « Equipe mène de 2 buts ou gagne / Paris Saint-Germain »|1.28'],
+  ['Football', 'Europa League', 'Lille', 'Bodo/Glimt', 'Plus/Moins (Temps Réglementaire)', 'Plus 2,5', '1,70', 9326, 'Lille - Bodo/Glimt|total over 2.5|1.7'],
+  ['Football', 'Europa Conf.', 'Strasbourg', 'Rapid Vienne', 'Double chance', 'Nul ou Rapid Vienne', '2,15', 1742, 'Strasbourg - Rapid Vienne|dc X2|2.15'],
+  ['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur ou son remplaçant marque (Temps Réglementaire)', 'Kylian Mbappe', '1,55', 16033, 'Real Madrid - Betis Séville|texte « Buteur ou son remplaçant marque / Kylian Mbappe »|1.55'],
+  ['Tennis', 'ATP Brisbane', 'Humbert U.', 'Rune H.', 'Face à Face', 'Rune H.', '1,83', 7041, 'Humbert U. - Rune H.|winner B|1.83'],
+  ['Basketball', 'NBA', 'Boston', 'Miami', 'Face à Face (Prolongations incluses)', 'Boston', '1,36', 20418, 'Boston Celtics - Miami|winner A|1.36'],
+  ['Rugby', 'Top 14', 'Stade Français', 'Racing 92', '1/N/2', 'Nul', '17,50', 3308, 'Stade Français - Racing 92|res X|17.5'],
+  ['Football', 'Premier League', 'Man. City', 'Brighton', 'Les 2 équipes marquent', 'Oui', '1,67', 12590, 'Manchester City - Brighton|btts Oui|1.67'],
+  ['Football', 'Ligue 2 BKT', 'Saint-Etienne', 'Red Star', 'Score Exact', '2-1', '8,50', 11276, 'Saint-Étienne - Red Star|score 2-1|8.5'],
+  ['Football', 'Serie A', 'Inter Milan', 'Lazio Rome', 'Buteur', 'Lautaro Martinez', '1,95', 15871, 'Inter Milan - Lazio Rome|p_goal Lautaro Martinez|1.95'],
+  ['Football', 'ChampionsLeague', 'Liverpool', 'Ath.Bilbao', '1N2 Handicap [0-1]', 'Liverpool', '2,05', 15302, 'Liverpool - Athletic Bilbao|hcp3 A -1|2.05']
+];
+/** Une phrase coupée aux espaces, à n lettres par ligne. */
+function couper(t, n) {
+  return t.split(' ').reduce((l, m) => { const d = l[l.length - 1]; if (d && (d + ' ' + m).length > n) l.push(m); else l[l.length - 1] = d ? d + ' ' + m : m; return l; }, ['']);
+}
+/** Ce reçu, pour ticket(). o : { mise, boost (en %), large, sans : pas d'en-tête de tableau }. Le gain est arrondi en dessous, comme sur les vrais. */
+function tableau(paris, o) {
+  o = Object.assign({ mise: 5, boost: 0, large: 35 }, o);
+  const n = o.large + 2, eur = v => v.toFixed(2).replace('.', ',') + ' €', cote = paris.reduce((a, p) => a * parseFloat(p[6].replace(',', '.')), 1), gain = Math.floor(cote * o.mise * (1 + o.boost / 100) * 10 + 1e-6) / 10;
+  const bord = (g, d) => g + ' '.repeat(Math.max(1, n - g.length - d.length)) + d;
+  return ['# PARIONS SPORT', ': Jeu ' + (paris.length > 1 ? 'Combiné à ' + paris.length + ' paris' : 'Simple'), '> Pari', '> ' + bord('N° Pari       Pronostic', 'Cote'), '-'].concat(
+    ...paris.map(p => couper(p.slice(0, 2).concat(p[2] + '-' + p[3], p[4]).join(' - '), o.large).map((l, i) => (i ? '>   ' : '@ ') + l).concat('> ' + bord((' ' + p[7]).padEnd(12) + ' ' + p[5], p[6]))),
+    '-', '> ' + bord('Cote Totale', cote.toFixed(2).replace('.', ',')), '-', '> ' + bord('Mise jouée', o.mise + ' €'), '> ' + bord('Gain potentiel Max', eur(gain)), o.boost ? '> ' + bord('  Dont gains Combi Boosté +' + o.boost + '%', eur(gain - Math.floor(cote * o.mise * 10) / 10)) : [], '-',
+    '> Date premier événement : 02/01/2027', '> Date dernier événement : 03/01/2027');
+}
+/** Le même, comme la lecture le rend : les dessins devant les paris deviennent « @ », les blancs des colonnes se perdent. */
+const lu = lignes => lignes.filter(l => l !== '-' && l !== '=').map(l => l.replace(/^[#:>] ?/, '').replace(/\s{2,}/g, ' ').trim()).join('\n');
+
 /** Un pari lu, en une ligne. « texte » : un pari gardé avec les mots du reçu, à régler à la main. */
 function dire(BK, d) {
   const mk = s => {
@@ -111,10 +145,12 @@ function dire(BK, d) {
 }
 
 /* ── La photo ─────────────────────────────────────────────────────────────── */
-/** Un ticket : ses lignes, « gauche | droite », « # » pour un titre, « - » pour un trait de points, « = » pour le code-barres. */
-function ticket(lignes) {
+/** Un ticket : ses lignes, « gauche | droite », « # » pour un titre, « - » pour un trait de points, « = » pour le code-barres ;
+ *  « > » une ligne de machine à écrire, « @ » la même derrière le dessin d'un ballon, « : » au milieu. marges : le logo imprimé des deux côtés. */
+function ticket(lignes, marges) {
   const barres = Array.from({ length: 54 }, (_, i) => '<i style="width:' + (1 + i * 7 % 4) + 'px;margin-right:' + (1 + i * 5 % 3) + 'px"></i>').join('');
-  return '<div class="t">' + lignes.map(l => l === '-' ? '<div class="s"></div>' : l === '=' ? '<div class="b">' + barres + '</div>' : /^# /.test(l) ? '<div class="g">' + l.slice(2) + '</div>' :
+  const logos = !marges ? '' : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => '<b class="m" style="' + (i % 2 ? 'right' : 'left') + ':7px;top:' + (40 + i * 128) + 'px">FDJ</b>').join('');
+  return '<div class="t' + (marges ? ' fdj' : '') + '">' + logos + lignes.map(l => /^[>@] /.test(l) ? '<div class="p">' + (l[0] === '@' ? '<i class="k"></i>' : '') + l.slice(2) + '</div>' : /^: /.test(l) ? '<div class="c">' + l.slice(2) + '</div>' : l === '-' ? '<div class="s"></div>' : l === '=' ? '<div class="b">' + barres + '</div>' : /^# /.test(l) ? '<div class="g">' + l.slice(2) + '</div>' :
     '<div class="l">' + l.split(' | ').map(x => '<span>' + x + '</span>').join('') + '</div>').join('') + '</div>';
 }
 /** tickets : [{ lignes, x, y, angle }] ; o : { w, h, fond: 'bois' | 'noir', ombre }. */
@@ -124,8 +160,10 @@ function scene(tickets, o) {
   return '<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}html,body{width:' + o.w + 'px;height:' + o.h + 'px;overflow:hidden;background:' + fond + '}' +
     '.t{position:absolute;width:640px;padding:30px 28px;background:#efece4;color:#26262a;font:27px/1.45 "Liberation Mono","DejaVu Sans Mono",monospace;box-shadow:0 14px 30px rgba(0,0,0,.5)}' +
     '.l{display:flex;justify-content:space-between;gap:14px}.g{text-align:center;font-weight:700;font-size:34px}.s{height:20px;border-bottom:3px dashed #666;margin-bottom:18px}.b{display:flex;justify-content:center;height:70px;margin:22px 0 8px}.b i{background:#26262a}' +
+    '.p{white-space:pre;line-height:1.24}.c{text-align:center;font:33px/1.6 "Liberation Sans",Arial,sans-serif}.k{display:inline-block;width:26px;height:26px;margin-right:7px;border-radius:50%;vertical-align:-4px;background:radial-gradient(circle,#26262a 0 27%,#efece4 31% 56%,#26262a 62%)}' +
+    '.fdj{width:744px;padding:30px 68px;overflow:hidden}.fdj .s{height:12px;border-bottom:2px solid #444;margin-bottom:10px}.m{position:absolute;width:42px;height:104px;border-radius:7px;background:#1b327c;color:#fff;font:900 30px/42px "Liberation Sans",Arial,sans-serif;text-align:center;writing-mode:vertical-rl;transform:rotate(180deg)}' +
     '.o,.n{position:absolute;inset:0}.o{background:linear-gradient(118deg,rgba(0,0,0,' + o.ombre + ') 0 34%,rgba(0,0,0,0) 62%)}.n{opacity:.22;mix-blend-mode:overlay}</style><body>' +
-    tickets.map(t => ticket(t.lignes).replace('<div class="t">', '<div class="t" style="left:' + t.x + 'px;top:' + t.y + 'px;transform:rotate(' + (t.angle || 0) + 'deg)">')).join('') +
+    tickets.map(t => ticket(t.lignes, t.marges).replace('">', '" style="left:' + t.x + 'px;top:' + t.y + 'px;transform:rotate(' + (t.angle || 0) + 'deg)">')).join('') +
     '<div class="o"></div><svg class="n" width="' + o.w + '" height="' + o.h + '"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="7"/></filter><rect width="100%" height="100%" filter="url(#g)"/></svg></body>';
 }
 /** Cette scène, comme la donne un téléphone : une photo JPEG. */
@@ -138,4 +176,4 @@ async function photo(ctx, tickets, o) {
   return image;
 }
 
-module.exports = { TEXTES, PARIS, FACONS, dire, ticket, scene, photo };
+module.exports = { TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire, ticket, scene, photo };
