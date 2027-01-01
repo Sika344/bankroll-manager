@@ -1769,7 +1769,7 @@ scenario('paris sur un joueur : saisie guidée, nom suggéré, « Dembélé a ma
   await page.click(sur('joueur'));
   assert.equal(await page.getAttribute(sur('joueur'), 'aria-pressed'), 'true');
   assert.equal(await page.inputValue(f + ' [data-f=type]'), 'p_goal');
-  assert.match(await texte(page, f + ' [data-f=type]'), /^Buteur Premier buteur Au moins 2 buts d'un joueur Passeur décisif .* Autre pari sur un joueur$/);
+  assert.match(await texte(page, f + ' [data-f=type]'), /^Buteur Buteur ou son remplaçant Combiné buteurs Premier buteur Au moins 2 buts d'un joueur Passeur décisif .* Autre pari sur un joueur$/);
   await voir(page, 'Écris le nom du joueur', f);
   await page.fill(f + ' [data-f=odds]', '2,60');
   await page.fill(f + ' input[name=stake]', '10');
