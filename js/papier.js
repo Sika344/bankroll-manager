@@ -77,6 +77,12 @@
   function grand(t) { return Math.max(t[2] - t[0], t[3] - t[1]) + 1; }
   function petit(t) { return Math.min(t[2] - t[0], t[3] - t[1]) + 1; }
   function lettre(t) { var g = grand(t), p = petit(t); return g >= 7 && g <= 110 && p >= 2 && g / p < 7 && t[4] > 14 && t[4] / (g * p) > .13; }
+  /** Un morceau de logo plutôt qu'une lettre : autour de lui, le fond est plus sombre que le blanc qui le touche (« FDJ » en blanc sur un pavé bleu, dans la marge). */
+  function logo(t, g, W, w, h) {
+    var x = (t[0] + t[2]) >> 1, y = (t[1] + t[3]) >> 1, r = Math.max(8, Math.round(grand(t) * 1.3)), pas = Math.max(1, r >> 3), c = W[y * w + x] * .62, n = 0, s = 0;
+    for (var Y = Math.max(0, y - r); Y <= y + r && Y < h; Y += pas) for (var X = Math.max(0, x - r); X <= x + r && X < w; X += pas) { n++; if (g[Y * w + X] < c) s++; }
+    return s > n * .45;
+  }
   /** Une lettre plutôt qu'un tiret, un « l » ou une barre de code. */
   function pleine(t) { return petit(t) / grand(t) > .36; }
   /** La hauteur des lettres : la taille qui revient le plus, les grandes comptant plus que les petites (un ticket a parfois plus de points de séparation que de lettres). */
@@ -213,6 +219,46 @@
     return vide;
   }
 
+  /** Les traits entre les parties du ticket, effacés : la lecture les prend pour une ligne de lettres, et saute parfois celle qui les touche. Aucune lettre n'est aussi large. */
+  function traits(D, w, h, H) {
+    var mini = H * 6, bout = Math.max(2, Math.round(H * .12)), x, y, i, z;
+    for (y = 0; y < h; y++) {
+      var d = -1, f = -9;
+      for (x = 0; x <= w; x++) {
+        if (x < w && D[(y * w + x) * 4] < 150) { if (d < 0) d = x; f = x; continue; }
+        if (d < 0 || (x < w && x - f < 4)) continue;
+        if (f - d > mini) for (i = d; i <= f; i++) for (z = Math.max(0, y - bout); z <= y + bout && z < h; z++) { var p = (z * w + i) * 4; D[p] = D[p + 1] = D[p + 2] = 255; }
+        d = -1;
+      }
+    }
+  }
+  /** Où finit le texte, à droite (s = 1) ou à gauche (s = -1 : rendu en négatif).
+   *  Une colonne de cotes n'a que trois chiffres par pari, noyés parmi des centaines de lettres : ce qui suit une lettre, sur sa ligne, en fait partie.
+   *  Les dessins des marges (le logo, « REÇU DE JEU » couché) n'en sont pas : un ou deux signes de large, du blanc entre eux et le texte sur toute la hauteur, et ils ne suivent pas ses lignes. */
+  function bord(T, H, cs, sn, F, u, V, s) {
+    var b = s > 0 ? mediane(u, .996) : -mediane(u, .004), l = [], E = [], i, j, aligne = function (p) { for (var n = 0, k = 0; k < V.length && n < 4; k++) if (Math.abs(V[k] - p[1]) < H * .3 && s * u[k] < p[0] - H * 2) n++; return n > 3; };
+    T.forEach(function (t) {
+      var g = grand(t), x = (t[0] + t[2]) / 2, y = (t[1] + t[3]) / 2, a = x * cs + y * sn, z = y * cs - x * sn;
+      if (g >= H * .45 && g <= H * 1.6 && !t[6]) l.push([s * a, z - courbe(F.c, (a - F.u0) / (F.u1 - F.u0 || 1) * 2 - 1, (z - F.v0) / (F.v1 - F.v0 || 1) * 2 - 1) * H]);
+    });
+    l.sort(function (p, q) { return p[0] - q[0]; }).forEach(function (p) {
+      if (p[0] > b) {
+        for (j = E.length - 1; j >= 0 && E[j][0] > p[0] - H * 2.4; j--) if (E[j][0] < p[0] - H * .3 && Math.abs(E[j][1] - p[1]) < H * .35) { b = p[0]; break; }
+        if (p[0] > b) return;
+      }
+      E.push(p);
+    });
+    if (E.length) b = E[E.length - 1][0];
+    for (var tour = 0; tour < 3; tour++) {
+      var fin = E.length - 1, suivent = 0;
+      for (i = fin; i > 0 && E[i][0] - E[i - 1][0] < H * 2 && b - E[i - 1][0] < H * 3; i--);
+      if (i < 1 || E[i][0] - E[i - 1][0] < H * 2) break;
+      for (j = i; j <= fin; j++) suivent += aligne(E[j]);
+      if (suivent > (fin - i + 1) * .65) break;
+      E.length = i; b = E[i - 1][0];
+    }
+    return b;
+  }
   /** Un papier de la photo → {canvas, angle, lettres, haut, x, y}, ou null. w, h : la photo réduite où les lettres ont été cherchées. */
   function rendu(img, w, h, P, C) {
     var S = P.lettres, H = hauteur(S);
@@ -224,7 +270,7 @@
     // Du texte est rangé en lignes : chaque lettre en a d'autres à sa hauteur, tout près.
     var V = v.map(function (z, i) { return z - courbe(F.c, (u[i] - F.u0) / (F.u1 - F.u0 || 1) * 2 - 1, (z - F.v0) / (F.v1 - F.v0 || 1) * 2 - 1) * H; });
     if (V.filter(function (z, i) { var n = 0; for (var j = 0; j < V.length && n < 4; j++) if (Math.abs(V[j] - z) < H * .35 && Math.abs(u[j] - u[i]) < H * 6) n++; return n > 3; }).length < V.length * .5) return null;
-    var u0 = mediane(u, .004) - m, u1 = mediane(u, .996) + m, v0 = mediane(v, .004) - m, v1 = mediane(v, .996) + m;
+    var v0 = mediane(v, .004) - m, v1 = mediane(v, .996) + m, b0 = -bord(P.autres, H, cs, sn, F, u, V, -1), b1 = bord(P.autres, H, cs, sn, F, u, V, 1), u0 = b0 - m, u1 = b1 + m;
     // Des lettres de 30 points de haut, sans agrandir la photo d'origine plus de deux fois.
     var k = Math.min(30 / H, 2 * img.width / w, 2200 / (u1 - u0), Math.sqrt(12e6 / ((u1 - u0) * (v1 - v0)))), W2 = Math.round((u1 - u0) * k), H2 = Math.round((v1 - v0) * k);
     var o = toile(W2, H2), z = o.getContext('2d', { willReadFrequently: true }), X, Y, i;
@@ -237,9 +283,9 @@
     // L'encre de ce ticket : noire, ou pâlie. Ce qu'elle a de plus clair va au noir, ce que le papier a de plus sombre au blanc.
     var encre = Math.min(.9, mediane(S.map(function (t) { return t[5]; }), .5)), bas = encre - .5 * (1 - encre), haut = 1 - .25 * (1 - encre);
     for (X = 0; X < W2; X++) {
-      var a = X / k + u0, fx = (a - F.u0) / (F.u1 - F.u0 || 1) * 2 - 1;
+      var a = X / k + u0, fx = (a - F.u0) / (F.u1 - F.u0 || 1) * 2 - 1, marge = a < b0 - H * .9 || a > b1 + H * .9;
       for (Y = 0; Y < H2; Y++) {
-        if (vide[Y]) { i = (Y * W2 + X) * 4; D[i] = D[i + 1] = D[i + 2] = D[i + 3] = 255; continue; }
+        if (marge || vide[Y]) { i = (Y * W2 + X) * 4; D[i] = D[i + 1] = D[i + 2] = D[i + 3] = 255; continue; }
         var b = Y / k + v0, dv = courbe(F.c, fx, (b - F.v0) / (F.v1 - F.v0 || 1) * 2 - 1) * H, bb = b + dv, sx = a * cs - bb * sn, sy = a * sn + bb * cs, y = Y + dv * k, y0 = Math.floor(y), r = 255;
         if (sx >= 0 && sy >= 0 && sx < w && sy < h && y0 >= 0 && y0 < H2 - 1 && P.dans[Math.floor(sy / CASE) * C.w + Math.floor(sx / CASE)]) {
           i = y0 * W2 + X;
@@ -250,6 +296,7 @@
         D[i] = D[i + 1] = D[i + 2] = r; D[i + 3] = 255;
       }
     }
+    traits(D, W2, H2, H * k);
     z.putImageData(im, 0, 0);
     return { canvas: o, angle: A, lettres: S.length, haut: H, x: (mediane(pts.map(function (p) { return p[0]; }), .5)) / w, y: (mediane(pts.map(function (p) { return p[1]; }), .5)) / h, encre: encre, bosse: F.c, k: k };
   }
@@ -286,7 +333,9 @@
     c.width = c.height = 0;
     // L'encre d'un vieux ticket pâlit : si peu de lettres ressortent, on en cherche de plus claires.
     [.76, .86, .92].some(function (s) {
-      var T = taches(g, W, w, h, s), K = cases(d, g, W, w, h), p = papiers(K, T.filter(lettre), T);
+      var T = taches(g, W, w, h, s), K = cases(d, g, W, w, h), p;
+      T.forEach(function (t) { t[6] = grand(t) >= 7 && grand(t) <= 110 && logo(t, g, W, w, h); });
+      p = papiers(K, T.filter(function (t) { return lettre(t) && !t[6]; }), T);
       if (p.length && (!P.length || p[0].lettres.length > P[0].lettres.length * 1.4)) { P = p; C = K; }
       return P.length && P[0].lettres.length > 90;
     });

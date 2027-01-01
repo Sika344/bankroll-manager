@@ -150,7 +150,9 @@ function dire(BK, d) {
 function ticket(lignes, marges) {
   const barres = Array.from({ length: 54 }, (_, i) => '<i style="width:' + (1 + i * 7 % 4) + 'px;margin-right:' + (1 + i * 5 % 3) + 'px"></i>').join('');
   const logos = !marges ? '' : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => '<b class="m" style="' + (i % 2 ? 'right' : 'left') + ':7px;top:' + (40 + i * 128) + 'px">FDJ</b>').join('');
-  return '<div class="t' + (marges ? ' fdj' : '') + '">' + logos + lignes.map(l => /^[>@] /.test(l) ? '<div class="p">' + (l[0] === '@' ? '<i class="k"></i>' : '') + l.slice(2) + '</div>' : /^: /.test(l) ? '<div class="c">' + l.slice(2) + '</div>' : l === '-' ? '<div class="s"></div>' : l === '=' ? '<div class="b">' + barres + '</div>' : /^# /.test(l) ? '<div class="g">' + l.slice(2) + '</div>' :
+  // La machine du buraliste tient la même largeur, que la ligne ait 37 lettres ou 40.
+  const n = Math.max(...lignes.map(l => /^[>@] /.test(l) ? l.length - 2 : 0)), taille = n > 37 ? ' style="font-size:' + (1012 / n).toFixed(1) + 'px"' : '';
+  return '<div class="t' + (marges ? ' fdj' : '') + '">' + logos + lignes.map(l => /^[>@] /.test(l) ? '<div class="p"' + taille + '>' + (l[0] === '@' ? '<i class="k"></i>' : '') + l.slice(2) + '</div>' : /^: /.test(l) ? '<div class="c">' + l.slice(2) + '</div>' : l === '-' ? '<div class="s"></div>' : l === '=' ? '<div class="b">' + barres + '</div>' : /^# /.test(l) ? '<div class="g">' + l.slice(2) + '</div>' :
     '<div class="l">' + l.split(' | ').map(x => '<span>' + x + '</span>').join('') + '</div>').join('') + '</div>';
 }
 /** tickets : [{ lignes, x, y, angle }] ; o : { w, h, fond: 'bois' | 'noir', ombre }. */

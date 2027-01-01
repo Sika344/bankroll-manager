@@ -1331,8 +1331,15 @@
     const surs = L.map(x => x.words.filter(m => m.confidence > 60 && lettres(m) > 2)), hauts = [].concat(...surs).map(m => m.bbox.y1 - m.bbox.y0).sort((a, b) => a - b), H = hauts[hauts.length >> 1] || 20;
     // Le bord où s'alignent le plus de lignes : à gauche leur premier mot, à droite les cotes et les sommes.
     const bord = l => l.map(x => [x, l.filter(y => Math.abs(y - x) < H * .8).length]).sort((a, b) => b[1] - a[1])[0] || [0, 0];
-    const g = bord(surs.filter(l => l.length).map(l => l[0].bbox.x0)), r = bord([].concat(...L.map(x => x.words.filter(m => m.confidence > 60 && /\d[.,]?\d+\s?€?$|\d\s?€$|^€$|^cote$/i.test(m.text)).slice(-1))).map(m => m.bbox.x1));
-    return L.map(x => x.words.filter(m => lettres(m) > 3 || /\d{3}/.test(m.text) || !((g[1] > 3 && m.bbox.x1 < g[0] - H * .4) || (r[1] > 2 && m.bbox.x0 > r[0] + H * .4))).map(m => m.text).join(' ').trim()).filter(Boolean).join('\n');
+    const sommes = [].concat(...L.map(x => x.words.filter(m => m.confidence > 60 && /\d[.,]?\d+\s?€?$|\d\s?€$|^€$|^cote$/i.test(m.text)).slice(-1))).map(m => m.bbox.x1), a = bord(surs.filter(l => l.length).map(l => l[0].bbox.x0)), b = bord(sommes);
+    const g = a[1] > 3 ? a[0] - H * .4 : -1, fin = (b[1] > 2 ? b[0] : sommes.length ? Math.max(...sommes) : 1e9) + H * .4, court = m => m.bbox.x1 - m.bbox.x0 < H * 2.6 && !/\d{3}/.test(m.text);
+    return L.map(x => {
+      const w = x.words.slice();
+      // Du texte vers le bord : un dessin est plus loin du dernier mot qu'un blanc entre deux mots (« … - Atl. » dépasse, mais le suit).
+      for (let i = 0, f = null; i < w.length; i++) if (court(w[i]) && w[i].bbox.x0 > fin && (f == null || w[i].bbox.x0 - f > H * 1.4)) w[i] = null; else f = w[i].bbox.x1;
+      for (let i = w.length - 1, f = null; i >= 0; i--) if (w[i]) { if (court(w[i]) && w[i].bbox.x1 < g && (f == null || f - w[i].bbox.x1 > H * 1.4)) w[i] = null; else f = w[i].bbox.x0; }
+      return w.filter(Boolean).map(m => m.text).join(' ').trim();
+    }).filter(Boolean).join('\n');
   }
   /** Les tickets en papier d'une photo, redressés et lus un par un. Lu de travers, un ticket est peut-être tête en bas : la meilleure des deux lectures reste. .net : un vrai texte y a été lu, et bien. */
   async function papiers(img, o) {
