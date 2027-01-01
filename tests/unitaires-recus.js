@@ -36,6 +36,15 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
     }
   });
 
+  essai('ticket du tabac : « J.Sinner », collé à son initiale, est le même dans l\'affiche et dans le choix, quelle que soit la présentation', () => {
+    const { BK } = site(), clair = t => t.replace(/\. ?/, '. ').toLowerCase();
+    for (const [a, b] of [['J.Sinner', 'B.Shelton'], ['J.Sinner', 'X.Inconnu'], ['X.Inconnu', 'J.Sinner']]) for (const [nom, facon] of Object.entries(FACONS)) for (const [k, cote] of [[a, 'A'], [b, 'B'], ['1', 'A'], ['2', 'B']]) {
+      const t = ['PARIONS SPORT', 'point de vente', '28/12/2026 11:04', 'SIMPLE'].concat(facon([315, 'TENNIS', 'ATP Doha', a, b, 'Face à Face', '1', a, '1,85'], k, 0), ['Mise 5,00 €', 'Gain potentiel 9,25 €', 'Montant total 5,00 €']).join('\n');
+      const s = lire(BK, t, { papier: true })[0].selections[0], [A, B] = BK.Sports.sides(s.event);
+      eq([clair(A), clair(B), (BK.Markets.parseAny(s.market, s.pick, A, B, 'Tennis') || {}).side, s.odds], [clair(a), clair(b), cote, 1.85], nom + ' :\n' + t);
+    }
+  });
+
   /* ── Le modèle de la FDJ ──────────────────────────────────────────────── */
   const un = (BK, t, o) => { const l = lire(BK, t, Object.assign({ papier: true, today: '2027-01-01' }, o)); eq(l.length, 1, t); return l[0]; };
   const paris = (BK, d) => dire(BK, d).split(' // ')[0].split(' + ');
