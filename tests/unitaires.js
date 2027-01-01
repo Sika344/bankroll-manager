@@ -2789,6 +2789,13 @@ essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne s
   assert.equal(BK.Resultats.memeNom('Amine Gouiri', lire('a. gouiri buteur').lignes[0].mk.player), true);
 });
 
+essai('phrase : le jour du match ; « +1,5 Marseille » n\'est pas le 5 mars', () => {
+  const { lire } = lecteurDePhrases(), cas = { 'Lens gagne le 5 mars': '2027-03-05', 'Lens gagne 5 mars 2027': '2027-03-05', 'Lens gagne 12 janvier': '2027-01-12', 'Lens gagne le 3 janv. 10 € à 1,50': '2027-01-03', 'Lens gagne le 1er décembre': '2026-12-01',
+    'Lens gagne 15 déc': '2026-12-15', 'Lens gagne le 8 février 10 €': '2027-02-08', 'Lens gagne 30 sept 1,50': '2026-09-30', 'Lens gagne 02/01': '2027-01-02',
+    'Arsenal +1,5 Marseille gagne': null, 'Arsenal +1,5, Marseille gagne 10 € à 3': null, 'Arsenal 2-1 Marseille gagne': null, 'Sinner 2-1 Novak gagne': null, 'Lens +1,5 Martinez buteur': null, 'Nantes -1 Auxerre gagne': null, 'Liverpool -1 Mbappé buteur': null };
+  Object.keys(cas).forEach(t => assert.equal(lire(t).jour || null, cas[t], t));
+});
+
 essai('phrase : le sport où les deux noms existent, même quand le premier est plus connu ailleurs', () => {
   const { lire, ecrire } = lecteurDePhrases();
   const cas = { 'Rangers battent Bruins': 'Hockey | New York Rangers - Boston Bruins | res A', 'Panthers gagnent contre Saints': 'Football US | Carolina Panthers - New Orleans Saints | winner A', 'Rangers - Bruins prolongation': 'Hockey | New York Rangers - Boston Bruins | overtime oui',

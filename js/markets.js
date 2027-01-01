@@ -570,7 +570,7 @@
     return s.split('').map(function (c) { return c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().charAt(0) || ' '; }).join('')
       .replace(/[−–—]/g, '-').replace(/’/g, '\'').replace(/(\d),(?=\d)/g, '$1.');
   }
-  var PTS = '(?:points?|pts)', REB = '(?:rebonds?|rbds?|reb\\b\\.?)', PAS = '(?:passes?(?: decisives?)?|assists?|ast\\b\\.?)', ET = ' ?(?:\\+|,|\\/|&|\\bet\\b) ?';
+  var PTS = '(?:points?|pts)', REB = '(?:rebonds?|rbds?|rebs?\\b\\.?)', PAS = '(?:passes?(?: decisives?)?|assists?|asts?\\b\\.?)', ET = ' ?(?:\\+|,|\\/|&|\\bet\\b) ?';
   var TD = '(?:touchdowns?|tds?)', UNOUPLUS = '(?: (?:ou|et) plus)?(?: d\'un joueur)?';
   function deux(quoi) { return '(?:marque(?:ra)? )?(?:au moins )?(?:\\b2|\\bdeux) ?\\+? ?' + quoi + UNOUPLUS; }
   /* Les mots de chaque marché, du plus précis au plus général : le premier que

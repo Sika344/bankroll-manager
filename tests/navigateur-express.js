@@ -236,6 +236,35 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual((await joues()).find(b => b[2] === 2.8), ['combine', 10, 2.8, [['Basketball', '', 'LeBron James : plus de 25,5 points', null], ['Basketball', 'Los Angeles Lakers', 'Los Angeles Lakers', null]]]);
   });
 
+  scenario('express : des paris dictés d\'une traite, sans virgule, sont tous enregistrés ; deux lignes d\'un même joueur font deux paris, chacune garde sa cote', async ({ page }) => {
+    const lignes = K + ' [data-xp-z=lignes]', joues = () => page.evaluate(() => BK.Store.state.bets.map(b => [b.betType, b.stake, BK.Stats.oddsOf(b), b.selections.map(s => [s.sport, s.event || '', s.pick, s.odds || null, s.mk ? s.mk.type : null])]));
+    const noter = async (t, motif, combien, n) => {
+      await ecrire(page, t);
+      await dit(page, lignes, motif);
+      assert.equal(await page.locator(lignes + ' .xp-l').count(), combien, t);
+      await page.click(K + ' .xp-f [data-xp=ok]');
+      await attendre(page, n => BK.Store.state.bets.length === n, n, t + ' : gardé');
+    };
+    await pret(page);
+    await ecrire(page, 'lyon bat nice lebron 25+ psg -1,5 10 € à 3,50 winamax');
+    await dit(page, lignes, /Lyon .*LeBron James .*Paris Saint-Germain/);
+    await capture(page, 'express-dicte-dune-traite', K);
+    await noter('lyon bat nice lebron 25+ psg -1,5 10 € à 3,50 winamax', /Lyon .*LeBron James .*Paris Saint-Germain/, 3, 1);
+    await noter('LeBron 25+ 1,83, Curry 30+ 1,90, 10 € unibet', /LeBron James .*Stephen Curry/, 2, 2);
+    await noter('Jokic 25+ points et 10+ rebonds 10 € à 2,20 betclic', /Nikola Jokic .*Nikola Jokic/, 2, 3);
+    await noter('PSG gagne et btts 10 € à 2,75 winamax', /Paris Saint-Germain/, 1, 4);
+    await noter('Arsenal +1,5 Marseille gagne 10 € à 2,05 winamax', /Arsenal .*Marseille/, 2, 5);
+    const l = await joues(), celui = c => l.find(b => b[2] === c);
+    assert.deepEqual(celui(3.5), ['combine', 10, 3.5, [['Football', 'Lyon - Nice', 'Lyon', null, 'res'], ['Basketball', '', 'LeBron James : plus de 24,5 points', null, 'p_pts'], ['Football', 'Paris Saint-Germain', 'Paris Saint-Germain −1,5', null, 'hcp']]]);
+    assert.deepEqual(l.find(b => b[3].length === 2 && b[3][0][3] === 1.83), ['combine', 10, 3.477, [['Basketball', '', 'LeBron James : plus de 24,5 points', 1.83, 'p_pts'], ['Basketball', '', 'Stephen Curry : plus de 29,5 points', 1.9, 'p_pts']]]);
+    assert.deepEqual(celui(2.2), ['combine', 10, 2.2, [['Basketball', '', 'Nikola Jokic : plus de 24,5 points', null, 'p_pts'], ['Basketball', '', 'Nikola Jokic : plus de 9,5 rebonds', null, 'p_reb']]]);
+    assert.deepEqual([celui(2.75)[0], celui(2.75)[3].length, celui(2.75)[3][0][4]], ['simple', 1, 'res_btts']);
+    assert.deepEqual(celui(2.05), ['combine', 10, 2.05, [['Football', 'Arsenal', 'Arsenal +1,5', null, 'hcp'], ['Football', 'Marseille', 'Marseille', null, 'res']]]);
+    // « +1,5 Marseille » n'est pas le 5 mars : le pari garde le jour où il est noté.
+    assert.ok(await page.evaluate(() => BK.Store.state.bets.every(b => b.selections.every(s => !s.eventDate || s.eventDate === BK.U.today()))), 'la date');
+    assert.deepEqual(await deborde(page), [], 'rien ne déborde');
+  });
+
   scenario('express : une liste collée fait autant de tickets, tout s\'enregistre d\'un coup ; le doublon et l\'incomplet restent, l\'essai s\'arrête à 20 paris', async ({ page }) => {
     await pret(page);
     await page.evaluate(() => BK.Store.addBet({ selections: [{ sport: 'Tennis', event: 'Jannik Sinner - Casper Ruud', mk: { type: 'winner', side: 'A' }, odds: 1.85 }], stake: 20, bookmaker: 'Winamax' }));
