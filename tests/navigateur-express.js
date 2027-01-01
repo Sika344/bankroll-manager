@@ -265,6 +265,38 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual(await deborde(page), [], 'rien ne déborde');
   });
 
+  scenario('express : un pari raconté comme on parle est noté comme un vrai pari, que le site sait régler ; une saison reste à la main', async ({ page }) => {
+    const lignes = K + ' [data-xp-z=lignes]', gardes = () => page.evaluate(() => BK.Store.state.bets.map(b => [b.stake, BK.Stats.oddsOf(b), b.bookmaker, b.selections.map(s => [s.event || '', s.pick, s.mk ? s.mk.type : null])]));
+    await pret(page);
+    await ecrire(page, 'je mets 10 € sur Dembélé qui marque à 2,10 winamax');
+    await dit(page, lignes, /Ousmane Dembélé/);
+    await capture(page, 'express-raconte', K);
+    let n = 0;
+    for (const t of ['je mets 10 € sur Dembélé qui marque à 2,10 winamax', 'Embiid va mettre plus de 24,5 points 10 € à 1,83 betclic', 'PSG gagne à la mi-temps et gagne le match 10 € à 2,40 winamax', 'PSG ne va pas gagner 10 € à 3,20 unibet', 'PSG éliminé en quart 10 € à 4,50 winamax']) {
+      await ecrire(page, t);
+      await dit(page, lignes, /Dembélé|Embiid|Paris Saint-Germain/);
+      assert.equal(await page.locator(lignes + ' .xp-l').count(), 1, t);
+      // « PSG ne va pas gagner » : nul, ou l'autre équipe. Laquelle ? L'écran la demande, sans parler de joueur.
+      if (/ne va pas/.test(t)) {
+        assert.match(await dit(page, K, /Il manque/), /Qui joues-tu contre Paris Saint-Germain \?.*Il manque le nom de ton équipe/);
+        assert.equal(await page.getAttribute(K + ' [data-xp-f=avant]', 'placeholder'), 'OM', 'l\'exemple n\'est pas l\'équipe déjà dite');
+        await page.fill(K + ' [data-xp-f=avant]', 'lyon');
+        await page.press(K + ' [data-xp-f=avant]', 'Enter');
+        await dit(page, lignes, /Lyon ou nul/);
+      }
+      await page.click(K + ' .xp-f [data-xp=ok]');
+      await attendre(page, k => BK.Store.state.bets.length === k, ++n, t + ' : gardé');
+    }
+    const l = await gardes(), celui = c => l.find(b => b[1] === c);
+    assert.deepEqual(celui(2.1), [10, 2.1, 'Winamax', [['', 'Ousmane Dembélé buteur', 'p_goal']]]);
+    assert.deepEqual(celui(1.83), [10, 1.83, 'Betclic', [['', 'Joel Embiid : plus de 24,5 points', 'p_pts']]]);
+    assert.equal(celui(2.4)[3][0][2], 'ht_ft', 'les deux moments');
+    assert.deepEqual(celui(3.2)[3][0], ['Lyon - Paris Saint-Germain', 'Lyon ou nul', 'dc']);
+    assert.equal(celui(4.5)[3][0][2], null, 'pas le prochain match');
+    assert.match(celui(4.5)[3][0][1], /éliminé en quart/i);
+    assert.deepEqual(await deborde(page), [], 'rien ne déborde');
+  });
+
   scenario('express : une liste collée fait autant de tickets, tout s\'enregistre d\'un coup ; le doublon et l\'incomplet restent, l\'essai s\'arrête à 20 paris', async ({ page }) => {
     await pret(page);
     await page.evaluate(() => BK.Store.addBet({ selections: [{ sport: 'Tennis', event: 'Jannik Sinner - Casper Ruud', mk: { type: 'winner', side: 'A' }, odds: 1.85 }], stake: 20, bookmaker: 'Winamax' }));

@@ -864,7 +864,8 @@
       if (!who && !nul && I.unit[1] === 'buts' && !f.res && /\bbut\b/.test(tout) && !/\b(?:nombre|total|equipe|ou)\b/.test(tout)) return ok({ type: 'per_total', per: per, ou: yes === false ? 'under' : 'over', line: 0.5 });
       // « Lyon marque en 2e mi-temps ».
       if (who && /\bmarque/.test(tout) && !f.res) return ok({ type: 'per_team', per: per, side: who, ou: yes === false ? 'under' : 'over', line: 0.5 });
-      if (/\bou\b/.test(p)) return null;
+      // « Lakers gagnent le 1er quart-temps et le match » : deux conditions.
+      if (/\bou\b/.test(p) || /(?:\b(?:et|puis|mais)\b|[,+&]) ?(?:[\w'-]+ ){0,4}?(?:gagn\w+|perd\w*|remport\w+|l'emport\w+|s'impos\w+|vainqueurs?|victoires?|match|rencontre)\b/.test(p)) return null;
       return who || nul ? (yes === false ? null : ok({ type: 'per_res', per: per, side: who || 'X' })) : null;
     }
     // Volley : les points de tout le match.

@@ -2771,13 +2771,13 @@ essai('phrase : un nom inconnu n\'est jamais remplacé par une vedette, même s\
 
 essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne se perd ; un nom entier n\'est pas celui d\'un plus connu', () => {
   const { BK, lire } = lecteurDePhrases(), l = require('./phrases');
-  const ordre = ['type', 'per', 'player', 'side', 'fin', 'ou', 'line', 'dc', 'set', 'score', 'yes'];
+  const ordre = ['type', 'per', 'player', 'side', 'fin', 'ou', 'line', 'dc', 'mf', 'set', 'score', 'yes'];
   const ecrire = mk => ordre.filter(k => mk[k] !== undefined).map(k => (mk[k] === true ? 'oui' : mk[k] === false ? 'non' : mk[k])).join(' ');
   const dire = t => {
     const r = lire(t);
     return r && r.lignes.map(s => [s.sport || '?', [s.nomA, s.nomB].filter(Boolean).join(' - '), (s.mk ? ecrire(s.mk) : s.texte ? '« ' + s.texte + ' »' : '-') + (s.deduit ? ' ?' : '') + (s.odds ? ' @' + s.odds : '')].join(' | ')).join(' + ') + (r.livre ? ' || ' + r.livre : '');
   };
-  assert.ok(l.length > 75);
+  assert.ok(l.length > 170);
   lues(dire, l);
   // Avec les matchs du jour : autant de paris, du même genre, et chaque équipe trouve son match.
   const avec = lecteur([['Football', 'Ligue 1', 'Paris Saint-Germain', 'Marseille', 6], ['Football', 'Ligue 1', 'Lens', 'Lille', 6], ['Tennis', 'ATP 250', 'Jannik Sinner', 'Casper Ruud', 3],
@@ -2787,6 +2787,26 @@ essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne s
   eq(avec('Toulouse gagne et Dupont essai').lignes.map(s => s.sport + ' ' + !!s.match), ['Rugby true', 'Rugby false']);
   // Ce que le site sait régler : chaque pari sur un joueur garde un nom que la feuille du match retrouve.
   assert.equal(BK.Resultats.memeNom('Amine Gouiri', lire('a. gouiri buteur').lignes[0].mk.player), true);
+});
+
+essai('« gagne à la mi-temps et gagne le match » : un pari sur les deux moments, jamais le résultat à la mi-temps seul ; lu pareil sur un ticket importé', () => {
+  const { BK } = site(), dit = (t, a, b, sport) => { const m = BK.Markets.parseAny('', t, a || 'Paris SG', b || 'Marseille', sport || 'Football'); return m ? m.type + ' ' + (m.mf || m.side || '') : null; };
+  const cas = {
+    'Paris SG gagne à la mi-temps et gagne le match': 'ht_ft AA', 'Paris SG gagne la 1re mi-temps et le match': 'ht_ft AA', 'Paris SG mène à la mi-temps et Marseille gagne': 'ht_ft AB',
+    'Match nul à la mi-temps et victoire du Paris SG': 'ht_ft XA', 'Match nul à la mi-temps, Paris SG gagne': 'ht_ft XA', 'Paris SG mène à la mi-temps mais perd le match': 'ht_ft AB',
+    // Un seul moment, ou un autre pari.
+    'Paris SG gagne à la mi-temps': 'ht_res A', 'Match nul à la mi-temps': 'ht_res X', 'Paris SG gagne la 2e mi-temps': 'per_res A', 'Paris SG gagne les deux mi-temps': 'win_both A',
+    // Deux conditions que le site ne sait pas régler ensemble : en toutes lettres, jamais une seule des deux.
+    'Paris SG gagne la 2e mi-temps et le match': null, 'Paris SG gagne à la mi-temps et ne perd pas': null, 'Paris SG gagne à la mi-temps et plus de 2,5 buts': null
+  };
+  Object.keys(cas).forEach(t => assert.equal(dit(t), cas[t], t));
+  eq(['Lakers mène à la mi-temps et gagne', 'Lakers gagne le 1er quart-temps', 'Lakers gagne le 1er quart-temps et le match'].map(t => dit(t, 'Lakers', 'Celtics', 'Basketball')), ['ht_ft AA', 'per_res A', null]);
+});
+
+essai('phrase : « gagné », « perdu » disent le résultat, pas un pari de plus ; la mise reste la mise', () => {
+  const { lire } = lecteurDePhrases(), dit = t => { const r = lire(t); return [r.lignes.length, r.statut || null, r.mise, r.lignes[0].odds || r.cote]; };
+  eq(['LeBron 25+ gagné 10 € à 1,85', 'Sinner perdu 10 € à 1,85', 'PSG gagne 10 € à 1,85', 'je mets 10 € sur Dembélé qui marque cote 2,10', 'Hakimi carton jaune gagné 5 € à 4'].map(dit),
+    [[1, 'won', 10, 1.85], [1, 'lost', 10, 1.85], [1, null, 10, 1.85], [1, null, 10, 2.1], [1, 'won', 5, 4]]);
 });
 
 essai('phrase : le jour du match ; « +1,5 Marseille » n\'est pas le 5 mars', () => {
@@ -2851,7 +2871,7 @@ essai('phrase : ce qui n\'est pas dit se demande, rien ne s\'invente ; les répo
   assert.deepEqual(manque('20€ à 1,85 chez winamax'), ['match']);
   assert.equal(lire('sinner - ruud 1,85 20€').lignes[0].deduit, true);
   // Le site répond à la place de la phrase : le camp, l'adversaire, le joueur, le sport.
-  const avec = (t, x) => dire(t, { impose: [x] });
+  const avec = (t, x) => dire(t, { impose: { 0: x } });                       // la forme que l'écran envoie : { numéro du bout : sa réponse }
   assert.equal(avec('sinner - ruud 1,85 20€', { choix: 'B' }), 'Tennis | Jannik Sinner – Casper Ruud | Casper Ruud | 1.85 || 20');
   assert.equal(avec('om - psg 3,2 20€', { choix: 'X' }), 'Football | Marseille – Paris Saint-Germain | Match nul | 3.2 || 20');
   assert.equal(avec('psg gagne 20€ 1,5', { ajout: 'contre lyon' }), 'Football | Paris Saint-Germain – Lyon | Paris Saint-Germain | 1.5 || 20');

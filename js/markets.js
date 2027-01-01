@@ -433,6 +433,48 @@
   /** Quel camp (équipe, combattant…) le texte désigne-t-il ? 'A', 'B', 'X'
    *  (nul) ou null. Tous les mots du nom comptent (« Paris SG » ↔ « Paris
    *  Saint-Germain »), « 1 » / « 2 » / « N » aussi. */
+  /** Le texte à plat, chaque camp remplacé par sa lettre : « A gagne la 1re mi-temps ». Un mot que les deux noms partagent ne dit rien. */
+  function enCamps(t, pa, pb) {
+    var n = [pa, pb].map(function (x) { return U.normName(x || '').split(' ').filter(function (w) { return w.length > 1 && !ARTICLE.test(w); }); });
+    [0, 1].forEach(function (k) {
+      n[k].forEach(function (w) { t = t.replace(new RegExp('(^|[^a-zA-Z0-9])' + w + '(?![a-z0-9])', 'g'), '$1' + (n[1 - k].indexOf(w) === -1 ? 'AB'.charAt(k) : ' ')); });
+    });
+    return t.replace(/([AB])(?:[ .'-]+\1)+(?![a-z])/g, '$1');
+  }
+  /**
+   * « A gagne à la mi-temps et gagne le match », « nul à la pause puis A », « A mène à la mi-temps mais perd » : les deux issues, « AA », « XA », « AB ».
+   * t : à plat, les camps déjà remplacés (enCamps). null : la phrase ne dit qu'un moment ; '' : les deux, mais un mot reste incompris.
+   */
+  function deuxMoments(t) {
+    var l, avant, apres, m;
+    if (/\b(?:2e|2nde?|2eme|deuxieme|seconde?|deux|2|chaque|une) (?:mi-? ?temps|periodes?)\b/.test(t)) return null;
+    t = (' ' + t + ' ')
+      // L'affiche et l'adversaire ne disent pas qui gagne.
+      .replace(/([AB]) *(?:bat(?:tra)?|domine(?:ra)?) +(?:le |la |les |l')?[AB](?![a-z])/g, '$1 gagne').replace(/[AB] *(?:-|\/|vs?\.?|contre) *(?:le |la |les |l')?[AB](?![a-z])/g, ' ')
+      .replace(/\b(?:contre|face a(?:ux?)?) (?:le |la |les |l')?[AB](?![a-z])/g, ' ')
+      .replace(/\b(?:(?:a|en|de|sur|apres|pendant|dans|des|avant|au bout de) )?(?:la |cette )?(?:(?:1re|1ere|premiere) (?:mi-? ?temps|periode)|mi-? ?temps|pause)\b(?: (?:du|de ce) match\b)?/g, ' H ')
+      .replace(/\b(?:(?:ca|il|on|sur|par|un|le|score|fait|font|fera|finit|est|sera|y a|termine) )*(?:match )?nuls?\b|\begalite\b/g, ' N ')
+      .replace(/\b(?:a la |en |la |de |du )?fin(?: (?:du|de) (?:match|la rencontre))?\b|\b(?:au )?final(?:ement)?\b|\ba l'arrivee\b|\b(?:tout )?(?:le |du |ce |son )?match\b|\b(?:la |cette )?rencontre\b/g, ' F ')
+      .replace(/\b(?:est|sera|sont|etre) menee?s?\b|\bderriere\b|\bperd(?:ent|ra|ront|re)?\b|\bs'incline(?:nt|ra|ront)?\b|\bdefaites?\b/g, ' P ')
+      .replace(/\b(?:(?:est|sera|sont|vire|virent|passe|etre) )?(?:devant|en tete)\b|\b(?:s'|l')?(?:gagn|men|remport|emport|impos)(?:e|ent|era|eront|er|ant)\b|\bvainqueurs?\b|\bvictoires?\b/g, ' W ')
+      .replace(/\b(?:et|puis|mais|ensuite|avant de|pour)\b|[,;+&]/g, ' & ')
+      .replace(/\b(?:le|la|les|de|du|des|a|au|aux|en|est|sera|sont|il|elle|ils|elles|ce|ca|c'est|aussi|bien|encore|quand meme|oui|pari|score|resultat|toujours|par|son|sa|un|une|dans|deja|equipe|qui)\b|\b[ld]'|[:.()|\/-]/g, ' ')
+      .replace(/[^ A-Z&]+/g, '?').replace(/ /g, '').replace(/&+/g, '&').replace(/^&|&$/g, '').replace(/^([AB])&/, '$1');
+    if ((t.match(/H/g) || []).length !== 1) return null;
+    l = t.split('&'); avant = l.filter(function (x) { return x.indexOf('H') !== -1; })[0];
+    l = l.filter(function (x) { return x !== avant && /[WPNF]/.test(x); });
+    // Sans « et » entre les deux : « nul à la mi-temps PSG gagne », « mi-temps nul, PSG gagne ».
+    if (!l.length && (m = /^(.*[ABWPN].*H|H(?:N|[AB]W?|W[AB]))(.*[WPNF].*)$/.exec(avant))) { avant = m[1]; l = [m[2]]; }
+    if (!l.length) return null;
+    if (l.length > 1 || t.indexOf('?') !== -1) return '';
+    function issue(x) { var s = x.match(/[AB]/g) || [], v = x.match(/[WPN]/g) || []; return s.concat(v).every(function (y) { return y === s[0] || y === v[0]; }) && { s: s[0], v: v[0] }; }
+    avant = issue(avant); apres = issue(l[0]);
+    if (!avant || !apres) return '';
+    /** Son issue ; sans verbe ni nom (« … et le match »), la même que l'autre. */
+    function dit(x, y) { var s = x.s || y.s; return x.v === 'N' ? 'X' : x.v === 'P' ? { A: 'B', B: 'A' }[s] : x.v || x.s ? s : y === x ? '' : dit(y, x.s || x.v ? x : y); }
+    var a = dit(avant, apres), b = dit(apres, avant);
+    return a && b ? a + b : '';
+  }
   function teamSide(text, pa, pb) {
     // « 1 », « 2 » tout seuls : le 1N2.
     if (/^\s*[12]\s*$/.test(String(text || ''))) return +text === 1 ? 'A' : 'B';
@@ -869,6 +911,9 @@
         parts = parts.map(function (x) { return teamSide(x, pa, pb); });
         return parts.length === 2 && parts[0] && parts[1] ? { type: 'ht_ft', mf: parts[0] + parts[1] } : null;
       }
+      // « PSG gagne la 1re mi-temps et le match » : un seul pari sur les deux moments, pas le résultat à la mi-temps.
+      o = deuxMoments(enCamps(all, pa, pb));
+      if (o != null) return o ? { type: 'ht_ft', mf: o } : null;
       if (/\b(?:2|2e|2nde?|2eme|deux|deuxieme|seconde?|2nd|chaque|quelle|meilleure|both)\b.{0,12}(?:mi-?temps|periode|half)|mi-?temps (?:la plus|avec)|double chance|handicap|score exact|equipes|\bpair|impair|rembourse|marque|gagne au moins|quart|\d ?min\b/.test(all)) return null;
       if (ou) return n != null && !camp && !motDeTrop(all.replace(/\b(?:mi-?temps|half-?time|half|periode|ht|premiere|1st|1re|1ere)\b/g, ' '), pa, pb) ? { type: 'ht_total', ou: ou, line: Math.abs(n) } : null;
       // « Lakers -3,5 à la mi-temps » : un handicap, pas le résultat (js/precis.js).
@@ -1156,7 +1201,7 @@
   BK.Markets = {
     groupe: groupe, TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES, FINS: FINS, releve: releve,
     valid: valid, seul: seul, describe: describe, label: label, typesFor: typesFor, parse: abri(parse), parseTeam: abri(parseTeam),
-    parseAny: abri(parseAny), relire: relire, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
+    parseAny: abri(parseAny), relire: relire, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip, deuxMoments: deuxMoments,
     JOUEUR: JOUEUR, A_DEUX: new RegExp(TOUS_DEUX + '|' + UN_DES_DEUX), surJoueur: surJoueur, duo: duo, joueurs: joueurs, nommes: nommes, horsScore: horsScore, parsePlayer: abri(parsePlayer), question: question, constat: constat,
     cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, abrege: abrege, plat: plat, sansNoms: sansNoms, aPart: function (t) { return A_PART.test(t) || SORTE.test(t) || GAGNEES.test(t); }
   };
