@@ -185,7 +185,7 @@
   var MI = { ht_res: 1, ht_total: 1, ht_ft: 1 };
   /* Ce que dit la fiche, sport par sport ; PLUS : quand elle est complète (complet). Au handball et au volley, elle ne dit rien des joueurs. */
   var FICHE = {
-    'Football': ['p_goal', 'p_first', 'p_goals2', 'p_assist', 'p_goalassist', 'p_sot', 'p_shots', 'p_card', 'corners', 'cards', 'first_team'],
+    'Football': ['p_goal', 'p_goalsub', 'p_goalduo', 'p_goalany', 'p_goalh1', 'p_first', 'p_goals2', 'p_assist', 'p_goalassist', 'p_sot', 'p_shots', 'p_card', 'corners', 'cards', 'first_team'],
     'Basketball': ['p_pts', 'p_reb', 'p_ast', 'p_3pt', 'p_pra', 'p_pr', 'p_pa', 'p_dd', 'p_tdbl'],
     'Hockey': ['p_goal', 'p_first', 'p_goals2', 'p_pts', 'p_ast'],
     'Football US': ['p_td', 'p_td2', 'p_passyd', 'p_rushyd', 'p_recyd', 'p_rec', 'p_passtd'],
@@ -328,8 +328,24 @@
   function flou(mk) { return { doute: 'Plusieurs joueurs du match s\'appellent ' + nomDe(mk) + '.' }; }
   function hors(mk) { return { doute: nomDe(mk) + ' n\'est pas dans la feuille de match, ou pas sous ce nom.' }; }
 
+  /**
+   * « Yamal et Doué buteurs », « Dembélé ou Barcola buteur » : chacun se règle comme un buteur, puis les deux ensemble. Si un seul des deux a joué, le pari
+   * est en général remboursé : l'abonné le vérifie sur son ticket. Aucun n'a joué : remboursé.
+   */
+  function deuxJoueurs(mk, f, prol) {
+    var l = M().joueurs(mk), tous = mk.type === 'p_goalduo';
+    var v = l.map(function (n) { return joueurFoot({ type: 'p_goal', player: n }, f, prol) || { doute: '' }; });
+    function qui(cle) { return l.filter(function (n, i) { return cle(v[i]); }); }
+    var oui = qui(function (x) { return x.oui === true; }), non = qui(function (x) { return x.oui === false; }), absents = qui(function (x) { return x.absent; }), doute = v.filter(function (x) { return x.doute != null; })[0];
+    if (absents.length === 2) return { absent: true, dit: l.join(' et ') + ' n\'ont pas joué' };
+    if (doute) return doute;
+    if (absents.length) return { doute: absents[0] + ' n\'a pas joué' + (oui.length ? ', ' + oui[0] + ' a marqué' : ', ' + non[0] + ' n\'a pas marqué') + '. Quand un des deux ne joue pas, ce pari est en général remboursé : regarde ton ticket.' };
+    return { oui: tous ? !non.length : !!oui.length, dit: !non.length ? oui.join(' et ') + ' ont marqué tous les deux' : !oui.length ? 'Ni ' + non.join(' ni ') + ' n\'a marqué' : oui[0] + ' a marqué, pas ' + non[0] };
+  }
+
   /** Football : { absent } | { oui } | { n } | { doute: pourquoi }. prol : une prolongation a été jouée, les statistiques la comptent. */
   function joueurFoot(mk, f, prol) {
+    if (M().duo(mk)) return deuxJoueurs(mk, f, prol);
     var J1 = Array.isArray(f.joueurs) ? f.joueurs : [], buts = (Array.isArray(f.buts) ? f.buts : []).filter(function (b) { return b.m <= 90; }), siens = buts.filter(function (b) { return b.t !== 'csc'; });
     var r = trouver(nomDe(mk), J1, 'n'), j = r.j;
     // Pas de liste de joueurs : les buteurs et les passeurs ont au moins leur nom.
@@ -360,9 +376,33 @@
       if (!joue) return { doute: 'Rien ne dit si ' + nomDe(mk) + ' est entré en jeu.' };
       return sur ? { oui: false } : { doute: 'La liste des buteurs publiée est incomplète.' };
     }
+    /**
+     * « Dembélé ou son remplaçant marque » (Parions Sport) : son remplaçant direct compte, pas le remplaçant du remplaçant. Le joueur doit débuter
+     * le match, sinon c'est remboursé. f.remp : [[sorti, entré], …], quand la feuille le dit ; sans elle, le but d'un joueur entré en jeu dans la
+     * même équipe ne dit pas pour qui il est entré.
+     */
+    function remplacant() {
+      var n = nomDe(mk), perdu = non(f.complet && (prol || nb || !(j && j.b > 0))), sorti, l;
+      if (!joue) return nb ? { doute: n + ' a marqué. La composition n\'a pas été publiée : s\'il a débuté le match, c\'est gagné.' } : perdu;
+      if (j.tit !== 1) return { doute: n + ' n\'a pas débuté le match' + (nb ? ', mais il a marqué' : '') + '. Ce pari demande un titulaire : il est en général remboursé. Regarde ton ticket.' };
+      if (nb) return { oui: true, dit: n + ' a marqué' };
+      if (perdu.oui !== false) return perdu;
+      if (Array.isArray(f.remp)) {
+        sorti = f.remp.filter(function (x) { return lui(x[0]); })[0];
+        return sorti && siens.some(function (b) { return b.j && M().cleJoueur(b.j) === M().cleJoueur(sorti[1]); }) ? { oui: true, dit: sorti[1] + ', entré à la place de ' + n + ', a marqué' } : perdu;
+      }
+      l = siens.filter(function (b) { var y = trouver(b.j || '', J1, 'n').j; return b.c === j.c && !(y && y.tit === 1); }).map(function (b) { return b.j || 'Un joueur'; }).filter(function (x, i, tous) { return tous.indexOf(x) === i; });
+      return !l.length ? perdu : { doute: l.join(' et ') + (l.length > 1 ? ', entrés en cours de match, ont marqué. Si l\'un d\'eux' : ', entré en cours de match, a marqué. Si c\'est lui qui') + ' a remplacé ' + n + ', c\'est gagné. Sinon, c\'est perdu.' };
+    }
     switch (mk.type) {
       // Un but de plus dans ses statistiques que dans la liste : l'un des deux se trompe.
       case 'p_goal': return nb ? { oui: true } : non(f.complet && (prol || !(j && j.b > 0)));
+      case 'p_goalsub': return remplacant();
+      // En 1re mi-temps, arrêts de jeu compris (45+2). Entré plus tard, il n'a pas pu marquer avant : perdu ou remboursé, selon le bookmaker.
+      case 'p_goalh1': {
+        if (siens.some(function (b) { return b.m <= 45 && lui(b.j); })) return { oui: true };
+        return joue && j.tit !== 1 ? { doute: nomDe(mk) + ' n\'a pas débuté le match : selon les bookmakers, c\'est remboursé ou perdu.' } : non(f.complet && (prol || nb || !(j && j.b > 0)));
+      }
       case 'p_goals2': return nb > 1 ? { oui: true } : non(f.complet && (prol || !(j && j.b > 1)));
       case 'p_first': {
         if (!f.complet) return j ? { doute: 'La liste des buteurs publiée est incomplète.' } : hors(mk);
@@ -502,11 +542,23 @@
     // Les statistiques comptent la prolongation ; les cartons du serveur récent (reg), datés, s'arrêtent à la 90e.
     if (!prol) { r.corners = duo(x.corners); r.tirs = duo(x.tirs); r.cadres = duo(x.cadres); r.fautes = duo(x.fautes); r.horsjeu = duo(x.horsjeu); }
     if (!prol || f.reg === false) { r.jaunes = duo(x.jaunes); r.rouges = duo(x.rouges) || (r.jaunes ? [0, 0] : null); }
-    if (f.complet) { r.premier = buts.length ? buts[0].c : 'X'; r.dernier = buts.length ? buts[buts.length - 1].c : 'X'; }
+    if (f.complet) { r.premier = buts.length ? buts[0].c : 'X'; r.dernier = buts.length ? buts[buts.length - 1].c : 'X'; r.mene = avances(buts); }
     // Un penalty, un carton rouge : vus dans le déroulé du match, ils ont eu lieu. « Aucun » : seulement si le serveur les a comptés.
     r.pen = buts.some(function (b) { return b.t === 'pen'; }) || n > 0 ? true : n === 0 ? false : undefined;
     r.exclu = f.exclus > 0 || f.exclus === 0 ? f.exclus : r.rouges && r.rouges[0] + r.rouges[1] ? r.rouges[0] + r.rouges[1] : undefined;
     return r;
+  }
+  /** La plus grande avance de chaque équipe pendant le match, d'après ses buts dans l'ordre : [au moins, au plus] pour A, puis pour B. Deux buts de la
+   *  même minute : on ne sait pas lequel est venu le premier, les deux ordres comptent. */
+  function avances(buts) {
+    var o = [[0, 0], [0, 0]], d = 0, i = 0, j, a, b;
+    while (i < buts.length) {
+      for (a = b = 0, j = i; j < buts.length && buts[j].m === buts[i].m && (buts[j].x || 0) === (buts[i].x || 0); j++) { if (buts[j].c === 'A') a++; else b++; }
+      o[0] = [Math.max(o[0][0], d + a - b), Math.max(o[0][1], d + a)];
+      o[1] = [Math.max(o[1][0], b - a - d), Math.max(o[1][1], b - d)];
+      d += a - b; i = j;
+    }
+    return o;
   }
   /** Les statistiques de ce match comptent-elles une prolongation ? Le serveur récent le dit dans la fiche (reg). */
   function avecProl(e, f) { return f && typeof f.reg === 'boolean' ? !f.reg : !!(e.d.p || (e.d.t && e.d.e !== 0)); }

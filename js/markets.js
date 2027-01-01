@@ -16,7 +16,8 @@
        par   'even' | 'odd'
        mf    'AX' : A mène à la mi-temps, nul à la fin (A, B ou X, deux fois)
        fin   'ko' | 'sub' | 'dec' | 'lim' (KO ou soumission) : fin d'un combat
-       player  nom du joueur (types « p_… »)   texte  pari libre sur ce joueur
+       player  nom du joueur (types « p_… ») ; deux joueurs (p_goalduo, p_goalany) : « A & B », voir joueurs
+       texte   pari libre sur ce joueur
 
    Tennis (et padel) : types historiques (winner, set1, games_ou…), inchangés.
    Autres sports : res (1N2), dc, dnb, winner, total, team_total, hcp (2
@@ -66,11 +67,17 @@
 
   /* Paris sur un joueur (sports d'équipe ; lesquels, sport par sport : js/sports.js).
        fait   « Ousmane Dembélé buteur » : c'est arrivé, ou pas ;
-       compte « Victor Wembanyama : plus de 24,5 points » : un nombre et une ligne. */
+       compte « Victor Wembanyama : plus de 24,5 points » : un nombre et une ligne ;
+       aDeux  « Yamal et Doué buteurs » : deux joueurs dans un seul pari (duo : ce qui les relie ; absent : ce qui le fait rembourser). */
   function fait(label, apres, oui, non) { return { label: label, apres: apres, oui: oui, non: non }; }
   function compte(label, un, plusieurs, ex) { return { label: label, unite: [un, plusieurs], ex: ex }; }
+  function aDeux(label, lien, apres, oui, non, absent) { return Object.assign(fait(label, apres, oui, non), { duo: lien, absent: absent }); }
   var JOUEUR = {
     p_goal: fait('Buteur', ' buteur', 'a marqué', 'n\'a pas marqué'),
+    p_goalsub: fait('Buteur ou son remplaçant', ' ou son remplaçant marque', 'ou son remplaçant a marqué', 'n\'a pas marqué, son remplaçant non plus'),
+    p_goalduo: aDeux('Combiné buteurs', 'et', ' buteurs', 'ont marqué tous les deux', 'n\'ont pas marqué tous les deux', 'Un des deux n\'a pas joué'),
+    p_goalany: aDeux('Double chance buteur', 'ou', ' buteur', 'a marqué', 'n\'a marqué', 'Aucun des deux n\'a joué'),
+    p_goalh1: fait('Buteur en 1re mi-temps', ' marque en 1re mi-temps', 'a marqué en 1re mi-temps', 'n\'a pas marqué en 1re mi-temps'),
     p_first: fait('Premier buteur', ' premier buteur', 'a marqué le premier but', 'n\'a pas marqué le premier but'),
     p_goals2: fait('Au moins 2 buts d\'un joueur', ' : au moins 2 buts', 'a marqué au moins 2 buts', 'n\'a pas marqué 2 buts'),
     p_assist: fait('Passeur décisif', ' passeur décisif', 'a fait une passe décisive', 'n\'a pas fait de passe décisive'),
@@ -110,6 +117,22 @@
   function horsScore(mk) { return !!mk && !!HORS[mk.type]; }
   /** Marché sur un joueur (un type, ou un marché) ? */
   function surJoueur(x) { return !!JOUEUR[x && typeof x === 'object' ? x.type : x]; }
+  /** Ce qui relie les deux joueurs d'un même pari (« et », « ou »), ou '' : un seul joueur. */
+  function duo(x) { var J = JOUEUR[x && typeof x === 'object' ? x.type : x]; return J && J.duo || ''; }
+  /** Les joueurs d'un pari : un seul, ou les deux. « Yamal & Doué », « Yamal et Doué », « Yamal / Doué » : les mêmes. */
+  function joueurs(mk) {
+    var nom = mk && surJoueur(mk) ? String(mk.player || '').replace(/\s+/g, ' ').trim() : '', l = duo(mk) ? nom.split(/ ?[&\/+;] ?| (?:et|ou) /i) : [nom];
+    if (duo(mk) && l.length === 1) l = nom.split(/ ?, ?/);
+    return l.map(function (n) { return n.trim(); }).filter(Boolean);
+  }
+  /** Les mêmes, dans une phrase : « Dembélé », « Yamal et Doué ». */
+  function nommes(mk, lien) {
+    var l = joueurs(mk);
+    if (duo(mk) && l.length < 2) l = [l[0] || '?', '?'];
+    return l.join(' ' + (lien || duo(mk)) + ' ');
+  }
+  /** Deux noms d'une même personne (« L. Yamal », « Lamine Yamal ») ? */
+  function pareils(x, y) { var a = motsNom(x), b = motsNom(y); return cleJoueur(x) === cleJoueur(y) || (a.length <= b.length ? abrege(a, b) : abrege(b, a)); }
 
   var NEEDS = {
     winner: ['side'], set1: ['side'], win_a_set: ['side'],
@@ -156,6 +179,7 @@
       if (k === 'par') return mk.par === 'even' || mk.par === 'odd';
       if (k === 'mf') return /^[ABX][ABX]$/.test(String(mk.mf || ''));
       if (k === 'fin') return Object.prototype.hasOwnProperty.call(FINS, mk.fin);
+      if (k === 'player' && duo(mk)) { var deux = joueurs(mk); return deux.length === 2 && deux.every(function (n) { return n.length > 1; }) && !pareils(deux[0], deux[1]); }
       if (k === 'player' || k === 'texte') return typeof mk[k] === 'string' && mk[k].trim().length >= 2;
       return P.champ(k, mk) === true;
     });
@@ -231,7 +255,7 @@
     var lbl = label(mk.type, sport);
     var u = function (n) { return S().unit(sport, n); };
     var ou = mk.ou === 'under' ? 'Moins de ' : 'Plus de ';
-    var J = JOUEUR[mk.type], nom = J ? String(mk.player || '?').trim() : '';
+    var J = JOUEUR[mk.type], nom = J ? nommes(mk) || '?' : '';
     if (J) return { market: lbl, pick: J.apres ? nom + J.apres : nom + ' : ' + (J.unite ? ou.toLowerCase() + line + ' ' + uniteDe(mk.type, mk.line) : mk.texte || '?') };
     if (P.est(mk.type)) { var dit = P.dire(mk, pa, pb, sport); return { market: dit[0], pick: dit[1] }; }
     switch (mk.type) {
@@ -295,16 +319,18 @@
 
   /** Ce qu'il faut savoir pour régler un pari sur un joueur, en une question. */
   function question(mk) {
-    var J = JOUEUR[mk.type], nom = String(mk.player || '').trim();
+    var J = JOUEUR[mk.type], nom = nommes(mk);
     if (!J) return '';
     if (J.unite) return nom + ' : combien de ' + J.unite[1] + ' ?';
     return J.oui ? nom + ' ' + J.oui + ' ?' : nom + ', « ' + mk.texte + ' » : c\'est passé ?';
   }
-  /** Ce que le joueur a fait, en clair. v = {absent} | {oui: true|false} | {n: nombre}. */
+  /** Ce que le joueur a fait, en clair. v = {absent} | {oui: true|false} | {n: nombre} ; dit : la phrase, quand la feuille de match en sait plus. */
   function constat(mk, v) {
-    var J = JOUEUR[mk.type], nom = String(mk.player || '').trim();
+    var J = JOUEUR[mk.type], nom = nommes(mk);
     if (!J || !v) return '';
-    if (v.absent) return nom + ' n\'a pas joué';
+    if (v.dit) return v.dit;
+    if (v.absent) return J.duo ? nommes(mk, 'et') + ' : ' + J.absent.charAt(0).toLowerCase() + J.absent.slice(1) : nom + ' n\'a pas joué';
+    if (J.duo === 'ou' && !v.oui) return 'Ni ' + joueurs(mk).join(' ni ') + ' ' + J.non;
     if (J.unite) return nom + ' : ' + frLine(v.n) + ' ' + uniteDe(mk.type, v.n);
     return J.oui ? nom + ' ' + (v.oui ? J.oui : J.non) : nom + ', « ' + mk.texte + ' » : ' + (v.oui ? 'oui' : 'non');
   }
@@ -372,7 +398,7 @@
   /* ── Lecture d'un libellé de bookmaker ──────────────────────────────────── */
   function low(s) {
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-      .replace(/[−–—]/g, '-').replace(/(\d),(\d)/g, '$1.$2');
+      .replace(/[−–—]/g, '-').replace(/[’ʼ]/g, '\'').replace(/(\d),(\d)/g, '$1.$2');
   }
 
   /** « Vainqueur du tournoi », « Vainqueur de la conférence Est » : pas le vainqueur d'un match. */
@@ -551,6 +577,7 @@
      le sport connaît l'emporte (« premier buteur » avant « buteur »). */
   var MOTS = [
     ['p_goalassist', 'buteur (?:et\\/)?ou passeur(?: decisif)?|buteur ?\\/ ?passeur(?: decisif)?|marque(?:ra)? ou (?:fait |fera |delivre |donne )?(?:une )?passe(?: decisive)?|score or assist'],
+    ['p_goalsub', '(?:\\b(?:le |un )?(?:joueur|buteur) ?)?[\u0001+\/&]? ?(?:\\bou (?:de )?)?(?:son |le |un )?\\bremplacante?\\b(?: (?:marque(?:ra)?|(?:est |sera )?buteur))?'],
     ['p_first', '(?:\\b1er|premier|first|1st) (?:buteur|(?:goal ?)?scorer)|marque(?:ra)? le (?:1er|premier) but'],
     ['p_goals2', deux('buts?\\b') + '|\\bdouble\\b(?! ?-? ?(?:double|chance))'],
     ['p_assist', 'passeur(?: decisif)?|(?:fait|fera|delivre(?:ra)?|donne(?:ra)?|realise(?:ra)?) (?:au moins )?une passe decisive|anytime assist'],
@@ -588,15 +615,22 @@
     ['p_first', '(?:\\b1er|\\bpremier) but\\b', true], ['p_try1', '(?:\\b1er|\\bpremier) essai\\b', true],
     ['p_goals2', PLUS_DE + '1\\.5 ?' + SEULS.p_goal, true], ['p_try2', PLUS_DE + '1\\.5 ?' + SEULS.p_try, true], ['p_td2', PLUS_DE + '1\\.5 ?' + SEULS.p_td, true]
   ].concat(['p_goal', 'p_assist', 'p_try', 'p_td', 'p_card'].map(function (x) { return [x, UN + SEULS[x] + OUPLUS]; })).map(function (x) { return [x[0], new RegExp(x[1]), !!x[2]]; });
+  // « (Mi-temps) », « en 1re mi-temps », « avant la pause » : la première moitié du match. Un buteur s'y joue (p_goalh1), rien d'autre ici.
+  var PREMIERE = new RegExp('\\(mi[- ]?temps\\)|(?:\\b(?:en|a|avant|pendant|durant|dans|sur|lors de) )?(?:\\bla )?(?:\\b(?:1re|1ere|1er|premiere|1st) (?:mi[- ]?temps|periode|mt|half)\\b|\\b(?:mi[- ]?temps|mt) ?1\\b)|' +
+    '\\b(?:a|avant) (?:la )?(?:mi[- ]?temps|pause)\\b(?! ?(?:\\/|et|ou)\\b)', 'g');
+  /* Deux joueurs dans un seul pari. Dit en toutes lettres (« Combiné buteur », « Double chance buteur »), ou par ce qui relie les deux noms. */
+  var TOUS_DEUX = '\\bcombines? (?:de |des )?(?:(?:2|deux) )?buteurs?\\b|\\bbuteurs? combines?\\b|\\b(?:duo|paire) (?:de |des )?buteurs\\b|\\b(?:les )?(?:2|deux) (?:joueurs (?:marquent|(?:sont |seront )?buteurs)|buteurs)\\b';
+  var UN_DES_DEUX = '\\bdouble chance (?:de |du )?buteurs?\\b|\\bbuteurs?,? double chance\\b|\\b(?:au moins )?(?:l\'un|un|1) des (?:2|deux)(?: joueurs)?(?: (?:marque(?:ra)?|(?:est |sera )?buteur))\\b|\\bl\'un ou l\'autre (?:marque(?:ra)?|(?:est |sera )?buteur)\\b';
+  var ILS_MARQUENT = /\b(?:(?:sont|seront|est|sera) )?buteurs?\b|\bmarque(?:nt|ra|ront)?(?: (?:au moins )?(?:un|1) but)?(?: (?:tous )?(?:les )?(?:2|deux)| chacun)?\b/;
   // Une partie du match, le contraire du pari, ou plus qu'on ne sait lire : à la main.
-  var ILLISIBLE = new RegExp('mi-?temps|\\bhalf\\b|periode|quart-?temps|\\bquart\\b|\\bq[1-4]\\b|\\b[12](?:ere|re|eme|e|nde|nd)? ?mt\\b|\\d+ ?(?:min\\b|minutes?|\'(?:\\s|$))|' +
-    'dernier|\\blast\\b|\\btriple\\b(?![- ]double)|hat-?trick|coup du chapeau|carton rouge|red card|meilleur|\\btop\\b|\\bduel\\b|face a face|\\bne marque|\\| ?(?:non|no)\\b|\\bexact|\\becarts?\\b|\\bmarges?\\b|\\bhandicap|\\bspread\\b');
+  var ILLISIBLE = new RegExp('mi[- ]?temps|\\bhalf\\b|periode|quart-?temps|\\bquart\\b|\\bq[1-4]\\b|\\b[12](?:ere|re|eme|e|nde|nd)? ?mt\\b|\\d+ ?(?:min\\b|minutes?|\'(?:\\s|$))|' +
+    'dernier|\\bavance\\b|\\bmene(?:ra|r|nt)?\\b|\\blast\\b|\\btriple\\b(?![- ]double)|hat-?trick|coup du chapeau|carton rouge|red card|meilleur|\\btop\\b|\\bduel\\b|face a face|\\bne marque|\\| ?(?:non|no)\\b|\\bexact|\\becarts?\\b|\\bmarges?\\b|\\bhandicap|\\bspread\\b');
   // Trois buts, « plus de 2 essais »… : pas de marché pour ça (sauf au handball, où l'on compte les buts).
   var PLUSIEURS = /(?:\b(?:3|trois|4|quatre) ?\+?|(?:plus|moins) de (?:2|deux)) ?(?:buts|essais|(?:touchdowns|tds)(?! (?:a la |de |par la )passe))\b/;
   var REB_PAS = new RegExp(REB + ET + PAS + '|' + PAS + ET + REB);
   var DECOR = /\b(?:(?:d'un |du |de |des |par (?:un|le) )?(?:joueurs?|lanceurs?)|nombre(?: total)?|total|inscrits?|reussis?|realises?|performances?|statistiques?|stats?|matchs?|rencontre|temps reglementaire|prolongations?|prol|inclus(?:es?)?|comprises?|compris|hors|a tout moment|n'importe quand|pendant|dans|durant|au cours|oui|yes|asiatiques?|alternatifs?|principal|and|or|anytime|to score|players?|scored|props?)\b/g;
   // Un mot qui n'est pas d'un nom de personne : le pari dit autre chose, on ne devine pas.
-  var PAS_UN_NOM = /(?:^|[\s'-])(?:non|aucune?|personne|autres?|domicile|exterieur|equipes?|nul|tou(?:s|tes)|csc|remplacant|gagn\w+|vainqueur|victoire|buteurs?|marqueurs?|passeurs?|penalty|tete|coup|franc|pied|surface|banc|et|ou|avec|sans|pas|handicap|resultat|mise|cote|simple|combine|premiere?|deux|chaque|saison|contre|vs|que|qui|plus|moins|max(?:imum|i)?|min(?:imum|i)|exactement|buts?|essais?|points?|tirs?|cadres?|cartons?|corners?|fautes?|passes?|touchdowns?|yards?|sets?|maps?|temps|over|under)(?=$|[\s'-])/;
+  var PAS_UN_NOM = /(?:^|[\s'-])(?:non|aucune?|personne|autres?|domicile|exterieur|equipes?|nul|tou(?:s|tes)|csc|remplacant|gagn\w+|vainqueur|victoire|buteurs?|marqueurs?|passeurs?|btts|chacun|combines|penalty|tete|coup|franc|pied|surface|banc|et|ou|avec|sans|pas|handicap|resultat|mise|cote|simple|combine|premiere?|deux|chaque|saison|contre|vs|que|qui|plus|moins|max(?:imum|i)?|min(?:imum|i)|exactement|buts?|essais?|points?|tirs?|cadres?|cartons?|corners?|fautes?|passes?|touchdowns?|yards?|sets?|maps?|temps|over|under)(?=$|[\s'-])/;
   var PARTICULE = /^(?:de|da|do|dos|das|di|del|della|der|den|van|von|ter|ten|el|al|bin|ben|ibn|la|le|st\.?|y|e|jr\.?|sr\.?)$/;
   // Petits mots collés au nom (« points DE Victor… », « par LE… »), ôtés en minuscules seulement : « De Bruyne » les garde.
   var LIEN = '(?:de l[\'’]|de la |d[\'’]|du |des |de |par |pour |l[\'’]|le |la |les |[aà] |au |aux |en |sur |une? |of |by |for )';
@@ -628,12 +662,18 @@
     return petit || (s === s.toUpperCase() && s.replace(/[\s.'’-]/g, '').length > 3) ? capitales(s) : s;
   }
 
+  /** Le nom d'une équipe connue, et d'aucun joueur connu : « Marseille marque » n'a pas de buteur. */
+  function equipeConnue(nom, sport) {
+    return !!BK.Noms && !BK.Noms.joueurConnu(nom, sport) && BK.Noms.connus(nom).some(function (x) { return x.genre === 'camp' && x.sport === sport; });
+  }
+
   /**
    * Pari sur un joueur d'un sport d'équipe lu sur un ticket ou dans un tableur
    * (« Buteur » / « Kylian Mbappé », « Points de Victor Wembanyama » / « Plus
    * de 24,5 », « Dupont marqueur d'essai »), ou null. On retire du texte le
    * marché, la ligne et les mots de décor : il doit rester UN nom de personne
-   * (et au plus son équipe). Sinon, dans le doute, null.
+   * (et au plus son équipe), ou deux pour un pari sur deux joueurs (paire).
+   * Sinon, dans le doute, null.
    */
   function parsePlayer(market, pick, pa, pb, sport) {
     var J = S().info(sport).joueurs, type = null, esport = S().canon(sport) === 'eSport';
@@ -645,6 +685,8 @@
       var ici = t.indexOf('|') + 2, la = t.indexOf(':', ici);
       return { type: 'p_other', player: brut.slice(ici, la).trim(), texte: brut.slice(la + 1).trim() };
     }
+    var mi = false, parle = /\bbuteurs?\b|scorer/.test(t), sp = S().canon(sport), deux;
+    if (J.markets.indexOf('p_goalh1') !== -1) ote(PREMIERE, function () { return (mi = true); });
     if (ILLISIBLE.test(t) || (J.markets.indexOf('p_goals') === -1 && PLUSIEURS.test(t))) return null;
     var maj = /[A-Z]{4}/.test(brut) && brut === brut.toUpperCase();
     // « (Real Madrid) » derrière un nom : son équipe, si on la reconnaît à une majuscule.
@@ -659,6 +701,8 @@
       });
     }
     ote(/buts \+ passes/g);                                             // « Points d'un joueur (buts + passes) » au hockey
+    deux = J.markets.indexOf('p_goalduo') !== -1 ? paire() : undefined;
+    if (deux !== undefined) return deux;
     var ligne = false, court = false;
     Object.keys(SEULS).forEach(function (k) {
       if (J.markets.indexOf(k) !== -1) ote(new RegExp(PLUS_DE + '0\\.5 ?(?=' + SEULS[k] + ')', 'g'), function () { return (ligne = court = true); });
@@ -668,7 +712,10 @@
         if (J.markets.indexOf(L[i][0]) !== -1 && L[i][1].test(t)) { type = L[i][0]; o = L[i][1]; if (L === COURTS) { court = true; ligne = ligne || L[i][2]; } }
       }
     });
-    if (!type) return null;
+    if (!type || (mi && type !== 'p_goal')) return null;
+    if (mi) type = 'p_goalh1';
+    // « ou son remplaçant » : buteur, sinon on ne sait pas de quoi il s'agit.
+    if (type === 'p_goalsub' && !/\b(?:buteurs?|marque(?:ra)?|but)\b/.test(t)) return null;
     var mk = { type: type }, compteur = !!JOUEUR[type].unite, libre = !compteur || /\bjoueur\b/.test(t);
     ote(/plus ?\/ ?moins|plus ou moins|over ?\/ ?under|\bo ?\/ ?u\b/g);
     if (type === 'p_reb' || type === 'p_ast') { if (REB_PAS.test(t)) return null; }
@@ -679,30 +726,14 @@
       if (!l || (type === 'p_pts' && l[1] > 75) || (type === 'p_goals' && l[1] > 30)) return null;
       mk.ou = l[0]; mk.line = l[1];
       ote(new RegExp(l[2].replace(/[.+|]/g, '\\$&'), 'g'));
-    } else if (/2$/.test(type)) ote(/\b(?:buteurs?|marqueurs?(?: d'(?:un )?essais?| de touchdowns?)?)\b/g);
+    } else if (type === 'p_goalsub') ote(/\bbuteurs?\b|\bmarque(?:ra)?(?: (?:au moins )?(?:un|1) but)?\b|\b(?:au moins )?(?:(?:un|1) )?but\b/g);
+    else if (/2$/.test(type)) ote(/\b(?:buteurs?|marqueurs?(?: d'(?:un )?essais?| de touchdowns?)?)\b/g);
     ote(DECOR);
     // « points marqués par … », « il marque … » : le verbe, pas le nom « Marques ».
     ote(/\bmarque(?:s|ra|nt)?\b/g, function (x) { return maj || x.charAt(0) === 'm' || /é/i.test(x); });
 
-    var camps = (U.normName(pa) + ' ' + U.normName(pb)).split(' '), noms = [], sigles = [], rate = false;
-    var debut = new RegExp('^' + LIEN, maj ? 'i' : ''), fin = new RegExp(' (?:de|du|des|par|pour|[aà]|au|en|sur)$', maj ? 'i' : '');
-    brut.replace(/\u0001/g, '|\u0001').split(/[|:;)\[\]\/•·]|\s-+\s/).forEach(function (x) {
-      var entre = x.charAt(0) === '\u0001';
-      x = x.replace(/\u0001/g, '');
-      for (var y = null; y !== x;) { y = x; x = x.replace(/^[\s.,'’-]+|[\s,'’-]+$/g, '').replace(debut, '').replace(fin, ''); }
-      x = x.replace(/\s+/g, ' ');
-      var a = plat(x);
-      if (!x || rate || LIENS.test(a)) return;
-      if (compteur && +a === mk.line) return;                          // la ligne, écrite deux fois
-      var nom = PAS_UN_NOM.test(plat(x.replace(/^M(?:axi?|AXI?) (?=[A-ZÀ-Þ])/, ''))) ? null : nomDe(x, libre, esport);   // « Max Kilman » : un prénom
-      if (!nom) { rate = true; return; }
-      var w = U.normName(x).split(' ').filter(function (v) { return v.length > 2; });
-      if (w.length && w.every(function (v) { return camps.indexOf(v) !== -1; })) return;      // son équipe
-      if (/^[A-Z0-9]{2,4}$/.test(x) && !maj) { sigles.push(x); return; }                        // « (RMA) »
-      if (entre && noms.length && x !== x.toLowerCase()) return;                                // « (Stade Toulousain) »
-      if (!noms.some(function (n) { return U.normName(n) === U.normName(nom); })) noms.push(nom);
-    });
-    if (rate) return null;
+    var reste = restants(/[|:;)\[\]\/•·]|\s-+\s/, libre, compteur ? mk.line : null), noms = reste && reste.noms, sigles = reste && reste.sigles;
+    if (!reste) return null;
     if (!noms.length && sigles.length === 1) noms = sigles;                                   // « KDB »
     // « V. Wembanyama » et « Victor Wembanyama » : le même, écrit deux fois.
     if (noms.length === 2) {
@@ -713,8 +744,56 @@
     if (court && !(BK.Noms && BK.Noms.joueurConnu(noms[0], S().canon(sport)))) {
       if (ligne || !/\S \S/.test(noms[0]) || brut.indexOf(noms[0]) === -1 || !BK.Noms || BK.Noms.connus(noms[0]).length) return null;
     }
+    if (!parle && /^p_goal/.test(type) && equipeConnue(noms[0], sp)) return null;            // « Marseille marque » : l'équipe
     mk.player = noms[0];
     return valid(mk) ? mk : null;
+
+    /** Les noms de personnes qui restent, le texte coupé là où coupe le dit : { noms, sigles }. null : il y reste autre chose. */
+    function restants(coupe, libre, ligne) {
+      var camps = (U.normName(pa) + ' ' + U.normName(pb)).split(' '), noms = [], sigles = [], rate = false;
+      var debut = new RegExp('^' + LIEN, maj ? 'i' : ''), fin = new RegExp(' (?:de|du|des|par|pour|[aà]|au|en|sur)$', maj ? 'i' : '');
+      brut.replace(/\u0001/g, '|\u0001').split(coupe).forEach(function (x) {
+        var entre = x.charAt(0) === '\u0001';
+        x = x.replace(/\u0001/g, '');
+        for (var y = null; y !== x;) { y = x; x = x.replace(/^[\s.,'’-]+|[\s,'’-]+$/g, '').replace(debut, '').replace(fin, ''); }
+        x = x.replace(/\s+/g, ' ');
+        var a = plat(x);
+        if (!x || rate || LIENS.test(a)) return;
+        if (ligne != null && +a === ligne) return;                       // la ligne, écrite deux fois
+        var nom = PAS_UN_NOM.test(plat(x.replace(/^M(?:axi?|AXI?) (?=[A-ZÀ-Þ])/, ''))) ? null : nomDe(x, libre, esport);   // « Max Kilman » : un prénom
+        if (!nom) { rate = true; return; }
+        var w = U.normName(x).split(' ').filter(function (v) { return v.length > 2; });
+        if (w.length && w.every(function (v) { return camps.indexOf(v) !== -1; })) return;      // son équipe
+        if (/^[A-Z0-9]{2,4}$/.test(x) && !maj) { sigles.push(x); return; }                        // « (RMA) »
+        if (entre && noms.length && x !== x.toLowerCase()) return;                                // « (Stade Toulousain) »
+        if (!noms.some(function (n) { return U.normName(n) === U.normName(nom); })) noms.push(nom);
+      });
+      return rate ? null : { noms: noms, sigles: sigles };
+    }
+    /**
+     * « Combiné buteur : Yamal et Doué », « Dembélé ou Barcola buteur » : deux joueurs, un seul pari. undefined : ce n'en est pas un ; null : c'en
+     * est un, qu'on ne sait pas lire. Sans le nom du pari, « et », « ou » le disent, mais seulement entre deux joueurs : « PSG et OM marquent » n'en a pas.
+     */
+    function paire() {
+      var b0 = brut, t0 = t, tous = new RegExp(TOUS_DEUX).test(t), un = new RegExp(UN_DES_DEUX).test(t), sens = null, r, l;
+      if (!tous && !un && !ILS_MARQUENT.test(t)) return undefined;
+      ote(new RegExp(TOUS_DEUX + '|' + UN_DES_DEUX, 'g'));
+      ote(new RegExp(ILS_MARQUENT.source, 'g'));
+      ote(DECOR);
+      var et = /(?:^|[\s|])et(?=[\s|])|[&+]/.test(t), ou = /(?:^|[\s|])ou(?=[\s|])/.test(t);
+      // « Dembélé, Barcola et Doué » : ils sont trois.
+      if (!(tous && un) && !(tous && ou) && !(et && ou) && !((et || ou) && (t.match(/,/g) || []).length % 2)) sens = tous ? 'p_goalduo' : un || ou ? 'p_goalany' : et ? 'p_goalduo' : null;
+      ote(/(?:^|[\s|])(?:et|ou)(?=[\s|])|[&+]/g);
+      // « Combiné buteur : Yamal, Doué » : la virgule sépare ; « Mbappé, Kylian et Dembélé, Ousmane » : elle retourne un nom.
+      r = sens && !mi && restants((tous || un) && !et && !ou ? /[|:;,)\[\]\/•·]|\s-+\s/ : /[|:;)\[\]\/•·]|\s-+\s/, true, null);
+      l = r && !r.sigles.length ? r.noms : [];
+      brut = b0; t = t0;
+      var sur = l.length === 2 && !l.some(function (n) { return equipeConnue(n, sp); }) && (tous || un || l.every(function (n) {
+        return !!BK.Noms && !!BK.Noms.joueurConnu(n, sp) || (/\S \S/.test(n) && (parle || (!!pa && !!pb)));
+      }));
+      r = sur ? { type: sens, player: l.join(' & ') } : null;
+      return r && valid(r) ? r : tous || un ? null : undefined;
+    }
   }
 
   // Ce que le score ne dit pas : corners, cartons, tirs, essais, rebonds, kills…
@@ -791,7 +870,7 @@
       if (/\b(?:2|2e|2nde?|2eme|deux|deuxieme|seconde?|2nd|chaque|quelle|meilleure|both)\b.{0,12}(?:mi-?temps|periode|half)|mi-?temps (?:la plus|avec)|double chance|handicap|score exact|equipes|\bpair|impair|rembourse|marque|gagne au moins|quart|\d ?min\b/.test(all)) return null;
       if (ou) return n != null && !camp && !motDeTrop(all.replace(/\b(?:mi-?temps|half-?time|half|periode|ht|premiere|1st|1re|1ere)\b/g, ' '), pa, pb) ? { type: 'ht_total', ou: ou, line: Math.abs(n) } : null;
       // « Lakers -3,5 à la mi-temps » : un handicap, pas le résultat (js/precis.js).
-      return side && !/\bou\b|\d{2}|\d\.\d|[+-] ?\d|\b(?:ne|pas|aucune?|jamais|perd\w*)\b/.test(p) ? { type: 'ht_res', side: side } : null;
+      return side && !/\bou\b|\d{2}|\d\.\d|[+-] ?\d|\b(?:ne|pas|aucune?|jamais|perd\w*)\b/.test(p) && !/\b(?:\d|un|deux|trois) (?:buts?|points?)\b|\bavance\b/.test(all) ? { type: 'ht_res', side: side } : null;
     }
     if (I.kind !== 'buts' && I.kind !== 'points') return undefined;
     if (I.name === 'Football' && /\b(?:1ere?|1re|premiere?|first)\b.*\b(?:equipe|team)\b.*(?:marqu|score|but)|\b(?:equipe|team)\b.*(?:marqu|score|inscri).*\b(?:1er|premier|first)\b|\bouvre\w* le score|\b(?:1er|premier) but\b(?!eur)|marque\w* en premier/.test(all)) {
@@ -924,7 +1003,8 @@
       if (side === 'A' || side === 'B') res = { type: !I.draw || I.ot || I.name === 'Boxe' ? 'winner' : 'win_match', side: side };
     } else if (!m.trim()) {
       // Pas de libellé de marché : le pick seul (tableur importé, ticket lu).
-      var dcx = I.draw ? dcDe(p, pa, pb) : null, hl = firstNumber(p, true), hsd = teamSide(p, pa, pb);
+      // « PSG ou OM marque » : un but de l'un ou de l'autre, pas une double chance.
+      var dcx = I.draw && !/\b(?:marque\w*|buts?)\b/.test(sansNoms(p, pa, pb)) ? dcDe(p, pa, pb) : null, hl = firstNumber(p, true), hsd = teamSide(p, pa, pb);
       if (dcx) res = { type: 'dc', dc: dcx, deduced: true };
       // « PSG ne marque pas » : moins de 0,5 but pour lui.
       else if (I.kind === 'buts' && (hsd === 'A' || hsd === 'B') && /^\W*(?:l['ea]s? ?)?ne marque(?:ra|nt)? (?:pas(?: (?:de |un |le moindre )?buts?)?|aucun but)(?: dans le match)?\W*$/.test(sansNoms(p, pa, pb).replace(/\s+/g, ' ').trim())) res = { type: 'team_total', side: hsd, ou: 'under', line: 0.5 };
@@ -1075,7 +1155,7 @@
     groupe: groupe, TYPES: TYPES, LABEL: LABEL, NEEDS: NEEDS, SCORES: SCORES, FINS: FINS, releve: releve,
     valid: valid, seul: seul, describe: describe, label: label, typesFor: typesFor, parse: abri(parse), parseTeam: abri(parseTeam),
     parseAny: abri(parseAny), relire: relire, sideOf: sideOf, teamSide: teamSide, signed: signed, flip: flip,
-    JOUEUR: JOUEUR, surJoueur: surJoueur, horsScore: horsScore, parsePlayer: abri(parsePlayer), question: question, constat: constat,
+    JOUEUR: JOUEUR, A_DEUX: new RegExp(TOUS_DEUX + '|' + UN_DES_DEUX), surJoueur: surJoueur, duo: duo, joueurs: joueurs, nommes: nommes, horsScore: horsScore, parsePlayer: abri(parsePlayer), question: question, constat: constat,
     cleJoueur: cleJoueur, motsNom: motsNom, nomsJoueurs: nomsJoueurs, abrege: abrege, plat: plat, sansNoms: sansNoms, aPart: function (t) { return A_PART.test(t) || SORTE.test(t) || GAGNEES.test(t); }
   };
 })(window.BK = window.BK || {});

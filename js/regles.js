@@ -63,12 +63,10 @@
     });
     return out;
   }
-  /** Ce sur quoi porte une ligne : le camp joué, le joueur du pari, sinon le texte libre. */
+  /** Ce sur quoi porte une ligne : le camp joué, le ou les joueurs du pari, sinon le texte libre. */
   function surQui(sel) {
-    var out = [], camp = ST.campJoue(sel), mk = sel && sel.mk;
-    if (camp) out.push(camp);
-    if (mk && BK.Markets.surJoueur(mk) && mk.player) out.push(mk.player);
-    return out;
+    var camp = ST.campJoue(sel);
+    return (camp ? [camp] : []).concat(BK.Markets.joueurs(sel && sel.mk));
   }
   /** Le nom de la liste joué par cette ligne : {f, ok : la cote atteint son minimum}, ou null. */
   function noirDe(sel, bet, liste) {
@@ -423,7 +421,7 @@
     var m = {};
     S.state.bets.slice(-600).forEach(function (b) {
       (b.selections || []).forEach(function (s) {
-        (BK.Settle.campsOf(s) || []).concat(s.mk && s.mk.player ? [s.mk.player] : []).forEach(function (n) { if (n) m[n] = (m[n] || 0) + 1; });
+        (BK.Settle.campsOf(s) || []).concat(BK.Markets.joueurs(s.mk)).forEach(function (n) { if (n) m[n] = (m[n] || 0) + 1; });
       });
     });
     return Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 200);

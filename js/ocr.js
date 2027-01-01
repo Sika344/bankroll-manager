@@ -986,7 +986,7 @@
     }
     // Un nom de joueur sûr : connu, ou prénom et nom ; un seul mot inconnu peut être n'importe quoi (« Bonus »).
     const nomSur = n => /[\s.]\S/.test(n.trim()) || (BK.Noms && BK.Noms.connus(n).some(x => x.genre === 'joueur'));
-    const valeur = mk => 10 - (mk.deduced ? 1 : 0) - (mk.player && !nomSur(mk.player) ? 6 : 0);
+    const valeur = mk => 10 - (mk.deduced ? 1 : 0) - (BK.Markets.joueurs(mk).every(nomSur) ? 0 : 6);
     const estMarche = t => MARCHE.test(t) && (!CHOIX.test(t) || PLUS_MOINS.test(t));
     /** Une à trois lignes rangées en marché et choix, la façon la plus naturelle d'abord. */
     function facons(t) {

@@ -86,7 +86,7 @@
     var bt = function (v, t) { return '<button type="button" class="chip-b" data-v="' + v + '" aria-pressed="false">' + t + '</button>'; };
     return '<div class="sc-q" data-q="' + j + '" role="group" aria-label="' + q + '"><div class="sc-qt">' + q + '</div><div class="sc-duel">' +
       (M().JOUEUR[mk.type].unite ? '<label class="sc-t sc-n"><input data-f="n" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="' + q + '"></label>' : bt('oui', 'Oui') + bt('non', 'Non')) +
-      bt('absent', 'N\'a pas joué') + '</div></div>';
+      bt('absent', M().JOUEUR[mk.type].absent || 'N\'a pas joué') + '</div></div>';
   }
 
   function rowHTML(m, i) {

@@ -351,6 +351,7 @@
     if (!s || !s.ev) return null;
     var c = s.ev.odds, mk = s.mk || {}, nom = mk.player;
     if (f === 'type') {
+      // Le nom est déjà celui de ce marché-là (js/form.js, lireJoueur).
       s.mk = mk = seed(s.ev, mk.type, s.mkAvant || mk);
       if (M().surJoueur(mk)) mk.player = nom || s.joueur || '';
     }

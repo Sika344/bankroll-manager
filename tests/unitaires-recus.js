@@ -196,13 +196,14 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
     eq(await photo(saison, '31/12 10:00', pari, lignes), ['won', '28/12 won', '29/12 won', '30/12 won'], 'pris en photo une fois tout joué');
   });
 
-  essai('ticket du tabac, le modèle de la FDJ : pris en photo avant ou après ses matchs, chaque ligne retrouve le sien et se règle toute seule ; les paris propres à la FDJ attendent leur abonné', async () => {
+  essai('ticket du tabac, le modèle de la FDJ : pris en photo avant ou après ses matchs, chaque ligne retrouve le sien et se règle toute seule, les paris propres à la FDJ aussi', async () => {
     const but = (m, c, j) => ({ m, c, j, t: 'but', p: null }), la = (n, c, b) => ({ n, c, min: 90, tit: 1, b, p: 0, t: null, tc: null, k: 0 });
     const S = [
       match(21, '02/01 18:45', FOOT, 'Ligue 1', 'Lille', 'Brest', BUTS(), { fin: [2, 0] }),
       match(22, '02/01 21:00', FOOT, 'LaLiga', 'Real Madrid', 'Real Betis', { v: 1, complet: true, buts: [but(12, 'A', 'Kylian Mbappé'), but(70, 'A', 'Vinícius Júnior')], joueurs: [la('Kylian Mbappé', 'A', 1), la('Vinícius Júnior', 'A', 1), la('Isco', 'B', 0)] }, { fin: [2, 0] }),
-      match(23, '03/01 17:00', FOOT, 'Bundesliga', 'VfB Stuttgart', 'Bayern Munich', BUTS(), { fin: [1, 3] }),
-      match(24, '04/01 20:45', FOOT, 'Serie A', 'AS Roma', 'Napoli', BUTS(), { fin: [1, 1] })
+      match(23, '03/01 17:00', FOOT, 'Bundesliga', 'VfB Stuttgart', 'Bayern Munich', { v: 1, complet: true, buts: [but(8, 'B', 'Harry Kane'), but(30, 'B', 'Michael Olise'), but(55, 'A', 'Deniz Undav'), but(88, 'B', 'Harry Kane')], joueurs: [] }, { fin: [1, 3] }),
+      match(24, '04/01 20:45', FOOT, 'Serie A', 'AS Roma', 'Napoli', BUTS(), { fin: [1, 1] }),
+      match(25, '03/01 21:00', FOOT, 'Serie A', 'Inter Milan', 'Lazio', { v: 1, complet: true, buts: [but(9, 'A', 'Lautaro Martínez'), but(31, 'A', 'Marcus Thuram'), but(60, 'B', 'Mattia Zaccagni'), but(90, 'B', 'Pedro')], joueurs: [la('Lautaro Martínez', 'A', 1), la('Marcus Thuram', 'A', 1), la('Nicolò Barella', 'A', 0), la('Mattia Zaccagni', 'B', 1), la('Pedro', 'B', 1)] }, { fin: [2, 2] })
     ];
     const L = [['Football', 'L1 McDonald\'s', 'Lille', 'Brest', '1/N/2 (Temps Réglementaire)', 'Lille', '1,72', 20117, ''], ['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur (Temps Réglementaire)', 'K.Mbappe', '1,60', 20231, ''],
       ['Football', 'Bundesliga 1', 'Stuttgart', 'Bayern Munich', 'Plus/Moins (Temps Réglementaire)', 'Plus 2,5', '1,45', 20302, ''], ['Football', 'Serie A', 'AS Rome', 'Naples', 'Double chance', 'AS Rome ou Nul', '1,38', 20417, '']];
@@ -226,9 +227,15 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
     eq(await garder(t, '05/01 10:00'), ['won', '01-02', 'won won won won'], 'pris en photo une fois tout joué : ses matchs sont entre le premier et le dernier imprimés');
     eq(await garder(t, '04/01 12:00', '05/01 10:00'), ['won', '01-02', 'won won won won'], 'pris en photo entre les deux');
     eq(await garder(t.replace('K.Mbappe', 'Vinicius Jr').replace('AS Rome ou Nul', 'AS Rome ou Naples'), '05/01 10:00'), ['lost', '01-02', 'won won won lost'], 'un match nul : la dernière ligne est perdue');
-    // « Equipe mène de 2 buts ou gagne » : compris et gardé, l'abonné dit s'il est gagné.
-    const fdj = date(lu(tableau(L.slice(0, 2).concat([L[2].slice(0, 4).concat(['Equipe mène de 2 buts ou gagne', 'Bayern Munich', '1,45', 20302, ''])]), { mise: 5 })));
-    eq(await garder(fdj, '05/01 10:00'), ['pending', '01-02', 'won won pending']);
+    // Ses paris à elle. L'Inter a mené 2-0, puis s'est fait rejoindre : « mène de 2 buts ou gagne » est gagné, la victoire sèche serait perdue.
+    const INTER = ['Football', 'Serie A', 'Inter Milan', 'Lazio Rome'], pari = (m, nom, match) => (match || INTER).concat([m, nom, '1,90', 20511, '']);
+    const fdj = l => date(lu(tableau(l, { mise: 5 })));
+    eq(await garder(fdj([L[0], pari('Equipe mène de 2 buts ou gagne', 'Bayern Munich', L[2].slice(0, 4)), pari('Equipe mène de 2 buts ou gagne', 'Inter Milan')]), '05/01 10:00'), ['won', '01-02', 'won won won']);
+    eq(await garder(fdj([L[0], pari('Equipe mène de 2 buts ou gagne', 'Lazio Rome')]), '05/01 10:00'), ['lost', '01-02', 'won lost'], 'revenue à 2-2, jamais devant de deux buts');
+    eq(await garder(fdj([L[0], pari('1/N/2 (Temps Réglementaire)', 'Inter Milan')]), '05/01 10:00'), ['lost', '01-02', 'won lost'], 'le résultat du match n\'est pas ce pari-là');
+    for (const [m, nom, voulu] of [['Buteur ou son remplaçant marque (Temps Réglementaire)', 'Lautaro Martinez', 'won'], ['Buteur ou son remplaçant marque (Temps Réglementaire)', 'Nicolo Barella', 'lost'], ['Combiné Buteur (Temps Réglementaire)', 'L.Martinez et M.Thuram', 'won'],
+      ['Combiné Buteur (Temps Réglementaire)', 'L.Martinez et N.Barella', 'lost'], ['Double chance buteur', 'N.Barella ou M.Thuram', 'won'], ['Buteur (Mi-temps)', 'Marcus Thuram', 'won'], ['Buteur (Mi-temps)', 'Mattia Zaccagni', 'lost']])
+      eq(await garder(fdj([L[0], pari(m, nom)]), '02/01 12:00', '05/01 10:00'), [voulu, '01-02', 'won ' + voulu], m + ' : ' + nom);
   });
 
   essai('ticket du tabac : acheté il y a quelques jours, sans date de match imprimée : le seul match qui suit l\'achat, jamais celui d\'avant', async () => {

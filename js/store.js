@@ -202,7 +202,7 @@
     BK.Precis.garder(mk, o);                                       // le set, la période, la fourchette… (js/precis.js)
     if (mk.assur === true && mk.type === 'winner') o.assur = true;
     if (BK.Markets.surJoueur(mk)) {
-      o.player = str(mk.player, 60).replace(/\s+/g, ' ');
+      o.player = BK.Markets.duo(mk) ? str(BK.Markets.joueurs(mk).join(' & '), 95) : str(mk.player, 60).replace(/\s+/g, ' ');
       if (mk.type === 'p_other') o.texte = str(mk.texte, 120).replace(/\s+/g, ' ');
     }
     if (mk.deduced) o.deduced = true;
@@ -223,7 +223,7 @@
     var l = sel.mk && sel.mk.type === 'p_other', M = BK.Markets, c = camps || ['', ''], mk;
     if (!sel.sport || !BK.Noms) return null;
     mk = l ? M.parsePlayer('', sel.mk.player + ' : ' + sel.mk.texte, c[0], c[1], sel.sport) : M.parsePlayer(sel.market, sel.pick, c[0], c[1], sel.sport);
-    if (!mk || mk.type === 'p_other' || !M.valid(mk) || BK.Noms.connus(mk.player).some(function (x) { return x.genre === 'camp'; })) return null;
+    if (!mk || mk.type === 'p_other' || !M.valid(mk) || M.joueurs(mk).some(function (n) { return BK.Noms.connus(n).some(function (x) { return x.genre === 'camp'; }); })) return null;
     return l && M.cleJoueur(mk.player) !== M.cleJoueur(sel.mk.player) ? null : mk;
   }
   /**

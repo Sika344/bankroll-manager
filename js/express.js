@@ -72,7 +72,7 @@
         (b.selections || []).forEach(function (s) {
           var sp = SP.ofSel(s, b), c = BK.Settle.campsOf(s) || (s.event && s.mk && !M.surJoueur(s.mk) && M.seul(s.mk, sp) ? [s.event] : []);
           c.forEach(function (n) { note(n, sp, 'camp'); });
-          if (s.mk && s.mk.player) note(s.mk.player, sp, 'joueur');
+          M.joueurs(s.mk).forEach(function (n) { note(n, sp, 'joueur'); });
           note(s.comp, sp, 'comp');
         });
       });
@@ -302,7 +302,7 @@
     // « PSG bat Lyon et Dembélé buteur » : sans doute le même match. D'un geste, jamais tout seul.
     var y = k === 'match' && !r.ouvre && x.lu.lignes.filter(function (l) { return l !== s && l.nomA && l.nomB && l.sport === s.sport; })[0], meme = y && y.nomA + ' - ' + y.nomB;
     if (meme && (!r.k || r.dit === meme)) h += question('Quel match ?', puce('meme', meme, s.bout, y.nomA + ' – ' + y.nomB, r.dit === meme) + puce('autre', k, s.bout, 'Un autre'));
-    else if (k && (r.k || r.ouvre)) h += question(k === 'match' ? 'Quel match ?' : 'Contre qui ?', saisie(k, s.bout, k === 'match' ? I.exA + ' - ' + I.exB : U.normName(s.nomA).indexOf(U.normName(I.exB)) !== -1 ? I.exA : I.exB, r.dit));
+    else if (k && (r.k || r.ouvre || M.duo(s.mk))) h += question(k === 'match' ? 'Quel match ?' : 'Contre qui ?', saisie(k, s.bout, k === 'match' ? I.exA + ' - ' + I.exB : U.normName(s.nomA).indexOf(U.normName(I.exB)) !== -1 ? I.exA : I.exB, r.dit));
     else if (k) h += '<button type="button" class="lnk xp-plus" data-xp="preciser" data-i="' + s.bout + '" data-v="' + k + '">' + ico('plus') + (k === 'match' ? 'Quel match ?' : 'Contre qui ?') + '</button>';
     return h;
   }

@@ -112,10 +112,10 @@ const FACONS = {
  *  [sport, compétition, A, B, pari, choix, cote, numéro, ce qu'il faut en comprendre]. Matchs, numéros et cotes : inventés. */
 const TABLE = [
   ['Football', 'ChampionsLeague', 'Atl. Madrid', 'Galatasaray', '1/N/2 (Temps Réglementaire)', 'Atl. Madrid', '1,42', 15204, 'Atlético Madrid - Galatasaray|res A|1.42'],
-  ['Football', 'L1 McDonald\'s', 'Saint-Etienne', 'Paris SG', 'Equipe mène de 2 buts ou gagne', 'Paris SG', '1,28', 14817, 'Saint-Étienne - Paris Saint-Germain|texte « Equipe mène de 2 buts ou gagne / Paris Saint-Germain »|1.28'],
+  ['Football', 'L1 McDonald\'s', 'Saint-Etienne', 'Paris SG', 'Equipe mène de 2 buts ou gagne', 'Paris SG', '1,28', 14817, 'Saint-Étienne - Paris Saint-Germain|win_lead2 B|1.28'],
   ['Football', 'Europa League', 'Lille', 'Bodo/Glimt', 'Plus/Moins (Temps Réglementaire)', 'Plus 2,5', '1,70', 9326, 'Lille - Bodo/Glimt|total over 2.5|1.7'],
   ['Football', 'Europa Conf.', 'Strasbourg', 'Rapid Vienne', 'Double chance', 'Nul ou Rapid Vienne', '2,15', 1742, 'Strasbourg - Rapid Vienne|dc X2|2.15'],
-  ['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur ou son remplaçant marque (Temps Réglementaire)', 'Kylian Mbappe', '1,55', 16033, 'Real Madrid - Betis Séville|texte « Buteur ou son remplaçant marque / Kylian Mbappe »|1.55'],
+  ['Football', 'LaLiga', 'Real Madrid', 'Betis Séville', 'Buteur ou son remplaçant marque (Temps Réglementaire)', 'Kylian Mbappe', '1,55', 16033, 'Real Madrid - Betis Séville|p_goalsub Kylian Mbappe|1.55'],
   ['Tennis', 'ATP Brisbane', 'Humbert U.', 'Rune H.', 'Face à Face', 'Rune H.', '1,83', 7041, 'Humbert U. - Rune H.|winner B|1.83'],
   ['Basketball', 'NBA', 'Boston', 'Miami', 'Face à Face (Prolongations incluses)', 'Boston', '1,36', 20418, 'Boston Celtics - Miami|winner A|1.36'],
   ['Rugby', 'Top 14', 'Stade Français', 'Racing 92', '1/N/2', 'Nul', '17,50', 3308, 'Stade Français - Racing 92|res X|17.5'],

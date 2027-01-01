@@ -148,7 +148,8 @@ essai('potes : le même pari qu\'un pote, et seulement lui (il peut régler le m
       if (i) assert.ok(!meme({ sport, event: a + ' - ' + b, mk }, { sport, event: a + ' - ' + b, mk: l[i - 1] }), sport + ' ' + JSON.stringify([l[i - 1], mk]));
     });
   });
-  Object.keys(M.JOUEUR).forEach(type => envers(M.JOUEUR[type].unite ? { type, player: 'Ousmane Dembélé', ou: 'over', line: 1.5 } : Object.assign({ type, player: 'Ousmane Dembélé' }, type === 'p_other' ? { texte: 'plus de 1,5 tacle' } : {}), 'Football', 'Paris SG', 'Marseille'));
+  const qui = type => (M.duo(type) ? 'Ousmane Dembélé & Bradley Barcola' : 'Ousmane Dembélé');
+  Object.keys(M.JOUEUR).forEach(type => envers(M.JOUEUR[type].unite ? { type, player: 'Ousmane Dembélé', ou: 'over', line: 1.5 } : Object.assign({ type, player: qui(type) }, type === 'p_other' ? { texte: 'plus de 1,5 tacle' } : {}), 'Football', 'Paris SG', 'Marseille'));
   assert.deepEqual(Object.keys(M.NEEDS).filter(x => x !== 'other' && !vus.has(x)), [], 'aucun marché oublié');
 });
 
@@ -418,7 +419,7 @@ essai('joueurs : libellés des bookmakers lus (marché, nom, ligne) ; ce qui n\'
     ['Football US', 'Yards à la passe de Patrick Mahomes', 'Plus de 265,5', plus('p_passyd', 'Patrick Mahomes', 265.5)],
     ['eSport', 'Kills de s1mple', 'Plus de 17,5', plus('p_kills', 's1mple', 17.5)],
     // Ambigu, autre règle ou autre période : laissé en marché libre.
-    ['Football', 'Dernier buteur', M, null], ['Football', 'Buteur en 1ère mi-temps', M, null], ['Football', 'Buteur', 'Kylian Mbappé (de la tête)', null],
+    ['Football', 'Dernier buteur', M, null], ['Football', 'Buteur en 2ème mi-temps', M, null], ['Football', 'Buteur en 1ère mi-temps', M, { type: 'p_goalh1', player: 'Kylian Mbappé' }], ['Football', 'Buteur', 'Kylian Mbappé (de la tête)', null],
     ['Football', 'Buteur sur penalty', M, null], ['Football', 'Buteur et victoire', 'Kylian Mbappé et Real Madrid', null], ['Football', 'Buteur', 'Aucun buteur', null],
     ['Football', 'Kylian Mbappé marque', 'Non', null], ['Basketball', 'Points de Victor Wembanyama - 1er quart-temps', 'Plus de 6,5', null],
     ['Basketball', 'Rebonds + passes de Victor Wembanyama', 'Plus de 16,5', null]
@@ -464,8 +465,8 @@ essai('joueurs : chaque marché de chaque sport, écrit par le site puis relu à
     if (!I.joueurs) continue;
     const noms = M.typesFor(sp).map(t => t[1]);
     assert.equal(new Set(noms).size, noms.length, sp + ' : deux marchés du même nom');
-    for (const type of I.joueurs.markets) for (const player of [I.joueurs.ex, 'N\'Golo Kanté', 'P.J. Washington', 'Marc-André ter Stegen', 'Son']) for (const ou of ['over', 'under']) {
-      const mk = M.JOUEUR[type].unite ? { type, player, ou, line: 1.5 } : type === 'p_other' ? { type, player, texte: 'plus de 3,5 contres' } : { type, player };
+    for (const type of I.joueurs.markets) for (const nom of [I.joueurs.ex, 'N\'Golo Kanté', 'P.J. Washington', 'Marc-André ter Stegen', 'Son']) for (const ou of ['over', 'under']) {
+      const player = M.duo(type) ? nom + ' & Bradley Barcola' : nom, mk = M.JOUEUR[type].unite ? { type, player, ou, line: 1.5 } : type === 'p_other' ? { type, player, texte: 'plus de 3,5 contres' } : { type, player };
       assert.equal(M.valid(mk), true, type);
       const d = M.describe(mk, I.exA, I.exB, sp), r = brut(M.parseAny(d.market, d.pick, I.exA, I.exB, sp));
       eq(Object.entries(r || {}).sort(), Object.entries(mk).sort(), sp + ' : ' + d.market + ' / ' + d.pick);
@@ -2480,10 +2481,10 @@ essai('phrase : chaque marché du site, écrit comme il s\'affiche, est relu à 
   let n = 0;
   for (const sport of Object.keys(PARIS.CAMPS)) {
     const I = SP.info(sport), [a, b, joueur] = PARIS.CAMPS[sport], cas = PARIS.quelques(BK, sport, 4);
-    if (joueur) I.joueurs.markets.filter(t => t !== 'p_other').forEach(type => (M.NEEDS[type].includes('ou') ? ['over', 'under'] : [null]).forEach(ou => cas.push(Object.assign({ type, player: joueur }, ou ? { ou, line: 1.5 } : {}))));
+    if (joueur) I.joueurs.markets.filter(t => t !== 'p_other').forEach(type => (M.NEEDS[type].includes('ou') ? ['over', 'under'] : [null]).forEach(ou => cas.push(Object.assign({ type, player: M.duo(type) ? joueur + ' & Bradley Barcola' : joueur }, ou ? { ou, line: 1.5 } : {}))));
     cas.forEach(mk => {
       assert.ok(M.valid(mk), sport + ' ' + JSON.stringify(mk));
-      const d = M.describe(mk, a, b, sport), dit = mk.player ? d.pick : d.market + ' ' + d.pick;
+      const d = M.describe(mk, a, b, sport), dit = mk.player && !M.duo(mk) ? d.pick : d.market + ' ' + d.pick;
       [`${a} - ${b} ${dit} 10 € à 1,85 winamax`, `${a} contre ${b}, ${dit}, cote 1,85, 10€`].forEach(t => {
         const r = lire(t, { sport }), s = r && r.lignes[0];
         assert.ok(r && r.lignes.length === 1 && s.sport === sport && s.nomA === a && s.nomB === b && s.odds === 1.85 && r.mise === 10 && s.mk && Object.keys(mk).every(k => s.mk[k] === mk[k]),
@@ -2635,7 +2636,7 @@ essai('phrase : un joueur dans un combiné ouvre sa ligne, avant ou après ; une
     // Le même pari pour plusieurs joueurs.
     ['Mbappé et Haaland buteurs, 10 € à 3,2', buteur('Kylian Mbappé') + ' + ' + buteur('Erling Haaland') + ' || 10 cote 3.2'],
     ['Mbappé buteur et Haaland aussi, 10 € à 3,2', buteur('Kylian Mbappé') + ' + ' + buteur('Erling Haaland') + ' || 10 cote 3.2'],
-    ['Mbappé ou Haaland buteur, 10 € à 1,5', 'Football | ? – ? | « Mbappé ou Haaland buteur » | 1.5 || 10'],
+    ['Mbappé ou Haaland buteur, 10 € à 1,5', 'Football | ? – ? | Kylian Mbappé ou Erling Haaland buteur | 1.5 || 10'],
     // « PSG - Lyon : … » : chaque pari qui suit est sur ce match. Un joueur sans autre pari précise l'affiche.
     ['PSG Lyon : PSG gagne, Dembélé buteur et plus de 2,5 buts, 10 € à 4,50', psg + 'Paris Saint-Germain | - + ' + psg + 'Ousmane Dembélé buteur | - + ' + psg + 'Plus de 2,5 buts | - || 10 cote 4.5'],
     ['PSG - Lyon : Dembélé et Barcola buteurs, 10 € à 6', psg + 'Ousmane Dembélé buteur | - + ' + psg + 'Bradley Barcola buteur | - || 10 cote 6'],
@@ -2656,6 +2657,31 @@ essai('phrase : un joueur dans un combiné ouvre sa ligne, avant ou après ; une
   assert.deepEqual(brut([d.manque, d.lignes.map(s => s.seul), d.lignes[1].sport]), [['pari'], [null, 'Ousmane Dembélé'], 'Football']);
   // « A - B vainqueur » avec un handicap : on demande lequel des deux (cette phrase bloquait la lecture).
   ['Sinner - Ruud vainqueur -3,5 jeux, 10 € à 1,8 winamax', 'Lakers - Boston gagne +4,5, 10 € à 1,9 winamax'].forEach(t => assert.deepEqual(brut(lire(t).manque), ['choix'], t));
+});
+
+essai('phrase : les paris propres à la FDJ — deux joueurs dans un seul pari, « ou son remplaçant », « mène de 2 buts ou gagne »', () => {
+  const { dire } = lecteur(), psg = 'Football | Paris Saint-Germain – Marseille | ', seul = 'Football | ? – ? | ', D = 'Ousmane Dembélé', B = 'Bradley Barcola', buteur = n => seul + n + ' buteur | -';
+  const tous = psg + D + ' et ' + B + ' buteurs | 5.1 || 10', un = psg + D + ' ou ' + B + ' buteur | 1.6 || 10';
+  lues(dire, [].concat(
+    // Avec leur match : un seul pari, où que « combiné buteur » soit écrit.
+    ['PSG - OM combiné buteur Dembélé et Barcola 10€ à 5,10', 'PSG - OM : combiné buteur Dembélé et Barcola 10€ à 5,10', 'combiné buteurs Dembélé Barcola PSG - OM 10€ à 5,10', 'PSG - OM, combiné buteur : Dembélé, Barcola, 10€ cote 5,10', 'PSG - OM Dembélé et Barcola combiné buteur 10€ à 5,10',
+      'PSG - OM Dembélé et Barcola marquent 10€ à 5,10', 'PSG - OM Dembélé & Barcola buteurs 10€ à 5,10'].map(t => [t, tous]),
+    ['PSG - OM double chance buteur Dembélé et Barcola 10€ à 1,60', 'PSG - OM : double chance buteur : Dembélé, Barcola 10€ à 1,60', 'PSG - OM Dembélé ou Barcola buteur 10€ à 1,60', 'PSG - OM Dembélé et Barcola double chance buteur 10€ à 1,60'].map(t => [t, un]),
+    [
+      ['Dembélé ou Barcola buteur 10€ à 1,60', seul + D + ' ou ' + B + ' buteur | 1.6 || 10'],
+      ['PSG - Barça combiné buteur L. Yamal et D. Doué 10€ à 5,10', 'Football | Paris Saint-Germain – FC Barcelone | Lamine Yamal et Désiré Doué buteurs | 5.1 || 10'],
+      ['PSG - OM combiné buteur Dembélé et Karimi 10€ à 5,10', psg + D + ' et Karimi buteurs | 5.1 || 10'],
+      // Sans match, « et » : une ligne chacun, chacun retrouve le sien.
+      ['combiné buteur Dembélé et Barcola 10€ à 5,10', buteur(D) + ' + ' + buteur(B) + ' || 10 cote 5.1'],
+      ['combiné buteurs Dembélé, Barcola et Doué 10€ à 12', [D, B, 'Désiré Doué'].map(buteur).join(' + ') + ' || 10 cote 12'],
+      // Dans un vrai combiné, le pari à deux reste une seule ligne.
+      ['PSG - OM : combiné buteur Dembélé et Barcola, PSG gagne 10€ à 8', psg + D + ' et ' + B + ' buteurs | - + ' + psg + 'Paris Saint-Germain | - || 10 cote 8'],
+      ['PSG - OM Dembélé ou son remplaçant marque 10€ à 2,5', psg + D + ' ou son remplaçant marque | 2.5 || 10'],
+      ['PSG - OM PSG mène de 2 buts ou gagne 10€ à 1,28', psg + 'Paris Saint-Germain mène de 2 buts ou gagne | 1.28 || 10'],
+      ['PSG - OM : OM mène de deux buts ou gagne 10€ à 3', psg + 'Marseille mène de 2 buts ou gagne | 3 || 10'],
+      ['PSG - OM Dembélé marque en première mi-temps 10€ à 3', psg + D + ' marque en 1re mi-temps | 3 || 10'],
+      ['PSG ou OM gagne 10€ à 1,2', psg + 'Paris Saint-Germain ou Marseille | 1.2 || 10']
+    ]));
 });
 
 essai('phrase : deux paris sur un même match, une seule cote — une ligne chacun, dans tous les ordres ; « avec Dembélé buteur » est sur le même match', () => {
@@ -2694,7 +2720,7 @@ essai('phrase : un mot inconnu après l\'argent n\'entre pas dans le pari ; le t
     ['Dembélé buteur, 10 € à 5,50 betcli', seul + 'Ousmane Dembélé buteur | 5.5 || 10'],
     ['PSG Lyon : Dembélé et Barcola buteurs, 10 € à 5,50 bet', psg + 'Ousmane Dembélé buteur | - + ' + psg + 'Bradley Barcola buteur | - || 10 cote 5.5'],
     ['Mbappé buteur 10 € à 2 sur mon compte', seul + 'Kylian Mbappé buteur | 2 || 10'],
-    ['Mbappé buteur 10 € à 2 en première mi-temps', seul + 'Kylian Mbappé : buteur en première mi temps | 2 || 10'],
+    ['Mbappé buteur 10 € à 2 en deuxième mi-temps', seul + 'Kylian Mbappé : buteur en deuxième mi temps | 2 || 10'],
     // « jaune » n'est pas une équipe.
     ['Mbappé carton jaune, 10 € à 5', seul + 'Kylian Mbappé reçoit un carton | 5 || 10'],
     ['Mbappé reçoit un carton jaune contre Lyon, 10 € à 5', 'Football | Lyon – ? | Kylian Mbappé reçoit un carton | 5 || 10'],

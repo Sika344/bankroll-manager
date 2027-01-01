@@ -213,7 +213,7 @@
     if (need.indexOf('fin') !== -1) mk.fin = 'ko';
     if (type === 'set_score') mk.score = '2-0';
     // Le joueur reste d'un marché à l'autre (« Dembélé » buteur → passeur).
-    if (need.indexOf('player') !== -1) mk.player = (prev && prev.player) || '';
+    if (need.indexOf('player') !== -1) mk.player = nomGarde(type, prev);
     if (need.indexOf('texte') !== -1) mk.texte = (prev && prev.texte) || '';
     return P.est(type) ? P.semer(mk, prev, sport) : mk;
   }
@@ -267,24 +267,33 @@
     var p = String(avant && avant.mf || 'AA');
     return (get('mf1') || p[0]) + (get('mf2') || p[1]);
   }
-  /** Le nom du joueur, avec ceux que tu as déjà joués dans ce sport en suggestion. */
+  /** Le nom du joueur, avec ceux que tu as déjà joués dans ce sport en suggestion ; deux cases pour un pari sur deux joueurs. */
   function joueurHTML(mk, I, ctx, i) {
-    var id = ((ctx && ctx.fid) || 'f') + '-j' + (i || 0), noms = (ctx && ctx.joueurs && ctx.joueurs[I.name]) || [];
-    return '<label class="f jr"><span>Joueur</span><input data-f="player" value="' + esc(mk.player || '') + '" list="' + id + '" placeholder="' + esc(I.joueurs ? I.joueurs.ex : '') + '" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false">' +
-      '<datalist id="' + id + '">' + noms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>';
+    var id = ((ctx && ctx.fid) || 'f') + '-j' + (i || 0), noms = (ctx && ctx.joueurs && ctx.joueurs[I.name]) || [], J = I.joueurs || {}, deux = !!M.duo(mk);
+    return (deux ? casesDeux(mk) : [mk.player || '']).map(function (n, k) {
+      return '<label class="f jr"><span>Joueur' + (deux ? ' ' + (k + 1) : '') + '</span><input data-f="player' + (k ? k + 1 : '') + '" value="' + esc(n) + '" list="' + id + '" placeholder="' + esc((k ? J.ex2 : J.ex) || '') + '" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false">' +
+        (k ? '' : '<datalist id="' + id + '">' + noms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>') + '</label>';
+    }).join('');
   }
+  /** Les deux cases d'un pari sur deux joueurs (« Yamal & Doué »), chacune à sa place même quand l'autre est vide. */
+  function casesDeux(mk) {
+    var l = M.joueurs(mk), t = String(mk.player || ''), k = t.indexOf('&');
+    return l.length > 1 ? [l[0], l.slice(1).join(' & ')] : k === -1 ? [t.trim(), ''] : [t.slice(0, k).trim(), t.slice(k + 1).trim()];
+  }
+  /** Le nom gardé d'un marché à l'autre : les deux, ou le premier quand le nouveau n'en a qu'un. */
+  function nomGarde(type, avant) { return !avant || !avant.player ? '' : M.duo(type) ? avant.player : M.joueurs(avant)[0] || ''; }
   /** Nom du joueur et texte du pari, tels qu'ils sont tapés dans la ligne. */
   function lireJoueur(mk, s, get) {
-    var need = M.NEEDS[mk.type] || [], pv = s.mk || {}, v = get('player'), t = get('texte');
+    var need = M.NEEDS[mk.type] || [], pv = s.mk || {}, v = get('player'), w = M.duo(mk) ? get('player2') : null, t = get('texte');
     if (need.indexOf('player') === -1) return;
-    mk.player = v != null ? v.trim() : pv.player || s.joueur || '';
-    if (mk.player) s.joueur = mk.player;
+    mk.player = v == null ? nomGarde(mk.type, pv) || s.joueur || '' : w && w.trim() ? v.trim() + ' & ' + w.trim() : v.trim();
+    if (mk.player) s.joueur = M.joueurs(mk)[0];
     if (need.indexOf('texte') !== -1) mk.texte = t != null ? t.trim() : pv.texte || '';
   }
   /** Sous la ligne : ce qui manque, sinon comment le pari se règle. seul : sans rien faire (js/resultats.js). */
   function autoJoueur(mk, seul, plus) {
-    var J = M.JOUEUR[mk.type], nom = String(mk.player || '').trim();
-    var manque = nom.length < 2 ? 'Écris le nom du joueur' : M.valid(mk) ? '' : J.unite ? 'Ajoute la ligne de ton ticket, par exemple ' + J.ex : 'Écris ton pari sur ' + nom;
+    var J = M.JOUEUR[mk.type], nom = M.nommes(mk);
+    var manque = J.duo && !M.valid(mk) ? (M.joueurs(mk).length === 2 ? 'Écris deux joueurs différents' : 'Écris le nom des deux joueurs') : nom.length < 2 ? 'Écris le nom du joueur' : M.valid(mk) ? '' : J.unite ? 'Ajoute la ligne de ton ticket, par exemple ' + J.ex : 'Écris ton pari sur ' + nom;
     if (manque) return '<div class="leg-auto warn">' + esc(manque) + '</div>';
     if (J.unite && mk.line % 1 === 0) {
       return '<div class="leg-auto warn">' + esc(mk.line + ' tout rond : remboursé.' + (mk.ou === 'over' ? ' Si ton ticket dit « ' + mk.line + ' ou plus », écris ' + String(mk.line - 0.5).replace('.', ',') + '.' : '')) + '</div>';
@@ -551,11 +560,9 @@
       var comps = {}, joueurs = {};
       BK.Store.state.bets.slice(-400).forEach(function (b) {
         (b.selections || []).forEach(function (x) {
-          var sp = SP.ofSel(x, b), c = x.comp || (b.selections.length === 1 ? b.competition : ''), j = x.mk && x.mk.player;
-          if (j) {
-            // Le dernier joué en tête, chaque nom une fois.
-            joueurs[sp] = [j].concat((joueurs[sp] || []).filter(function (n) { return M.cleJoueur(n) !== M.cleJoueur(j); })).slice(0, 60);
-          }
+          var sp = SP.ofSel(x, b), c = x.comp || (b.selections.length === 1 ? b.competition : '');
+          // Le dernier joué en tête, chaque nom une fois.
+          M.joueurs(x.mk).forEach(function (j) { joueurs[sp] = [j].concat((joueurs[sp] || []).filter(function (n) { return M.cleJoueur(n) !== M.cleJoueur(j); })).slice(0, 60); });
           if (!c) return;
           (comps[sp] = comps[sp] || []);
           if (comps[sp].indexOf(c) === -1 && comps[sp].length < 40) comps[sp].push(c);
@@ -896,7 +903,7 @@
         if (M.surJoueur(sj.mk) !== vj) {
           var ancien = sj.mk, avant = sj.surAvant && Ij.markets.concat('other').indexOf(sj.surAvant.type) !== -1 ? sj.surAvant : null;
           sj.mk = avant || seedMk(vj ? Ij.joueurs.markets[0] : Ij.markets[0], ancien, Ij.name);
-          if (vj) sj.mk.player = sj.joueur || sj.mk.player || '';
+          if (vj) sj.mk.player = sj.mk.player || sj.joueur || '';
           sj.surAvant = ancien;
           if (sj.ev && BK.Prog) BK.Prog.onField(sj, avant ? 'side' : 'type');
           row.outerHTML = leg(sj, js);
@@ -1050,7 +1057,7 @@
       var jo = raw.selections.find(function (s) { return M.surJoueur(s.mk) && !M.valid(s.mk); });
       if (jo) {
         var nm = 'Complète le marché « ' + M.label(jo.mk.type, jo.sport) + ' » : ';
-        return nm + (String(jo.mk.player || '').trim().length < 2 ? 'écris le nom du joueur' : jo.mk.type === 'p_other' ? 'écris ton pari sur ce joueur' : 'il manque la ligne (par exemple ' + M.JOUEUR[jo.mk.type].ex + ')');
+        return nm + (M.duo(jo.mk) ? 'écris le nom des deux joueurs' : String(jo.mk.player || '').trim().length < 2 ? 'écris le nom du joueur' : jo.mk.type === 'p_other' ? 'écris ton pari sur ce joueur' : 'il manque la ligne (par exemple ' + M.JOUEUR[jo.mk.type].ex + ')');
       }
       var bad = raw.selections.find(function (s) { return (s.mu || s.ev) && s.mk && s.mk.type !== 'other' && !M.valid(s.mk); });
       if (bad) return 'Complète le marché « ' + M.label(bad.mk.type, bad.mu ? 'Tennis' : bad.sport) + ' » (' + manque(bad.mk) + ')';

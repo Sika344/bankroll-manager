@@ -31,7 +31,7 @@
      libre, mais trop rare pour encombrer le menu. */
   var MK = {
     foot: menu([['Les plus joués', 'res dc total btts score'],
-      ['Résultat', 'dnb hcp3 hcp margin win_nil qualif ~win_match ~overtime'],
+      ['Résultat', 'dnb win_lead2 hcp3 hcp margin win_nil qualif ~win_match ~overtime'],
       ['Buts', 'team_total range odd_even first_team last_team clean'],
       ['Deux paris en un', 'res_total res_btts dc_total dc_btts btts_total'],
       ['Mi-temps', 'ht_res ht_total ht_ft per_res per_total per_team per_btts ht_most win_half ~win_both ~both_halves ~per_dc ~per_hcp ~per_score'],
@@ -121,9 +121,10 @@
     'Autre': ['🎲', 'points', MK.autre, ['point', 'points'], 'Participant', 'Équipe A', 'Équipe B', '', '', []]
   };
   /* Paris sur un joueur, dans les sports d'équipe (js/markets.js, JOUEUR) :
-     [marchés dans l'ordre du menu, joueur en exemple, lignes d'exemple propres au sport]. */
+     [marchés dans l'ordre du menu (« ~ » : compris, mais trop rare pour le menu), joueur en exemple, lignes d'exemple propres au sport,
+      un second joueur pour les paris à deux]. */
   var JOUEURS = {
-    'Football': [['p_goal', 'p_first', 'p_goals2', 'p_assist', 'p_goalassist', 'p_sot', 'p_shots', 'p_card', 'p_other'], 'Ousmane Dembélé', { p_other: 'plus de 1,5 faute' }],
+    'Football': [['p_goal', 'p_goalsub', 'p_goalduo', '~p_goalany', '~p_goalh1', 'p_first', 'p_goals2', 'p_assist', 'p_goalassist', 'p_sot', 'p_shots', 'p_card', 'p_other'], 'Ousmane Dembélé', { p_other: 'plus de 1,5 faute' }, 'Bradley Barcola'],
     'Basketball': [['p_pts', 'p_reb', 'p_ast', 'p_3pt', 'p_pra', 'p_pr', 'p_pa', 'p_dd', 'p_tdbl', 'p_other'], 'Victor Wembanyama', { p_other: 'plus de 2,5 contres' }],
     'Rugby': [['p_try', 'p_try1', 'p_try2', 'p_pts', 'p_other'], 'Antoine Dupont', { p_pts: '9,5', p_other: 'plus de 9,5 plaquages' }],
     'Hockey': [['p_goal', 'p_first', 'p_goals2', 'p_pts', 'p_ast', 'p_sot', 'p_other'], 'David Pastrnak', { p_pts: '1,5', p_ast: '0,5', p_sot: '3,5', p_other: 'plus de 1,5 tir bloqué' }],
@@ -166,13 +167,14 @@
   function info(name) {
     var c = canon(name) || 'Autre', d = DEF[c] || DEF.Autre, j = JOUEURS[c], m = d[2];
     // Le match, puis un joueur ; « Autre marché » (texte libre) reste le dernier.
-    function range(l) { return m.libre ? ['other'].concat(l) : l.concat(j ? j[0] : [], 'other'); }
+    var jt = j ? j[0].map(function (t) { return t.replace('~', ''); }) : [], jm = j ? j[0].filter(function (t) { return t.charAt(0) !== '~'; }) : [];
+    function range(l, lj) { return m.libre ? ['other'].concat(l) : l.concat(lj, 'other'); }
     return {
       name: c, icon: c === MULTI ? '🧩' : d[0], kind: d[1], unit: d[3], side: d[4],
       // markets : tout ce qui se comprend et se règle ; menu : ce que la saisie propose ; groupes : { type: son groupe }.
-      markets: range(m.tous), menu: range(m.menu), groupes: m.dans,
+      markets: range(m.tous, jt), menu: range(m.menu, jm), groupes: m.dans,
       // Paris sur un joueur : null dans un sport qui n'en a pas (le joueur y est le camp).
-      joueurs: j ? { markets: j[0].slice(), ex: j[1], lignes: j[2] || {} } : null,
+      joueurs: j ? { markets: jt, ex: j[1], lignes: j[2] || {}, ex2: j[3] || '' } : null,
       exA: d[5], exB: d[6], exTotal: d[7], exHcp: d[8], comps: d[9].slice(), compName: COMP[c] || 'Compétition',
       // Nul possible au temps réglementaire (résultat 1N2 proposé).
       draw: d[1] === 'buts' || c === 'Boxe' || c === 'Autre',

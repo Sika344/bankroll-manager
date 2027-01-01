@@ -673,7 +673,7 @@
    * coupe : la mise de l'un n'est pas visible ; alors, le même choix en toutes lettres.
    */
   function pareil(d, b, coupe) {
-    function noms(s) { return BK.Sports.sides(s.event) || [s.mk && s.mk.player || s.event].filter(Boolean); }
+    function noms(s) { var j = BK.Markets.joueurs(s.mk); return BK.Sports.sides(s.event) || (j.length ? j : [s.event].filter(Boolean)); }
     var s0 = d.selections && d.selections[0], x0 = b.selections && b.selections[0], c = s0 ? noms(s0) : [];
     if (!c.length || !x0 || !BK.Prog || !BK.Prog.memeCamp) return false;
     var m = BK.Prog.memeCamp, cote = d.totalOdds || s0.odds, autre = b.totalOdds || x0.odds;

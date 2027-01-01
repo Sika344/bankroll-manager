@@ -43,9 +43,9 @@
   /* ── Où et quand chercher ─────────────────────────────────────────────── */
   /** Une équipe connue de ce sport : le seul nom écrit d'un pari sur un joueur peut aussi être le sien. */
   function club(t, sport) { return BK.Noms.connus(t).some(function (x) { return x.genre === 'camp' && x.sport === sport; }); }
-  /** Un pari sur un joueur, sans son match ni son équipe : c'est js/joueurs.js qui le trouve, dans les feuilles de match. */
+  /** Un pari sur un joueur, sans son match ni son équipe : c'est js/joueurs.js qui le trouve, dans les feuilles de match. Deux joueurs : il faut leur match. */
   function joueurSeul(s, sport) {
-    return M.surJoueur(s.mk) && M.valid(s.mk) && !SP.sides(s.event) && !(s.event && club(s.event, sport)) && BK.Resultats.cherchable(sport, s.mk);
+    return M.surJoueur(s.mk) && !M.duo(s.mk) && M.valid(s.mk) && !SP.sides(s.event) && !(s.event && club(s.event, sport)) && BK.Resultats.cherchable(sport, s.mk);
   }
   /** Les camps écrits : [a, b], un seul nom [a] si le pari se comprend sans l'autre, [] pour un joueur seul. null : rien à chercher. */
   function camps(s, sport) {

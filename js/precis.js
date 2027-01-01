@@ -283,6 +283,9 @@
     last_team: { l: 'Dernière équipe à marquer', b: ['side3'], s: 'fiche', hors: true,
       d: function (mk, qui) { return ['Dernière équipe à marquer', mk.side === 'X' ? 'Aucun but' : qui + ' marque en dernier']; },
       j: function (mk, r) { var p = r.dernier || seulBut(r); return p ? dit(p === mk.side) : null; } },
+    win_lead2: { l: 'Mène de 2 buts ou gagne', b: ['side'], s: 'fiche', hors: true,
+      d: function (mk, qui) { return ['Mène de 2 buts ou gagne', qui + ' mène de 2 buts ou gagne']; },
+      j: function (mk, r) { var v = mene2(mk, r); return v == null ? null : dit(v); } },
 
     /* Un combat */
     fight_how: { l: 'Méthode de victoire', b: ['fin'], s: 'fiche', hors: true,
@@ -297,6 +300,19 @@
   function ditDc(mk, a, b) { return mk.dc === '1X' ? a + ' ou nul' : mk.dc === 'X2' ? 'Nul ou ' + b : mk.dc === '12' ? a + ' ou ' + b : '?'; }
   /** Une seule équipe a marqué : la première et la dernière, c'est elle ; 'X' : aucun but. */
   function seulBut(r) { return !entier(r.a) || !entier(r.b) || (r.a && r.b) ? null : r.a ? 'A' : r.b ? 'B' : 'X'; }
+  /**
+   * « Mène de 2 buts ou gagne » (Parions Sport) : gagné dès que l'équipe a deux buts d'avance, même rejointe ensuite, ou si elle gagne à la fin du
+   * temps réglementaire. true, false ; null : il faut la liste des buts (r.mene, js/resultats.js). Le score suffit souvent : elle gagne, ou elle
+   * n'a jamais pu avoir deux buts d'avance, même en marquant tous les siens d'abord (avec la mi-temps : ceux de chaque moitié).
+   */
+  function mene2(mk, r) {
+    if (!entier(r.a) || !entier(r.b)) return null;
+    var s = [r.a, r.b], n = de(mk, s), m = r.m && r.m[0] <= r.a && r.m[1] <= r.b ? r.m : null, e = r.mene && r.mene[mk.side === 'A' ? 0 : 1];
+    if (n > face(mk, s)) return true;
+    if ((m ? Math.max(de(mk, m), n - face(mk, m)) : n) < 2) return false;
+    if (m && de(mk, m) - face(mk, m) > 1) return true;
+    return !e ? null : e[0] > 1 ? true : e[1] < 2 ? false : null;
+  }
   /** Volley : les points du match, tous sets réunis, s'ils sont tous là. */
   function pointsVolley(r) {
     return r.q && entier(r.a) && r.q.length === r.a + r.b ? r.q.reduce(function (t, s) { return [t[0] + s[0], t[1] + s[1]]; }, [0, 0]) : null;
@@ -418,6 +434,7 @@
       case 'red': return r.exclu == null ? '' : r.exclu ? fois(r.exclu, ['carton rouge', 'cartons rouges']) : 'pas de carton rouge';
       case 'pen': return r.pen == null ? '' : r.pen ? 'penalty accordé' : 'pas de penalty';
       case 'last_team': s = r.dernier || seulBut(r); return s === 'X' ? 'aucun but' : s ? 'dernier but pour ' + (s === 'A' ? a : b) : '';
+      case 'win_lead2': s = mene2(mk, r); l = [r.a, r.b]; return s == null || de(mk, l) > face(mk, l) ? '' : (mk.side === 'A' ? a : b) + (s ? ' a mené de 2 buts' : ' n\'a jamais mené de 2 buts');
       case 'qualif': s = qualifie(r); return s ? (s === 'A' ? a : b) + ' passe' + (r.t ? ' aux tirs au but (' + r.t.join('-') + ')' : r.p ? ' après prolongation' : '') : '';
       case 'overtime': return r.prol || (I.ot && r.a === r.b) ? 'prolongation jouée' : 'pas de prolongation';
       case 'pts_ou': case 'pts_hcp': s = pointsVolley(r); return s ? s.join('-') + ' aux points' : '';
@@ -657,6 +674,10 @@
 
   /* ── Sports d'équipe ── */
   var NUL = '(?:match )?(?:nul|egalite|draw)';
+  /* « Mène de 2 buts », « a 2 buts d'avance » : pendant le match. Le score de la fin n'en dit rien : seul « … ou gagne » se lit (mene2). */
+  var DEUX_AVANCE = '(?:\\+ ?)?(?:2|deux) buts d\'avance', AVANCE2 = '(?:mene(?:ra|r)? (?:de |d\'|par |avec )(?:au moins )?(?:2|deux) buts(?: d\'(?:avance|ecart))?|(?:a(?:ura|voir)? |prend(?:ra|re)? )?' + DEUX_AVANCE + ')(?: ou plus)?';
+  var GAGNE = '(?:gagne(?:ra|r)?|remporte(?:ra|r)?|s\'impose(?:ra)?|l\'emporte(?:ra)?|victoire)(?: le match| la rencontre)?';
+  var PENDANT = /\bmene(?:ra|r)? (?:de |d'|par |avec )|\bbuts? d'avance\b|\bpaiement anticipe\b/, A_LA_FIN = /\b(?:gagne(?:ra|r)?|s'impose(?:ra)?|l'emporte(?:ra)?|victoire|vainqueur)(?: le match)? (?:avec|de|d'|par) ?/;
   /* Ce que chaque marché a de particulier, du plus précis au plus général. Chacun est ôté du texte une fois lu. */
   var MOTS = [
     ['btts', /(?:\bles )?\b(?:2|deux)(?: equipes)? (?:(?:qui )?marquent|marqueront|vont marquer|a marquer|marquer)(?: (?:au moins )?(?:un|1) but)?\b|\bboth teams to score\b|\bbtts\b|\b(?:un )?buts? (?:pour|des|de|d') ?(?:les )?(?:2|deux) (?:equipes|cotes)\b|\bchaque equipe marque\b/],
@@ -665,6 +686,8 @@
     ['unemt', /\b(?:au moins )?(?:une|1)(?: des (?:2|deux))? mi-?temps\b|\beither half\b/],
     ['zeromt', /\baucune(?: des (?:2|deux))? mi-?temps\b/],
     ['plusmt', /\b(?:quelle )?mi-?temps (?:avec )?(?:la plus prolifique|(?:le |la )?plus (?!(?:de |d')?\d)(?:de |grand nombre de )?(?:buts?|points?)?|ou (?:il y aura|seront marques) le plus de (?:buts|points))\b|\bplus de (?:buts|points) en quelle mi-?temps\b/],
+    ['mene2', new RegExp('(?:\\b(?:l\'|une )?(?:equipe )?|(?=\\+))' + AVANCE2 + '(?: a un moment)? ?,? ou ' + GAGNE + '\\b|\\b' + GAGNE + ' ?,? ou ' + AVANCE2 + '(?: a un moment)?\\b|' +
+      '\\b(?:paiement anticipe[ :(-]*(?:des |a |si |avec )?|(?:pari )?gagnee? (?:des |si ))' + DEUX_AVANCE + '\\b|\\b' + DEUX_AVANCE + ' ?[=:] ?(?:pari )?gagnee?\\b')],
     ['nilnon', /\bne (?:gagne(?:ra)?|remporte(?:ra)?|s'impose(?:ra)?) pas(?: le match)? sans (?:encaisser|prendre|conceder)(?: (?:de|un))?(?: buts?)?\b/],
     ['nil', /\b(?:gagne(?:ra|r)?|remporte(?:ra|r)?|victoire|vainqueur|l'emporte(?:ra)?|s'impose(?:ra)?)(?: le match| la rencontre)?,? (?:et )?(?:sans (?:encaisser|prendre|conceder)|n'encaisse pas)(?: (?:de|un|le moindre|aucun))?(?: buts?)?\b|\bwin to nil\b/],
     ['clean', /\bclean ?-?sheets?\b|\b(?:ne |n')?(?:encaisse|prend|concede)(?:ra)? (?:pas|aucun)(?: (?:de|un))?(?: buts?)?\b|\bsans encaisser(?: (?:de|un|aucun))?(?: buts?)?\b|\bcages? (?:inviolees?|vierges?)\b|\bblanchissage\b/],
@@ -690,7 +713,7 @@
   ];
   // Ce qui dit que le texte parle d'un de ces marchés. Rien de tout ça : on laisse js/markets.js lire.
   var PARLE = new RegExp('mi-?temps|\\bhalf\\b|\\bperiode|tiers|quart|\\bq ?[1-4]\\b|\\bqt ?[1-4]\\b|\\b[12](?:re|ere|e|eme)? ?mt\\b|\\bmt ?[12]\\b|corner|carton|\\btirs?\\b|frappe|faute|hors[- ]jeu|penalt|qualif|qualify|tour suivant|clean|encaiss|inviolee|vierge|marge|\\becart|difference|' +
-    'dernie|last team|win to nil|sans (?:prendre|conceder)|fourchette|intervalle|multi-?buts|exact|prolongation|red card|expulsion|offside|(?:nombre|total) de buts');
+    'dernie|last team|win to nil|mene(?:ra|r)? (?:de |d\'|par |avec )|buts? d\'avance|paiement anticipe|sans (?:prendre|conceder)|fourchette|intervalle|multi-?buts|exact|prolongation|red card|expulsion|offside|(?:nombre|total) de buts');
   // Les mots qui ne changent rien au pari.
   var DECOR = new RegExp('\\b(?:le|la|les|l|un|une|entre|de|du|des|d|en|au|aux|a|dans|sur|pour|par|et|pendant|durant|match|matchs|rencontre|partie|equipes?|joueurs?|nombre|total|totaux|totale|buts?|goals?|points?|pts|temps|reglementaire|hors|avec|sans|prolongations?|' +
     'prol|incluses?|inclus|comprises?|compris|asiatiques?|marques?|inscrits?|plus|moins|ou|over|under|oui|non|yes|no|que|qui|il|y|elle|sera|aura|est|ne|n|pas|aucun|son|sa|ses|domicile|exterieur|au moins|minimum|maximum|mini|maxi?|set|sets|jeu|football|ce|cette|se|va|pari|fait|faire|the|of|in|team|total|asiatique|vs|final|finale|fin|joue|jouee?s?|nb|lignes?|alternati\\w*|principale?|supplementaires?|live|direct|cotes?|boostee?s?)\\b', 'g');
@@ -809,6 +832,9 @@
     if (f.qualif && f.res && /\bet\b|[&+]/.test(tout)) return null;
     if (f.qualif) return who && !per && !ou && !f.btts && !f.marge && yes !== false && !/groupe|poule|finale|1er|premier/.test(tout) ? ok({ type: 'qualif', side: who }) : null;
     if (f.prol) return who || ou || per ? null : ok({ type: 'overtime', yes: siOui() });
+    if (f.mene2) return who && !nul && !per && !ou && yes !== false && !['btts', 'bttsnon', 'deuxmt', 'unemt', 'nil', 'clean', 'encaisse', 'dernier', 'dc', 'marge', 'fourch', 'plusque', 'score', 'handicap'].some(function (k) { return f[k]; }) ? ok({ type: 'win_lead2', side: who }) : null;
+    // « Mène de 3 buts », « 2 buts d'avance », « paiement anticipé » : pendant le match. « Gagne avec 2 buts d'avance » : à la fin, un écart.
+    if (PENDANT.test(tout) && !per && !A_LA_FIN.test(tout)) return null;
     if (f.dernier) return per || ou ? null : ok({ type: 'last_team', side: who || (/\baucun|pas de but|no goal|personne/.test(p) || nul ? 'X' : null) });
     if (f.nil) return who && !per && !ou ? ok({ type: 'win_nil', side: who, yes: siOui() }) : null;
     if (f.clean || f.encaisse) {
