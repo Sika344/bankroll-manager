@@ -82,6 +82,8 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     // En trois mots, le match dit par ses surnoms : le même pari, sur son match.
     await page.fill('#v-add [data-xp-z=t]', 'Sixers - Kings : Embiid 25+ 37,50€ à 2,32');
     await voir(page, 'Joel Embiid : plus de 24,5 points', '#v-add .xp-m');
+    // Le programme arrive un instant plus tard : la phrase se relit toute seule.
+    await voir(page, 'Relié au programme', '#v-add .xp-m');
     assert.match(nu(await page.locator('#v-add .xp-m').first().innerText()), /Sacramento Kings – Philadelphia 76ers · NBA · demain 04:00 Relié au programme/);
     await capture(page, 'joueurs-3-court', '#v-add');
     await page.fill('#v-add [data-xp-z=t]', 'Embiid plus de 24,5 points 37,50€ à 2,32');
