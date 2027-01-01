@@ -61,8 +61,10 @@
     return !MOITIE[mk.type] && !/^set/.test(mk.type) && !mk.per && !/^(?:ht_most|both_halves|win_half|win_both)$/.test(mk.type) && (PARTIE.test(c) || /\b(?:1er|1ere|premier|2e|2eme|2nd|deuxieme|3e|3eme|1st|first|second|3rd) set\b/.test(c));
   }
   // « Plus de 1,5 but PSG » : le total du match, ou celui de l'équipe ? « PSG -1,5 » : jamais une simple victoire.
+  // « PSG - Lyon (2-1) » : le résultat du match, sans doute, pas un score exact.
+  var RESULTAT = /\(\s*\d{1,3}\s*[-–:]\s*\d{1,3}\s*\)\s*$/;
   function doute(mk, c, seul, texte) {
-    return partiel(mk, c) || mk.type === 'total' && (seul || redit(c)) || /^(?:res|winner|dc|dnb)$/.test(mk.type) && /(?:^|[\s(])[+\-−–]\d+[.,](?:0|00|5|50|25|75)(?![\d.,])/.test(texte);
+    return partiel(mk, c) || /^(?:score|set_score)$/.test(mk.type) && RESULTAT.test(texte) && !/\b(?:scores?|exacts?|correct|sets?)\b/.test(c) || mk.type === 'total' && (seul || redit(c)) || /^(?:res|winner|dc|dnb)$/.test(mk.type) && /(?:^|[\s(])[+\-−–]\d+[.,](?:0|00|5|50|25|75)(?![\d.,])/.test(texte);
   }
   /** Une ligne lue, si tout y est sûr. Match sûr, pari douteux : mk vaut null et pick garde les mots. */
   function sure(s, sport, texte) {

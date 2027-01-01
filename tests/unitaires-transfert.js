@@ -134,7 +134,7 @@ Total;;;;45;;54`, ['2026-11-03 won 1.55 20 +11', '2026-11-03 lost 2.1 10 -10', '
 04/11/2026;Lakers ML;2,10;10;P
 05/11/2026;Mbappé buteur (Real - Barça);2,40;5;P
 06/11/2026;PSG gagne + Lens gagne;3,20;5;G
-07/11/2026;Foo FC - Bar United : Foo FC;1,80;5;G
+07/11/2026;Foo Baz - Bar Qux : Foo Baz;1,80;5;G
 08/11/2026;Montante palier 4;1,30;50;G`,
     ['2026-11-03 won 1.55 20 +11', '2026-11-04 lost 2.1 10 -10', '2026-11-05 lost 2.4 5 -5', '2026-11-06 won 3.2 5 +11', '2026-11-07 won 1.8 5 +4', '2026-11-08 won 1.3 50 +15'],
     ({ p, r, eq }) => {
@@ -255,14 +255,14 @@ module.exports = function ({ essai, site, eq, brut }) {
       ['Basketball', 'Knicks ML\nKnicks vs Heat', 'Knicks vs Heat / winner A'],
       ['Basketball', 'Knicks ML\nKnicks vs Heat\nLakers ML\nLakers vs Celtics', 'New York Knicks - Miami Heat / winner A + Los Angeles Lakers - Boston Celtics / winner A'],
       // Un nom qui en rappelle un autre n'est pas l'autre.
-      ['Football', 'Corinthians - Atletico Mineiro : Corinthians', 'Corinthians - Atletico Mineiro / res A'],
-      ['Football', 'Sporting KC - LA Galaxy : over 2.5', 'Sporting KC - LA Galaxy / total 2.5'],
+      ['Football', 'Corinthians - Atletico Mineiro : Corinthians', 'Corinthians - Atlético Mineiro / res A'],
+      ['Football', 'Sporting KC - LA Galaxy : over 2.5', 'Sporting Kansas City - LA Galaxy / total 2.5'],
       ['Football', 'Nancy - Boulogne : Nancy', 'Nancy - Boulogne / res A'],
       ['Football', 'Chelsea U21 - Arsenal U21 : Arsenal U21', 'Chelsea U21 - Arsenal U21 / res B'],
       ['Football', 'PSG féminines - Lyon féminines : Lyon féminines', 'PSG féminines - Lyon féminines / res B'],
       ['Football', 'Mainz 05 - 1860 Munich 1', 'Mainz 05 - 1860 Munich / res A'],
       ['Tennis', 'Zverev M. - Durand : Durand', 'Zverev M. - Durand / winner B'],
-      ['Tennis', 'Cerundolo J.M. - Cerundolo F. : Cerundolo F.', 'Cerundolo J.M. - Cerundolo F. / winner B'],
+      ['Tennis', 'Cerundolo J.M. - Cerundolo F. : Cerundolo F.', 'Juan Manuel Cerundolo - Francisco Cerundolo / winner B'],
       ['Football', 'Hammarby ML Real Betis vs Hammarby', 'Real Betis vs Hammarby / res B'],
       // Les noms connus, écrits autrement, sont bien reconnus.
       ['Football', 'Paris SG - Olympique Lyonnais : Paris SG', 'Paris Saint-Germain - Lyon / res A'],
@@ -271,7 +271,11 @@ module.exports = function ({ essai, site, eq, brut }) {
       ['eSport', 'Team Liquid - Cloud9 : Cloud9 -1.5', 'Team Liquid - Cloud9 / hcp B -1.5'],
       // Dans le doute, rien n'est inventé.
       ['Football', 'Vasteras - Hammarby (Allsvenskan)', 'Vasteras - Hammarby (Allsvenskan) / ·'],
-      ['Football', 'Vasteras - Hammarby (2-1)', 'Vasteras - Hammarby (2-1) / ·'],
+      // Le match est connu ; « (2-1) » en est sans doute le résultat, pas un pari.
+      ['Football', 'Vasteras - Hammarby (2-1)', 'Vasteras - Hammarby / ·'],
+      ['Football', 'PSG - Lyon (2-1)', 'Paris Saint-Germain - Lyon / ·'],
+      ['Football', 'PSG - Lyon : score exact (2-1)', 'Paris Saint-Germain - Lyon / score'],
+      ['Football', 'PSG - Lyon : 2-1', 'Paris Saint-Germain - Lyon / score'],
       ['Football', 'Nacional - Atletico Nacional', 'Nacional - Atletico Nacional / ·'],
       ['Football', 'Vasteras - Hammarby (mi-temps) : Hammarby', 'Vasteras - Hammarby (mi-temps) / ·'],
       ['Tennis', 'Durand/Lefort - Petit/Grand : Durand/Lefort', 'Durand/Lefort - Petit/Grand / winner A'],

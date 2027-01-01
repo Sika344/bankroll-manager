@@ -2769,14 +2769,15 @@ essai('phrase : un nom inconnu n\'est jamais remplacé par une vedette, même s\
   Object.keys(cas).forEach(t => assert.equal(dit(t), cas[t], t));
 });
 
-essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne se perd ; un nom entier n\'est pas celui d\'un plus connu', () => {
-  const { BK, lire } = lecteurDePhrases(), l = require('./phrases');
+/** Ce qu'une phrase donne, pari par pari : « sport | camp A - camp B | pari @cote », puis « || site ». */
+function parisDits(r) {
   const ordre = ['type', 'per', 'player', 'side', 'fin', 'ou', 'line', 'dc', 'mf', 'set', 'score', 'yes'];
   const ecrire = mk => ordre.filter(k => mk[k] !== undefined).map(k => (mk[k] === true ? 'oui' : mk[k] === false ? 'non' : mk[k])).join(' ');
-  const dire = t => {
-    const r = lire(t);
-    return r && r.lignes.map(s => [s.sport || '?', [s.nomA, s.nomB].filter(Boolean).join(' - '), (s.mk ? ecrire(s.mk) : s.texte ? '« ' + s.texte + ' »' : '-') + (s.deduit ? ' ?' : '') + (s.odds ? ' @' + s.odds : '')].join(' | ')).join(' + ') + (r.livre ? ' || ' + r.livre : '');
-  };
+  return r && r.lignes.map(s => [s.sport || '?', [s.nomA, s.nomB].filter(Boolean).join(' - '), (s.mk ? ecrire(s.mk) : s.texte ? '« ' + s.texte + ' »' : '-') + (s.deduit ? ' ?' : '') + (s.odds ? ' @' + s.odds : '')].join(' | ')).join(' + ') + (r.livre ? ' || ' + r.livre : '');
+}
+
+essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne se perd ; un nom entier n\'est pas celui d\'un plus connu', () => {
+  const { BK, lire } = lecteurDePhrases(), l = require('./phrases'), dire = t => parisDits(lire(t));
   assert.ok(l.length > 170);
   lues(dire, l);
   // Avec les matchs du jour : autant de paris, du même genre, et chaque équipe trouve son match.
@@ -2787,6 +2788,62 @@ essai('phrase : plusieurs paris ou plusieurs joueurs dans une phrase, aucun ne s
   eq(avec('Toulouse gagne et Dupont essai').lignes.map(s => s.sport + ' ' + !!s.match), ['Rugby true', 'Rugby false']);
   // Ce que le site sait régler : chaque pari sur un joueur garde un nom que la feuille du match retrouve.
   assert.equal(BK.Resultats.memeNom('Amine Gouiri', lire('a. gouiri buteur').lignes[0].mk.player), true);
+});
+
+essai('phrase : un nom que le site ne connaît pas reste entier, une équipe féminine n\'est pas celle des hommes, « 1 remboursé si nul » et « -3,5 » vont au bon camp', () => {
+  const { BK, lire } = lecteurDePhrases(), l = require('./phrases-noms');
+  assert.ok(l.length > 130);
+  lues(t => parisDits(lire(t)), l);
+  // Dit tout court, puis avec la mise et la cote : les mêmes camps.
+  const camps = r => r.lignes.map(s => [s.nomA, s.nomB, s.mk && s.mk.type]);
+  l.filter(([t]) => !/€|\d$|\)$/.test(t)).forEach(([t]) => eq(camps(lire(t + ', 10 € à 1,85')), camps(lire(t)), t));
+  // Une phrase qui s'arrête au milieu d'un nom, pendant qu'on l'écrit : jamais d'erreur.
+  l.forEach(([t]) => t.split(' ').forEach((_, n, m) => lire(m.slice(0, n + 1).join(' '))));
+  ['Hector de', 'Hector de la', 'Lyon bat de', 'victoire de', 'Odilon Sinner bat Van der'].forEach(t => lire(t));
+  // La réponse à « Contre qui joue … ? », dans la forme où l'écran la donne (js/express.js).
+  const o = { noms: BK.Noms.index([]), matchs: [], comps: BK.Phrase.competitions([]), livres: BK.U.BOOKS, tags: [], unite: 10, bankroll: 1000, auj: '2026-12-29', now: Date.UTC(2026, 11, 29, 18), sport: null };
+  const rep = (t, r) => parisDits(BK.Phrase.lire(t, Object.assign({}, o, { impose: { 0: r } })));
+  eq([rep('Sinner gagne 10 € à 1,50', { ajout: 'contre Tiziano Berrettini' }), rep('Tiziano Berrettini gagne', { ajout: 'contre Yannick Sinner' }), rep('PSG gagne', { ajout: 'contre Lyon féminines' })],
+    ['Tennis | Jannik Sinner - Tiziano Berrettini | winner A @1.5', 'Tennis | Tiziano Berrettini - Jannik Sinner | winner A', 'Football | Paris Saint-Germain féminines - Lyon féminines | res A']);
+});
+
+essai('phrase : le programme du jour tient les deux équipes, ou deux joueurs du même nom : le bon match, ou « à vérifier »', () => {
+  const { lire } = lecteur([['Football', 'Ligue 1', 'Lyon', 'Paris Saint-Germain', 9], ['Football', 'Arkema Première Ligue', 'Lyon (F)', 'Paris Saint-Germain (F)', 3], ['Football', 'Ligue des nations', 'France', 'Espagne', 8],
+    ['Football', 'Euro U21', 'France U21', 'Espagne U21', 4], ['Football', 'Euro féminin', 'France (F)', 'Espagne (F)', 5], ['Football', 'Liga F', 'Barcelone (F)', 'Real Madrid (F)', 5], ['Football', 'LaLiga', 'Barcelone', 'Gérone', 6],
+    ['Football', 'EFL Trophy', 'Chelsea U21', 'Exeter City', 2], ['Football', 'Premier League', 'Chelsea', 'Arsenal', 7],
+    ['Tennis', 'ATP 250', 'Matteo Berrettini', 'Casper Ruud', 6], ['Tennis', 'Challenger', 'Tiziano Berrettini', 'Basile Alcaraz', 2], ['Tennis', 'WTA 500', 'Coco Gauff', 'Iga Swiatek', 3]]);
+  const dire = t => lire(t).lignes.map(s => (s.match ? s.match.a + ' - ' + s.match.b : 'pas de match') + ' : ' + (s.mk.side === 'A' ? s.nomA : s.mk.side === 'B' ? s.nomB : s.mk.type) + (s.incertain ? ', à vérifier' : '')).join(' + ');
+  lues(dire, [
+    ['Lyon bat PSG', 'Lyon - Paris Saint-Germain : Lyon'], ['Ligue 1 : Lyon bat PSG', 'Lyon - Paris Saint-Germain : Lyon'], ['France bat Espagne', 'France - Espagne : France'], ['Barcelone gagne', 'Barcelone - Gérone : Barcelone'],
+    ['Lyon féminines bat PSG', 'Lyon (F) - Paris Saint-Germain (F) : Lyon (F)'], ['Foot féminin : Lyon bat PSG', 'Lyon (F) - Paris Saint-Germain (F) : Lyon (F)'], ['PSG - Lyon féminin : Lyon gagne', 'Lyon (F) - Paris Saint-Germain (F) : Lyon (F)'],
+    ['D1 Arkema : Lyon bat PSG', 'Lyon (F) - Paris Saint-Germain (F) : Lyon (F)'], ['Lyon bat PSG en Arkema Première Ligue', 'Lyon (F) - Paris Saint-Germain (F) : Lyon (F)'], ['Liga F : Barcelone gagne', 'Barcelone (F) - Real Madrid (F) : Barcelone (F)'],
+    ['Ligue des champions féminine : Barcelone bat Real Madrid', 'Barcelone (F) - Real Madrid (F) : Barcelone (F)'], ['Euro féminin : France bat Espagne', 'France (F) - Espagne (F) : France (F)'],
+    ['Euro U21 : France bat Espagne', 'France U21 - Espagne U21 : France U21'], ['Euro Espoirs : Espagne bat France', 'France U21 - Espagne U21 : Espagne U21'], ['France U21 gagne', 'France U21 - Espagne U21 : France U21'],
+    ['U20 France gagne', 'pas de match : France U20'], ['Chelsea gagne', 'Chelsea - Arsenal : Chelsea'], ['Exeter City gagne', 'Chelsea U21 - Exeter City : Exeter City'], ['Chelsea U21 gagne', 'Chelsea U21 - Exeter City : Chelsea U21'],
+    // Un nom de famille seul : la star, à vérifier, quand un autre joueur le porte aussi ce jour-là, ou le porte seul.
+    ['Berrettini bat Ruud', 'Matteo Berrettini - Casper Ruud : Matteo Berrettini'], ['Berrettini gagne', 'Matteo Berrettini - Casper Ruud : Matteo Berrettini, à vérifier'], ['Alcaraz gagne', 'Tiziano Berrettini - Basile Alcaraz : Basile Alcaraz, à vérifier'],
+    ['Matteo Berrettini gagne', 'Matteo Berrettini - Casper Ruud : Matteo Berrettini'], ['Tiziano Berrettini gagne', 'Tiziano Berrettini - Basile Alcaraz : Tiziano Berrettini'], ['Berrettini bat Alcaraz', 'Tiziano Berrettini - Basile Alcaraz : Tiziano Berrettini'],
+    ['Carlos Alcaraz gagne', 'pas de match : Carlos Alcaraz'], ['Gauff gagne', 'Coco Gauff - Iga Swiatek : Coco Gauff'], ['Coco Gauff bat Swiatek', 'Coco Gauff - Iga Swiatek : Coco Gauff'], ['Ludivine Gauff gagne', 'pas de match : Ludivine Gauff']
+  ]);
+});
+
+essai('pari raconté au tennis, réglé avec les résultats : un joueur peu connu sous son nom entier, jamais le match de la star ; Coco Gauff, « Cori » dans les résultats', async () => {
+  const R = sim.resultats(), H = R.recentHistory_v2, W = R.recentHistory_wta, j = sim.jourParis(1).replace(/-/g, '');
+  const joue = (L, g, p) => { (L[g] = L[g] || []).push([j, p, 'Nouméa', 'H', '6-4 6-4', 'R16', 1]); (L[p] = L[p] || []).push([j, g, 'Nouméa', 'H', '4-6 4-6', 'R16', 0]); };
+  joue(H, 'Basile Alcaraz', 'Tiziano Berrettini'); joue(H, 'Matteo Berrettini', 'Casper Ruud'); joue(W, 'Cori Gauff', 'Oriane Vostrel');
+  const { BK, S, U } = await joues({ fichiers: { recentHistory_v2: H, recentHistory_wta: W }, caps: { premium: false, mu: false, acces: false } });
+  await BK.Finaux.lire([sim.jourParis(1)]);
+  const o = { noms: BK.Noms.index([]), matchs: [], comps: BK.Phrase.competitions([]), livres: U.BOOKS, tags: [], unite: 10, bankroll: 1000, auj: sim.jourParis(1), now: Date.now(), sport: 'Tennis' };
+  const regle = async t => {
+    const s = BK.Phrase.lire(t, o).lignes[0], b = S.normalizeBet({ id: 'parle001', betDate: sim.jourParis(1), eventDate: sim.jourParis(1), stake: 10, odds: 1.85, status: 'pending', createdAt: Date.now() - 2 * 864e5,
+      selections: [{ sport: 'Tennis', event: s.nomB ? s.nomA + ' - ' + s.nomB : s.nomA, pick: BK.Markets.describe(s.mk, s.nomA, s.nomB, 'Tennis').pick, mk: s.mk, date: sim.jourParis(1) }] });
+    const p = BK.Liens.relier([b])[0], lie = p ? S.normalizeBet(Object.assign({}, b, p.patch)) : b, q = (await BK.Settle.run([lie])).patches[0];
+    return (p ? lie.selections[0].event : 'pas relié') + ' : ' + (q ? q.patch.status : 'en attente');
+  };
+  eq(await regle('Tiziano Berrettini gagne'), 'Tiziano Berrettini - Basile Alcaraz : lost');
+  eq(await regle('Matteo Berrettini gagne'), 'Matteo Berrettini - Casper Ruud : won');
+  eq(await regle('Coco Gauff bat Oriane Vostrel'), 'Cori Gauff - Oriane Vostrel : won');
+  eq(await regle('Odilon Berrettini gagne'), 'pas relié : en attente');
 });
 
 essai('« gagne à la mi-temps et gagne le match » : un pari sur les deux moments, jamais le résultat à la mi-temps seul ; lu pareil sur un ticket importé', () => {

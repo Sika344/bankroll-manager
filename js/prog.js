@@ -835,6 +835,6 @@
     snapshot: snapshot, legFromEvent: legFromEvent, libelle: libelle, onField: onField, readLeg: readLeg,
     autoLine: autoLine, chips: chips, legHTML: legHTML, rowHTML: rowHTML, groupsHTML: groupsHTML, cherche: cherche,
     picker: picker, douteux: douteux, refresh: refresh, attend: attend, attente: attente,
-    matchText: matchText, candidats: candidats, plusieurs: plusieurs, memeCamp: memeCamp, surnom: surnom, nomsEquipes: nomsEquipes
+    matchText: matchText, candidats: candidats, plusieurs: plusieurs, memeCamp: memeCamp, vide: vide, surnom: surnom, nomsEquipes: nomsEquipes
   };
 })(window.BK = window.BK || {});

@@ -100,7 +100,8 @@
   function mots(t) {
     if (dits[t]) return dits[t];
     if (++nDits > 6000) { dits = Object.create(null); nDits = 0; }
-    return (dits[t] = U.normName(String(t).replace(/[([].*?[)\]]/g, ' ')).split(' ').filter(Boolean));
+    // Coco Gauff : son vrai prénom, Cori, dans les résultats.
+    return (dits[t] = U.normName(String(t).replace(/[([].*?[)\]]/g, ' ')).replace(/\bcoco(?= gauff\b)/, 'cori').split(' ').filter(Boolean));
   }
   function famille(n) { return n.length > 1 ? n.slice(1) : n; }
   /** Ce qui est écrit désigne-t-il ce joueur ? Chaque mot est dans son nom, dont un de son nom de famille ; une lettre seule est une initiale. */

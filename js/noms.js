@@ -23,18 +23,18 @@
   /* Des noms publics, par sport. « Nom=autre,autre » : les façons de le dire, et d'autres écritures (résultats, programme, tickets). */
   var CAMPS = {
     'Football': 'Paris Saint-Germain=psg,paris sg,paris,paris st germain|Marseille=om,olympique de marseille,l om|Lyon=ol,olympique lyonnais|Monaco=asm,as monaco|Lille=losc,lille osc|Lens=rcl,rc lens|Nice=ogcn,ogc nice|' +
-      'Rennes=srfc,stade rennais|Strasbourg=rcsa,rc strasbourg,racing club de strasbourg|Toulouse=tfc|Brest=stade brestois|Nantes=fcn,fc nantes|Auxerre=aja,aj auxerre|Angers=sco|Le Havre=hac|Lorient=fcl|Metz|Paris FC=pfc|' +
-      'Reims=stade de reims|Montpellier=mhsc|Saint-Étienne=asse,sainte,st etienne,les verts|Bordeaux=girondins|Caen|Guingamp=eag|Troyes=estac|Clermont=clermont ferrand|Grenoble=gf38|Dunkerque|Amiens|Annecy|Laval=stade lavallois|Pau|Red Star|Rodez|Bastia|Nancy=asnl|Le Mans|Sochaux|Ajaccio|' +
-      'Arsenal|Manchester City=man city,city|Manchester United=man united,man utd,man u,united|Liverpool|Chelsea|Tottenham=tottenham hotspur|Newcastle=newcastle united|Aston Villa=villa|Brighton|West Ham=west ham united|Everton|Fulham|Crystal Palace|Brentford|Bournemouth|' +
-      'Wolverhampton=wolves|Nottingham Forest=nottingham,forest,nottm forest|Leicester=leicester city|Leeds=leeds united|Burnley|Sunderland|Southampton|Ipswich|' +
+      'Rennes=srfc,stade rennais|Strasbourg=rcsa,rc strasbourg,racing club de strasbourg|Toulouse=tfc|Brest=stade brestois|Nantes=fcn,fc nantes|Auxerre=aja,aj auxerre|Angers=sco|Le Havre=hac,le havre ac,havre ac|Lorient=fcl|Metz|Paris FC=pfc|' +
+      'Reims=stade de reims|Montpellier=mhsc|Saint-Étienne=asse,sainte,st etienne,les verts|Bordeaux=girondins|Caen|Guingamp=eag|Troyes=estac|Clermont=clermont ferrand|Grenoble=gf38|Dunkerque|Amiens|Annecy|Laval=stade lavallois,stade laval|Pau|Red Star|Rodez=rodez aveyron|Bastia|Nancy=asnl,nancy lorraine,as nancy lorraine|Le Mans|Sochaux|Ajaccio|' +
+      'Arsenal|Manchester City=man city,city|Manchester United=man united,man utd,man u,united|Liverpool|Chelsea|Tottenham=tottenham hotspur|Newcastle=newcastle united|Aston Villa=villa|Brighton=brighton hove albion,brighton and hove albion,brighton hove|West Ham=west ham united|Everton|Fulham|Crystal Palace|Brentford|Bournemouth|' +
+      'Wolverhampton=wolves|Nottingham Forest=nottingham,forest,nottm forest|Leicester=leicester city|Leeds=leeds united|Burnley|Sunderland|Southampton|Ipswich=ipswich town|' +
       'Sheffield United|Sheffield Wednesday|Birmingham=birmingham city|Blackburn=blackburn rovers|Bristol City|Charlton=charlton athletic|Coventry=coventry city|Derby County|Hull City|Middlesbrough|Millwall|Norwich=norwich city|Oxford United|Portsmouth|Preston=preston north end|' +
       'Queens Park Rangers=qpr|Stoke City|Swansea=swansea city|Watford|West Bromwich=west brom,west bromwich albion|Wrexham|Luton=luton town|Plymouth=plymouth argyle|'  +
       'Real Madrid=real,rma|FC Barcelone=barcelone,barca,barcelona,fcb|Atlético Madrid=atletico,atletico de madrid,atleti|Athletic Bilbao=bilbao,athletic club,ath bilbao,atletico bilbao|Real Sociedad=sociedad,la real|Villarreal|Betis Séville=betis,real betis|FC Séville=seville,sevilla|' +
       'Valence=valencia|Gérone=girona|Osasuna|Celta Vigo=celta|Rayo Vallecano=rayo|Majorque=mallorca,real majorque|Getafe|Espanyol=espanyol barcelone|Alavés=deportivo alaves|Deportivo La Corogne=la corogne,deportivo,deportivo la coruna,la coruna|Málaga=malaga cf|Grenade=granada,granada cf|Levante|Elche|Oviedo=real oviedo|Valladolid=real valladolid|Saragosse=real saragosse,real zaragoza|Racing Santander=racing de santander|Sporting Gijón=sporting de gijon|' +
       'Inter Milan=inter,internazionale|AC Milan=milan,milan ac|Juventus=juve,juventus turin|Naples=napoli|AS Rome=rome,roma,as roma|Lazio Rome=lazio,ss lazio|Atalanta=bergame,atalanta bergame|Fiorentina=florence|Bologne=bologna|Torino=torino fc,fc torino|Côme=como|Udinese|Genoa=genes|Cagliari|Sassuolo|Parme=parma|Lecce|Vérone=verona,hellas verone,hellas verona|Pise=pisa|Venise=venezia|' +
-      'Bayern Munich=bayern,fc bayern,bayern munchen,fc bayern munchen|Borussia Dortmund=dortmund,bvb|Bayer Leverkusen=leverkusen,bayer 04 leverkusen|RB Leipzig=leipzig,rbl|Eintracht Francfort=francfort,frankfurt,eintracht frankfurt|Stuttgart|Wolfsburg|Fribourg=freiburg|Hoffenheim|Mönchengladbach=gladbach,m gladbach,borussia monchengladbach,borussia m gladbach|Werder Brême=breme,bremen,werder bremen|Union Berlin=fc union berlin,1 fc union berlin|Mayence=mainz,mainz 05,mayence 05,fsv mainz 05,1 fsv mainz 05|Augsbourg|Cologne=koln,fc koln,1 fc koln,fc cologne,1 fc cologne|Hambourg=hsv,hamburger sv|Schalke=schalke 04,fc schalke 04|Hertha Berlin=hertha,hertha bsc|Sankt Pauli=st pauli|' +
-      'Ajax=ajax amsterdam|PSV Eindhoven=psv|Feyenoord|Benfica=benfica lisbonne|FC Porto=porto|Sporting Portugal=sporting,sporting cp,sporting lisbonne,sporting lisbon|Braga=sporting braga,sc braga|Club Bruges=bruges,club brugge|Anderlecht|Genk|La Gantoise=gent,gand|Anvers=antwerp,royal antwerp|Union Saint-Gilloise=usg,union sg,union st gilloise,royale union sg|Standard de Liège=standard,standard liege|Celtic=celtic glasgow|Rangers=glasgow rangers|Dundee=dundee fc|Dundee United=dundee utd|Galatasaray=galata|Fenerbahçe=fener|Besiktas=besiktas istanbul|Olympiakos=olympiacos|AEK Athènes|PAOK|Shakhtar Donetsk=shakhtar,chakhtar donetsk|' +
-      'Slavia Prague|Sparta Prague|Copenhague|Bodo/Glimt=bodo|Salzbourg=red bull salzburg,red bull salzbourg|Étoile Rouge Belgrade=etoile rouge,etoile rouge de belgrade,crvena zvezda|Dinamo Zagreb|Young Boys=young boys berne|Bâle|Inter Miami|Al-Nassr|Al-Hilal|Al-Ittihad|' +
+      'Bayern Munich=bayern,fc bayern,bayern munchen,fc bayern munchen|Borussia Dortmund=dortmund,bvb|Bayer Leverkusen=leverkusen,bayer 04 leverkusen|RB Leipzig=leipzig,rbl|Eintracht Francfort=francfort,frankfurt,eintracht frankfurt|Stuttgart|Wolfsburg|Fribourg=freiburg|Hoffenheim|Mönchengladbach=gladbach,m gladbach,borussia monchengladbach,borussia m gladbach|Werder Brême=breme,bremen,werder bremen|Union Berlin=fc union berlin,1 fc union berlin|Mayence=mainz,mainz 05,mayence 05,fsv mainz 05,1 fsv mainz 05|Augsbourg=augsburg,fc augsburg|Cologne=koln,fc koln,1 fc koln,fc cologne,1 fc cologne|Hambourg=hsv,hamburger sv,hamburg sv,hamburg|Schalke=schalke 04,fc schalke 04|Hertha Berlin=hertha,hertha bsc|Sankt Pauli=st pauli|' +
+      'Ajax=ajax amsterdam|PSV Eindhoven=psv|Feyenoord=feyenoord rotterdam|Benfica=benfica lisbonne|FC Porto=porto|Sporting Portugal=sporting,sporting cp,sporting club de portugal,sporting club portugal,sporting lisbonne,sporting lisbon|Braga=sporting braga,sc braga|Club Bruges=bruges,club brugge|Anderlecht=rsc anderlecht|Genk=krc genk,racing genk|La Gantoise=gent,gand,kaa gent|Anvers=antwerp,royal antwerp|Union Saint-Gilloise=usg,union sg,union st gilloise,royale union sg|Standard de Liège=standard,standard liege|Celtic=celtic glasgow|Rangers=glasgow rangers|Dundee=dundee fc|Dundee United=dundee utd|Galatasaray=galata|Fenerbahçe=fener|Besiktas=besiktas istanbul|Olympiakos=olympiacos,olympiakos piree|AEK Athènes=aek athens|PAOK=paok salonique|Shakhtar Donetsk=shakhtar,chakhtar donetsk|' +
+      'Slavia Prague|Sparta Prague|Copenhague=fc copenhague,fc copenhagen,fc kobenhavn,f c kobenhavn,copenhagen|Bodo/Glimt=bodo|Salzbourg=red bull salzburg,red bull salzbourg,rb salzburg,rb salzbourg|Étoile Rouge Belgrade=etoile rouge,etoile rouge de belgrade,crvena zvezda|Dinamo Zagreb|Young Boys=young boys berne|Bâle=fc bale,fc basel|Inter Miami=inter miami cf|Al-Nassr|Al-Hilal|Al-Ittihad|' +
       'France=les bleus|Espagne|Angleterre|Allemagne|Italie|Portugal|Brésil|Argentine|Pays-Bas|Belgique|Croatie|Maroc|Algérie|Sénégal|Tunisie|Côte d\'Ivoire|Cameroun|Suisse|Danemark|Suède|Norvège|Pologne|Autriche|Ukraine|Serbie|Écosse|Irlande|Pays de Galles|États-Unis=usa|Mexique|Uruguay|Colombie|Japon|Corée du Sud|Turquie|Grèce|Égypte|Nigeria|Ghana|Mali|Roumanie=romania|Hongrie|Slovaquie|Slovénie|République tchèque=tchequie|Bosnie-Herzégovine=bosnie|Albanie|Géorgie|Islande|Finlande|RD Congo=rdc|Congo=congo brazzaville|Guinée=guinea|Guinée équatoriale=equatorial guinea|Guinée-Bissau=guinea bissau|Niger|Soudan=sudan|Soudan du Sud=south sudan|Burkina Faso=burkina|Cap-Vert|Afrique du Sud|Gabon|Équateur|Paraguay|Arabie saoudite',
     'Tennis': 'Jannik Sinner|Carlos Alcaraz=carlitos|Alexander Zverev|Taylor Fritz|Novak Djokovic=djoko,nole|Jack Draper|Casper Ruud|Lorenzo Musetti|Alex de Minaur|Holger Rune|Daniil Medvedev|Ben Shelton|Tommy Paul|Andrey Rublev|Frances Tiafoe|' +
       'Grigor Dimitrov|Arthur Fils|Stefanos Tsitsipas|Ugo Humbert|Felix Auger-Aliassime=faa,aliassime|Tomas Machac|Karen Khachanov|Francisco Cerundolo|Juan Manuel Cerundolo|Jakub Mensik|Sebastian Korda|Flavio Cobolli|Alexei Popyrin|Hubert Hurkacz|Matteo Berrettini|' +
@@ -45,7 +45,7 @@
       'Mariano Navone|Camilo Ugo Carabelli|Francisco Comesana|Alejandro Tabilo|Nicolas Jarry|Cristian Garin|Luciano Darderi|Luca Nardi|Lorenzo Sonego|Mattia Bellucci|Stan Wawrinka|Jerome Kym|Alexander Bublik|Alexander Shevchenko|Roman Safiullin|Nick Kyrgios|' +
       'Jordan Thompson|Aleksandar Vukic|Thanasi Kokkinakis|Christopher O\'Connell|James Duckworth|Rinky Hijikata|Marton Fucsovics|Fabian Marozsan|Gabriel Diallo|Damir Dzumhur|Vit Kopriva|Kamil Majchrzak|Ethan Quinn|Jenson Brooksby|Aleksandar Kovacevic|Eliot Spizzirri|' +
       'Nishesh Basavareddy|Emilio Nava|Filip Misolic|Sebastian Ofner|Elmer Moller|Jaime Faria|Thiago Seyboth Wild|Valentin Vacherot|Ignacio Buse|' +
-      'Aryna Sabalenka|Iga Swiatek|Coco Gauff|Jessica Pegula|Amanda Anisimova|Mirra Andreeva|Erika Andreeva|Madison Keys|Elena Rybakina|Jasmine Paolini|Qinwen Zheng|Emma Navarro|Daria Kasatkina|Paula Badosa|Karolina Muchova|Elina Svitolina|Diana Shnaider|Clara Tauson|' +
+      'Aryna Sabalenka|Iga Swiatek|Coco Gauff=cori gauff|Jessica Pegula|Amanda Anisimova|Mirra Andreeva|Erika Andreeva|Madison Keys|Elena Rybakina|Jasmine Paolini|Qinwen Zheng|Emma Navarro|Daria Kasatkina|Paula Badosa|Karolina Muchova|Elina Svitolina|Diana Shnaider|Clara Tauson|' +
       'Ekaterina Alexandrova|Belinda Bencic|Liudmila Samsonova|Linda Noskova|Barbora Krejcikova|Marta Kostyuk|Beatriz Haddad Maia=haddad|Naomi Osaka|Emma Raducanu|Katie Boulter|Sonay Kartal|Ons Jabeur|Victoria Mboko|Leylah Fernandez|Lois Boisson|Varvara Gracheva|' +
       'Elsa Jacquemot|Diane Parry|Clara Burel|Leolia Jeanjean|Chloe Paquet|Jessika Ponchet|Kristina Mladenovic|Fiona Ferro|Tiantsoa Rakotomanga Rajaonah|Jelena Ostapenko|Maria Sakkari|Donna Vekic|Marketa Vondrousova|Katerina Siniakova|Marie Bouzkova|Tereza Valentova|' +
       'Anna Kalinskaya|Veronika Kudermetova|Polina Kudermetova|Anastasia Potapova|Kamilla Rakhimova|Anastasia Pavlyuchenkova|Anna Blinkova|Victoria Azarenka|Magdalena Frech|Magda Linette|Yulia Putintseva|Moyuka Uchijima|Sofia Kenin|Danielle Collins|McCartney Kessler|' +
@@ -61,7 +61,7 @@
       // La WNBA, sous leur nom entier seulement : « Aces » est aussi un pari du tennis.
       'Las Vegas Aces|New York Liberty|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Indiana Fever|Atlanta Dream|Chicago Sky|Connecticut Sun|Dallas Wings|Los Angeles Sparks|Washington Mystics|Golden State Valkyries|Toronto Tempo|Portland Fire|Houston Comets',
     'Rugby': 'Toulouse=stade toulousain|La Rochelle=stade rochelais|Bordeaux-Bègles=ubb,bordeaux begles,bordeaux,union bordeaux begles|Toulon=rct,rc toulonnais|Clermont=asm clermont,asm clermont auvergne,clermont ferrand|Racing 92=racing|Stade Français=stade francais paris,sf paris|Lyon=lou,lou rugby|Montpellier=mhr,montpellier herault|Castres=castres olympique|Bayonne=aviron bayonnais|Pau=section paloise|Perpignan=usap|Montauban|Vannes|Grenoble|Brive|' +
-      'Biarritz|Agen|Oyonnax|Provence Rugby|Leinster|Munster|Ulster|Connacht|Saracens|Northampton|Harlequins|Bath|Sale|Exeter|Bristol|Glasgow|France|Angleterre|Irlande|Écosse|Pays de Galles|Italie|Afrique du Sud=springboks|Nouvelle-Zélande=all blacks|Australie=wallabies|Argentine=pumas|Fidji|Japon|Géorgie',
+      'Biarritz|Agen|Oyonnax|Provence Rugby|Leinster|Munster|Ulster|Connacht|Saracens|Northampton=northampton saints|Harlequins=quins|Bath=bath rugby|Sale=sale sharks|Exeter=exeter chiefs|Bristol=bristol bears,bristol rugby|Glasgow=glasgow warriors|Leicester Tigers|Gloucester=gloucester rugby|Newcastle Falcons|Edinburgh Rugby=edimbourg rugby|Cardiff Blues=cardiff rugby|Scarlets|Ospreys|Benetton Trévise=benetton treviso,benetton|Zebre Parme=zebre,zebre parma|Stormers|France|Angleterre|Irlande|Écosse|Pays de Galles|Italie|Afrique du Sud=springboks|Nouvelle-Zélande=all blacks|Australie=wallabies|Argentine=pumas|Fidji|Japon|Géorgie',
     'Hockey': 'New York Rangers|Boston Bruins=bruins|Montréal Canadiens=canadiens,habs|Toronto Maple Leafs=maple leafs,leafs|Edmonton Oilers=oilers,edmonton|Colorado Avalanche=avalanche,colorado|Florida Panthers|Tampa Bay Lightning=lightning,tampa|Vegas Golden Knights=golden knights,vegas|Dallas Stars|Los Angeles Kings|Utah Mammoth|' +
       'Carolina Hurricanes=hurricanes,carolina|New Jersey Devils=devils|New York Islanders=islanders|Pittsburgh Penguins=penguins,pittsburgh|Washington Capitals=capitals|Philadelphia Flyers=flyers|Detroit Red Wings=red wings|Chicago Blackhawks=blackhawks|Minnesota Wild|Winnipeg Jets=winnipeg|Nashville Predators=predators,nashville|' +
       'St. Louis Blues|Calgary Flames=flames,calgary|Vancouver Canucks=canucks,vancouver|Seattle Kraken=kraken,seattle|Anaheim Ducks=ducks,anaheim|San Jose Sharks=sharks,san jose|Ottawa Senators=senators,ottawa|Buffalo Sabres=sabres|Columbus Blue Jackets=blue jackets,columbus',
@@ -83,6 +83,30 @@
     'Golf': 'Scottie Scheffler|Rory McIlroy|Xander Schauffele|Jon Rahm|Bryson DeChambeau|Collin Morikawa|Ludvig Aberg|Tommy Fleetwood|Viktor Hovland|Matthieu Pavon|Victor Perez|Brooks Koepka|Justin Thomas|Shane Lowry|Céline Boutier',
     'eSport': 'Vitality=team vitality|G2|Karmine Corp=kcorp,karmine|Fnatic|T1|FaZe|NAVI=natus vincere|Team Spirit=spirit|MOUZ|Falcons|Gen.G|Team Liquid=liquid|Gentle Mates=m8|Heroic|Astralis|FURIA'
   };
+  /* Des clubs et des pays de plus, pour le foot. Reconnus sous leur nom entier seulement, jamais à peu près ni par un de leurs mots (« Santa Clara » n'est pas
+     Clara Burel, « Barcelona SC » n'est pas le FC Barcelone) : ils disent le sport, et gardent leur nom. */
+  var LOIN = 'Leganés=cd leganes|Almería=ud almeria|Las Palmas=ud las palmas|Eibar=sd eibar|Huesca=sd huesca|Cadix=cadiz,cadiz cf|Albacete|FC Andorra|Castellón=cd castellon|Burgos=burgos cf|Mirandés=cd mirandes|Córdoba CF=cordoue|Cultural Leonesa|Ceuta=ad ceuta|CD Tenerife|Eldense|Racing Ferrol|Real Murcie=real murcia|' +
+    'Barnsley|Blackpool|Bolton=bolton wanderers|Bradford City=bradford|Cardiff=cardiff city|Huddersfield=huddersfield town|Lincoln City|Peterborough=peterborough united|Reading|Rotherham=rotherham united|Stockport County=stockport|Wigan=wigan athletic|Wycombe=wycombe wanderers|Leyton Orient|Exeter City|Port Vale|Doncaster=doncaster rovers|Mansfield=mansfield town|Northampton Town|Burton Albion|Stevenage|AFC Wimbledon|Gillingham|Salford City|Notts County|Chesterfield|Walsall|Grimsby=grimsby town|Swindon=swindon town|Bristol Rovers|Crewe=crewe alexandra|Cambridge United|Cheltenham Town|Colchester=colchester united|Crawley Town|Fleetwood Town|Shrewsbury=shrewsbury town|Tranmere=tranmere rovers|Harrogate Town|Accrington=accrington stanley|MK Dons=milton keynes dons|Newport County|Oldham=oldham athletic|York City|' +
+    'Cremonese|Frosinone|Monza=ac monza|Palerme=palermo|Bari=ssc bari|Empoli|Spezia=la spezia|Sampdoria=samp|Catanzaro|Modène=modena|Cesena|Reggiana|Salernitana|Brescia|Avellino|Pescara|Padoue=padova,calcio padova|Mantoue=mantova|Carrarese|Juve Stabia|Südtirol=fc sudtirol|Virtus Entella=entella|' +
+    'Paderborn=sc paderborn,sc paderborn 07|Elversberg=sv elversberg|Heidenheim=fc heidenheim,1 fc heidenheim,1 fc heidenheim 1846|Nuremberg=nurnberg,fc nurnberg,1 fc nurnberg,fc nuremberg|FC Magdebourg=fc magdeburg,1 fc magdeburg|Arminia Bielefeld=bielefeld|Dynamo Dresde=dynamo dresden,dresde|Energie Cottbus=cottbus|Hanovre=hannover,hannover 96,hanovre 96|Holstein Kiel|Kaiserslautern=fc kaiserslautern,1 fc kaiserslautern|Karlsruhe=karlsruher sc|Darmstadt=darmstadt 98,sv darmstadt 98|Greuther Fürth=furth,greuther fuerth,spvgg greuther furth|Eintracht Brunswick=eintracht braunschweig,brunswick,braunschweig|Bochum=vfl bochum|Osnabrück=vfl osnabruck|Fortuna Düsseldorf=dusseldorf|Preussen Münster=preussen munster|Hansa Rostock|' +
+    'Boulogne=us boulogne|Dijon FCO|Valenciennes=vafc|Châteauroux=la berrichonne,berrichonne de chateauroux|Niort=chamois niortais|Orléans=us orleans|FC Rouen|Quevilly-Rouen=quevilly rouen|Concarneau=us concarneau|Villefranche=villefranche beaujolais|Aubagne|Fleury=fleury 91|Nîmes Olympique|Sedan|Le Puy=le puy foot|Avranches|Versailles=fc versailles|OL Lyonnes=lyonnes|' +
+    'Vitória Guimarães=guimaraes,vitoria de guimaraes,vitoria sc|Famalicão=fc famalicao|Boavista=boavista porto|Rio Ave|Gil Vicente|Moreirense|Arouca|Estoril Praia|Casa Pia|CD Nacional=nacional madeira,c d nacional|Santa Clara=cd santa clara|Tondela|Alverca|Estrela Amadora=estrela da amadora,estrela|Marítimo=cs maritimo|Académico Viseu=academico de viseu|Farense|Chaves=gd chaves|Torreense|' +
+    'AZ Alkmaar=alkmaar|Twente=fc twente,twente enschede|Utrecht=fc utrecht|Heerenveen=sc heerenveen|Groningue=groningen,fc groningen|NEC Nimègue=nec nijmegen,nimegue|Sparta Rotterdam|Go Ahead Eagles|Heracles=heracles almelo|Fortuna Sittard|PEC Zwolle=zwolle|Excelsior Rotterdam=excelsior|NAC Breda=breda|FC Volendam=volendam|Telstar|Almere City|Cambuur=sc cambuur|De Graafschap|FC Den Bosch=den bosch|FC Dordrecht=dordrecht|FC Emmen=emmen|FC Eindhoven|Helmond Sport|MVV Maastricht=mvv|RKC Waalwijk=waalwijk|Roda JC=roda jc kerkrade|TOP Oss|VVV-Venlo=venlo|Vitesse Arnhem=vitesse arnhem|Willem II|ADO Den Haag=den haag|' +
+    'Charleroi=sporting charleroi|Malines=mechelen,kv mechelen,fc malines|Westerlo=kvc westerlo|Saint-Trond=sint truiden,sint truidense,st trond|OH Louvain=oh leuven,oud heverlee louvain,oud heverlee leuven|Cercle Bruges=cercle brugge|Zulte Waregem|La Louvière=raal la louviere|Dender=fcv dender|Beerschot|Courtrai=kortrijk,kv kortrijk|Ostende=oostende,kv oostende|Eupen=as eupen|RWDM=rwdm brussels|' +
+    'Trabzonspor|Istanbul Basaksehir=basaksehir|Samsunspor|Göztepe|Konyaspor|Antalyaspor|Kasimpasa|Rizespor=caykur rizespor|Alanyaspor|Gaziantep FK=gaziantep|Kayserispor|Eyüpspor|Gençlerbirligi|Kocaelispor|Sivasspor|Hatayspor|Adana Demirspor|Karagümrük=fatih karagumruk|' +
+    'Heart of Midlothian=hearts|Hibernian=hibs|Aberdeen|Motherwell|Kilmarnock|St Mirren=saint mirren|Falkirk|Livingston|St Johnstone=saint johnstone|Ross County|Partick Thistle|Queen\'s Park|Raith Rovers|Ayr United|Dunfermline=dunfermline athletic|Greenock Morton|Inverness=inverness caledonian thistle|Arbroath|' +
+    'Panathinaïkos|Aris Salonique=aris|OFI Crète=ofi crete|Volos|Atromitos|Asteras Tripolis|Levadiakos|Panetolikos|Servette=servette geneve|Lausanne-Sport=lausanne|FC Lugano|Lucerne=luzern,fc luzern|Saint-Gall=st gallen,fc st gallen,fc saint gall|FC Zurich|Grasshopper=grasshoppers,grasshopper zurich|Sion=fc sion|Winterthour=winterthur,fc winterthur|Thoune=thun,fc thun|Yverdon=yverdon sport|Sturm Graz=sk sturm graz|Rapid Vienne=rapid wien,rapid vienna|Austria Vienne=austria wien,austria vienna|LASK=lask linz|Wolfsberg=wolfsberger ac|' +
+    'Midtjylland=fc midtjylland|Brøndby=brondby if|AGF Aarhus=agf,aarhus|Nordsjælland=fc nordsjaelland,nordsjaelland|Silkeborg|Viborg|Randers=randers fc|Odense=ob odense|AaB Aalborg=aalborg|Rosenborg|Molde|Viking=viking fk,viking stavanger|Brann=sk brann,brann bergen|Tromsø|Vålerenga|Lillestrøm|Fredrikstad|Sarpsborg=sarpsborg 08,sarpsborg fk|KFUM Oslo|HamKam=hamarkameratene|Kristiansund|Sandefjord|Aalesund|Haugesund|Strømsgodset|Malmö=malmo ff|AIK=aik solna,aik stockholm|Djurgården=djurgardens if|Hammarby=hammarby if|Häcken=bk hacken|IFK Göteborg=goteborg|Elfsborg=if elfsborg|Norrköping=ifk norrkoping|Mjällby=mjallby aif|IK Sirius|Kalmar FF=kalmar|Halmstad=halmstads bk|HJK Helsinki=hjk|KuPS|' +
+    'Legia Varsovie=legia,legia warszawa,legia warsaw|Lech Poznan|Raków Czestochowa=rakow|Jagiellonia=jagiellonia bialystok|Pogon Szczecin|Górnik Zabrze|Widzew Lodz|Wisla Cracovie=wisla krakow|Viktoria Plzen=plzen|Banik Ostrava|Slovan Liberec|Jablonec|Sigma Olomouc|Slovan Bratislava|Spartak Trnava|Ferencváros|FCSB=steaua bucarest|CFR Cluj|Universitatea Craiova=craiova|Rapid Bucarest|Dinamo Bucarest|Ludogorets=ludogorets razgrad|Levski Sofia|CSKA Sofia|Dynamo Kiev=dynamo kyiv|Hajduk Split|HNK Rijeka=rijeka|Osijek|Vojvodina|Olimpija Ljubljana|NK Maribor=maribor|NK Celje=celje|Zrinjski Mostar|Borac Banja Luka|Sheriff Tiraspol|Qarabag=qarabag fk,karabakh|Kairat Almaty=kairat|Dinamo Minsk|BATE Borisov|Riga FC|Zalgiris Vilnius|Shamrock Rovers|Shelbourne|Linfield|Larne|The New Saints|Lincoln Red Imps|Maccabi Haïfa=maccabi haifa|Hapoel Beer-Sheva=beer sheva|Pafos=paphos,pafos fc|Omonia Nicosie=omonia,omonia nicosia|APOEL=apoel nicosie|AEK Larnaca|' +
+    'LA Galaxy=los angeles galaxy,galaxy|LAFC=los angeles fc|Seattle Sounders=sounders,seattle sounders fc|Atlanta United=atlanta united fc|New York City FC=nycfc,new york city|New York Red Bulls=ny red bulls|Columbus Crew|FC Cincinnati|Philadelphia Union|Orlando City=orlando city sc|Portland Timbers=timbers|Austin FC|Houston Dynamo=houston dynamo fc|FC Dallas|Toronto FC|CF Montréal=impact montreal|Vancouver Whitecaps=whitecaps|Minnesota United=minnesota united fc|Nashville SC|Charlotte FC|Chicago Fire=chicago fire fc|D.C. United=dc united,washington dc united|New England Revolution|Real Salt Lake|San Jose Earthquakes|Sporting Kansas City=sporting kc|St. Louis City=st louis city sc|Colorado Rapids|San Diego FC|' +
+    'Club América=cf america|Chivas Guadalajara=chivas,cd guadalajara,chivas de guadalajara|Cruz Azul|Tigres UANL=tigres|CF Monterrey=rayados|Pumas UNAM|Toluca|Club León=leon|Pachuca|Atlas Guadalajara|Necaxa|Puebla FC|Querétaro|Club Tijuana=xolos|FC Juárez|Mazatlán|Atlético San Luis|' +
+    'Flamengo|Palmeiras|Botafogo|Fluminense|São Paulo FC|Corinthians|Santos=santos fc|Grêmio|Internacional Porto Alegre=internacional,inter porto alegre|Atlético Mineiro=atletico mg|Cruzeiro|Vasco da Gama=vasco|Bahia=ec bahia|Fortaleza|Athletico Paranaense=athletico pr,atletico paranaense|Red Bull Bragantino=bragantino|Vitória Bahia=ec vitoria|Ceará|Sport Recife|Juventude|Mirassol|Chapecoense|Coritiba|' +
+    'River Plate|Boca Juniors=boca|Racing Club Avellaneda=racing avellaneda,racing club|Independiente Avellaneda=independiente|San Lorenzo|Estudiantes de La Plata=estudiantes la plata,estudiantes|Vélez Sarsfield=velez|Rosario Central|Newell\'s Old Boys=newell s,newells,newells old boys|Talleres de Córdoba=talleres cordoba,talleres|Lanús|Huracán|Argentinos Juniors|Defensa y Justicia|Belgrano|Banfield|Platense|Tigre|Gimnasia La Plata|Central Córdoba|Barracas Central|Godoy Cruz|Deportivo Riestra|Atlético Tucumán|' +
+    'Peñarol|Nacional Montevideo|Colo-Colo=colo colo|Universidad de Chile|Universidad Católica|Olimpia Asuncion=club olimpia|Cerro Porteño|Atlético Nacional|Millonarios|Independiente Santa Fe|América de Cali|Junior Barranquilla=atletico junior|LDU Quito=liga de quito|Barcelona SC=barcelona guayaquil,barcelona sporting club|Emelec|Independiente del Valle|Alianza Lima|Universitario|Sporting Cristal|The Strongest|Caracas FC|' +
+    'Al-Ahli Djeddah=al ahli,al ahli saudi|Al-Ettifaq|Al-Qadsiah=al qadisiyah,al qadsiyah|Al-Shabab|Al-Taawoun|Al-Fateh|Al-Fayha|Al-Khaleej|Al-Riyadh|Al-Hazem|Neom SC=neom|Al-Kholood|Al-Ain|Al-Sadd|Al-Duhail|Al-Wahda|Shabab Al-Ahli|Al-Gharafa|Al-Rayyan|Al-Wasl|Al-Jazira|' +
+    'Al Ahly=al ahly le caire,al ahly cairo|Zamalek|Pyramids FC|Wydad Casablanca=wydad|Raja Casablanca=raja|RS Berkane=renaissance berkane|FAR Rabat=as far|Mamelodi Sundowns=sundowns|Orlando Pirates|Kaizer Chiefs|Espérance de Tunis=esperance tunis,esperance sportive de tunis,est tunis|Étoile du Sahel=etoile sportive du sahel|Club Africain|MC Alger|USM Alger|JS Kabylie=jsk|CR Belouizdad|ES Sétif|TP Mazembe=mazembe|Simba SC|Young Africans|ASEC Mimosas=asec|' +
+    'Melbourne City=melbourne city fc|Melbourne Victory|Sydney FC|Western Sydney Wanderers|Adelaide United|Brisbane Roar|Perth Glory|Central Coast Mariners|Newcastle Jets|Wellington Phoenix|Auckland FC|Macarthur FC|Urawa Reds=urawa red diamonds|Kawasaki Frontale|Yokohama F. Marinos=yokohama marinos|Vissel Kobe|Gamba Osaka|Cerezo Osaka|Kashima Antlers|Sanfrecce Hiroshima|FC Tokyo|Tokyo Verdy=tokyo verdy 1969|Nagoya Grampus|Shimizu S-Pulse|Machida Zelvia|Kashiwa Reysol|Kyoto Sanga|Avispa Fukuoka|Ulsan HD=ulsan hyundai|Jeonbuk Hyundai Motors=jeonbuk|Pohang Steelers|FC Séoul|Shanghai Port=shanghai port fc|Shanghai Shenhua|Beijing Guoan|' +
+    'Bulgarie|Irlande du Nord|Monténégro|Macédoine du Nord|Kosovo|Luxembourg|Chypre|Malte|Estonie|Biélorussie|Moldavie|Arménie|Azerbaïdjan|Kazakhstan|Israël|Îles Féroé|Andorre|Saint-Marin|Gibraltar|Liechtenstein|Chili|Pérou|Bolivie|Venezuela|Costa Rica|Panama|Jamaïque|Honduras|Haïti|Curaçao|Salvador|Guatemala|Iran|Irak|Jordanie|Émirats arabes unis|Ouzbékistan|Oman|Bahreïn|Koweït|Liban|Syrie|Palestine|Chine|Inde|Indonésie|Thaïlande|Vietnam|Malaisie|Angola|Bénin|Togo|Zambie|Zimbabwe|Mozambique|Madagascar|Comores|Mauritanie|Ouganda|Tanzanie|Kenya|Éthiopie|Rwanda|Libye|Botswana|Centrafrique|Tchad|Liberia|Sierra Leone|Gambie';
   /* Joueurs de sports d'équipe : ils ne sont jamais un camp, mais « Mbappé buteur » dit le sport. */
   var JOUEURS = {
     'Football': 'Kylian Mbappé|Ousmane Dembélé|Erling Haaland|Harry Kane|Mohamed Salah=mo salah|Robert Lewandowski|Lamine Yamal|Raphinha|Vinícius Júnior=vinicius,vini,vini jr,vini junior|Jude Bellingham|Lautaro Martínez=lautaro|Viktor Gyökeres|Michael Olise|Bradley Barcola|Désiré Doué|Khvicha Kvaratskhelia=kvara|Gonçalo Ramos|' +
@@ -136,6 +160,89 @@
   'real racing sporting inter atletico deportivo standard maccabi hapoel virtus olimpia partizan'.split(' ').forEach(function (m) { COMMUNS[m] = 2; });
 
   function individuel(sport) { return BK.Sports.individuel(sport); }
+
+  // ── Une personne, un nom entier ──
+  /* Les petits mots d'un nom (« Micky van de Ven »), ce qui le suit parfois, et les mots de la phrase qui sont aussi un nom écrit avec sa majuscule (« Lan Mi », « Connie Ma », « Max Houkes »). */
+  var PETIT = /^(?:de|da|do|dos|das|di|du|des|del|della|la|le|van|von|der|den|ter|ten|el|al)$/, SUITE = /^(?:jr|sr|junior|ii|iii|iv)$/, COURT = /^(?:max|min|ma|mi|tu|ce|on|en|son|hui|ait|sera|demi|marques|se|si|ne|sa|dix|bon|ton|va|ben|bin|kelly|[b-z])$/;
+  // Un prénom familier : « Sascha Zverev » est bien Alexander Zverev ; « Jacopo Berrettini » n'est pas Matteo.
+  var FAMILIERS = Object.create(null);
+  ('sascha sasha sacha=alexander alexandre aleksandr aliaksandr alexandra aliaksandra|carlitos=carlos|charly charlie=carlos charles|nole=novak|rafa=rafael raphael|kiki=kristina christina|dasha=daria|nastya nastia=anastasia|masha=maria|vika vicky=victoria viktoria|sveta=svetlana|' +
+    'katya katia=ekaterina|sonya sonia=sofia sofya|misha mischa=mikhail|dima=dmitry dmitri|stan=stanislas|tom tommy=thomas tomas|matt matty=matthew matteo mattia|lolo=lorenzo|richie rich=richard|benny=ben benjamin|jim jimmy=james|joe joey=joseph|bill billy will willy=william|bob bobby=robert|' +
+    'mike mikey=michael mikael|danny dani=daniel daniil|dave=david|nick=nicholas nicolas nikola|nico niko=nicolas nicola nikola|tony toni=antonio anthony|andy=andrew andreas andre|drew=andrew|eddy eddie=edward edouard|liz lizzie=elizabeth|kate katie kathy=katherine katerina catherine|' +
+    'pepe=jose|paco=francisco|nacho=ignacio|quique=enrique|beto=roberto|' +
+    // Ce que la dictée écrit à la française.
+    'once=ons|tyler=taylor|gaspard=casper|alexis=alexei alexey aleksei|barbara=varvara barbora|cori=coco|catherine=katerina ekaterina katarina|caroline=karolina carolina|veronique=veronika|andre=andrey andrei andreas|jean=joao jan juan|daniel=daniil|stephane=stefanos|' +
+    'etienne=stefanos|olga=holger|magali=magdalena|helene=elena jelena|irene=irina|elise=elina|dominique=dominik').split('|').forEach(function (l) { var p = l.split('='); p[0].split(' ').forEach(function (d) { FAMILIERS[d] = p[1].split(' '); }); });
+  /** Medvedeva n'est pas Medvedev, ni Danilova Danilovic : la fin d'un nom slave dit de qui on parle. */
+  function autreFin(a, b) {
+    function fin(m) { return /[oe]v[ai]?(?:ya|ia)$/.test(m) ? 4 : /[oe]va$/.test(m) ? 2 : /[oe]v(?:ic|ich|itch|its|icz)$/.test(m) ? 3 : /[oe](?:v|ff?)$/.test(m) ? 1 : 0; }
+    var x = fin(a), y = fin(b);
+    return x > 0 && y > 0 && x !== y;
+  }
+  /** Deux écritures d'un même mot d'un nom : égal, abrégé, mal tapé, mal entendu, ou le prénom familier. */
+  function memeMot(r, k) {
+    var n = Math.min(r.length, k.length), max = n >= 8 ? 2 : n >= 5 ? 1 : 0;
+    return r === k || autreFin(r, k) ? r === k : (n >= 3 && (r.indexOf(k) === 0 || k.indexOf(r) === 0)) || ((r.length === 1 || k.length === 1) && k[0] === r[0]) || (max > 0 && ecart(r, k, max) <= max) || (n >= 4 && son(r).length > 2 && son(r) === son(k)) ||
+      (FAMILIERS[r] || []).indexOf(k) !== -1 || (FAMILIERS[k] || []).indexOf(r) !== -1;
+  }
+  /** Un prénom dit ou écrit à peu près : « Yanick » pour Jannik, « Irina » pour Aryna, « Hugo » pour Ugo. */
+  function memePrenom(r, k) {
+    var a = son(r), b = son(k);
+    return memeMot(r, k) || (Math.min(r.length, k.length) > 2 && (ecart(r, k, 1) <= 1 || (Math.min(a.length, b.length) > 2 && ecart(a, b, 1) <= 1)));
+  }
+  /** Le prénom à lire largement, ou '' : bien des gens s'appellent Wang, Xiyu n'est pas Xinyu. m : les mots du nom. */
+  function prenomLarge(m) { return m.length > 1 && !m.slice(1).some(function (w) { return DABORD[w] || PRENOMS[w]; }) ? m[0] : ''; }
+  /** Ce mot est-il le prénom de cette personne ? */
+  function sonPrenom(r, nom) { var m = U.normName(nom).split(' '); return m.length > 1 && (memeMot(r, m[0]) || (!!prenomLarge(m) && memePrenom(r, m[0]))); }
+  /** Chacun de ces mots est-il un de ceux qui restent, K, chacun une fois ? p : celui qui se lit largement, le prénom. */
+  function concorde(mots, K, p) {
+    K = K.slice();
+    return mots.every(function (r) {
+      if (PETIT.test(r) || SUITE.test(r)) return true;
+      for (var i = 0; i < K.length; i++) if (memeMot(r, K[i]) || (p && K[i] === p && memePrenom(r, p))) { K.splice(i, 1); return true; }
+      return false;
+    });
+  }
+  /** Les mots de ce nom écrit sont-ils tous ceux de cette personne ? « Alex Sarr » : Alexandre Sarr ; « Zach Collins » n'est pas Zach LaVine. */
+  function memePersonne(nom, mots) { var m = U.normName(nom).split(' '); return concorde(mots, m, prenomLarge(m)); }
+
+  /** Les mots écrits sont-ils tous ceux de ce club ? « Atletico Balboa » n'est pas l'Athletic Bilbao, même à deux lettres près. */
+  function memeClub(x, mots) { return [x.nom].concat(x.alias || []).some(function (n) { return concorde(mots, U.normName(n).split(' ')); }); }
+
+  // Ce qui précède parfois un nom en tête de phrase, et n'en est pas un : « tips Sinner », « surprise Lyon ».
+  var PAS_UN_NOM = Object.create(null);
+  ('tips tip tipster prono pronos pronostic pronostics safe safety sur sure surete solide solides banker bankers bank fun fiable valeur valeurs surebet single singles simples favori favorite favoris favorites outsider outsiders underdog surprise surprises cotee offert offerte boost boosts booste boostee ' +
+    'bonus promo gros grosse enorme folie folies dinguerie banger bombe pepite coup coups janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre weekend week soiree journee semaine direct replay facile easy allez vamos forza go let lets yes yep ouais nan non okay hello hey cc slt bjr svp stp ' +
+    'note noter notes ajoute ajouter rajoute enregistre enregistrer inscrire inscris inscrit pariez tente tenter essaie essayer essaye teste tester test valide valider confirme choisis choix selection selections numero num affiche duel finale seizieme seiziemes poule groupe phase playoff playoffs barrage barrages amical amicaux ' +
+    'ensuite enfin sinon pareil idem code bref alors donc voila banco all tout pourvu esperons hate vas normalement logiquement clairement franchement forcement evidemment').split(' ').forEach(function (m) { PAS_UN_NOM[m] = 1; });
+  // Un nom connu d'ici qui est surtout un prénom, ou un nom de famille qui se dit d'abord : suivi d'un inconnu, c'est quelqu'un d'autre (« Maria Sholokhova », « Charlotte Pikkaart », « Wang Yafan »).
+  var DABORD = Object.create(null);
+  ('maria charlotte carolina chelsea preston dallas austin orlando milan santiago florence paris phoenix brooklyn houston denver memphis savannah sydney adelaide victoria sofia madison marcos cruz xavier leon noel marin everton jordan jackson tyler lincoln kelly scarlett kim lee wang zhang zheng li lin chen liu sun wu zhu yuan ' +
+    'park choi jung yang zhao huang xu guo gao han bai hu ma').split(' ').forEach(function (m) { DABORD[m] = 1; });
+  // Un tournoi qui est aussi un prénom ou un nom de famille (« Santiago Luna », « Rio Noguchi », « Lauren Davis »).
+  var LIEU_ET_NOM = /^(?:santiago|austin|adelaide|dallas|houston|davis|washington|rio)$/;
+  // Ce qui finit le nom d'un club, après sa ville : « Melbourne Victory », « Queen's Park ».
+  var FIN_DE_CLUB = /^(?:city|united|town|rovers|wanderers|athletic|albion|county|victory|park|verdy|roar|glory|phoenix|jets|hotspur|palace|villa|forest|rangers|dynamo|galaxy|orient|argyle|thistle|lionesses|spirit|thorns|reign|dash|pride|stars|pirates|chiefs|sharks|bulls|lions|reds|rebels|tigers|saints|warriors|eagles|falcons|bears|knights|grampus|universidad|university)$/;
+  // Une ville dont le club de rugby ou de hockey porte aussi le surnom d'une équipe américaine : « Glasgow Warriors », « Newcastle Falcons ».
+  var VILLE_ET_SURNOM = /^(?:northampton|newcastle|glasgow|exeter|sale|bristol|leicester|cardiff|gloucester|worcester|bath|nottingham|sheffield|belfast|manchester|coventry|leeds|hull|wigan|huddersfield|warrington|bradford|london|londres|edinburgh|edimbourg|doncaster|salford|ulster|munster|leinster|brisbane|melbourne|sydney|canberra|perth|auckland|wellington|hamburg|berlin)$/;
+  /** « lyon féminines », « jong ajax », « france u21 » : tapés sans majuscules, affichés avec. */
+  function enCapitales(s) {
+    return s !== s.toLowerCase() ? s : s.replace(/(^|[\s.'’-])([a-zà-ÿ])/g, function (m, a, b, k) { return k && /^(?:f[ée]minin|femmes?\b|dames\b|espoirs?\b|(?:de|du|des|la|le|les|d)(?![a-zà-ÿ]))/.test(s.slice(k + a.length)) ? m : a + b.toUpperCase(); })
+      .replace(/(^|\s)(?:a?fc|cfc|cf|fk|sc|ac|as|rc|us|cd|ud|sd|bk|sk|sv|ssc|ogc|psv)(?=\s|$)/gi, function (m) { return m.toUpperCase(); });
+  }
+  // Ni un nom ni un pari : la cote et la mise, qui restent autour.
+  var RIEN_DIT = /^(?:[\s.,;:!?€@()]|(?:a|cotes?|cotee|odds|mise|pour|de)\b|\d+\.\d+(?![\d+]))*$/;
+  // Un nom que plusieurs clubs se partagent : le mot d'après dit lequel.
+  var PARTAGE = /^(?:independiente|talleres|nacional|racing|estudiantes|universidad|universitario|guarani|america|olimpia|al (?:ahli|ahly|ittihad|nassr|hilal|shabab|wahda))$/;
+  // Ce qui suit le nom de celui qui joue.
+  var VERBE = /^(?:bat|battent|battra|battront|gagne|gagnent|gagnera|contre|affronte|affrontent|affrontera|perd|recoit|domine|elimine|remporte|vainqueur)$/;
+  // Ce qui commence le nom d'un club, avant sa ville : « FC Tokyo », « Inter Miami ».
+  var TETE_DE_CLUB = /^(?:fc|afc|cf|sc|ac|as|rc|us|sv|fk|sk|bk|bc|cd|ud|sd|ssc|aj|ogc|losc|vfl|vfb|rb|club|stade|olympique|deportivo|atletico|athletic|real|racing|sporting|inter|union|dynamo|dinamo|hapoel|maccabi|partizan|spartak|lokomotiv|cska|independiente|nacional|universidad|estudiantes|girondins)$/;
+  // Les mots qui opposent deux camps, et ce qui se compte pour un joueur de club.
+  var DUEL = /\b(?:contre|face aux?|face a|devant|vs|versus|bat(?:s|tent|tra|tront|tre|tu|tue)?|affront(?:e|ent|era)|recoit|recevra|rencontre(?:nt|ra)?|(?:domine|elimine|ecrase)(?:nt|ra|r)?|sort(?:ira)?(?! (?:en|au|aux|des|du|de)\b)|s'incline(?:ra)?)\b/;
+  var COMPTE = /\b(?:buteurs?|marqueurs?|passeurs?|marque(?:nt|ra|ront)?|inscri[a-z]*|tirs?|cartons?|rebonds?|passes?|assists?|essais?|touchdowns?|yards?|paniers?|plaquages?|home ?runs?|strike ?outs?|kills?|double[- ]double|triple[- ]double)\b|\b0\.5 buts?\b|(?:^|[^\d.])(?:\d|[1-3]\d|4[0-5])(?:\.5)? ?\+? ?(?:points?|pts)\b/;
+  // Un seul camp : « gagne », pas « gagnent ».
+  var PLURIEL = /\b(?:gagnent|gagneront|gagnants|gagnantes|vainqueurs|victoires|perdent|passent)\b/;
 
   /**
    * Comment un nom se prononce, à peu près : « Ruud » et « roud », « Zverev »
@@ -198,6 +305,7 @@
   var PUBLICS = null;
   function publics() {
     if (PUBLICS) return PUBLICS;
+    var pays = false;
     PUBLICS = [];
     [[CAMPS, 'camp'], [JOUEURS, 'joueur']].forEach(function (x) {
       Object.keys(x[0]).forEach(function (sport) {
@@ -205,10 +313,14 @@
         x[0][sport].split('|').forEach(function (l, i) {
           var p = l.split('='), q = { nom: p[0], sport: sport, genre: x[1], rang: 2, alias: p[1] ? p[1].split(',') : [] };
           if (g && i < g[1]) q.ligue = g[0];
+          // Les pays ferment la liste du foot.
+          if (sport === 'Football' && x[1] === 'camp' && (pays = pays || p[0] === 'France')) q.pays = true;
           PUBLICS.push(q);
         });
       });
     });
+    pays = false;
+    LOIN.split('|').forEach(function (l) { var p = l.split('='); pays = pays || p[0] === 'Bulgarie'; PUBLICS.push({ nom: p[0], sport: 'Football', genre: 'camp', rang: 2, alias: p[1] ? p[1].split(',') : [], loin: true, pays: pays }); });
     return PUBLICS;
   }
 
@@ -280,23 +392,27 @@
   function index(sources) {
     var cles = Object.create(null), flous = [], vus = Object.create(null);
     /** poids : 3 = le nom, un surnom connu ou le nom de famille ; 1 = un mot du nom (« Madrid »). */
-    function pose(cle, x, poids) {
+    function pose(cle, x, poids, prenom) {
       if (!cle || cle.length < 2) return;
       var l = cles[cle] || (cles[cle] = []);
-      if (!l.some(function (y) { return y.x === x; })) l.push({ x: x, poids: poids });
-      if (cle.length >= 4 && poids === 3 && !vus[cle]) { vus[cle] = 1; flous.push({ cle: cle, son: son(cle) }); }
+      var deja = l.filter(function (y) { return y.x === x; })[0];
+      if (!deja) l.push({ x: x, poids: poids }); else if (poids > deja.poids) deja.poids = poids;
+      if (cle.length >= 4 && poids === 3 && !x.loin && !vus[cle]) { vus[cle] = 1; flous.push({ cle: cle, son: son(cle), prenom: !!prenom }); }
     }
     var dit = Object.create(null), courant = Object.create(null);
     ENTENDU.split('|').forEach(function (l) { var p = l.split('='); dit[U.normName(p[0])] = p[1].split(','); });
     (sources || []).concat(publics()).forEach(function (x) {
       var n = U.normName(x.nom), m = n.split(' ');
       if (!n) return;
-      pose(n, x, 3);
+      pose(n, x, 3, m.length > 1 && (x.genre === 'joueur' || individuel(x.sport)));
       (x.alias || []).forEach(function (a) { pose(U.normName(a), x, 3); });
+      if (x.loin) return;
       (dit[n] || []).forEach(function (a) { if (a.charAt(0) === '*') courant[a.slice(1)] = 1; pose(a.replace('*', ''), x, 2); });
       if (x.genre === 'joueur' || individuel(x.sport)) {
         var fam = m.length > 1 ? m.slice(1) : m;
-        if (m.length > 1 && m[0].length > 1) pose(m.slice(1).concat(m[0]).join(' '), x, 3);     // « Sinner Jannik »
+        if (m.length > 1 && m[0].length > 1) pose(m.slice(1).concat(m[0]).join(' '), x, 3, true);     // « Sinner Jannik »
+        // « Pablo Carreno », « Alejandro Fokina », « Botic Zandschulp » : un seul de ses noms, après son prénom.
+        if (m.length > 2 && m[0].length > 2) fam.forEach(function (w) { if (w.length >= 4 && !FAIBLES[w] && !DABORD[w] && !PRENOMS[w]) pose(m[0] + ' ' + w, x, 3, true); });
         if ((fam.join('').length > 2 || m.length === 1) && fam[0] !== 'junior') pose(fam.join(' '), x, 3);
         if (fam.length > 1) {
           pose(fam.join(''), x, 3);
@@ -329,13 +445,17 @@
         if (sport && !bon(cles[f.cle]).length) return;
         var cle = f.cle.replace(/ /g, ''), v = 99;
         if (mots.length === 1 && s.length >= 4 && cle.indexOf(s) === 0) v = 0.5;                     // « djok… » : pas fini de taper
+        // « Ivanovic » n'est pas Iva Jovic : un mot seul ne dit pas un prénom et un nom.
+        else if (f.prenom && mots.length === 1) v = s === cle ? 0 : 99;
         else if (s[0] === cle[0] || k[0] === f.son[0]) {
-          var max = s.length >= (sport ? 6 : 8) ? 2 : 1, d = ecart(s, cle, max);
+          // Deux lettres de travers, dans un nom assez long : « Leganés » n'est pas Le Mans, ni « Almería » l'Algérie.
+          var court = Math.min(s.length, cle.length), loin = Math.abs(s.length - cle.length), max = s.length >= (sport ? 6 : 8) && court > 5 && court + loin > 7 ? 2 : 1, d = ecart(s, cle, max);
           if (d <= max) v = d;
           if (v >= 1 && k.length > (sport ? 1 : 2) && f.son.length > (sport ? 1 : 2)) {
             var e = ecart(k, f.son, k.length >= 6 ? 1 : 0);
-            if (e === 0 && (k.length > 3 || Math.abs(s.length - cle.length) < 3)) v = Math.min(v, 0.8); else if (e === 1 && k.length >= 6) v = Math.min(v, 1.6);
+            if (e === 0 && loin < (court > 6 ? 5 : 3)) v = Math.min(v, 0.8); else if (e === 1 && k.length >= 6) v = Math.min(v, 1.6);
           }
+          if (v > 0 && v < 99 && autreFin(s, cle)) v = 99;
         }
         if (v < note) { note = v; best = f.cle; egal = false; }
         else if (v === note && v < 99) egal = egal || !memes(bon(cles[f.cle]), bon(cles[best]));
@@ -350,12 +470,27 @@
      * [{i, j, l: [{x, poids}], flou}]. arret(mot) : mots qui ne sont pas des noms.
      * ecrit : le même texte, avec ses majuscules.
      */
+    /**
+     * La phrase entière d'abord : un nom inconnu qu'on y voit d'un bloc (« Jacopo Berrettini ») l'est aussi dans chacun de ses morceaux, et aucun autre
+     * (« PSG - OM Gouiri », coupé de « … , Nadir et Greenwood buteurs »). plus : ce que l'écran a demandé, à côté de la phrase. Sans texte : on oublie.
+     */
+    var permis = null, vus = null;
+    function cadre(texte, arret, ecrit, plus) {
+      var deja = plus && permis || {};
+      permis = null;
+      if (!ecrit) return;
+      vus = Object.create(null);
+      Object.keys(deja).forEach(function (c) { vus[c] = true; });
+      try { reperer(texte, arret, ecrit); permis = vus; } finally { vus = null; }
+    }
     function reperer(texte, arret, ecrit) {
       var W = [], re = /[a-z0-9]+/g, m, out = [], pris = [];
-      while ((m = re.exec(texte))) W.push({ m: m[0], i: m.index, j: m.index + m[0].length });
+      // « Nordsjælland », « Preußen » : une lettre qui en vaut deux, comme dans les noms de la liste.
+      while ((m = re.exec(texte))) W.push({ m: ecrit && /[ßæœþ]/i.test(ecrit.slice(m.index, m.index + m[0].length)) ? U.normName(ecrit.slice(m.index, m.index + m[0].length)) : m[0], i: m.index, j: m.index + m[0].length });
       /** Les n mots à partir de a se suivent-ils (pas de virgule, de tiret entouré d'espaces, de trou) ? */
       function suite(a, n) {
-        for (var k = a; k < a + n - 1; k++) if (!/^(?: ?['’.&\/-]? ?| )$/.test(texte.slice(W[k].j, W[k + 1].i)) || / [-\/] /.test(texte.slice(W[k].j, W[k + 1].i))) return false;
+        if (a + n > W.length) return false;
+        for (var k = a; k < a + n - 1; k++) if (!/^(?: ?['’.&\/-]? ?| |\.-)$/.test(texte.slice(W[k].j, W[k + 1].i)) || / [-\/] /.test(texte.slice(W[k].j, W[k + 1].i))) return false;
         return true;
       }
       function mots(a, n) { return W.slice(a, a + n).map(function (w) { return w.m; }); }
@@ -386,12 +521,13 @@
           }
         }
       }
-      function seul(g) { return g.length === 1 && (arret(g[0]) || g[0].length < 2); }
+      // « U21 », « féminines » : d'une équipe du programme, mais pas son nom.
+      function seul(g) { return g.length === 1 && (arret(g[0]) || g[0].length < 2 || /^(?:u\d\d|espoirs?|femmes?|feminines?|feminins?|women|ladies|dames|filles|jeunes|reserves?)$/.test(g[0])); }
       function sur(l) { return l && l.some(function (y) { return y.poids > 1; }) ? l : null; }
       /** Un mot courant n'est un nom que devant un verbe de match, après « bat » ou « contre », en face d'un autre nom, ou seul avec la mise. */
       function attendu(a, n) {
         if (n === 1 && W[a].m === 'derby') return !leDerby(a);
-        if (!courant[mots(a, n).join(' ')]) return true;
+        if (!courant[mots(a, n).join(' ')] || leSien(a - 1, cles[mots(a, n).join(' ')] || [])) return true;
         var av = a ? W[a - 1].m : '', ap = a + n < W.length ? W[a + n].m : '';
         return /^(?:bat|battent|battra|contre|face|devant)$/.test(av) || /^(?:bat|battent|battra|contre|gagne|gagnent|gagnera|perd|vainqueur|vainqueurs|buteur|marque)$/.test(ap) ||
           (/^(?:plus|moins|et|\d+)$/.test(ap) || !ap ? /^(?:|combine|et|sur|le|la|les|\d+|euros)$/.test(av) || !!cles[av] : !!cles[ap] && (!av || /^(?:combine|\d+|euros|sur|le|les)$/.test(av)));
@@ -405,9 +541,11 @@
       }
       // « Wellmaker - John Yannis : Yannis gagne » : le même inconnu, redit sans son prénom.
       var refus = Object.create(null);
+      /** « Yanick Siner », « Gaël Mon Fils » : le mot k est le prénom d'un de ceux-là. */
+      function leSien(k, l) { return !!W[k] && l.some(function (y) { return (y.x.genre === 'joueur' || individuel(y.x.sport)) && sonPrenom(W[k].m, y.x.nom); }); }
       /** Le mot k, collé à ce nom, est-il un nom lui aussi, que rien n'explique ? */
       function voisin(k, a) { return !!W[k] && !pris[k] && (!cles[W[k].m] || refus[W[k].m]) && !arret(W[k].m) && !/\d/.test(W[k].m) && suite(Math.min(k, a), 2); }
-      function capitale(k) { return !!ecrit && /^[A-ZÀ-Þ]/.test(ecrit.slice(W[k].i)); }
+      function capitale(k) { var c = ecrit ? ecrit.charAt(W[k].i) : ''; return c !== c.toLowerCase(); }
       /** « Maxime Lamothe » n'est pas Maxime Raynaud, « KV Mechelen » n'est pas Alex Michelsen : un nom inconnu, prénom compris. */
       function autre(p, g, a) {
         if (g.length > 1) return false;
@@ -417,7 +555,7 @@
         var m = U.normName(p.l[0].x.nom).split(' ');
         if (m.length > 1 && m[0] !== g[0] && m[0].indexOf(g[0]) === 0 && (p.l[0].x.genre === 'joueur' || individuel(p.l[0].x.sport)) &&
           (g[0].length < 5 || a + 1 < W.length) && !m.slice(1).some(function (w) { return w.indexOf(g[0]) === 0; })) return true;
-        return capitale(a) && [a - 1, a + 1].some(function (k) { return voisin(k, a) && capitale(k); });
+        return capitale(a) && [a - 1, a + 1].some(function (k) { return voisin(k, a) && capitale(k) && !leSien(k, p.l); });
       }
       function refuse(oui, g) { if (oui) refus[g[0]] = 1; return oui; }
       /** « amine gouiri », « franck kane » : un prénom, suivi d'un nom qui n'est pas celui d'une équipe. */
@@ -425,7 +563,9 @@
         var w = W[a + 1];
         return !!PRENOMS_CLUBS[m] && !!w && suite(a, 2) && !arret(w.m) && !/\d/.test(w.m) && !(cles[w.m] || []).some(function (y) { return y.x.genre === 'camp' && !individuel(y.x.sport); });
       }
-      function flou(g, a) { var p = approchant(g); return p && !(g.length === 1 && refus[g[0]]) && !refuse(autre(p, g, a), g) ? p.l : null; }
+      function flou(g, a) { var p = seul(g) ? null : approchant(g); return p && !(g.length === 1 && refus[g[0]]) && !refuse(autre(p, g, a), g) && (g.length < 2 || !ecrit || accord(p, g)) ? p.l : null; }
+      /** Plusieurs mots à peu près : collés, ils redonnent le nom (« al caraz »), ou chacun est un des siens (« bayer munich »). « Yuhan Liu » n'est pas Yue Yuan, « Young Choi » pas Young Boys. */
+      function accord(p, g) { var c = p.cle.split(' '); return (p.note <= 1 && !(p.l[0].x.genre === 'joueur' || individuel(p.l[0].x.sport) ? c.some(function (w) { return DABORD[w] || PRENOMS[w]; }) : false)) || concorde(g, c) || g.every(function (w) { return c.some(function (q) { return w === q || (w.length > 2 && son(w).length > 2 && son(w) === son(q)); }); }); }
       /** Écrit exactement, mais collé à un autre nom : « Paul Pogba » (un prénom), « John Yannis » (« yannis », ce que la dictée entend pour Giannis),
        *  « Dinamo Bucarest » (un mot de Dinamo Zagreb). */
       function homonyme(l, g, a) {
@@ -434,7 +574,241 @@
         if (prenom(g[0], a)) return refuse(true, g);
         if (!capitale(a)) return false;
         var p = l.reduce(function (m, y) { return Math.max(m, y.poids); }, 0), apres = voisin(a + 1, a) && capitale(a + 1), avant = voisin(a - 1, a) && capitale(a - 1);
-        return refuse((!!PRENOMS[g[0]] && apres) || (p === 2 && avant) || (p === 1 && (apres || avant)), g);
+        return refuse((!!PRENOMS[g[0]] && apres) || (p === 2 && avant && !leSien(a - 1, l)) || (p === 1 && (apres || avant)), g);
+      }
+      /**
+       * « Jacopo Berrettini bat… », « … contre Charlotte Pikkaart », « SC Amiens - … » : d'un côté de « bat », de « contre » ou d'un tiret, les mots qui se
+       * suivent sont un seul nom. Celui qu'on connaît si tout concorde (« Sascha Zverev », « AFC Bournemouth »), sinon quelqu'un d'autre, gardé comme il est
+       * écrit : ni Matteo Berrettini, ni Charlotte (NBA). « Lyon féminines », « France U21 » : ni Lyon ni la France, mais le même sport.
+       */
+      var entiers = [];
+      function unSeulNom() {
+        var LIEUX = BK.Tournois ? BK.Tournois.noms() : [], ici = [], lieu = [], suites = [], jetes = Object.create(null), mixte = false, titre = false, k, a, b, bornes = [0], m, re = /[,;:]| (?:et|puis|\+) /g;
+        while ((m = re.exec(texte))) bornes.push(m.index, m.index + m[0].length);
+        bornes.push(texte.length);
+        W.forEach(function (w, a) {
+          ici[a] = out.filter(function (x) { return x.i <= w.i && x.j >= w.j; })[0] || null;
+          if (a && capitale(a)) { if (!arret(w.m)) mixte = true; else if (w.m.length > 2 && w.m !== 'victoire' && !COURT.test(w.m) && !PETIT.test(w.m)) titre = true; }
+        });
+        for (a = 0; a < W.length; a++) for (b = Math.min(4, W.length - a); b > 0; b--) if (suite(a, b) && LIEUX.indexOf(mots(a, b).join(' ')) !== -1) { for (k = a; k < a + b; k++) lieu[k] = a + b; a += b - 1; break; }
+        function equipe(it) { return it.l.some(function (y) { return y.x.genre === 'camp' && !individuel(y.x.sport); }); }
+        function personne(y) { return y.x.genre === 'joueur' || individuel(y.x.sport); }
+        // « Jong Ajax » : la réserve, pas Jesper de Jong.
+        W.forEach(function (w, k) { if (w.m === 'jong' && ici[k] && suite(k, 2) && ici[k + 1] && ici[k + 1] !== ici[k] && equipe(ici[k + 1])) { out = out.filter(function (o) { return o !== ici[k]; }); ici[k] = null; } });
+        /** « Leon buteur » : un prénom, pas le Club León. */
+        function prenomSeul(it) { return !!DABORD[texte.slice(it.i, it.j)] && it.l.every(function (y) { return y.x.loin; }); }
+        function vide(k) { return !!(BK.Prog && BK.Prog.vide && BK.Prog.vide(W[k].m)) || TETE_DE_CLUB.test(W[k].m) || /^\d+$/.test(W[k].m); }
+        /** « Lyon féminines », « France U21 », « Lyon F », « Barcelone B » : une autre équipe du club. */
+        function part(k) { return /^(?:u ?\d\d|espoirs?|femmes?|feminines?|feminins?|women|ladies|dames|filles|jeunes|reserves?|ii|jong|castilla)$/.test(W[k].m) || (/^[bf]$/.test(W[k].m) && capitale(k) && apresClub(k) && !(k + 1 < W.length && /^\. ?$/.test(texte.slice(W[k].j, W[k + 1].i)))); }
+        function apresClub(k) { return k > 0 && suite(k - 1, 2) && !!ici[k - 1] && equipe(ici[k - 1]); }
+        /** « PSG DNB contre Lens », « PSG - OM N » : un mot du pari, pas du nom. */
+        function sigle(k) { var m = W[k].m; return (/^(?:dnb|dc|btts|bts|ml|hc|ah|cs|ht|ft)$/.test(m) && !(m === 'dc' && k + 1 < W.length && /^(?:united|power|defenders)$/.test(W[k + 1].m))) || (/^[nx]$/.test(m) && apresClub(k)); }
+        /** Le mot k peut-il être un mot d'un nom ? En tête de phrase, la majuscule ne dit rien ; ailleurs, un nom en a une dès qu'un autre en a. */
+        function vrai(k) {
+          var m = W[k].m, tete = !k || arret(W[k - 1].m) || /\d/.test(W[k - 1].m) || !suite(k - 1, 2);
+          if (ici[k]) return true;
+          if (sigle(k)) return false;
+          // « Newell's Old Boys », « King's Lynn » : ce « s » est au mot d'avant.
+          if (m === 's' && k > 1 && !tete && /^['’]$/.test(texte.slice(W[k - 1].j, W[k].i)) && !arret(W[k - 1].m)) return true;
+          if (arret(m) || (/\d/.test(m) && !part(k)) || (m.length < 2 && !capitale(k))) return false;
+          if (mixte && k && !capitale(k) && !part(k)) return false;
+          return !(PAS_UN_NOM[m] && tete && (!k || !capitale(k)));
+        }
+        /** « Lan Mi », « Connie Ma » ; en tête de phrase, seulement devant un nom (« Max Houkes bat »). « Ben Jones », oui ; « Ben Sinner gagne », non. */
+        function court(k) {
+          var n = k + 1 < W.length && suite(k, 2) && capitale(k + 1) && (!arret(W[k + 1].m) || W[k + 1].m.length < 2) ? W[k + 1].m : '';
+          if (!mixte || titre || !capitale(k) || sigle(k)) return false;
+          // « bat Victoire Dupont » : elle. « Kouame - Mensik - Victoire Kouame » : le pari.
+          if (W[k].m === 'victoire') return oppose(k) && !!n && texte.slice(0, W[k].i).indexOf(n) === -1 && (!ici[k + 1] || (/[a-z] $/.test(texte.slice(0, W[k].i)) && ici[k + 1].l.every(function (y) { return y.x.genre === 'joueur'; })));
+          return COURT.test(W[k].m) && (k > 0 || (!!n && (!ici[k + 1] || !!PRENOMS[n] || !!DABORD[n])));
+        }
+        /** Juste après « contre », « bat », « face à » ou un tiret ? */
+        function oppose(k) { return /(?:\b(?:contre|face aux?|face a|devant|vs|versus|bat|battent|battra|battront|battre|affronte|affrontent|affrontera|recoit|domine|elimine|ecrase) | [-\/] )$/.test(texte.slice(0, W[k].i)); }
+        /** « inter de milan », « racing club de lens », « ajax d'amsterdam » : le mot k est entre un club et la ville n. */
+        function deVille(k, n) { return k > 0 && suite(k - 1, 2) && !!W[n] && ((TETE_DE_CLUB.test(W[k - 1].m) && !!ici[n] && equipe(ici[n])) || (!!exact([W[k - 1].m, W[n].m]) && exact([W[k - 1].m, W[n].m]).some(function (y) { return y.poids > 2 && y.x.genre === 'camp' && !individuel(y.x.sport); }))); }
+        /** « van de Ven », « De La Fuente » : entre deux mots du nom. */
+        function petit(k) {
+          // « Ajax d'Amsterdam » : entre un club et sa ville.
+          if (W[k].m === 'd' && k && ici[k - 1] && equipe(ici[k - 1]) && k + 1 < W.length && /^['’]$/.test(texte.slice(W[k].j, W[k + 1].i)) && (ici[k + 1] ? equipe(ici[k + 1]) : (mixte && capitale(k + 1) && !arret(W[k + 1].m)) || deVille(k, k + 1))) return true;
+          for (var n = k; n < W.length && (PETIT.test(W[n].m) || /^(?:los|las)$/.test(W[n].m)) && suite(n, 2); n++);
+          return n > k && n < W.length && (!!ici[n] || (!arret(W[n].m) && !/\d/.test(W[n].m))) && (mixte ? capitale(n) : n - k > 1 || /^(?:van|von|der|den|ter|ten|del|della|dos|das|di|el|al)$/.test(W[k].m) ||
+              // « inter de milan », tout en minuscules.
+              deVille(k, n));
+        }
+        function colle(k) {
+          var t = texte.slice(W[k].j, W[k + 1].i);
+          return suite(k, 2) && ((ici[k] && ici[k] === ici[k + 1]) || (t.indexOf('/') === -1 && !(t === '-' && ici[k] && ici[k + 1])));
+        }
+        /** Un tournoi cité après le nom (« bat Ruud Doha »), ou seul devant (« Doha Sinner bat ») : pas un mot du nom. « FC Tokyo », « Toronto FC », « Santiago Luna » : si. */
+        function tournoi(a, k) {
+          if (!lieu[k] || (ici[k] && ici[k].j > W[lieu[k] - 1].j)) return false;
+          // « real de madrid » : le club.
+          if (a < k - 1 && (PETIT.test(W[k - 1].m) || W[k - 1].m === 'd') && deVille(k - 1, k)) return false;
+          // « Naomie Osaka » : elle, pas le tournoi.
+          if (ici[k] && a < k && leSien(k - 1, ici[k].l)) return false;
+          for (var n = a; n < k && vide(n); n++);
+          if (a < k && n === k) return false;
+          var s = lieu[k] < W.length && suite(lieu[k] - 1, 2) ? lieu[k] : -1, nu = W[k].m, suit;
+          for (n = s; n > 0 && n < Math.min(W.length, s + 3) && suite(n - 1, 2) && !arret(W[n].m); n++) if (/^(?:fc|afc|cf|sc|fk)$/.test(W[n].m)) return false;
+          // « Melbourne Victory », « Queen's Park ».
+          if (s > 0 && FIN_DE_CLUB.test(W[s].m)) return false;
+          suit = s > 0 && !ici[s] && !lieu[s] && vrai(s) && !PAS_UN_NOM[W[s].m] && (!mixte || capitale(s));
+          if (LIEU_ET_NOM.test(nu)) {
+            // « Lauren Davis » ; « bat Shelton Houston » : le tournoi.
+            if (a < k) return nu === 'rio' ? !(suit && mixte) : nu !== 'davis' && !!ici[k - 1] && ici[k - 1].l.some(personne);
+            // « Santiago Luna », « Santiago De La Fuente », « Austin Reaves » ; « Dallas Fritz bat Paul » : le tournoi.
+            return !(s > 0 && (suit || (PETIT.test(W[s].m) && petit(s)) || (ici[s] && !ici[s].l.some(function (y) { return y.x.sport === 'Tennis'; }))));
+          }
+          // « Maria Sofia Madrid Rocca », « contre Tokyo Antlers » : au milieu d'un nom, ou devant un inconnu juste après « contre ».
+          if (suit && mixte && (a < k || oppose(k))) return false;
+          // « Valentin Basel bat » : un seul mot devant, qui n'est à personne.
+          if (a === k - 1 && !ici[a] && mixte && capitale(a) && capitale(k) && s > 0 && VERBE.test(W[s].m)) return false;
+          return a < k || !ici[k];
+        }
+        for (k = 0; k < W.length; k++) {
+          if (!vrai(k) && !court(k)) continue;
+          if (tournoi(k, k)) { k = lieu[k] - 1; continue; }
+          for (b = k + 1; b < W.length && colle(b - 1) && (vrai(b) || court(b) || petit(b)) && !tournoi(k, b); b++);
+          // « Derby de Madrid » : un nom ne finit pas par « de ».
+          while (b - k > 1 && PETIT.test(W[b - 1].m) && !ici[b - 1]) b--;
+          if (b - k > 1) suites.push([k, b]);
+          k = b - 1;
+        }
+        suites.forEach(function (r) {
+          var a = r[0], b = r[1], l = [], seuls = [], k, n, d = 0, x, sien, i = W[a].i, j = W[b - 1].j;
+          if (/^(?:jr|sr)$/.test(W[b - 1].m) && texte.charAt(j) === '.') j++;
+          for (k = a; k < b; k++) if (ici[k]) { if (l.indexOf(ici[k]) === -1) l.push(ici[k]); } else if (!PETIT.test(W[k].m) && !SUITE.test(W[k].m)) seuls.push(k);
+          for (n = 0; n + 1 < bornes.length; n += 2) if (bornes[n] <= i && bornes[n + 1] >= j) d = n;
+          var cle = mots(a, b - a).join(' '), bout = texte.slice(bornes[d], bornes[d + 1]), clubs = l.filter(equipe), foot = seuls.some(function (k) { return /^(?:fc|afc|cf|cfc|fk)$/.test(W[k].m); });
+          function etend(it, l) { it.i = i; it.j = j; it.l = l; out = out.filter(function (o) { return o === it || o.j <= i || o.i >= j; }); }
+          function nouveau(l) { var it = { i: i, j: j, l: l, flou: false }; out.push(it); etend(it, l); }
+          function autre(sports, nom) { nom = enCapitales(nom || ecrit.slice(i, j)); return sports.map(function (s) { return { x: { nom: nom, genre: 'camp', sport: s, rang: 3, alias: [] }, poids: 3 }; }); }
+          function entier() { if (vus) vus[cle] = true; entiers.push({ i: i, j: j, t: ecrit.slice(i, j) }); }
+          function jette() {
+            if (permis && !permis[cle]) return;
+            if (vus) vus[cle] = true;
+            for (var q = a; q < b; q++) jetes[W[q].m] = 1;
+            out = out.filter(function (o) { return o.j <= i || o.i >= j; });
+            if (foot) nouveau(autre(['Football'])); else entier();
+          }
+          /** Deux camps, de part et d'autre de « bat », « contre » ou d'un tiret. */
+          function face() {
+            if (DUEL.test(bout)) return true;
+            return [[a - 1, a, 1], [b - 1, b, -1]].some(function (p) { var u = W[p[0]], v = W[p[1]], w = p[2] > 0 ? p[0] : p[1]; return !!u && !!v && /[ .][-\/] /.test(texte.slice(u.j, v.i)) && (vrai(w) || court(w)) && !tournoi(w, w); });
+          }
+          /**
+           * Chacun a-t-il quelque chose à lui ? « Kennedy bat Mitchell Krueger » : rien ne se dit du second, c'est une seule personne. Un joueur de club n'est
+           * jamais un camp : « victoire de Mitchell Krueger contre Maxted ».
+           */
+          function deuxParis() {
+            var u = texte.slice(0, i), v = texte.slice(j), camp = function (it) { return it.l.some(function (y) { return y.poids > 1 && y.x.genre === 'camp'; }); };
+            return !RIEN_DIT.test(u) && !RIEN_DIT.test(v) && !(!camp(l[0]) && (oppose(a) || /\b(?:victoire|vainqueur|gagnant) (?:de |du |des |d')?$/.test(u))) &&
+              !(!camp(l[l.length - 1]) && /^ (?:[-\/]|(?:bat|battent|gagne|gagnent|contre|face|devant|vs|versus|affronte|perd|recoit|domine|elimine)\b)/.test(v));
+          }
+          if (!l.length) {
+            // « contre milos karol, 1,85 » : deux inconnus, aussi quand la cote est ôtée (au bout de la phrase, « karol » se lirait Karolina).
+            if (vus && seuls.length > 1) vus[cle] = true;
+            if (foot && seuls.length > 1) jette();
+            // « Tanzania U17 - … » : l'âge est à elle.
+            else if (b - a > seuls.length || seuls.some(function (k) { return arret(W[k].m) || lieu[k] || W[k].m.length < 2; }) || (seuls.some(part) && face())) entier();
+            return;
+          }
+          if (l.length === 1 && !seuls.length) return;
+          if (permis && permis[cle]) { jette(); return; }
+          // « Inter de Milan », « Real de Madrid » : le nom connu, sans son petit mot. « Girondins de Bordeaux » : le même club, dit deux fois. « Racing Club de France » : ni l'un ni l'autre.
+          if (b - a > 2 && clubs.length) {
+            var nets = mots(a, b - a).filter(function (w) { return !PETIT.test(w) && w !== 'd'; });
+            sien = nets.length > 1 && nets.length < b - a ? (exact(nets) || []).filter(function (y) { return y.poids > 2 && y.x.genre === 'camp'; }) : [];
+            if (sien.length) { nouveau(sien); return; }
+            // « Racing Club de Lens », « Sporting Club de Bastia » : le club de cette ville.
+            x = l[l.length - 1];
+            sien = x.j === W[b - 1].j && / (?:de |du |d['’])$/.test(texte.slice(0, x.i)) && W.slice(a, b).every(function (w, q) { return ici[a + q] === x || PETIT.test(w.m) || w.m === 'd' || TETE_DE_CLUB.test(w.m); })
+              && !x.l.some(function (y) { return y.x.pays; }) ? x.l.filter(function (y) { return y.poids > 1 && y.x.genre === 'camp' && !individuel(y.x.sport); }) : [];
+            if (sien.length) { nouveau(sien); return; }
+          }
+          if (l.length > 1 && !seuls.length && clubs.length === l.length) {
+            sien = l[0].l.filter(function (y) { return y.poids > 1 && y.x.genre === 'camp' && l.every(function (it) { return it.l.some(function (z) { return z.x === y.x && z.poids > 1; }); }); });
+            if (sien.length) { etend(l[0], sien); return; }
+            if (l.some(function (it, q) { return q > 0 && / (?:de |du |des |d['’])$/.test(texte.slice(l[q - 1].j, it.i)); })) { nouveau(autre(['Football'].filter(function (s) { return l[0].l.some(function (y) { return y.x.sport === s; }); }).concat(l[0].l.map(function (y) { return y.x.sport; })).slice(0, 1))); return; }
+          }
+          // « AFC Bournemouth », « SC Amiens » : le club connu. « Charlotte FC » : pas les Hornets. « Lyon féminines », « France U17 » : une autre équipe, du même sport.
+          if (l.length === 1 && clubs.length) {
+            sien = l[0].l.filter(function (y) { return y.poids > 1 && y.x.genre === 'camp' && (!foot || y.x.sport === 'Football'); });
+            n = seuls.filter(part).length;
+            if (sien.length && seuls.every(function (k) { return vide(k) || part(k); })) {
+              if (!n) etend(l[0], sien); else nouveau(autre(sien.map(function (y) { return y.x.sport; }).filter(function (s, q, t) { return t.indexOf(s) === q; }), /^(?:u\d\d|espoirs?|femmes?|feminines?|feminins?)$/.test(W[a].m) ? ecrit.slice(W[a + 1].i, j) + ' ' + ecrit.slice(i, W[a].j) : ''));   // « U20 France »
+              return;
+            }
+          }
+          // La même personne : tout ce qui est écrit est à elle (« Yannick Sinner » : l'un dit Hanfmann, l'autre Sinner, et Yannick vaut Jannik).
+          var complet = false, gens = [];
+          l.forEach(function (it) { it.l.forEach(function (y) { if (personne(y) && !gens.some(function (z) { return z.x === y.x; })) gens.push(y); }); });
+          sien = gens.filter(function (y) {
+            var nom = U.normName(y.x.nom), t = nom.split(' '), K = t.slice(), autres = seuls.map(function (k) { return W[k].m; });
+            l.forEach(function (it) {
+              var mots = texte.slice(it.i, it.j).match(/[a-z0-9]+/g) || [], n = K.length;
+              if (!it.l.some(function (z) { return z.x === y.x || U.normName(z.x.nom) === nom; })) { autres = autres.concat(mots); return; }
+              mots.forEach(function (w) { for (var q = 0; q < K.length; q++) if (K[q] === w || (it.flou && memeMot(w, K[q]))) { K.splice(q, 1); return; } });
+              if (K.length === n) K = K[0] === t[0] ? [t[0]] : [];                         // un surnom, ou mal entendu : il reste le prénom
+            });
+            if (t.length > 1 && !K.length && autres.length) complet = true;
+            return concorde(autres, K, prenomLarge(t));
+          });
+          // Son nom entier, puis un mot de plus : rien ne change, sauf face à un autre (« Pedro Martinez Portero bat »).
+          if (complet) {
+            if (l.length === 1 && mixte && l[0].l.every(function (y) { return individuel(y.x.sport); }) && seuls.every(function (k) { return W[k].i > l[0].i && capitale(k) && !PAS_UN_NOM[W[k].m]; }) && face()) etend(l[0], l[0].l);
+            return;
+          }
+          if (sien.length) { if (seuls.length || l.length > 1) etend(l[0], sien.map(function (y) { return { x: y.x, poids: 3 }; })); return; }
+          // « Jaime Alcaraz » : « Jaime », c'était à peu près Jaime Faria. À côté d'un nom sûr, ce n'est qu'un mot inconnu.
+          if (l.length > 1 && l.some(function (it) { return !it.flou; })) {
+            l = l.filter(function (it) {
+              var q = []; for (k = a; k < b; k++) if (ici[k] === it) q.push(k);
+              if (!it.flou || q.length > 1) return true;
+              seuls = seuls.concat(q); return false;
+            });
+            seuls.sort(function (x, y) { return x - y; });
+            clubs = l.filter(equipe);
+          }
+          /** « PSG - OM Gouiri, Nadir et Greenwood buteurs » : ce qui se compte est dit ici, ou au bout de la liste de noms. */
+          function compte() {
+            var t = texte.slice(j), m = COMPTE.exec(t), u = m ? t.slice(0, m.index) : '';
+            return COMPTE.test(bout) || (!!m && seuls.length > 0 && seuls.every(function (k) { return W[k].i > l[l.length - 1].i; }) && /^(?: ?,| ?[&+]| et | ou )/.test(t) && !DUEL.test(u) && !/:| [-\/] |\d|\b(?:gagnent?|perd|nul)\b/.test(u));
+          }
+          if (COMPTE.test(bout) && l.length === 1 && l[0].i === i && prenomSeul(l[0]) && !face()) { jette(); return; }
+          // Ce qui se compte pour un joueur : lui et son équipe, côte à côte.
+          if (compte() && (clubs.length || l.some(function (it) { return it.l.some(function (y) { return y.x.genre === 'joueur'; }); }))) return;
+          function memeSport(s) { return l.every(function (it) { return it.l.some(function (y) { return y.poids > 1 && y.x.sport === s; }); }); }
+          // Deux camps collés, ou un joueur et son équipe : rien d'inconnu entre eux.
+          if (l.length > 1 && !seuls.length && l[0].l.some(function (y) { return y.poids > 1 && memeSport(y.x.sport); }) && !DABORD[W[a].m] && !PRENOMS[W[a].m]) return;
+          // « Lyon bat Nice Embiid 25+ », « Sinner bat Ruud LeBron 25+ » : des noms sûrs côte à côte, deux paris collés. « Northampton Saints » : un seul club.
+          if (l.length > 1 && !seuls.length && deuxParis() && l.every(function (it) { return !it.flou && it.l.some(function (y) { return y.poids > 2; }); }) && !DABORD[W[a].m] && !PRENOMS[W[a].m] &&
+            !(clubs.length === l.length && VILLE_ET_SURNOM.test(W[a].m)) && !W.slice(a, b).some(function (w, k) { return part(a + k); })) return;
+          var avant = seuls.some(function (k) { return W[k].i < l[0].i; }), apres = seuls.some(function (k) { return W[k].i > l[l.length - 1].i; }), droite = DUEL.test(texte.slice(bornes[d], i)), prenom = !!(DABORD[W[a].m] || PRENOMS[W[a].m]);
+          if (face()) {
+            // Tout en minuscules, ce qui suit le nom n'est pas forcément à lui (« bat ruud crevé ») ; « independiente medellin » : si.
+            if (apres && !avant && droite && !prenom && !mixte && !(l.length === 1 && PARTAGE.test(texte.slice(l[0].i, l[0].j)))) return;
+            // « tips lyon bat metz » : un mot de trop devant une équipe, en face d'une autre.
+            if (avant && !apres && clubs.length && !(mixte && a && capitale(a)) && out.some(function (o) { return l.indexOf(o) === -1 && equipe(o) && !o.flou && !memes(o.l, l[0].l); })) return;
+            jette();
+          } else if (!PLURIEL.test(bout) && !(clubs.length && /\b(?:buts?|nuls?|corners?|points?|pts|equipes|mi)\b/.test(bout)) && ((prenom && apres) || (mixte && avant && apres && !clubs.length && l.length === 1) || (avant && !apres && !clubs.length && l.length === 1 && !/\b(?:jeux?|sets?|tie)\b/.test(bout)))) jette();
+        });
+        // « Charlotte Pikkaart - Maria Sholokhova : Maria gagne » : la même inconnue, redite en un mot.
+        out = out.filter(function (o) { return !jetes[texte.slice(o.i, o.j)]; });
+        if (COMPTE.test(texte) && !DUEL.test(texte) && !/ [-\/] /.test(texte)) out = out.filter(function (o) {
+          if (!prenomSeul(o)) return true;
+          entiers.push({ i: o.i, j: o.j, t: ecrit.slice(o.i, o.j) });
+          return false;
+        });
+        // « Guadalajara gagne contre Cruz Azul », « Cruz Azul - Guadalajara » : un lieu seul de son côté est une équipe. « Doha - Sinner gagne » : un tournoi.
+        for (k = 0; k < W.length; k++) {
+          if (!lieu[k] || ici[k]) continue;
+          b = lieu[k];
+          if (out.concat(entiers).some(function (o) { return o.i <= W[k].i && o.j > W[k].i; })) { k = b - 1; continue; }
+          var fini = b >= W.length || !suite(b - 1, 2) || arret(W[b].m) || /\d/.test(W[b].m), camp = function (q) { return !!W[q] && !!ici[q] && !ici[q].flou && equipe(ici[q]); };
+          if (fini && ((oppose(k) && (/[a-z] $/.test(texte.slice(0, W[k].i)) || camp(k - 1))) || (b < W.length && ((suite(b - 1, 2) && VERBE.test(W[b].m) && (!k || !suite(k - 1, 2))) || (/^ [-\/] $/.test(texte.slice(W[b - 1].j, W[b].i)) && camp(b)))))) entiers.push({ i: W[k].i, j: W[b - 1].j, t: ecrit.slice(W[k].i, W[b - 1].j) });
+          k = b - 1;
+        }
       }
       W.forEach(function (w, a) { club(a); });
       // Le nom entier ou un surnom ; puis deux ou trois mots de travers (« bayer munich ») ; un mot du nom ; un mot de travers.
@@ -442,6 +816,7 @@
       passe(3, 2, flou, true);
       passe(5, 1, function (g, a) { var l = seul(g) ? null : exact(g); return homonyme(l, g, a) ? null : l; });
       passe(1, 1, flou, true);
+      if (ecrit) unSeulNom();
       // « Sixers - Kings » : Sacramento ; « Oilers - Kings » : Los Angeles ; « Thunder - Wolves » : Minnesota ; « Magic - Jazz ». Seul, ou à côté d'un club de foot : rien de plus.
       function ligue(w) { return Object.prototype.hasOwnProperty.call(A_COTE, w.m) ? [].concat.apply([], A_COTE[w.m].map(function (n) { return cles[U.normName(n)] || []; })) : []; }
       W.map(function (w, a) {
@@ -454,14 +829,17 @@
         // Le programme du jour redit les mêmes noms : une seule équipe, même citée deux fois.
         return !l.length || l.some(function (y) { return U.normName(y.x.nom) !== U.normName(l[0].x.nom); }) || (ici && ici.l.some(partage)) ? null : function () { if (ici) { ici.l = l; ici.flou = false; } else garde(a, 1, l); };
       }).forEach(function (f) { if (f) f(); });
-      return out.sort(function (x, y) { return x.i - y.i; });
+      out.sort(function (x, y) { return x.i - y.i; });
+      out.entiers = entiers;
+      return out;
     }
     return {
       reperer: reperer,
+      cadre: cadre,
       /** Le seul camp de ce sport qui ressemble à ce nom : [{x, poids}], ou null. */
       proche: function (nom, sport) { var n = U.normName(nom), p = n ? approchant(n.split(' '), sport) : null; return p && p.l; }
     };
   }
 
-  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, individuel: individuel, publics: publics, connus: connus, joueurConnu: joueurConnu, compose: compose, ligue: ligue };
+  BK.Noms = { index: index, son: son, ecart: ecart, pareil: pareil, plausible: plausible, memePersonne: memePersonne, memeClub: memeClub, PETIT: PETIT, SUITE: SUITE, individuel: individuel, publics: publics, connus: connus, joueurConnu: joueurConnu, compose: compose, ligue: ligue };
 })(window.BK = window.BK || {});

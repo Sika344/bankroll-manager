@@ -464,7 +464,8 @@
     l = t.split('&'); avant = l.filter(function (x) { return x.indexOf('H') !== -1; })[0];
     l = l.filter(function (x) { return x !== avant && /[WPNF]/.test(x); });
     // Sans « et » entre les deux : « nul à la mi-temps PSG gagne », « mi-temps nul, PSG gagne ».
-    if (!l.length && (m = /^(.*[ABWPN].*H|H(?:N|[AB]W?|W[AB]))(.*[WPNF].*)$/.exec(avant))) { avant = m[1]; l = [m[2]]; }
+    // « 1re mi-temps : PSG gagne » : un seul.
+    if (!l.length && (m = /^(.*[ABWPN].*H|H(?:N|[AB][WP]|[WP][AB]|[AB](?![WP])))(.*[WPNF].*)$/.exec(avant))) { avant = m[1]; l = [m[2]]; }
     if (!l.length) return null;
     if (l.length > 1 || t.indexOf('?') !== -1) return '';
     function issue(x) { var s = x.match(/[AB]/g) || [], v = x.match(/[WPN]/g) || []; return s.concat(v).every(function (y) { return y === s[0] || y === v[0]; }) && { s: s[0], v: v[0] }; }
@@ -608,8 +609,10 @@
   /** Texte à plat, de la MÊME longueur (sans accents, en minuscules, virgule
    *  décimale en point) : ce qu'on y repère se découpe dans l'original, qui
    *  garde l'orthographe du nom. */
+  // « Møller », « Wisła », « Đoković » : ces lettres-là ne se séparent pas de leur accent. Une seule pour une : la longueur ne change pas.
+  var LETTRES = { 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'ı': 'i', 'ß': 's', 'æ': 'a', 'œ': 'o', 'þ': 't' };
   function plat(s) {
-    return s.split('').map(function (c) { return c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().charAt(0) || ' '; }).join('')
+    return s.split('').map(function (c) { c = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().charAt(0) || ' '; return LETTRES[c] || c; }).join('')
       .replace(/[−–—]/g, '-').replace(/’/g, '\'').replace(/(\d),(?=\d)/g, '$1.');
   }
   var PTS = '(?:points?|pts)', REB = '(?:rebonds?|rbds?|rebs?\\b\\.?)', PAS = '(?:passes?(?: decisives?)?|assists?|asts?\\b\\.?)', ET = ' ?(?:\\+|,|\\/|&|\\bet\\b) ?';
