@@ -295,6 +295,18 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     assert.deepEqual(celui(3.2)[3][0], ['Lyon - Paris Saint-Germain', 'Lyon ou nul', 'dc']);
     assert.equal(celui(4.5)[3][0][2], null, 'pas le prochain match');
     assert.match(celui(4.5)[3][0][1], /éliminé en quart/i);
+    // Un deuxième joueur que le site ne connaît pas a son pari ; un « non » n'est jamais noté comme le pari lui-même.
+    for (const [t, combien] of [['Embiid 25+ points, Grimes 20+ points 10 € à 3,50 winamax', 2], ['PSG - OM plus de 4,5 corners : non 10 € à 1,62 betclic', 1]]) {
+      await ecrire(page, t);
+      await dit(page, lignes, combien === 2 ? /Embiid.*Grimes/ : /corners/);
+      assert.equal(await page.locator(lignes + ' .xp-l').count(), combien, t);
+      await capture(page, 'express-raconte-' + combien, K);
+      await page.click(K + ' .xp-f [data-xp=ok]');
+      await attendre(page, k => BK.Store.state.bets.length === k, ++n, t + ' : gardé');
+    }
+    const m = await gardes(), lui = c => m.find(b => b[1] === c);
+    assert.deepEqual(lui(3.5), [10, 3.5, 'Winamax', [['', 'Joel Embiid : plus de 24,5 points', 'p_pts'], ['', 'Grimes : plus de 19,5 points', 'p_pts']]]);
+    assert.equal(lui(1.62)[3].length, 1); assert.equal(lui(1.62)[3][0][0], 'Paris Saint-Germain - Marseille'); assert.match(lui(1.62)[3][0][1], /Moins de 4,5 corners|non/i);
     assert.deepEqual(await deborde(page), [], 'rien ne déborde');
   });
 

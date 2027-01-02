@@ -2080,6 +2080,7 @@
       if (!/\b(?:homme|joueur) du match$|\b(?:set|quart(?:[ -]?temps)?|mi[ -]?temps|p[ée]riode|tiers(?:[ -]?temps)?) (?:et|puis|\/|-|&|\+) (?:gagne(?:ra)? )?(?:aussi )?(?:le |du )?match$/i.test(s)) s = s.replace(/(?:[\s,;.:!+\/-]+|(?:^|\s)(?:sur|le|la|les|l'|un|une|contre|vs|et|avec|dans|pour|de|du|des|à|a|au|chez|cote|mise|match))$/i, function (x, i, tout) { return x.charAt(0) === '+' && /\d$/.test(tout.slice(0, i)) ? '+' : ''; });
     }
     if (/^deux (?:[ée]quipes|joueurs|camps)\b/i.test(s)) s = 'les ' + s;
+    s = s.replace(/([^\s:]): ?(oui|non)$/i, '$1 : $2');
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
   }
 
