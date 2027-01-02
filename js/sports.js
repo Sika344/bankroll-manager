@@ -49,7 +49,7 @@
     volley: menu([['Le match', 'winner hcp total score win_a_set both_set'], ['Un set, les points', 'per_res per_total per_hcp pts_ou pts_hcp']]),
     sets: menu([['', 'winner hcp total score win_a_set both_set']]),
     longs: menu([['', 'winner hcp total score']]),
-    tennis: menu([['Le match', 'winner sets_ou sets_hcp set_score win_a_set tiebreak both_set sets_exact set1_match ~win_nil'],
+    tennis: menu([['Le match', 'winner sets_ou sets_hcp set_score win_a_set tiebreak both_set sets_exact set1_match ~win_nil ~win_sets'],
       ['Les jeux', 'games_ou games_hcp games_player res_total odd_even'],
       ['Un set', 'set1 setn set_ou set_hcp set_exact set_tb'],
       ['Aces, doubles fautes, breaks', 'serv_ou serv_player serv_most serv_hcp']]),

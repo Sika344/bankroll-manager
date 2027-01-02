@@ -161,7 +161,7 @@ function programme(fichier) {
       { id: 'A3', pa: 'Hugo Blanc', pb: 'Ivan Petrov', tournament: 'Challenger Lyon', country: 'France', surface: 'Clay', indoor: false,
         level: 'CH', tierCode: 'C', round: 'Semi-finals', commence: h(-3), oa: 1.5, ob: 2.5 },
       { id: 'A4', pa: 'Pablo Ruiz', pb: 'Marco Bianchi', tournament: 'La Paz 2 (Bolivia)', country: 'Bolivia', surface: 'Clay', indoor: false,
-        level: 'CH', tierCode: 'C', round: 'Finale', commence: h(-50), oa: 2.06, ob: 1.82 }
+        level: 'CH', tierCode: 'C', round: 'Finale', commence: h(depuis(2, 14)), oa: 2.06, ob: 1.82 }
     ];
   }
   if (fichier === 'matches_wta') {
@@ -182,6 +182,8 @@ function programme(fichier) {
 /* ── Matchs déjà joués ───────────────────────────────────────────────────── */
 /** Jour de Paris, il y a n jours. */
 function jourParis(n) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - (n || 0) * 864e5)); }
+/** « Il y a deux jours à 14 h » (UTC), en heures à partir de maintenant : le bon jour, même si les essais tournent la nuit. */
+function depuis(jours, heure) { return (Date.parse(jourParis(jours) + 'T' + String(heure).padStart(2, '0') + ':00:00Z') - Date.now()) / 3600e3; }
 /**
  * Les résultats des derniers jours : {fichier: contenu}, à poser sur m.cartes. Mêmes formes que MatchUp : un match est
  * sur la ligne de ses deux joueurs, le score vu de chacun ; d'un abandon, le même texte des deux côtés. serv : ce que ?tennis= ajoute quand
@@ -644,4 +646,4 @@ function pari(i, o) {
     estimatedProb: null, notes: '', settledAt: t, autoSettled: false, manualLock: true, source: 'manual' }, o || {});
 }
 
-module.exports = { SITE, APP, ORIGINE, ANCIENNE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, resultats, vueTennis, rencontre, vueScores, saison: { le, match, aLHeure, basket, nuitsNBA, CLUBS }, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };
+module.exports = { SITE, APP, ORIGINE, ANCIENNE, HORAIRE, creerMonde, brancher, pari, dans, jourParis, depuis, resultats, vueTennis, rencontre, vueScores, saison: { le, match, aLHeure, basket, nuitsNBA, CLUBS }, paire, actif, resume, lireJeton, programme, matchsTousSports, geste, laBase, fermer, HORAIRE };

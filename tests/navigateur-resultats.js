@@ -249,7 +249,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
 
   scenario('tout automatique : annulé, reporté, arrêté, combat nul, feuille jamais publiée — remboursé tout seul, ou à vérifier avec la raison', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
-    const m = (sport, id, comp, a, b, x) => sim.rencontre(sport, id, comp, a, b, -30, x);
+    const m = (sport, id, comp, a, b, x) => sim.rencontre(sport, id, comp, a, b, sim.depuis(1, 18), x);
     monde.programme = () => [];
     monde.monde = [m('football', 1, 'Ligue 1', 'Lyon', 'Nice', { st: 'n' }), m('football', 2, 'Ligue 1', 'Lens', 'Nantes', { st: 'r' }), m('football', 3, 'Ligue 1', 'Metz', 'Brest', { st: 'x', score: [1, 0] }),
       m('mma', 4, 'UFC', 'Jon Jones', 'Stipe Miocic', { st: 'f', d: { g: 0 } }), m('football', 5, 'Ligue 1', 'Angers', 'Auxerre', { st: 'f', score: [1, 1], d: { m: [0, 1] }, fiche: { vide: true } }),
@@ -284,7 +284,7 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
   scenario('tout automatique : les scores ne répondent pas — la liste le dit, Réessayer la ramène, les paris attendent sans rien perdre', async ({ page, monde }) => {
     page.setDefaultTimeout(T);
     monde.programme = () => [];
-    monde.monde = () => soiree(false).concat(sim.rencontre('football', 9, 'Ligue 1', 'Nantes', 'Rennes', -30, { st: 'f', score: [0, 1] }));
+    monde.monde = () => soiree(false).concat(sim.rencontre('football', 9, 'Ligue 1', 'Nantes', 'Rennes', sim.depuis(1, 18), { st: 'f', score: [0, 1] }));
     monde.refusScores = 999;
     const c = await abonneProgramme(page, monde, 'muet@exemple.fr', { paris: [hier('attend01', 'Football', [['Nantes - Rennes', { type: 'res', side: 'B' }]])] });
     const L = '#v-add [data-z=tlist]';

@@ -63,9 +63,11 @@
   }
   function enAttente(b) { return !!b && b.status === 'pending' && !b.manualLock; }
   /** Quand le pari a été noté (pris), ce jour-là (note), et le jour qu'il porte (dit). Un ticket en papier dit le jour de son achat, et
-   *  celui de son dernier match s'il est imprimé : tous ses matchs tombent entre les deux (du, au). */
+   *  celui de son dernier match s'il est imprimé : tous ses matchs tombent entre les deux (du, au). Noté la nuit sans dire le jour : la soirée
+   *  n'est pas finie, son match a pu commencer la veille (veille). */
   function quand(b, now) {
     var t = Date.parse(b.createdAt || ''), pris = isFinite(t) ? t : now, note = U.today(pris), j = { pris: pris, note: note, dit: b.eventDate || b.betDate || note };
+    if (j.dit === note && U.paris(pris).heure < '06:00') j.veille = U.addDays(note, -1);
     if (b.source === 'papier' && b.betDate && (b.betDate < j.dit ? (b.selections || []).length > 1 : b.betDate === j.dit && j.dit < note)) {
       j.du = b.betDate;
       j.au = b.betDate < j.dit ? j.dit : U.addDays(b.betDate, AVANCE);
@@ -74,8 +76,10 @@
   }
   /** Premier et dernier jour où son match peut tomber. */
   function fenetre(j) {
-    return j.du ? [j.du, U.addDays(j.au, 1)] : j.dit === j.note ? [j.note, U.addDays(j.note, AVANCE)] : [U.addDays(j.dit, -1), U.addDays(j.dit, 1)];
+    return j.du ? [j.du, U.addDays(j.au, 1)] : j.dit === j.note ? [j.veille || j.note, U.addDays(j.note, AVANCE)] : [U.addDays(j.dit, -1), U.addDays(j.dit, 1)];
   }
+  /** Ce match est-il celui du jour dit ? Ou de la veille au soir, pour un pari noté dans la nuit. */
+  function duJour(x, j) { return U.duJour(x, j.dit) || (!!j.veille && x.day === j.veille); }
   /** Les jours de résultats à lire pour cette ligne de tennis. Un seul nom : deux semaines de plus, pour voir si d'autres joueurs le portent. */
   function joursDe(s, f) { return F.jours(SP.sides(s.event) ? f[0] : U.addDays(f[0], -JOURS), f[1]); }
   /** Tous ces jours viennent-ils d'être lus ? Pas si le premier est trop vieux pour le serveur : son match a pu tomber ce jour-là. */
@@ -139,14 +143,16 @@
       if (d !== i && !l.some(function (x) { return memeCarte(x.c, c); })) l.push({ c: c, sens: d ? 1 : -1, jour: c.day });
     });
     if (!n[1]) {
-      var ce = l.filter(function (x) { return U.duJour(x.c, j.dit) && (j.dit !== j.note || x.c.start >= j.pris - DUREE); });
+      var ce = l.filter(function (x) { return duJour(x.c, j) && (j.dit !== j.note || x.c.start >= j.pris - DUREE); });
+      // Un match de la veille dont on ne sait pas l'heure : sans doute déjà fini.
+      if (j.veille) l = l.filter(function (x) { return x.jour !== j.veille; });
       if (!ce.length && j.dit === j.note && lu && f[1] < U.today(now) && l.length === 1 && l[0].jour <= U.addDays(j.note, 1)) ce = l;
       return ce.length === 1 && !plusieurs(n[0], L) ? ce[0] : null;
     }
     // « Cerundolo - Etcheverry » : deux frères, deux matchs. Lequel ? On ne choisit pas.
     if (l.some(function (x) { return F.paire(x.c.pa, x.c.pb) !== F.paire(l[0].c.pa, l[0].c.pb); })) return null;
-    if (l.length > 1) l = l.filter(function (x) { return x.jour === j.dit; });
-    return l.length === 1 && (lu || l[0].jour === j.dit || (now - j.pris < TARD && j.dit >= j.note)) ? l[0] : null;
+    if (l.length > 1) l = l.filter(function (x) { return x.jour === j.dit; }).concat(j.veille ? l.filter(function (x) { return x.jour === j.veille; }) : []);
+    return l.length === 1 && (lu || l[0].jour === j.dit || l[0].jour === j.veille || (now - j.pris < TARD && j.dit >= j.note)) ? l[0] : null;
   }
 
   /* ── Les autres sports ────────────────────────────────────────────────── */
@@ -159,7 +165,7 @@
       });
       return seuls.length === 1 ? { c: { ev: seuls[0].e }, sens: seuls[0].swapped ? -1 : 1, jour: seuls[0].e.day } : null;
     }
-    var l = BK.Prog.candidats(n[0], n[1], sport, j.dit, U.addDays(j.dit, AVANCE)), ce = l.filter(function (x) { return U.duJour(x.e, j.dit); });
+    var l = BK.Prog.candidats(n[0], n[1], sport, j.veille || j.dit, U.addDays(j.dit, AVANCE)), ce = l.filter(function (x) { return duJour(x.e, j); });
     // Date laissée à celle de la saisie : les jours suivants aussi, si la compétition écrite est la même (championnat, puis coupe).
     if (!ce.length && n[1] && j.dit === j.note) {
       ce = l.filter(function (x) { return x.e.day > j.dit && x.e.day <= U.addDays(j.dit, AVANCE) && (!comp || comp === U.normName(x.e.comp)); });

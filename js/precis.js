@@ -193,6 +193,10 @@
       t: function (mk, sc) { return dit(deuxMarquent(setsDe(sc)) === mk.yes); }, j: auScore(function (mk, s) { return dit(deuxMarquent(s) === mk.yes); }) },
     sets_exact: { l: 'Nombre exact de sets', b: ['n'], n: [2, 3, 4, 5],
       d: function (mk) { return ['Nombre exact de sets', (mk.n || '?') + ' sets']; }, t: function (mk, sc) { return dit(sc.sets.length === mk.n); } },
+    // « Sinner gagne en 3 sets » : 2-1, ou 3-0 en trois sets gagnants. Il gagne, et le match compte trois sets : pas besoin de savoir le format. (En 2 sets : set_score, 2-0.)
+    win_sets: { l: 'Gagne en 3, 4 ou 5 sets', b: ['side', 'n'], n: [3, 4, 5],
+      d: function (mk, qui) { return ['Vainqueur et nombre de sets', qui + ' gagne en ' + (mk.n || '?') + ' sets']; },
+      t: function (mk, sc) { var g = setsDe(sc); return dit(g[0] > g[1] && sc.sets.length === mk.n); } },
     serv_ou: { l: 'Nombre d\'aces, de doubles fautes, de breaks', b: ['quoi', 'ou', 'line'], quoi: SERVICE, s: 'serv', hors: true,
       d: function (mk) { return ['Nombre ' + deQuoi(mk), cap(combien(mk, function (n) { return quoi(mk, n); }))]; }, t: surService(function (mk, s) { return plusMoins(mk, s[0] + s[1]); }) },
     serv_player: { l: 'Aces, doubles fautes ou breaks d\'un joueur', b: ['quoi', 'side', 'ou', 'line'], quoi: SERVICE, s: 'serv', hors: true,
@@ -378,7 +382,7 @@
       if (k === 'set') garde('set', 'set', (x.sets || [1])[0]);
       else if (k === 'per') { var l = morceaux(mk.type, sport); mk.per = l.indexOf(p.per) !== -1 ? p.per : l[0]; }
       else if (k === 'per3') garde('per3', 'per', 'h2');
-      else if (k === 'n') garde('n', 'n', mk.type === 'sets_exact' ? 3 : 1);
+      else if (k === 'n') garde('n', 'n', x.n[0] === 1 ? 1 : 3);
       else if (k === 'quoi') garde('quoi', 'quoi', x.quoi[0]);
       else if (k === 'jscore') mk.score = '6-4';
       else if (k === 'mf2') garde('mf2', 'mf', p.side === 'B' ? 'BB' : 'AA');
@@ -656,8 +660,13 @@
       x = p.match(/^(?:exactement )?([2-5])(?: sets?)?(?: exactement| dans le match)?$/);
       return x ? ok({ type: 'sets_exact', n: +x[1] }) : null;
     }
-    // « Sinner gagne en 2 sets » : 2-0. En 3 sets, 2-1 ou 3-0 : on ne sait pas.
-    if (!m.trim() && who && /^[a-z.' -]+ (?:gagne(?:ra)?|s'impose(?:ra)?|l'emporte(?:ra)?|vainqueur)(?: le match)? en (?:2|deux) sets(?: secs?)?$/.test(p) && !/\b(?:ne|pas)\b/.test(p)) return ok({ type: 'set_score', side: who, score: '2-0' });
+    // « Sinner gagne en 2 sets » : 2-0. En 3, 4 ou 5 sets : il gagne, et c'est le nombre de sets du match. « Vainqueur et nombre de sets » / « Sinner et 3 sets ».
+    l = /\b(?:vainqueur|gagnant|resultat)\b.*\bsets\b/.test(m);
+    if ((!m.trim() || l) && who && !/\b(?:ne|pas|perd|perdra)\b/.test(p) && ((x = p.match(/^[a-z.' -]+ (?:gagne(?:ra)?|s'impose(?:ra)?|l'emporte(?:ra)?|vainqueur)(?: le match)? en (?:exactement )?([2-5]|deux|trois|quatre|cinq) sets(?: secs?)?$/)) ||
+      (l && (x = p.match(/^[a-z.' -]+?(?: et| en|,| -| :|:)? (?:exactement )?([2-5]) sets?(?: exactement)?$/))))) {
+      x = +x[1] || ['deux', 'trois', 'quatre', 'cinq'].indexOf(x[1]) + 2;
+      return ok(x === 2 ? { type: 'set_score', side: who, score: '2-0' } : { type: 'win_sets', side: who, n: x });
+    }
     // « Match en 3 sets », sans dire qui gagne.
     if (!m.trim() && !who && (x = p.match(/^(?:le )?(?:match |partie )?(?:se joue |joue )?(?:en )?(?:exactement )?([2-5]) sets?(?: exactement| dans le match)?$/))) return ok({ type: 'sets_exact', n: +x[1] });
     // Le vainqueur ET le nombre de jeux.

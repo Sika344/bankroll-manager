@@ -123,7 +123,7 @@
     }
     // Un 2e set terminé, chez le bookmaker qui ne garde que le vainqueur et le 1er set : sa règle n'en parle pas.
     if (R.seul) return mk.set && e.finis.length >= mk.set ? rien('regle') : rendu();
-    if (mk.type === 'games_hcp' || mk.type === 'set_score' || mk.type === 'win_nil' || mk.type === 'odd_even') return rendu();
+    if (mk.type === 'games_hcp' || mk.type === 'set_score' || mk.type === 'win_sets' || mk.type === 'win_nil' || mk.type === 'odd_even') return rendu();
     if (e.vide) return rien('score');
     // Un set, les jeux d'un joueur, les deux gagnent un set… : ce qui est joué compte, le reste est remboursé (js/precis.js).
     if (mk.type !== 'sets_exact' && (BK.Precis.est(mk.type) || mk.type === 'res_total')) {

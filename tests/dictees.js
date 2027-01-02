@@ -185,5 +185,5 @@ module.exports = [
   ['Rut bat Fils 10 € à 1,80', 'Tennis | Casper Ruud – Arthur Fils | Casper Ruud | 1.8 || 10'],
   ['Fils bat Humbert 2 sets à 1 10 € à 3,80', 'Tennis | Arthur Fils – Ugo Humbert | Arthur Fils 2-1 | 3.8 || 10'],
   ['Djokovic Nadal plus de 3 sets et demi 10 € à 1,80', 'Tennis | Novak Djokovic – Nadal | Plus de 3,5 sets | 1.8 || 10'],
-  ['Shelton bat Fritz en trois sets 10 € à 4,10', 'Tennis | Ben Shelton – Taylor Fritz | « Ben Shelton bat en 3 sets » | 4.1 || 10']
+  ['Shelton bat Fritz en trois sets 10 € à 4,10', 'Tennis | Ben Shelton – Taylor Fritz | Ben Shelton gagne en 3 sets | 4.1 || 10']
 ];

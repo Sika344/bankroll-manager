@@ -359,7 +359,7 @@
         return '<label class="f"><span>' + y[1] + '</span><select data-f="' + y[0] + '">' + sideOpts({ side: String(mk.mf || 'AA')[y[2]] }, A, B, need.indexOf('mf') !== -1 ? 'Match nul' : '') + '</select></label>';
       }).join('');
     }
-    if (need.indexOf('n') !== -1) h += choix('n', mk.type === 'sets_exact' ? 'Nombre de sets' : 'Round', x.n.map(function (n) { return [n, mk.type === 'sets_exact' ? n + ' sets' : P.rangSet(n) + ' round']; }), mk.n);
+    if (need.indexOf('n') !== -1) h += choix('n', x.n[0] !== 1 ? 'Nombre de sets' : 'Round', x.n.map(function (n) { return [n, x.n[0] !== 1 ? n + ' sets' : P.rangSet(n) + ' round']; }), mk.n);
     if (need.indexOf('bornes') !== -1) {
       h += '<label class="f"><span>' + (mk.type === 'margin' ? 'Écart' : 'Nombre') + '</span><input data-f="bornes" value="' + esc(P.ecrit(mk)) + '" placeholder="' + (I.unit[1] === 'buts' ? '2, 2-3 ou 4+' : '1-12 ou 13+') + '" autocomplete="off"></label>';
     }
