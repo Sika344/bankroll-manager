@@ -32,7 +32,7 @@
   var MK = {
     foot: menu([['Les plus joués', 'res dc total btts score'],
       ['Résultat', 'dnb win_lead2 hcp3 hcp margin win_nil qualif ~win_match ~overtime'],
-      ['Buts', 'team_total range odd_even first_team last_team clean'],
+      ['Buts', 'team_total range odd_even first_team last_team clean ~multi_total'],
       ['Deux paris en un', 'res_total res_btts dc_total dc_btts btts_total'],
       ['Mi-temps', 'ht_res ht_total ht_ft per_res per_total per_team per_btts ht_most win_half ~win_both ~both_halves ~per_dc ~per_hcp ~per_score'],
       ['Corners, cartons, tirs', 'corners cards stat_team stat_most stat_ou red pen']]),
@@ -199,6 +199,8 @@
     }
     return l.length === 1 ? l[0] : null;
   }
+  /** « 6 matchs de Ligue 2 » : un pari sur plusieurs matchs à la fois (js/multi.js), pas une affiche. Leur nombre, ou 0. */
+  function matchs(event) { var m = /^\W*(\d{1,2})\s+(?:matchs|matches|rencontres)(?![a-zà-ÿ])/i.exec(event || ''); return m && +m[1] > 1 ? +m[1] : 0; }
   /**
    * Les deux camps d'un événement saisi (« PSG - OM », « Lakers vs Celtics »,
    * « Jones contre Aspinall »). Trait d'union seul (« PSG-OM ») accepté, sauf
@@ -206,7 +208,7 @@
    */
   function sides(event) {
     var s = String(event || '').replace(/\s+/g, ' ').trim();
-    if (!s) return null;
+    if (!s || matchs(s)) return null;
     // « Kopriva V. - Ruud C. » : le « V. » d'une initiale n'est pas « versus ».
     var m = s.match(/^(.+?)\s+(?:-|–|—|[vV][sS]\.?|v\.?(?!\s+[-–—@]\s)|[cC][oO][nN][tT][rR][eE]|@)\s+(.+)$/) || s.match(/^(.+?)\s+V\.?\s+(.+)$/) || serre(s);
     if (!m) return null;
@@ -237,6 +239,6 @@
 
   BK.Sports = {
     LIST: LIST, MULTI: MULTI, canon: canon, info: info, icon: icon, kind: kind, individuel: individuel, unit: unit,
-    sides: sides, ofSel: ofSel, ofBet: ofBet
+    sides: sides, matchs: matchs, ofSel: ofSel, ofBet: ofBet
   };
 })(window.BK = window.BK || {});

@@ -43,8 +43,9 @@
     var t = BK.Tournois.fiche(s);
     return [U.SURFACES[t.surface], BK.Tournois.CAT[t.cat], BK.Tournois.CIRCUIT[t.circuit], s.ev && s.ev.round].filter(Boolean).map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('');
   }
-  /** Le même, avec ce que le score ne dit pas : « Lucas Martin gagne 6-4 7-6. Aces : Martin 9, Durand 4 ». */
+  /** Le même, avec ce que le score ne dit pas : « Lucas Martin gagne 6-4 7-6. Aces : Martin 9, Durand 4 », « 19 buts en 6 matchs. Rodez 1-2 Red Star, … ». */
   function constat(s) {
+    if (s.settle && Array.isArray(s.settle.matchs) && s.settle.score) return s.settle.score + '. ' + s.settle.matchs.join(', ');
     var t = parScore(s), c = t && s.settle.serv && BK.Precis.service(s.mk) ? BK.Settle.campsOf(s) : null;
     return c ? t.replace(/[.]$/, '') + '. ' + BK.Precis.releveService(s.mk, s.settle.serv, BK.Form.short(c[0]), BK.Form.short(c[1])) : t;
   }

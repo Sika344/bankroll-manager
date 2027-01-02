@@ -697,6 +697,8 @@
   function passe(d) { var sp = BK.Sports.canon(d.sport); return (regle(d) || (d.eventDate && d.eventDate < U.today())) && (!sp || sp === 'Tennis' || sp === BK.Sports.MULTI); }
   /** Aucune ligne reliée : on peut en relier une à la main, ou ce sport n'a pas encore de matchs ici. */
   function sansLien(sels) {
+    sels = sels.filter(function (s) { return !BK.Precis.multi(s.mk); });                 // « 6 matchs de Ligue 2 » : rien à relier (js/multi.js)
+    if (!sels.length) return '';
     var l = sels.map(function (s) { return s.sport; }).filter(function (x, i, t) { return x && t.indexOf(x) === i; });
     if (l.length ? l.some(function (x) { return (x === 'Tennis' && mu()) || BK.Prog.couvre(x); }) : BK.Prog.etat() === 'pret') return 'Aucun match du programme reconnu : tu peux en relier un à la main. ';
     return l.length ? esc(l.join(', ')) + ' : le site n\'a pas encore ces matchs, il n\'y a rien à relier. Tu règles ce pari d\'un geste quand il est fini. ' : '';
@@ -773,7 +775,8 @@
         raw.source = origine(d);
         if (raw.status && raw.status !== 'pending') raw.manualLock = true;
         var bet = noter(raw, function (b) {
-          return b.status === 'pending' && b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul après le match' : '';
+          return b.status !== 'pending' ? '' : b.selections.every(function (s) { return s.ev && BK.Prog.regleSeul(s); }) ? ' — il se règlera tout seul après le match'
+            : b.selections.length === 1 && BK.Multi.promet(b.selections[0], b) ? ' — il se règlera tout seul après le dernier match' : '';
         });
         t.fait = true;
         box.innerHTML = '<div class="saved">✓ Pari enregistré</div>';

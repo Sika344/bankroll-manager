@@ -11,7 +11,8 @@
      set       1 à 5 : le set dont on parle (tennis)
      per       'h1' 'h2' mi-temps · 'q1'…'q4' quart-temps · 'p1'…'p3' périodes
                du hockey · 's1'…'s5' sets du volley ; ht_most : 'eg' = autant
-     n         un nombre exact (sets du match, round de la fin d'un combat)
+     n         un nombre exact (sets du match, round de la fin d'un combat),
+               ou le nombre de matchs d'un pari qui en réunit plusieurs
      min, max  une fourchette (2 à 3 buts, écart de 1 à 12) ; sans max : « ou plus »
      quoi      'corners' 'cards' 'sot' (tirs cadrés) 'shots' 'fouls' 'offs' ;
                au tennis 'aces' 'df' (doubles fautes) 'breaks'
@@ -22,7 +23,7 @@
    raison, le 1er set et la 1re mi-temps gardent leurs types d'origine (set1,
    ht_res, ht_total) : chaque pari ne s'écrit que d'une façon.
 
-   LECTURE d'un ticket ou d'une phrase (lireTennis, lireEquipes) : tout ce qui
+   LECTURE d'un ticket ou d'une phrase (lireTennis, lireEquipes, lireMulti) : tout ce qui
    est compris est ôté du texte ; s'il reste un mot que rien n'explique, on ne
    devine pas (null), et le pari reste en toutes lettres.
 
@@ -51,6 +52,8 @@
   };
   var SERVICE = ['aces', 'df', 'breaks'];
   var SCORES_SET = ['6-0', '6-1', '6-2', '6-3', '6-4', '7-5', '7-6'];
+  /* Un pari sur plusieurs matchs en réunit de 2 à 20. */
+  var NB_MATCHS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
   function finite(v) { return typeof v === 'number' && isFinite(v); }
   function entier(v) { return finite(v) && Math.round(v) === v; }
@@ -230,6 +233,10 @@
     btts_total: { l: function (I) { return 'Les deux équipes marquent et nombre de ' + I.unit[1]; }, b: ['yes', 'ou', 'line'], s: 'score',
       d: function (mk, qui, a, b, sport) { return [nom('btts_total', sport), (mk.yes === false ? 'Pas de but d\'un côté' : 'Les deux équipes marquent') + ' et ' + combien(mk, function (n) { return SP().unit(sport, n); })]; },
       j: auScore(function (mk, s) { return et(deuxMarquent(s) === mk.yes, plusMoins(mk, s[0] + s[1])); }) },
+    // « Multibuts » (Parions Sport) : tous les buts d'une journée de championnat. Pas d'affiche, le pari porte sur « 6 matchs de Ligue 2 » ; js/multi.js fait l'addition.
+    multi_total: { l: 'Total de buts sur plusieurs matchs', b: ['n', 'ou', 'line'], n: NB_MATCHS, s: 'score', hors: true, multi: true,
+      d: function (mk, qui, a, b, sport) { return ['Total de ' + SP().unit(sport, 2) + ' sur ' + (mk.n || '?') + ' matchs', cap(combien(mk, function (n) { return SP().unit(sport, n); }))]; },
+      j: function (mk, r) { return r.matchs && r.matchs.length === mk.n ? plusMoins(mk, somme(r.matchs)) : null; } },
     qualif: { l: 'Se qualifie', b: ['side'], s: '', hors: true,
       d: function (mk, qui) { return ['Qualification', qui + ' se qualifie']; }, j: function (mk, r) { var q = qualifie(r); return q && dit(q === mk.side); } },
     // « Vainqueur du match » dans un sport à nul : tout le monde est d'accord sur le gagné et le perdu ; un nul, lui, est perdu chez l'un, remboursé chez l'autre.
@@ -323,6 +330,10 @@
   }
 
   function est(type) { return Object.prototype.hasOwnProperty.call(T, type); }
+  /** Un pari sur plusieurs matchs à la fois (js/multi.js) ? */
+  function multi(mk) { return !!mk && est(mk.type) && !!T[mk.type].multi; }
+  /** Tous les buts de ces scores [[a, b]…]. */
+  function somme(l) { return l.reduce(function (t, s) { return t + s[0] + s[1]; }, 0); }
   /** Un pari sur les aces, les doubles fautes, les breaks ? Le score ne le règle pas, mais le tennis le dit (js/finaux.js). */
   function service(mk) { return !!mk && est(mk.type) && T[mk.type].s === 'serv'; }
   /** « Aces : Sinner 9, Ruud 4 ». s : [ceux de A, ceux de B]. */
@@ -382,7 +393,7 @@
       if (k === 'set') garde('set', 'set', (x.sets || [1])[0]);
       else if (k === 'per') { var l = morceaux(mk.type, sport); mk.per = l.indexOf(p.per) !== -1 ? p.per : l[0]; }
       else if (k === 'per3') garde('per3', 'per', 'h2');
-      else if (k === 'n') garde('n', 'n', x.n[0] === 1 ? 1 : 3);
+      else if (k === 'n') garde('n', 'n', x.n[0] === 1 ? 1 : x.multi ? 6 : 3);
       else if (k === 'quoi') garde('quoi', 'quoi', x.quoi[0]);
       else if (k === 'jscore') mk.score = '6-4';
       else if (k === 'mf2') garde('mf2', 'mf', p.side === 'B' ? 'BB' : 'AA');
@@ -390,7 +401,7 @@
     return mk;
   }
   /* Une ligne plausible, en exemple dans la case vide. */
-  var EX = { set_ou: '9,5', set_hcp: '-1,5', games_player: '12,5', pts_ou: '180,5', pts_hcp: '-5,5', res_total: '21,5',
+  var EX = { set_ou: '9,5', set_hcp: '-1,5', games_player: '12,5', pts_ou: '180,5', pts_hcp: '-5,5', res_total: '21,5', multi_total: '17,5',
     serv_ou: { aces: '12,5', df: '6,5', breaks: '5,5' }, serv_player: { aces: '6,5', df: '2,5', breaks: '2,5' }, serv_hcp: { aces: '-2,5', df: '-1,5', breaks: '-1,5' },
     stat_ou: { sot: '8,5', shots: '24,5', fouls: '22,5', offs: '3,5' }, stat_team: { corners: '5,5', cards: '1,5', sot: '4,5', shots: '12,5', fouls: '11,5', offs: '1,5' } };
   function exemple(mk, I) {
@@ -911,6 +922,35 @@
     }
     return undefined;
   }
+
+  /* ── Plusieurs matchs à la fois ── */
+  var EN_LETTRES = { deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
+  // « 6 matchs de Ligue 2 » : leur nombre, puis leur compétition, jusqu'au pari.
+  var DES_MATCHS = new RegExp('\\b(\\d{1,2}|' + Object.keys(EN_LETTRES).join('|') + ') (?:matchs|matches|rencontres)\\b(?: (?:de la |de l\'|de |du |des |d\'|en )(?:(?!(?:plus|moins|over|under|total|nombre|buts?|avec|qui|dont|ou|sans)\\b)[a-z0-9\'.&-]+ ?)+)?', 'g');
+  var SANS_NOMBRE = /\b(?:plusieurs|tous les) (?:matchs|matches|rencontres)\b|\bmatchs (?:de|du|des) /;
+  var DECOR_MULTI = /\b(?:total|nombre|cumuls?|cumules?|ensemble|de|du|des|d|le|la|les|l|ces|ce|sur|dans|pour|en|au|aux|et|a|buts?|goals?|marques?|inscrits?|multi|plusieurs|matchs?|rencontres?|journee|soiree|jour|soir|football|foot|plus|moins|over|under|temps|reglementaire)\b/g;
+  /**
+   * « +/- But(s) 6 matchs de Ligue 2 (2/01) (Journée) » / « Plus 17,5 », « plus de 17,5 buts sur les 6 matchs de Ligue 2 » : tous leurs buts.
+   * lieu : la case du match (« 6 matchs de Ligue 2 »). Le même contrat que lireTennis : undefined, ce texte ne parle pas de plusieurs matchs.
+   */
+  function lireMulti(m, p, lieu, I) {
+    if (I.kind === 'tennis' || I.kind === 'duel') return undefined;
+    var t = (' ' + m + ' | ' + p + ' ').replace(/\(s\)/g, 's'), l = [], x, ou, line, plein;        // « But(s) »
+    (t + ' | ' + lieu).replace(DES_MATCHS, function (z, n) { n = EN_LETTRES[n] || +n; if (l.indexOf(n) === -1) l.push(n); });
+    if (!l.length) return SANS_NOMBRE.test(t) ? null : undefined;
+    if (l.length > 1 || I.name !== 'Football') return null;
+    // « 2/01 », « du 2 au 4/01 », « J17 », « 17e journée » : quand, pas combien.
+    plein = t.replace(DES_MATCHS, ' ').replace(/\b(?:\d{1,2} ?(?:\/\d{1,2})? ?(?:-|au|et) ?)?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ').replace(/\bj ?\d{1,2}\b|\b\d{1,2}(?:e|eme|re|ere) journee\b/g, ' ');
+    var nomme = /\b(?:total|nombre|cumul\w*)\b|\bmulti-? ?buts?|\+ ?\/ ?-|\bplus ?\/ ?moins/.test(plein);
+    plein = seuils(plein.replace(/\+ ?\/ ?-|\bplus ?(?:\/|ou) ?moins(?: de)?\b/g, ' '));
+    x = plein.match(/\b(?:plus|moins|over|under)\b|(?:^|[ :|(])[+-](?= ?(?:de )?\d)/g) || [];
+    ou = x.map(function (y) { return /plus|over|\+/.test(y) ? 'over' : 'under'; });
+    line = plein.match(/\d+(?:[.]\d+)?/g) || [];
+    if (!ou.length || ou.some(function (y) { return y !== ou[0]; }) || line.length !== 1) return null;
+    if (/[a-z]/.test(plein.replace(DECOR_MULTI, ' '))) return null;
+    // « Plus de 2,5 buts dans les 3 matchs » : dans chacun, sans doute. Sans le nom du pari, il faut une ligne qui soit celle de tous ces matchs.
+    return nomme || +line[0] >= l[0] * 1.25 ? (x = { type: 'multi_total', n: l[0], ou: ou[0], line: +line[0] }, M().valid(x) ? x : null) : null;
+  }
   /** Le nom d'un camp se cherche sans ces mots : « Corners d'une équipe » n'est pas « Équipe 1 ». */
   function sansMots(s) { return String(s || '').replace(/\b(?:double chance|et|oui|non|nul|mi-temps)\b/gi, ' '); }
   /** « PSG ou nul », « 1X », « Nul ou Lyon et … » → '1X' | 'X2' | '12' | null. */
@@ -928,6 +968,6 @@
     service: service, releveService: releveService, sansService: sansService, attenteService: attenteService,
     T: T, PER: PER, QUOI: QUOI, SCORES_SET: SCORES_SET, cap: cap, est: est, nom: nom, dire: dire, morceaux: morceaux, champ: champ, range1: range1, joue: joue, rangSet: rangSet, seuils: seuils,
     garder: garder, semer: semer, variantes: variantes, exemple: exemple, ecrit: ecrit, bornes: function (t) { return bornesDe(M().plat(t).replace(/,/g, '.')); },
-    releve: releve, arrete: arrete, rang: rang, nombreLu: nombreLu, lireTennis: lireTennis, lireEquipes: lireEquipes
+    releve: releve, arrete: arrete, rang: rang, nombreLu: nombreLu, lireTennis: lireTennis, lireEquipes: lireEquipes, lireMulti: lireMulti, multi: multi, somme: somme, NB_MATCHS: NB_MATCHS
   };
 })(window.BK = window.BK || {});

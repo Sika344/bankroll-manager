@@ -95,6 +95,41 @@ module.exports = ({ scenario, sim, assert, MOBILE, ouvrir, attendre, voir, texte
     await capture(page, '36n-appli-fdj', '#v-add [data-pane=ocr]');
   });
 
+  scenario('ticket de l\'appli de la FDJ, « Mes QR codes » : un pari sur toute une journée de Ligue 2, sous la barre du téléphone et le bandeau de prévention ; un seul pari, le bon, réglé tout seul', async ({ page, ctx, monde }) => {
+    const { carte, ecranQR } = recus, jj = n => jour(n).split('-').reverse().slice(0, 2).join('/'), t = await ctx.newPage(), images = [];
+    const journee = (n, quand, choix, cote) => ['Multibuts Ligue 2', ['+/- But(s) ' + n + ' matchs de Ligue 2', '(' + quand + ') (Journée) : ' + choix], cote];
+    await t.setViewportSize({ width: 390, height: 640 });
+    for (const c of [carte('SIMPLE', [journee(4, jj(-1), 'Plus 10,5', '2,15')], '20,00', '43,00'), carte('SIMPLE', [journee(3, jj(1), 'Moins 9,5', '1,70')], '10,00', '17,00')]) { await t.setContent(ecranQR([c])); images.push(await t.screenshot()); }
+    await t.close();
+    // Hier, 3 + 5 + 0 + 4 = 12 buts en Ligue 2 ; le match de Ligue 1 du même soir ne compte pas. Demain, trois matchs.
+    const le2 = (id, comp, a, b, h, score) => sim.rencontre('football', id, comp, a, b, h, score ? { st: 'f', score, fiche: { joueurs: [], buts: [] } } : {});
+    monde.programme = () => [];
+    monde.monde = () => [le2(1, 'Ligue 2', 'Amiens', 'Bastia', -24, [1, 2]), le2(2, 'Ligue 2', 'Caen', 'Laval', -24, [2, 3]), le2(3, 'Ligue 2', 'Annecy', 'Troyes', -24, [0, 0]), le2(4, 'Ligue 2', 'Reims', 'Pau', -24, [3, 1]), le2(5, 'Ligue 1', 'Lyon', 'Lens', -24, [4, 2]),
+      le2(6, 'Ligue 2', 'Le Mans', 'Nancy', 24), le2(7, 'Ligue 2', 'Guingamp', 'Boulogne', 24), le2(8, 'Ligue 2', 'Dijon', 'Rodez', 24)];
+    const c = await abonneProgramme(page, monde, 'appli@exemple.fr');
+    await donner(page, images.slice(0, 1));
+    const l = await fiches(page);
+    assert.deepEqual(l.map(x => [x.mise, x.livre, x.match, x.partiel, x.lignes]), [['20', 'ParionsSport', jour(-1), 0, ['Football · 4 matchs de Ligue 2 · multi_total · over · 10,5 · 2,15']]]);
+    const dit = nu(await texte(page, D));
+    assert.match(dit, /Se règle tout seul quand les 4 matchs sont finis/);
+    assert.doesNotMatch(dit, /PARIEUR|JOUEURS-INFO|Orange|Relier/);
+    assert.deepEqual(await deborde(page, MOBILE ? 390 : 1280, MOBILE ? 844 : 900), []);
+    await capture(page, '36o-appli-fdj-journee', D);
+    await page.click(D + ' button[type=submit]');
+    await attendre(page, () => BK.Store.state.bets.length === 1 && BK.Store.state.bets[0].status === 'won', null, 'additionné et réglé tout seul');
+    await attendre(page, () => BK.Store.sync.status === 'synced' && BK.Store.sync.pending === 0, null, 'envoyé au compte');
+    const [p] = Array.from(c.paris.values());
+    assert.deepEqual([p.autoSettled, p.stake, p.totalOdds, p.bookmaker, p.competition, p.selections[0].settle.score], [true, 20, 2.15, 'ParionsSport', 'Ligue 2', '12 buts en 4 matchs']);
+    // La journée de demain attend, et dit quand elle se règlera.
+    await donner(page, images.slice(1));
+    await page.click(D + ' button[type=submit]');
+    await voir(page, 'il se règlera tout seul après le dernier match', '#bk-toasts');
+    await onglet(page, 'hist');
+    await voir(page, 'réglé automatiquement quand les 3 matchs sont finis', '#v-hist');
+    assert.deepEqual(await deborde(page, MOBILE ? 390 : 1280, MOBILE ? 844 : 900), []);
+    await capture(page, '36p-journee-en-cours', '#v-hist');
+  });
+
   scenario('ticket en papier : deux tickets sur la même photo, l\'un tête en bas, et une capture d\'écran, donnés ensemble : trois paris, enregistrés d\'un geste', async ({ page, ctx }) => {
     const deux = await recus.photo(ctx, [{ lignes: COMBI(), x: 90, y: 120, angle: 4 }, { lignes: SIMPLE(), x: 880, y: 300, angle: 176 }], { w: 1620, h: 1500, fond: 'noir', ombre: .3 });
     const t = await ctx.newPage();

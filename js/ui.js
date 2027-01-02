@@ -353,6 +353,8 @@
         // Un pari sur un joueur, noté sans son match : il n'était dans aucune feuille (js/joueurs.js).
         introuvable: 'On n\'a pas trouvé le match de ' + (sx && sx.mk && sx.mk.player || 'ce joueur') + '. Vérifie son nom, ou ajoute le match : le pari se règlera tout seul.',
         report: 'Match reporté : selon ton bookmaker, le pari est remboursé ou reste ouvert. Règle-le d\'un geste quand tu le sais.',
+        // Plusieurs matchs à la fois (js/multi.js) : il en manque un, ou il y en a un de trop.
+        multi: (review.dit || '') + ' Regarde ton ticket, puis ' + geste,
         arrete: 'Match arrêté avant la fin' + (review.score ? ' (' + review.score + ')' : '') + ' : chaque bookmaker a sa règle. Regarde la tienne, puis ' + geste,
         nul: 'Combat sans vainqueur : c\'est souvent remboursé. Vérifie chez ton bookmaker, puis règle-le d\'un geste.'
       };
@@ -360,6 +362,9 @@
       if (review.reason === 'introuvable') btn = completer;
     } else if (dit && dit.question) {
       msg = dit.msg; ic = dit.ic; btn = quelMatch(b, quel);
+    } else if (BK.Multi.attente(b, now)) {
+      msg = BK.Multi.attente(b, now);
+      ic = /^En attente/.test(msg) ? 'refresh' : 'calendar';
     } else if (BK.Prog && sels.some(function (s) { return s.ev; }) && !linked.length && BK.Prog.attente(b, now)) {
       msg = BK.Prog.attente(b, now);
       ic = /^En attente/.test(msg) ? 'refresh' : 'calendar';

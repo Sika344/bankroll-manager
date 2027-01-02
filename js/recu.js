@@ -28,6 +28,11 @@
         sinon les mots du reçu restent tels quels et se règlent à la main ;
      5. cotes, mise et gain se vérifient l'un par l'autre : une virgule pas lue
         (« 148 ») ou un chiffre de trop (« 5,600 € ») se retrouvent ainsi.
+   Un pari sur plusieurs matchs à la fois (« Multibuts Ligue 2 », « +/- But(s) 6
+   matchs de Ligue 2 (2/01) ») n'a pas d'affiche : lot() en lit la compétition,
+   le jour et le nombre de matchs, que js/multi.js additionnera.
+   L'écran « Mes QR codes » de l'appli de la FDJ se lit comme un reçu, sans ce qui
+   l'entoure (BK.Ocr.sansDecor) ; plusieurs tickets dessus : cartes().
    Dates : eventDate, le dernier match imprimé ; betDate, le jour de l'achat, ou
    celui du premier match si le ticket est pris en photo après lui.
    Le gain d'un « Combi Boosté » est majoré : la cote gardée est gain ÷ mise,
@@ -56,13 +61,16 @@
   const sommier = t => t.replace(/\bm[il1!]s[ec]\b/g, 'mise').replace(/\bj[o0][uv][ec]{2}\b/g, 'jouee').replace(/\bc[o0][tr][ec](?=s?\b)/g, 'cote').replace(/\bt[o0][tr][ao][il1](?=e?\b)/g, 'total').replace(/\bg[ao][il1][nm](?=s?\b)/g, 'gain');
 
   /* ── Est-ce un reçu ? ───────────────────────── */
-  const SURS = [/point de vente/, /(?:^|\n)\W*n\s?[°º*o"'’]{1,2}\s?\d{2,4}(?!\d)/, /(?:^|[^\w/])[1ilu]{1,2}\s?\/\s?n\s?\/?\s?2|(?:^|\n)\W*[1ilu]{1,2}n\/2/, /montant\s+total/, /mise\s+(?:jouee|de base)/, /\bloto\s?-?(?:foot|sports?)\b/, /\bprono\w*\W.{0,9}?\bcotes?\b/, /\bvalider avant le\b/];
+  const SURS = [/point de vente/, /(?:^|\n)\W*n\s?[°º*o"'’]{1,2}\s?\d{2,5}(?!\d)/, /(?:^|[^\w/])[1ilu]{1,2}\s?\/\s?n\s?\/?\s?2|(?:^|\n)\W*[1ilu]{1,2}n\/2/, /montant\s+total/, /mise\s+(?:jouee|de base)/, /\bloto\s?-?(?:foot|sports?)\b/, /\bprono\w*\W.{0,9}?\bcotes?\b/, /\bvalider avant le\b/, /\bscanner avant\b/, /\brepartir de ce pari\b/];
   const AUSSI = [/parions\s*sport/, /gains?\s+(?:potentiels?|possibles?)\s+max/, /enregistre\w*\s+(?:le|a)\b/, /\bjeu\s+(?:simple|combine|multiple)/, /(?:^|\n)[\d ]{16,}(?:\n|$)/, /\d\s?eur\b/, /date (?:premier|dernier) evenement/, /\bmes qr codes?\b/, /(?:^|\n)\W*paris combines\b/];
   /** papier : la photo montre un papier, un seul de ses mots suffit. */
   function est(raw, papier) {
     const t = plat(raw), n = l => l.filter(r => r.test(t)).length, s = n(SURS);
     return papier ? s + n(AUSSI) > 0 : s > 0 && s + n(AUSSI) > 1;
   }
+
+  // Un écran de l'appli, pas un papier : la barre du téléphone, le bandeau de prévention et les onglets sont autour.
+  const ECRAN = /\bmes qr codes?\b|\b(?:scanner|valider) avant\b|\brepartir de ce pari\b/;
 
   /* ── Remise au propre ───────────────────────── */
   function propre(raw) {
@@ -71,11 +79,13 @@
       // « [0-1] », le handicap : son zéro barré se lit « e » ou « o ».
       .replace(/\([eoOQCGD](\s?[-:]\s?\d\))/g, '(0$1').replace(/(\(\d\s?[-:]\s?)[eoOQCGD]\)/g, '$10)')
       // « N° 315 », et ce que la lecture en fait.
-      .replace(/^(?:\W+|\W*[a-zà-ÿ]\s)?N\s?[°º*o"'’“”]{1,2}\s?(?=\d{2,4}(?!\d))/i, 'N° ')
+      .replace(/^(?:\W+|\W*[a-zà-ÿ]\s)?N\s?[°º*o"'’“”]{1,2}\s?(?=\d{2,5}(?!\d))/i, 'N° ')
       .replace(/[|¦\\_~«»<>“”"=*•{}]+/g, ' ')
       // « 1/N/2 », et ce que la lecture en fait : « UN/2 », « 1N/2 », « UIN/2 », « I/N/2 ».
       .replace(/(^|[\s(])(?:[1IlU]{1,3}\s?\/?|\/)\s?N\s?\/?\s?2(?=\s*(?:$|[^\d\sA-Za-z,.]|[A-Za-z(]|[1N2](?:\s|$)))/g, '$11/N/2')
       .replace(/\b(L)iqu?(?=e\b)/gi, '$1igu')
+      // « +/- But(s) » : « BuUt(s) », « 8ut(s) », « But(5) ».
+      .replace(/(^|[^A-Za-zÀ-ÿ\d])[bB8]\s?[uUoO0vV]{1,3}\s?[tTfIl]?\s?\(\s?[sS5$]\s?\)/g, '$1But(s)')
       // « l,72 » et « 1,6O » : un chiffre pris pour une lettre.
       .replace(/(^|\s)[lIL]\s?([.,]\s?\d{2})(?!\d)/g, '$11$2').replace(/(\d[.,]\d|\s\d{1,4})[OoQ](?=\s?(?:€|eur\b)|\s|$)/gi, '$10')
       .replace(/\s{2,}/g, ' ').replace(/^[^A-Za-zÀ-ÿ\d(+−–-]+|[\s.,;:'’`]+$/g, '').trim()).filter(l => /[A-Za-zÀ-ÿ\d]/.test(l));
@@ -117,7 +127,7 @@
   const COTE = /\bcotes?(?!\s*d\W)(?:\s*\(s\))?(?:\s+(?:totales?|combinee?s?|finales?|globales?|du (?:pari|combine|ticket)))?\D{0,10}?(\d{1,5}(?:[.,]\s?\d{1,3})?)(?!\d|\s*(?:€|eur))/;
   // Où commencent les sommes, et ce qui n'est jamais un pari.
   const PIED = /^(?:montants?|mises?|total|gains?|retour|cotes?\s+(?:totale|combine|finale|globale)|combi\s*boost|nombre de (?:paris|combinaisons))(?![a-z])/;
-  const TITRE = /parions|point de vente|\bfdj\b|francaise des jeux|enregistre|^point\b|\brecu\b|ticket|date du|^(?:jeu\s+)?(?:simple|combine|multiple|systeme)|^\d+\s*(?:\/|sur)\s*\d+$|valid|risque|endettement|isolement|joueurs? info|www|\.fr\b|service|conserv|present|paiement|payable|forclusion|identif|controle|dernier|premier ev|evenements?/;
+  const TITRE = /parions|point de vente|(?:scanner|valider) avant|\bfdj\b|francaise des jeux|enregistre|^point\b|\brecu\b|ticket|date du|^(?:jeu\s+)?(?:simple|combine|multiple|systeme)|^\d+\s*(?:\/|sur)\s*\d+$|valid|risque|endettement|isolement|joueurs? info|www|\.fr\b|service|conserv|present|paiement|payable|forclusion|identif|controle|dernier|premier ev|evenements?/;
   const FORMULE = /combine|combi\b|multiple|systeme/;
   // « PARI 2 », en titre.
   const RANG = /^pari\s*(?:n\s?°?\s*)?\d{1,2}$/;
@@ -214,10 +224,10 @@
   const DEVANT = new RegExp('^((?:' + MARCHE + ')(?:\\s+(?:du match|(?:1[eè]?re\\s+)?mi-?\\s?temps))?)\\s*[:-]?\\s+(?=[A-Za-zÀ-ÿ]{2}|[A-Za-zÀ-ÿ][.\'’])', 'i');
   // Ce qui suit l'affiche sur sa ligne : un pari, un choix, une cote, une date. Jamais le numéro d'un club (« Schalke 04 », « Racing 92 »).
   const FIN = new RegExp('\\s+(?:' + MARCHE + ')(?![a-zà-ÿ]).*$|\\s+(?:[1N2]|1N|N2|12|oui|non|plus|moins|nul)(?=\\s|$|:)(?!\\s*[-–—/]).*$|\\s+(?![09]\\d(?:\\s|$))\\d{1,3}(?:[.,]\\d{1,2})?(?:\\s.*)?$|\\s+[x@à]\\s?\\d{1,3}[.,]\\d{2}.*$|\\s*:\\s.*$', 'i');
-  // Le numéro du pari, devant l'affiche : « N° 315 », « 1204 », « 315 - », « 1. ». Jamais l'année d'un club (« 1860 Munich »).
-  const NUMERO = /^(?:N° )?\d{1,4}\s?[.):-]\s*(?=(?:1[89]\d\d\s|1\.\s?)?(?:[A-Za-zÀ-ÿ]{2}|[A-ZÀ-Ý][.'’]))|^(?:N° \d{2,4}|(?!1[89]\d\d)\d{1,4})\s+(?=(?:1[89]\d\d\s|1\.\s?)?(?:[A-Za-zÀ-ÿ]{2}|[A-ZÀ-Ý][.'’]))/;
+  // Le numéro du pari, devant l'affiche : « N° 315 », « N° 19329 », « 1204 », « 315 - », « 1. ». Jamais l'année d'un club (« 1860 Munich »).
+  const NUMERO = /^(?:N° \d{1,5}|\d{1,4})\s?[.):-]\s*(?=(?:1[89]\d\d\s|1\.\s?)?(?:[A-Za-zÀ-ÿ]{2}|[A-ZÀ-Ý][.'’]))|^(?:N° \d{2,5}|(?!1[89]\d\d)\d{1,4})\s+(?=(?:1[89]\d\d\s|1\.\s?)?(?:[A-Za-zÀ-ÿ]{2}|[A-ZÀ-Ý][.'’]))/;
   // « 1 1,35 Real Madrid-Getafe » : le choix et la cote devant.
-  const AVANT = /^(?:(?:N° )?\d{2,4}\s+(?=(?:[1N2]|1N|N2|12|\d{1,2}-\d{1,2})\s))?((?:(?:1[89]\d\d\s)?[^\s\d](?:\D|\d{1,3}[.,]5(?!\d)|\d{2}(?![\d.,])){0,28}|[12]|1N|N2|12|\d{1,2}-\d{1,2})\s+)?(?:à\s+)?(\d{1,3}[.,]\d{2})\s+(?=(?:1[89]\d\d\s|1\.\s?)?(?:[A-Za-zÀ-ÿ]{2}|[A-ZÀ-Ý][.'’]))/;
+  const AVANT = /^(?:(?:N° \d{2,5}|\d{2,4})\s+(?=(?:[1N2]|1N|N2|12|\d{1,2}-\d{1,2})\s))?((?:(?:1[89]\d\d\s)?[^\s\d](?:\D|\d{1,3}[.,]5(?!\d)|\d{2}(?![\d.,])){0,28}|[12]|1N|N2|12|\d{1,2}-\d{1,2})\s+)?(?:à\s+)?(\d{1,3}[.,]\d{2})\s+(?=(?:1[89]\d\d\s|1\.\s?)?(?:[A-Za-zÀ-ÿ]{2}|[A-ZÀ-Ý][.'’]))/;
   // « Saint-Etienne », « Bourg-Péronnas », « Aix-en-Provence » : ce tiret-là est au milieu d'un nom.
   const COUPE = /^(?:saint|sainte|st|ste|bourg|stade|racing|al|el)$|[-\s](?:en|sur|sous|l[eè]s|le|la|les|de|du|des|aux?|saint|sainte|st|ste|al|el)$/i, SUITE = /^(?:en|sur|sous|l[eè]s|aux?|p[eé]ronnas|beaujolais)\b|^d['’]/i;
   // Deux joueurs dans un même bout : « Aliassime F.-Borges N. », « A. de Minaur-F. Auger ».
@@ -227,7 +237,7 @@
   /** « Paris SG-Marseille », « LILLE - RENNES 1 1,85 » → { a, b, reste }, ou null. Le bon tiret est celui qui sépare deux équipes : « Saint-Etienne-Nantes ». */
   function affiche(ligne, sport) {
     // « Lyon-Lens (Ligue 1) », « Lyon-Lens N° 128 » : ce qui suit l'affiche. Pas un handicap, « (0:1) », ni des équipes de femmes, « (F) ».
-    const apres = [], t = ligne.replace(/\s*\(([^()]{3,})\)(?=\s|$)/, (m, x) => /^\d{1,2}\s?[:-]\s?\d{1,2}$/.test(x) ? m : (apres.push(x), '')).replace(/\s+N\s?[°º*o"'’]{1,2}\s?\d{2,4}$/i, '');
+    const apres = [], t = ligne.replace(/\s*\(([^()]{3,})\)(?=\s|$)/, (m, x) => /^\d{1,2}\s?[:-]\s?\d{1,2}$/.test(x) ? m : (apres.push(x), '')).replace(/\s+N\s?[°º*o"'’]{1,2}\s?\d{2,5}$/i, '');
     const x = t && lue(t, sport);
     // « (Ligue 1) », « (ATP Doha) » : la compétition, qui ne dit rien du pari.
     const ligue = apres.find(y => !PARI.test(plat(y)) && !/\d\s?[/:h]\s?\d|nul|remb|prol/i.test(y));
@@ -546,6 +556,8 @@
       let t = x.l.join(' ¦ ');
       const m = DISCIPLINE.exec(plat(t)) || tordu(plat(t)), nu = m && (m[2] || m[1]), s = m ? (SPORTS.find(y => y[0].test(nu)) || [0, 'Autre'])[1] : null;
       if (m) t = t.slice(m[0].length).replace(/^[\s:.-]*(?:¦\s*-?\s*)?/, '');
+      const g = LOT.test(t.replace(/\s*¦\s*/g, ' ')) && lot(t.replace(/\s*¦\s*/g, ' ') + ' : ' + x.dit, auj);
+      if (g) return Object.assign(g, { cote: x.cote >= 1.01 ? [x.cote] : g.cote });
       const p = phrase(t, s);
       if (!p || (!x.num && !x.cote && !p.a.sur && !(p.b && p.b.sur))) return null;
       const jour = dates(p.pari, auj), v = x.brut && /(?:^|\s)([1-9lIL]\d{2,3})\D{0,3}$/.exec(x.brut), A = p.a, B = p.b;
@@ -557,8 +569,70 @@
     return sels.length ? { sels, debut: R[0].d, fin } : null;
   }
 
+  /* ── Plusieurs matchs à la fois ─────────────── */
+  const LOT = /(^|[^\d.,/-])(\d{1,2})\s?(?:matchs|matches|rencontres)\s+((?:de\s+la\s+|de\s+l\s?['’]\s?|de\s+|du\s+|des\s+|d\s?['’]\s?|en\s+)?)([A-Za-zÀ-ÿ][^(:;]*)/i;
+  const SENS = /(?:^|[\s:(])(?:plus|moins|over|under|[+−–-])\s*(?:de\s*)?\d{1,3}(?:\s?[.,]\s?5)?(?!\d)/i, COTE_SEULE = /^\D{0,3}(?:\d{1,3}\s?[.,]\s?\d{2}|[1-9]\d{2})\D{0,3}$/;
+  /** Cette phrase sans son numéro, ses fautes de lecture corrigées : elle a toujours la même forme. Un nombre ne change que s'il ne peut pas être vrai. */
+  function redresse(t, auj) {
+    const n = +(LOT.exec(t) || [])[2] || 0, pres = (j, m) => [-1, 0, 1].map(k => new Date(auj.getFullYear() + k, m - 1, j, 12)).filter(d => d.getMonth() === m - 1).map(d => Math.abs(d - auj) / 864e5).sort((a, b) => a - b)[0];
+    return t.replace(/^.*?\bN\s?(?:[°º*o"'’]{1,2}\s?)?(?:\d{1,2}\s\d{3}|[lI]?\d{2,5})(?!\d)\s*[:.-]?\s*/i, '')
+      .replace(/\bBut\(s(?!\))/, 'But(s)').replace(/^[^\sA-Za-zÀ-ÿ]{0,2}[a-z1l]?[^\sA-Za-zÀ-ÿ]{0,3}\s?(?=But\(s\))/, '+/- ')
+      .replace(/(\d)\s?(matchs\s+d(?:e|u|es))(?=[A-ZÀ-Ý])/, '$1 $2 ').replace(/(\d)(?=matchs\s)/, '$1 ').replace(/\(\s?J[o0][a-zà-ÿ]{3,6}\s?\)/, '(Journée)')
+      // « 2/01) », et « (2101) » : la barre lue comme un 1.
+      .replace(/(^|\s)((?:du\s)?\d{1,2}\s?\/\s?\d{2}[^()]*\))/, (x, a, b, i, tout) => tout.slice(0, i).split('(').length > tout.slice(0, i).split(')').length ? x : a + '(' + b).replace(/\((\d{1,2})[17]?(\d{2})\)/, x => {
+        const c = [/\((\d{1,2})[17](\d\d)\)/, /\((\d{1,2})(\d\d)\)/].map(r => r.exec(x)).filter(y => y && pres(+y[1], +y[2]) <= 8).sort((a, b) => pres(+a[1], +a[2]) - pres(+b[1], +b[2]))[0];
+        return c ? '(' + c[1] + '/' + c[2] + ')' : x;
+      })
+      .replace(/\bP[lI1]us\b/, 'Plus').replace(/\bMo[il1I]n[s5]\b/, 'Moins').replace(/\b(Plus|Moins)\s(\d{1,2})\s5(?=\s|$)/, '$1 $2,5').replace(/([.,]5)\s(\d{1,2})\s(\d{2})(?=\s?\S?$)/, '$1 $2,$3')
+      // « 17,5 » lu « 175 » : personne ne parie sur 175 buts en 6 matchs.
+      .replace(/\b(Plus|Moins)\s(\d{1,2})5(?![\d.,])/, (x, a, b) => n && +(b + 5) > n * 8 ? a + ' ' + b + ',5' : x);
+  }
+  /** « N° 19329 +/- But(s) 6 matchs de Ligue 2 (2/01) (Journée) : Plus 17,5 2,40 » → une ligne de pari, sans affiche ; null : ce texte ne parle pas de plusieurs matchs. .entier : rien n'y manque. */
+  function lot(txt, auj) {
+    const t = redresse(txt, auj), m = LOT.exec(t);
+    if (!m || +m[2] < 2) return null;
+    // La cote est au bout ; « 17,5 », la ligne, n'en est pas une.
+    const c = /^(.*\S)\s+(\d{1,3}\s?[.,]\s?\d{2})(?:\s+\S{1,3})?$/.exec(t), s = c ? null : /^(.*[.,]\s?5)\s+([1-9]\d{2})(?:\s+\S{1,3})?$/.exec(t), net_ = (c || s || [0, t])[1];
+    const nom = m[4].replace(/\s+(?:plus|moins|over|under)(?![a-zà-ÿ]).*$|\s+[+−–-]\s?\d.*$|\s+\d{1,3}[.,]\d.*$/i, '').replace(/[\s,.–-]+$/, '');
+    const sport = BK.Sports.LIST.find(y => BK.Sports.info(y).comps.some(z => plat(z) === plat(nom))) || (/\bbuts?\b|\bbut\(s\)/i.test(t) ? 'Football' : null), comp = competition(nom, sport);
+    const event = m[2] + ' matchs ' + m[3].toLowerCase().replace(/\s+/g, ' ') + comp, k = m.index + m[1].length, apres = net_.slice(k), d = apres.indexOf(':');
+    // Le nom du pari est devant (« +/- But(s) »), ce qui est joué derrière ; entre les deux, le jour et « (Journée) ».
+    const devant = t.slice(0, k).replace(/^.*[^/+\s]\s+-\s+(?!.*[^/+\s]\s+-\s)/, '').trim(), j = d < 0 ? (SENS.exec(apres) || { index: apres.length }).index : d, entre = apres.slice(0, j), pick = apres.slice(j).replace(/^[\s:]+/, '').trim();
+    const jours = BK.Multi.jours(entre, iso(auj)), dit = (/\(([^()]*\d\s?\/\s?\d{1,2}[^()]*)\)/.exec(entre) || [])[1], mk = sport && BK.Markets.parseAny(devant + ' ' + entre, pick, event, '', sport), sur = BK.Precis.multi(mk);
+    const x = sur ? BK.Markets.describe(mk, '', '', sport) : { market: (devant + ' ' + entre.slice(m[0].length - m[1].length)).replace(/\(([^()]*)\)/g, (y, z) => z === dit || /^journ[ée]e$/i.test(z.trim()) ? ' ' : y).replace(/\s{2,}/g, ' ').trim() || 'Plusieurs matchs', pick };
+    return { sel: { event, market: x.market, pick: x.pick, odds: null, sport }, comp, cote: c ? [num(c[2].replace(/\s/g, ''))] : [], sans: s ? [s[2] / 100] : [], jours: jours || [], dit, entier: sur || (!!pick && SENS.test(' ' + pick)) };
+  }
+  /** Ces paris-là, avec leurs lignes [d, f[ : le titre (« Multibuts Ligue 2 »), le numéro, puis la suite jusqu'à la cote. */
+  function lots(L, P, auj) {
+    const connue = c => BK.Sports.info('Football').comps.some(z => plat(z) === plat(c));
+    // « 6 malchs », « G matchs » : derrière « But(s) », il n'y a que ça.
+    L = L.map(l => l.replace(/(But\(s\)?\s*)([GbSB]|\d{1,2})\s?m[a-zà-ÿ]{3,5}\s?(?=d)/i, (x, a, b) => a + ({ G: 6, b: 6, S: 5, B: 8 }[b] || b) + ' matchs '));
+    const out = [], autre = j => !L[j] || PIED.test(P[j]) || /^N° /.test(L[j]) || (TITRE.test(P[j]) && !LOT.test(L[j])) || /multi-?\s?buts/.test(P[j]);
+    for (let i = 0; i < L.length; i++) {
+      const deux = L[i] + ' ' + (L[i + 1] || ''), m = LOT.exec(deux);
+      if (!m || m.index + m[1].length >= L[i].length || (PIED.test(P[i]) && !LOT.test(L[i]))) continue;
+      let d = i, f = LOT.test(L[i]) ? i + 1 : i + 2;
+      // « N° 19329 +/- But(s) », seul sur la ligne du dessus.
+      if (!/^N° /.test(L[i]) && i && /^N° /.test(L[i - 1]) && !affiche(L[i - 1])) d = i - 1;
+      const a = d, lire1 = () => lot(L.slice(a, f).join(' '), auj);
+      let x = lire1();
+      if (!x) continue;
+      while (f < L.length && f - i < 5 && !autre(f) && !LOT.test(L[f]) && !(x.entier && (x.cote.length || !COTE_SEULE.test(L[f]))) && !affiche(L[f])) { f++; x = lire1() || x; }
+      // La compétition mal lue : le titre la redit.
+      const titre = d && /multi-?\s?buts?\s+(.+)$/.test(P[d - 1]) ? competition(L[d - 1].replace(/^.*?multi-?\s?buts?\s+/i, ''), 'Football') : '';
+      if (titre && connue(titre) && !connue(x.comp)) { x.sel.event = x.sel.event.replace(x.comp, () => titre); x.comp = titre; }
+      if (d && L[d - 1] && !PIED.test(P[d - 1]) && (/multi/.test(P[d - 1]) || (plat(L[d - 1]).indexOf(plat(x.comp)) !== -1 && !/^N° /.test(L[d - 1]) && !affiche(L[d - 1]) && !cotes(L[d - 1]).length))) d--;
+      out.push(Object.assign(x, { d, f, i }));
+      i = f - 1;
+    }
+    return out;
+  }
+
   /** Un reçu qui n'est pas fait comme le tableau de la FDJ : les lignes dans n'importe quel ordre → { sels, jours, tete, bas }, ou null. */
   function vrac(L, P, auj, loto) {
+    // Les paris sur plusieurs matchs n'ont pas d'affiche : lus d'abord, leurs lignes ne sont plus à personne.
+    const multi = loto ? [] : lots(L, P, auj);
+    if (multi.length) { L = L.slice(); P = P.slice(); multi.forEach(x => { for (let i = x.d; i < x.f; i++) L[i] = P[i] = ''; }); }
     // Le premier numéro de pari ou la première affiche finit l'en-tête ; les sommes commencent après la dernière affiche.
     const sportDe = i => (SPORTS.find(x => x[0].test(P[i].replace(/point de vente|parions sport/g, ''))) || [])[1] || null;
     const aff = L.map((l, i) => PIED.test(P[i]) || (TITRE.test(P[i]) && !/^N° /.test(l)) ? null : affiche(l, sportDe(i) || (i && !/^N° /.test(l) ? sportDe(i - 1) : null)));
@@ -593,7 +667,7 @@
       }
     }
     const ou = loto ? [] : aff.map((x, i) => x ? i : -1).filter(i => i >= 0);
-    if (!ou.length && !loto && !P.some(t => TOTAL.test(t) || MISE.test(t))) return null;
+    if (!ou.length && !multi.length && !loto && !P.some(t => TOTAL.test(t) || MISE.test(t))) return null;
     // Le début de chaque pari : son numéro, juste au-dessus ; sinon la ligne du sport ; sinon l'affiche. « FOOTBALL - Ligue 1 » au-dessus de « 315 - Lyon - Lens » en est aussi.
     // Dans le panier de l'appli, il est dessous : « Sturm Graz-Marseille », puis « N°524 1/N/2 Marseille 1,82 ». Les dessins autour du match ne sont pas au nom des équipes.
     const dessous = ou.length > 0 && !L.slice(0, ou[0] + 1).some((l, i) => numero(i)) && ou.every((i, k) => [1, 2, 3].some(n => i + n < (k + 1 < ou.length ? ou[k + 1] : L.length) && /^N° \d/.test(L[i + n])));
@@ -604,11 +678,11 @@
       for (let j = i - 1; j >= plancher && i - j < 4; j--) if (numero(j)) return j;
       return i > plancher && !PIED.test(P[i - 1]) && sportDe(i - 1) && !cotes(L[i - 1]).length ? i - 1 : i;
     });
-    const der = ou[ou.length - 1];
-    let pied = L.findIndex((l, i) => i > (der == null ? -1 : der) && PIED.test(P[i]));
+    const der = Math.max(-1, ...ou.slice(-1), ...multi.map(x => x.f - 1));
+    let pied = L.findIndex((l, i) => i > der && PIED.test(P[i]));
     if (pied < 0) pied = L.length;
 
-    const tete = L.slice(0, debut.length ? debut[0] : pied), bas = L.slice(pied), blocs = debut.map((d, k) => ({ d, f: k + 1 < debut.length ? debut[k + 1] : pied, aff: aff[ou[k]], i: ou[k] }));
+    const tete = L.slice(0, Math.min(debut.length ? debut[0] : pied, ...multi.map(x => x.d))), bas = L.slice(pied), blocs = debut.map((d, k) => ({ d, f: k + 1 < debut.length ? debut[k + 1] : pied, aff: aff[ou[k]], i: ou[k] }));
     const jours = [], connue = t => BK.Sports.LIST.reduce((r, y) => r || BK.Sports.info(y).comps.find(z => plat(t).indexOf(plat(z)) === 0), '') || '';
     const sels = blocs.map(b => {
       let reste = [], sport = null, comp = connue(b.aff.ligue || ''), bribe = null;
@@ -617,7 +691,7 @@
         let l = i === b.i ? b.aff.reste.join(' ; ') : L[i];
         const s = sportDe(i);
         if (s && !sport) sport = s;
-        l = l.replace(/^N° \d{2,4}\s*[:.-]?\s*/, '').replace(/^\d{3}\s+(?=[A-Za-zÀ-ÿ])/, '');
+        l = l.replace(/^N° \d{2,5}\s*[:.-]?\s*/, '').replace(/^\d{3}\s+(?=[A-Za-zÀ-ÿ])/, '');
         const d = dates(l, auj);
         if (d.l.length) { jours.push(...d.l.map(x => x.jour)); l = d.reste.replace(/\b(?:fin de valid\w*\.?|debut|match du|le)\s*:?\s*$/i, ''); }
         const c = /\bcote/i.test(l) && COTE.exec(plat(l));
@@ -655,14 +729,16 @@
       // « N° 131 Foothall » lu « FAT NAT A 68 » : si le pari se comprend sans ce qui suit son numéro, ce n'en était pas un mot.
       const reconnu = y => { const mk = sport && BK.Markets.parseAny(y.market, y.pick, A.nom, B.nom, sport); return !!mk && !mk.deduced && mk.type !== 'other'; };
       if (bribe && !reconnu(x)) { const y = choix(reste.filter(t => t !== bribe).join(' ; '), A, B, sport); if (reconnu(y)) x = y; }
-      return { sel: Object.assign({ event: A.nom + (B.nom ? ' - ' + B.nom : ''), market: x.market, pick: x.pick, odds: null, sport }, doute && doute.length ? { _sports: doute.reduce((r, y) => { r[y] = mots(y); return r; }, {}) } : null), comp: comp || (b.aff.ligue ? competition(b.aff.ligue, sport) : ''), cote, sans };
+      return { sel: Object.assign({ event: A.nom + (B.nom ? ' - ' + B.nom : ''), market: x.market, pick: x.pick, odds: null, sport }, doute && doute.length ? { _sports: doute.reduce((r, y) => { r[y] = mots(y); return r; }, {}) } : null), comp: comp || (b.aff.ligue ? competition(b.aff.ligue, sport) : ''), cote, sans, i: b.i };
     });
-    return { sels, jours, tete, bas };
+    multi.forEach(x => { jours.push(...x.jours); });
+    return { sels: sels.concat(multi).sort((x, y) => x.i - y.i), jours, tete, bas };
   }
 
   /* ── Le reçu ────────────────────────────────── */
   function lire(raw, opts = {}) {
     const auj = opts.today ? new Date(opts.today + 'T12:00:00') : new Date();
+    if (ECRAN.test(plat(raw))) raw = BK.Ocr.sansDecor(String(raw).split('\n').map(l => l.trim()).filter(Boolean)).join('\n');
     const L = propre(raw), P = L.map(x => sommier(plat(x)));
     if (!L.length) return null;
     // Loto Foot : une grille sans cote, où l'on partage les gains. Ses « 1 N 2 » ne sont pas des paris du site.
@@ -674,6 +750,8 @@
     const tab = loto ? null : tableau(L, auj), r = tab ? { sels: tab.sels, jours: [].concat(...tab.sels.map(s => s.jours)), tete: L.slice(0, tab.debut), bas: L.slice(tab.fin) } : vrac(L, P, auj, loto);
     if (!r) return null;
     const { sels, jours, tete, bas } = r;
+    // « 6 matchs de Ligue 2 » : seul, la date du pari dit le jour ; à côté d'autres matchs, ou sur plusieurs jours, il reste écrit.
+    sels.forEach(s => { if (s.dit && s.jours.length && (sels.length > 1 || s.jours[0] !== s.jours[1])) s.sel.event += ' (' + s.dit.trim() + ')'; });
 
     /* les sommes */
     const T = bas.map(x => sommier(plat(x))).join('\n').replace(/(mise|montant total|total|gain[a-z ]*|cote[a-z ]*|jouee|base)\s*:?\n(?=\d)/g, '$1 '), tout = P.filter(Boolean).join('\n');
@@ -731,8 +809,8 @@
     if (boost && !multiple && totalOdds && rapport > totalOdds * 1.001 && rapport < totalOdds * 2) { baseOdds = totalOdds; totalOdds = rond(rapport); }
 
     /* le jour du jeu, celui des matchs */
-    const avant = L.reduce((r, l) => r || (/\bvalider avant/.test(plat(l)) && dates(l, auj).l[0]), null);      // le panier de l'appli : jusqu'au premier match
-    const dT = tete.filter(l => !/\bvalider avant/.test(plat(l))).reduce((r, l) => r.concat(dates(l, auj).l), []).filter(x => x.jour <= iso(new Date(+auj + 864e5)));
+    const avant = L.reduce((r, l) => r || (/\b(?:scanner|valider) avant/.test(plat(l)) && dates(l, auj).l[0]), null);      // l'appli : jusqu'au premier match
+    const dT = tete.filter(l => !/\b(?:scanner|valider) avant/.test(plat(l))).reduce((r, l) => r.concat(dates(l, auj).l), []).filter(x => x.jour <= iso(new Date(+auj + 864e5)));
     const joue = (L.reduce((r, l) => r || (/enregistr|joue le|date du/.test(plat(l)) && dates(l, auj).l[0]), null) || dT.find(x => x.heure) || dT[0] || {}).jour || null;
     const autres = jours.length ? jours : bas.concat(tete.filter(l => /\bdu\b.*\bau\b|even|match/i.test(l))).reduce((r, l) => /enregistr|forclusion|pai|valable|limite/.test(plat(l)) ? r : r.concat(dates(l, auj).l.map(x => x.jour)), []).filter(j => !joue || j >= joue);
     const J = autres.slice().sort(), fin = J[J.length - 1] || (avant && avant.jour) || null;
@@ -759,8 +837,17 @@
       _simples: chacun == null ? null : { mise: chacun || null, comps: sels.map(s => s.comp) }
     };
   }
-  /** Les paris d'un reçu : un seul, sauf plusieurs paris simples joués ensemble. */
+  /** L'écran « Mes QR codes » de l'appli : un ticket par carte, de son type (« SIMPLE », au-dessus de « À scanner avant 18h55 ») à la carte suivante. */
+  function cartes(raw) {
+    const L = String(raw || '').split('\n'), P = L.map(plat), d = P.reduce((r, t, i) => /\bscanner avant\b/.test(t) ? r.concat(i && /^\W*(?:paris?\s+)?(?:simple|combine|multiple|systeme)/.test(P[i - 1]) ? i - 1 : i) : r, []);
+    return d.length < 2 ? [raw] : d.map((x, k) => L.slice(k ? x : 0, d[k + 1]).join('\n'));
+  }
+  /** Les paris d'un reçu : un seul, sauf plusieurs paris simples joués ensemble, ou plusieurs tickets sur l'écran de l'appli. */
   function tous(raw, opts) {
+    const l = cartes(raw).map(x => un(x, opts));
+    return l.length < 2 ? l[0] : ((r, pleins) => pleins.length ? pleins : r.slice(0, 1))([].concat(...l), [].concat(...l).filter(b => !b._empty));
+  }
+  function un(raw, opts) {
     const d = lire(raw, opts), x = d && d._simples;
     return !d ? [] : !x ? [d] : d.selections.map((s, i) => Object.assign({}, d, { selections: [s], sport: s.sport || null, competition: x.comps[i] || null, betType: 'simple', stake: x.mise, totalOdds: s.odds, isBoost: false, baseOdds: null, status: 'pending', _simples: null, _manque: 0 }));
   }

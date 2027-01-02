@@ -359,7 +359,7 @@
         return '<label class="f"><span>' + y[1] + '</span><select data-f="' + y[0] + '">' + sideOpts({ side: String(mk.mf || 'AA')[y[2]] }, A, B, need.indexOf('mf') !== -1 ? 'Match nul' : '') + '</select></label>';
       }).join('');
     }
-    if (need.indexOf('n') !== -1) h += choix('n', x.n[0] !== 1 ? 'Nombre de sets' : 'Round', x.n.map(function (n) { return [n, x.n[0] !== 1 ? n + ' sets' : P.rangSet(n) + ' round']; }), mk.n);
+    if (need.indexOf('n') !== -1) h += choix('n', x.multi ? 'Nombre de matchs' : x.n[0] !== 1 ? 'Nombre de sets' : 'Round', x.n.map(function (n) { return [n, x.multi ? n + ' matchs' : x.n[0] !== 1 ? n + ' sets' : P.rangSet(n) + ' round']; }), mk.n);
     if (need.indexOf('bornes') !== -1) {
       h += '<label class="f"><span>' + (mk.type === 'margin' ? 'Écart' : 'Nombre') + '</span><input data-f="bornes" value="' + esc(P.ecrit(mk)) + '" placeholder="' + (I.unit[1] === 'buts' ? '2, 2-3 ou 4+' : '1-12 ou 13+') + '" autocomplete="off"></label>';
     }
@@ -377,9 +377,18 @@
     if (need.indexOf('par') !== -1) h += '<label class="f sm"><span>Pari</span><select data-f="par">' + opt('even', 'Pair', mk.par !== 'odd') + opt('odd', 'Impair', mk.par === 'odd') + '</select></label>';
     return h;
   }
+  /** Plusieurs matchs à la fois (js/multi.js) : le site additionne leurs scores, s'il sait de quelle compétition on parle. */
+  function autoMulti(sel) {
+    var mk = sel.mk, n = mk.n, geste = 'd\'un geste (Gagné / Perdu)';
+    if (!M.valid(mk)) return '<div class="leg-auto warn">Complète le marché pour pouvoir le régler</div>';
+    if (BK.Multi.promet(sel, {})) return '<div class="leg-auto ok">✓ Se règle tout seul quand les ' + n + ' matchs sont finis : le site additionne les buts</div>';
+    if (!BK.Multi.comp(sel, {})) return '<div class="leg-auto">Écris la compétition (« ' + esc(n + ' matchs de Ligue 2') + ' ») : sans elle, tu règles le pari ' + geste + '</div>';
+    return '<div class="leg-auto">Tu le règles ' + geste + ' après le dernier match' + (BK.Multi.avecCompte(sel, {}) ? ' <span class="dim">· tout seul avec un <button type="button" class="lnk" data-act="compte">compte gratuit</button></span>' : '') + '</div>';
+  }
   /** Ce qui se passera au règlement d'une ligne saisie. */
   function freeAuto(sel, mk, I) {
     if (mk.type === 'other') return compris(sel, SP.sides(sel.event), I.name, function (x) { return freeAuto(sel, x, I); }) || '<div class="leg-auto">Marché libre : tu le régleras d\'un geste (Gagné / Perdu) après le match</div>';
+    if (P.multi(mk)) return autoMulti(Object.assign({}, sel, { mk: mk }));
     var seul = BK.Liens.promet(Object.assign({}, sel, { mk: mk }), {});   // le site cherchera son match (js/liens.js)
     if (!SP.sides(sel.event)) {
       var un = String(sel.event || '').trim(), exe = ' (« ' + esc(I.exA + ' - ' + I.exB) + ' »)';
@@ -434,7 +443,7 @@
       '</div>' + freeAuto(sel, mk, I) +
       '<div class="leg-actions">' +
       (lier && I.kind === 'tennis' && sport === 'Tennis' ? '<button type="button" class="lnk" data-act="leg-link">' + ico('tennis') + ' Relier à un match MatchUp</button>' : '') +
-      (ctx.prog && !(lier && sport === 'Tennis') ? '<button type="button" class="lnk" data-act="leg-prog">' + ico('calendar') + ' Relier à un match du programme</button>' : '') +
+      (ctx.prog && !(lier && sport === 'Tennis') && !P.multi(mk) ? '<button type="button" class="lnk" data-act="leg-prog">' + ico('calendar') + ' Relier à un match du programme</button>' : '') +
       '<button type="button" class="lnk muted" data-act="leg-del">Retirer la ligne</button>' +
       '</div></div>';
   }

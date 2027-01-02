@@ -8,7 +8,7 @@
 'use strict';
 const assert = require('assert/strict');
 const sim = require('./simulation');
-const { TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire } = require('./recus');
+const { TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire, BARRES, BANDEAUX, enLignes, carte, qr } = require('./recus');
 
 module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
   const AUJ = '2026-12-31', lire = (BK, t, o) => BK.Ocr.parseAll(t, Object.assign({ today: AUJ }, o));
@@ -124,6 +124,60 @@ module.exports = function ({ essai, eq, site, siteMonde, TOUT }) {
     eq(l.map(d => [d.bookmaker, d._offre, d._empty, d.selections.length, d.stake, d.totalOdds]), [['ParionsSport', true, true, 0, null, null]]);
     const q = voir('Mes QR codes\nPARIS COMBINÉS\nMise totale : 2,00 €\nCote totale : 2,90\nÀ valider avant le : 02/01 à 18h40');
     eq(q.map(d => [d._muet, d.betType, d.stake, d.totalOdds, d.selections.length]), [[true, 'combine', 2, 2.9, 0]]);
+  });
+
+  // Un pari sur toute une journée, comme cet écran l'écrit : [titre, lignes après le numéro, cote].
+  const multi = (n, c, quand, choix, cote) => ['Multibuts ' + c, ['+/- But(s) ' + n + ' matchs de ' + c, '(' + quand + ') (Journée) : ' + choix], cote];
+  const SEUL = [carte('SIMPLE', [multi(6, 'Ligue 2', '9/01', 'Plus 17,5', '2,15')], '20,00', '43,00')], VOULU = '6 matchs de Ligue 2|multi_total 6 over 17.5|2.15 // 20 @2.15 simple Ligue 2 2027-01-09';
+  const ecrit = (BK, t) => lire(BK, t, { today: '2027-01-08' }).map(d => dire(BK, d));
+
+  essai('appli de la FDJ, « Mes QR codes » : ni l\'opérateur, ni le bandeau de prévention, ni les onglets ne deviennent un pari, où que les lignes se coupent', () => {
+    const { BK } = site();
+    for (const barre of BARRES) for (const phrase of BANDEAUX) for (const large of [20, 41, 58, 90]) for (const logo of [false, true]) {
+      const t = qr(SEUL, { barre, bandeau: enLignes(phrase, large), logo });
+      eq(ecrit(BK, t), [VOULU], t);
+    }
+    eq(lire(BK, qr(SEUL), { today: '2027-01-08' }).map(d => [d.bookmaker, d.sport, d._manque || 0]), [['ParionsSport', 'Football', 0]]);
+  });
+
+  essai('appli de la FDJ, « Mes QR codes » : simple ou combiné, plusieurs tickets à l\'écran, cote à la ligne ou pas lue', () => {
+    const { BK } = site(), o = { barre: BARRES[1], bandeau: enLignes(BANDEAUX[0], 58) }, un = (type, paris, x) => ecrit(BK, qr([carte(type, paris, '10,00', x.gain, x)], o));
+    const LYON = ['Lyon-Lens', ['1/N/2 : Lyon'], '1,82'], METZ = ['Metz-Red Star', ['Equipe mène de 2 buts ou', 'gagne : Metz'], '1,75'], JOURNEE = multi(6, 'Ligue 2', '9/01', 'Plus 17,5', '2,15');
+    eq(un('SIMPLE', [LYON], { gain: '18,20' }), ['Lyon - Lens|res A|1.82 // 10 @1.82 simple']);
+    eq(un('COMBINÉ', [LYON, METZ], { gain: '31,80', cote: '3,18' }), ['Lyon - Lens|res A|1.82 + Metz - Red Star|win_lead2 A|1.75 // 10 @3.18 combine']);
+    // Dans un combiné, chaque journée garde son jour : les autres matchs se jouent un autre soir.
+    eq(un('COMBINÉ', [JOURNEE, LYON], { gain: '39,10', cote: '3,91' }), ['6 matchs de Ligue 2 (9/01)|multi_total 6 over 17.5|2.15 + Lyon - Lens|res A|1.82 // 10 @3.91 combine 2027-01-09']);
+    eq(un('COMBINÉ', [LYON, JOURNEE], { gain: '39,10', cote: '3,91' }), ['Lyon - Lens|res A|1.82 + 6 matchs de Ligue 2 (9/01)|multi_total 6 over 17.5|2.15 // 10 @3.91 combine 2027-01-09']);
+    eq(un('SIMPLE', [multi(9, 'Ligue 1', 'du 8/01 au 10/01', 'Moins 27,5', '1,65')], { gain: '16,50' }), ['9 matchs de Ligue 1 (du 8/01 au 10/01)|multi_total 9 under 27.5|1.65 // 10 @1.65 simple Ligue 1 2027-01-10']);
+    // Deux tickets dans l'onglet : deux paris. Le troisième, coupé par le bas de l'écran, n'en invente pas.
+    const deux = [carte('SIMPLE', [JOURNEE], '20,00', '43,00'), carte('SIMPLE', [LYON], '5,00', '9,10', { avant: '20h55' })];
+    eq(ecrit(BK, qr(deux, o)), [VOULU, 'Lyon - Lens|res A|1.82 // 5 @1.82 simple']);
+    eq(ecrit(BK, qr(SEUL, o) + '\nCOMBINÉ\nÀ scanner avant 20h55'), [VOULU]);
+    // La cote sur sa ligne, sans sa virgule, ou pas lue : le gain divisé par la mise la redonne.
+    const t = qr(SEUL, o);
+    for (const [a, b] of [[' 2,15', '\n2,15'], [' 2,15', ' 215'], [' 2,15', ''], ['N° 19329 ', ''], ['N° 19329 ', 'N° 19329\n'], ['Multibuts Ligue 2\n', ''], ['Multibuts Ligue 2', '@ Multibuts Ligue 2']]) eq(ecrit(BK, t.replace(a, b)), [VOULU], JSON.stringify([a, b]));
+    // Ce que l'outil ne sait pas additionner garde les mots du ticket, et se règle à la main.
+    eq(un('SIMPLE', [['Multibuts Ligue 2', ['+/- But(s) 6 matchs de Ligue 2', '(9/01) (1ère mi-temps) : Plus 7,5'], '1,90']], { gain: '19,00' }), ['6 matchs de Ligue 2|texte « +/- But(s) (1ère mi-temps) / Plus 7,5 »|1.9 // 10 @1.9 simple Ligue 2 2027-01-09']);
+    eq(un('SIMPLE', [['Ligue 2', ['Nombre de matchs nuls 6 matchs de Ligue 2', '(9/01) (Journée) : Plus 1,5'], '1,75']], { gain: '17,50' }), ['6 matchs de Ligue 2|texte « Nombre de matchs nuls / Plus 1,5 »|1.75 // 10 @1.75 simple Ligue 2 2027-01-09']);
+  });
+
+  essai('appli de la FDJ, « Mes QR codes » : des lettres mal lues ne changent pas le pari', () => {
+    const { BK } = site(), t = qr(SEUL, { barre: BARRES[1], bandeau: enLignes(BANDEAUX[0], 58) }), A = '+/- But(s) 6 matchs de Ligue 2', B = '(9/01) (Journée) : Plus 17,5 2,15';
+    const faux = [[A, ['+/- BuUt(s) 6 matchs de Ligue 2', '+/- BUt(s) 6 Matchs de Ligue 2', '+/- 8ut(5) 6 matchs de Lique 2', '+/- But(s 6 matchs de ligue 2', '+1- But(s) 6 matchs de Ligue 2', 't/- But(s) 6 matchs de Ligue 2', '+/- But(s) 6 malchs de Ligue 2', '+/- But(s) 6 match de Ligue 2', '+/- But(s) G matchs de Ligue 2', '+/- But(s) 6matchs deLigue 2', '+/- But(s) 6 matchs de Liaue 2', '+/- But(s) 6 matchs de Ligue Z']],
+      [B, ['(9/01) (Joumée) : Plus 17,5 2,15', '(9/01} (Journee) : PIus 17.5 2.15', '9/01) (Journée) : Plus 17,5 2,15', '(9101) (Journée) : Plus 17,5 2,15', '(9/01) (Journée) : Plus 175 2,15', '(9/01) (Journée) : Plus 17 5 2,15', '(9/01) (Journée) : Plus 17,5 2 15', '(9/01) (Journée) Plus 17,5 2,15']],
+      ['N° 19329 ', ['n°19329 ', 'N* 19329 ', 'N°19 329 ', 'N 19329 ', 'N°l9329 ']], ['Multibuts Ligue 2', ['$) Multibuts Ligue 2', '4 Multibuts Ligue 2', 'Multi buts Ligue 2']]];
+    for (const [bon, l] of faux) for (const x of l) { assert.ok(t.includes(bon), bon); eq(ecrit(BK, t.replace(bon, x)), [VOULU], x); }
+  });
+
+  essai('captures des autres applis : sous la barre du téléphone et un bandeau de prévention, elles se lisent comme sans', () => {
+    const { BK } = site(), { TEXTES: T } = require('./tickets'), net = t => lire(BK, t).map(d => [d.bookmaker, d.sport, d.competition, d.betType, d.stake, d.totalOdds, d.eventDate, d.status, d.selections.map(s => [s.event, s.market, s.pick, s.odds])]);
+    T.forEach(([nom, t], i) => {
+      const seul = net(t);
+      for (let k = 0; k < 4; k++) {
+        const tete = BARRES[1 + (i + k) % 7].concat(k ? enLignes(BANDEAUX[(i + k) % 3], [24, 44, 60, 95][(i + k) % 4]) : [], k === 3 ? ['GOUVERNEMENT', 'Liberté', 'Égalité', 'Fraternité'] : []);
+        eq(net(tete.join('\n') + '\n' + t), seul, nom + ', sous :\n' + tete.join('\n'));
+      }
+    });
   });
 
   essai('ticket du tabac : l\'écran d\'une appli n\'est jamais pris pour un reçu, et se lit comme avant', () => {

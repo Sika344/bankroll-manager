@@ -1139,6 +1139,8 @@
     return mk && !mk.deduced && mk.type !== 'other' && valid(mk) ? mk : null;
   }
   function lireLibelle(market, pick, pa, pb, sport) {
+    var multi = P.lireMulti(low(market), low(pick), low(pa), S().info(sport || 'Autre'));   // « 6 matchs de Ligue 2 » : jamais le total d'un seul
+    if (multi !== undefined) return multi;
     if (AILLEURS.test(sansNoms(low(market) + ' | ' + low(pick), pa || '', pb || ''))) return null;
     var tennis = S().kind(sport || 'Autre') === 'tennis', c = String(market || '').trim() ? null : couper(pick, pa, pb, sport || 'Autre');
     function lire(m, p) { return tennis ? parse(m, p, pa, pb) : parsePlayer(m, p, pa, pb, sport) || parseTeam(m, p, pa, pb, sport); }
@@ -1201,7 +1203,7 @@
   /** Le même lecteur, à l'abri des chiffres des noms. */
   function abri(lire) {
     return function (market, pick, pa, pb, sport, joueurs) {
-      var c = chiffresDe([pa, pb]), mk;
+      var c = S().matchs(pa) ? [] : chiffresDe([pa, pb]), mk;      // « 6 matchs de Ligue 2 » n'est pas un nom : ses chiffres comptent
       function net(t) { return t == null ? t : c.reduce(function (x, y) { return x.replace(y.rx, function (z, av, w) { return av + enLettres(w); }); }, String(t)); }
       if (!c.length) return lire(market, pick, pa, pb, sport, joueurs);
       mk = lire(net(market), net(pick), net(pa), net(pb), sport, joueurs);

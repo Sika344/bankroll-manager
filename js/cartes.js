@@ -37,6 +37,9 @@
       var s = sels[0] || {};
       if (s.mu) parts.push(s.mu.pa + ' – ' + s.mu.pb);
       else if (s.event && s.event !== s.pick) parts.push(s.event);
+      // « 6 matchs de Ligue 2 (2/01) » dit tout : ni le marché, ni la compétition en plus. Reconnu à ses mots : la page publique
+      // n'a ni le marché structuré, ni js/precis.js.
+      if (BK.Sports.matchs(s.event) && /^Total de \S+ sur \d+ matchs$/.test(s.market || '') && parts.length && (!b.competition || parts[0].indexOf(b.competition) !== -1)) return parts[0];
       // « Dembélé buteur », « Sinner » : le pari dit déjà son marché.
       if (s.market && s.market !== nom(s) && !(s.mk && (s.mk.type === 'winner' || BK.Markets.surJoueur(s.mk)))) parts.push(s.market);
     }

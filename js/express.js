@@ -70,7 +70,7 @@
       }
       S.state.bets.slice().reverse().forEach(function (b) {
         (b.selections || []).forEach(function (s) {
-          var sp = SP.ofSel(s, b), c = BK.Settle.campsOf(s) || (s.event && s.mk && !M.surJoueur(s.mk) && M.seul(s.mk, sp) ? [s.event] : []);
+          var sp = SP.ofSel(s, b), c = BK.Settle.campsOf(s) || (s.event && s.mk && !M.surJoueur(s.mk) && !BK.Precis.multi(s.mk) && M.seul(s.mk, sp) ? [s.event] : []);
           c.forEach(function (n) { note(n, sp, 'camp'); });
           M.joueurs(s.mk).forEach(function (n) { note(n, sp, 'joueur'); });
           note(s.comp, sp, 'comp');

@@ -278,6 +278,9 @@
     if (camps && !sel.mu && (!sel.mk || sel.mk.type === 'other')) sel.mk = BK.Markets.parsePlayer(sel.market, sel.pick, camps[0], camps[1], sel.sport) || sel.mk;
     // Écrit en toutes lettres, encore en attente, et le site sait le lire : le même pari que par le menu, il se règle tout seul.
     if (camps && (!sel.mk || sel.mk.type === 'other') && sel.result === 'pending') sel.mk = BK.Markets.relire(sel.market, sel.pick, camps, sel.mu ? 'Tennis' : sel.sport) || sel.mk;
+    // « 6 matchs de Ligue 2 » : pas une affiche, mais le site sait les additionner (js/multi.js). Réglé aussi (un fichier relu) : il compte avec les autres.
+    var somme = !camps && (!sel.mk || sel.mk.type === 'other') && BK.Sports.matchs(sel.event) ? BK.Markets.parseAny(sel.market, sel.pick, sel.event, '', sel.sport) : null;
+    if (BK.Precis.multi(somme)) sel.mk = somme;
     // Un pari sur un joueur resté en texte : noté sans son match, ou par « Autre pari sur un joueur ».
     if (sel.result === 'pending' && !sel.mu && (sel.mk ? sel.mk.type === 'p_other' || (!camps && sel.mk.type === 'other') : !camps)) sel.mk = joueurEcrit(sel, camps) || sel.mk;
     var ici = sel.result === 'pending' && !sel.mu && !sel.ev && (camps ? !sel.mk : !BK.Markets.surJoueur(sel.mk) || sel.mk.type === 'p_other') && joueurDansMatch(sel);

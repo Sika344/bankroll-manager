@@ -49,6 +49,7 @@
   }
   /** Les camps écrits : [a, b], un seul nom [a] si le pari se comprend sans l'autre, [] pour un joueur seul. null : rien à chercher. */
   function camps(s, sport) {
+    if (BK.Precis.multi(s.mk)) return null;                                      // « 6 matchs de Ligue 2 » : pas une affiche (js/multi.js)
     return SP.sides(s.event) || (s.event && M.seul(s.mk, sport) && (!M.surJoueur(s.mk) || club(s.event, sport)) ? [s.event] : joueurSeul(s, sport) ? [] : null);
   }
   /** D'où viendrait le match de cette ligne : 'mu' (tennis, avec l'analyse MatchUp : Premium), 'fin' (tennis, l'affiche et le score :
@@ -226,6 +227,7 @@
   function compet(s, b) { return s.comp || ((b.selections || []).length === 1 && b.competition) || ''; }
   /** Cette ligne écrite à la main se règlera-t-elle toute seule, une fois son match trouvé ? */
   function promet(s, b) {
+    if (BK.Precis.multi(s.mk)) return BK.Multi.promet(s, b);
     var q = source(s, b), sp = SP.ofSel(s, b);
     if (!q || !M.valid(s.mk)) return false;
     if (q === 'prog' && BK.Resultats.suit(sp)) return BK.Resultats.promet(sp, s.mk, compet(s, b));
@@ -249,6 +251,7 @@
   function avecCompte(b) {
     return enAttente(b) && !F.ouvert() && b.selections.every(function (s) {
       var sp = SP.ofSel(s, b);
+      if (BK.Precis.multi(s.mk)) return (s.result && s.result !== 'pending') || BK.Multi.avecCompte(s, b);
       return (s.result && s.result !== 'pending') || (!!camps(s, sp) && (sp === 'Tennis' ? !/[\/&+]/.test(s.event) && M.valid(s.mk) : BK.Resultats.avecCompte(sp, s.mk, compet(s, b))));
     });
   }

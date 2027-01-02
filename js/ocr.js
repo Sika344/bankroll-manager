@@ -230,7 +230,7 @@
   // Le nom d'un marché commence par là ; un choix, par une équipe, un joueur ou un nombre (« Sinner −3,5 jeux »).
   const MARCHE = /^(?:le |la |les )?(?:r[ée]sultat|vainqueur|gagnant|nombre|total|handicap|score|buteur|marqueur|passeur|premier|1er|double chance|(?:2|deux) équipes|rembours|points?|rebonds?|passes?|paniers?|tirs?|yards?|touchdowns?|r[ée]ceptions?|contres?|essais?|cartons?|corners?|buts?|jeux|sets?|kills?|coups sûrs|home ?run|strike ?out|(?:double|triple)[- ]double|aces?(?! de las)|doubles? fautes?|breaks?|performance|joueur|mi-temps|qualifi|[ée]cart|marge|tie.?break|gagne au moins|prochaine?|derniers?|(?:derni[èe]re|(?:1|premi)[èe]?re) [ée]quipe|[ée]quipe (?:avec|qui)|m[ée]thode|clean ?sheet|p[ée]nalt(?:y|ys|ies)|prolongation|fin du combat|course à|reste d[eu]|temps restant)(?![a-zà-ÿ])/i;
   // Lignes du ticket qui ne disent rien du pari : statut, navigation, date seule, précisions de règlement.
-  const BRUIT = /^(?:modifier(?:[li/]?ajouter)?|edit|statut|jouer comporte|18 ?\+$|(?:votre |mon |ton )?paris? (?:pris|plac[ée]|valid[ée]|enregistr[ée]|accept[ée]|gratuit|du jour|en cours|n[°o])|bonne chance|(?:super|grosse|maxi|m[ée]ga) ?(?:cote|boost)|(?:à|a) venir$|journée \d|saison r[ée]guli[èe]re|cash ?-?out|d[ée]tails? d[ue]|offre (?:de |sp[ée]ciale)|ajouter|add to|partager|share|suivre|voir (?:le |mon )?(?:pari|ticket|d[ée]tails?|match)|my bets|settled|open bets|live now|mes paris|en cours|termin[ée]s?|historique|gagnés?|perdus?|validés?|annulés?|remboursés?(?! si)|ticket|pari n|réf|n°|hors prolongations?|prolongations? (?:incluses?|comprises?)|(?:incl(?:uding|\.)?|excl(?:uding|\.)?) (?:overtime|ot)|temps réglementaire|multiplex|(?:(?:lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?\s+)?\d{1,2}(?:\/\d{1,2}|\s+(?:janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)))(?![a-zà-ÿ])/i;
+  const BRUIT = /^(?:modifier(?:[li/]?ajouter)?|edit|statut|jouer comporte|18 ?\+$|(?:votre |mon |ton )?paris? (?:pris|plac[ée]|valid[ée]|enregistr[ée]|accept[ée]|gratuit|du jour|en cours|n[°o])|bonne chance|(?:super|grosse|maxi|m[ée]ga) ?(?:cote|boost)|(?:à|a) venir$|(?:à|a) (?:scanner|valider) avant|journée \d|saison r[ée]guli[èe]re|cash ?-?out|d[ée]tails? d[ue]|offre (?:de |sp[ée]ciale)|ajouter|add to|partager|share|suivre|voir (?:le |mon )?(?:pari|ticket|d[ée]tails?|match)|my bets|settled|open bets|live now|mes paris|en cours|termin[ée]s?|historique|gagnés?|perdus?|validés?|annulés?|remboursés?(?! si)|ticket|pari n|réf|n°|hors prolongations?|prolongations? (?:incluses?|comprises?)|(?:incl(?:uding|\.)?|excl(?:uding|\.)?) (?:overtime|ot)|temps réglementaire|multiplex|(?:(?:lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?\s+)?\d{1,2}(?:\/\d{1,2}|\s+(?:janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec)))(?![a-zà-ÿ])/i;
   // Plusieurs choix sur un même match, vendus sous une seule cote.
   const SUR_MESURE = /\bmy ?(?:match|combi|bet)|bet ?builder|(?:créa|crea|mon|même) ?(?:pari|combi|match)|sur[- ]mesure/i;
 
@@ -356,14 +356,41 @@
   }
   const memeSport = (a, b) => a.l.some(x => b.l.some(y => x.sport === y.sport && x.nom !== y.nom)) && !a.l.some(x => b.l.indexOf(x) !== -1);
 
-  const NAV = /^(?:accueil|live|direct|en|cours|encours|mes|paris?|compte|profil|termin[ée]e?s?|historique|sports?|casino|poker|turf|promos?|promotions?|offres?|menu|rechercher?|panier|favoris|tous|toutes|gagn[ée]s|perdus|calendrier|missions?|virtuels?|hippique|grilles?|solde|aide|actus?|statistiques?|parier)$/i;
-  const NAV_SUR = /accueil|compte|profil|\bmenu\b|encours|en cours|termin[ée]e?s\b|mes paris|historique|casino|poker|promo|recherche/i;
+  const NAV = /^(?:accueil|live|direct|en|cours|encours|mes|mon|qr|codes?|paris?|compte|profil|termin[ée]e?s?|historique|sports?|casino|poker|turf|promos?|promotions?|offres?|menu|rechercher?|panier|favoris|tous|toutes|gagn[ée]s|perdus|calendrier|missions?|virtuels?|hippique|grilles?|solde|aide|actus?|statistiques?|parier)$/i;
+  const NAV_SUR = /accueil|compte|profil|\bmenu\b|encours|en cours|termin[ée]e?s\b|mes paris|mon panier|qr codes?|historique|casino|poker|promo|recherche/i;
   function navigation(l) {
     const m = l.replace(/[^A-Za-zÀ-ÿ]+/g, ' ').trim().split(' ').filter(w => w.length > 1);
     return m.length > 1 && !/\d/.test(l) && NAV_SUR.test(l) && m.every(w => NAV.test(w));
   }
-  /** La barre du téléphone, tout en haut : « 21:47 5G 87 ». */
-  const barre = (l, i) => i < 2 && /^\W{0,3}\d{1,2}[:h]\d{2}(?!\d)/.test(l) && !/[€·•]|[A-Za-zÀ-ÿ]{5}/.test(l);
+  /* Le décor de l'écran. Rien de cela n'est un pari : « Orange F » n'est pas une équipe, « PARCE QU'UN PARIEUR DOIT SAVOIR… » n'est pas un marché. */
+  const OPERATEUR = /^\W{0,3}(?:orange(?:\s(?:[fb]|france))?|(?:f[\s-])?sfr|free(?:\smobile)?|bouygues(?:\st[ée]l[ée]com|\stel)?|bytel|b\s?&\s?you|sosh|red by sfr|(?:la\s)?poste mobile|nrj mobile|lebara|lyca\s?mobile|prixtel|coriolis|syma|proximus|telenet|voo|swisscom|sunrise|vodafone|movistar|t-mobile|telekom|(?:aucun|pas de) (?:service|r[ée]seau)|sos(?: uniquement)?)(?![A-Za-zÀ-ÿ])/i;
+  const AVANT_L_HEURE = /\b(?:auj|aujourd|demain|hier|ce soir|lun|mar|mer|jeu|ven|sam|dim|live|direct|d[ée]but|avant|valider|scanner|match)(?![a-zà-ÿ]{5})/i;
+  /** La barre du téléphone, tout en haut : « 21:47 5G 87 », « Orange F 11:55 (( 88 », ou ce qu'il en reste (« Orange F - R. »). */
+  function barre(l, i) {
+    if (i > 1 || /[€·•]/.test(l)) return false;
+    if (/^\W{0,3}\d{1,2}[:h]\d{2}(?!\d)/.test(l)) return !/[A-Za-zÀ-ÿ]{5}/.test(l);
+    const o = OPERATEUR.exec(l), reste = o && l.slice(o[0].length), h = /^\W{0,3}([A-Za-zÀ-ÿ][^\d:]{1,18}?)\s+\d{1,2}[:h]\d{2}(?!\d)\s*(\S.*)$/.exec(l);
+    if (o) return !(/\d{1,2}[:h.]\d{2}(?!\d)/.test(reste) ? /[A-Za-zÀ-ÿ]{5}/ : /[A-Za-zÀ-ÿ]{3}/).test(reste);
+    // Un opérateur d'ailleurs : son nom, l'heure, puis des dessins, « 5G », la batterie. Jamais une équipe, une compétition ou un jour.
+    return !!h && !/[-–—/]/.test(h[1]) && !/[A-Za-zÀ-ÿ]{3}/.test(h[2].replace(/\b(?:lte|vpn|wi-?fi)\b/gi, '')) && !AVANT_L_HEURE.test(h[1]) && !camp(h[1]) && !PAS_CAMP.test(h[1]) && !COMP_SPORT.concat(SPORT_WORDS).some(([re]) => re.test(h[1]));
+  }
+  // Le bandeau que la loi impose à toutes les applis françaises : plusieurs phrases existent, le site et le numéro de téléphone y sont toujours.
+  const PREVENTION = /joueurs?\s?[-–. ]\s?info|\b09\W{0,3}74\W{0,3}75\b|non\s?surtax|^\W*surtax\S*$|\bun parieur\b|quitter le jeu|jouer comporte|jeux? d\s?['’]?\s?argent|pertes? d\s?['’]?\s?argent|conflits? famili|endettement|isolement|d[ée]pendance|nos conseils|parieur doit|^\W*parce qu\W{0,2}un\W*$|savoir quand|rendez\W{0,2}vous sur\W*$|pour [êeé]tre aid[ée]|appelez le\W*(?:\d|$)|^\W*(?:gouvernement|libert[ée]|fraternit[ée])\W*$|libert[ée]\W+[ée]galit[ée]|[ée]galit[ée]\W+fraternit[ée]/i;
+  // L'appli Parions Sport autour d'un pari préparé (« Mes QR codes »).
+  const AUTOUR = /^\W*notifications?(?:\s\S{1,3}){0,2}\W*$|[êeé]tre alert[ée]|^\W*(?:(?:fin )?de )?(?:validit[ée] )?de mes paris\W*$|^\W*repartir de ce pari(?![a-zà-ÿ])|^\W*(?:\S{1,3}\s+)?qr\s?codes?\W*$/i;
+  /** Des mots tout en capitales, comme ceux du bandeau. Pas une affiche, un marché, une compétition. */
+  const criee = l => { const t = l.replace(/[^A-Za-zÀ-ÿ]/g, ''); return t.length > 1 && t.replace(/[^A-ZÀ-Ý]/g, '').length > t.length * .8 && !/[€]|\d[.,]\d/.test(l) && !matchLine(l) && !MARKET_HINT.test(l) && !TYPE_WORD.test(l) && !COMP_SPORT.some(([re]) => re.test(l)); };
+  /** Les lignes d'un écran, sans ce décor. */
+  function sansDecor(L) {
+    const hors = L.map((l, i) => barre(l, i) || PREVENTION.test(l) || AUTOUR.test(l) || navigation(l));
+    // « Égalité », sous « Liberté » : la devise du bandeau. Seul, c'est un choix.
+    L.forEach((l, i) => { if (/^\W*[ée]galit[ée]\W*$/i.test(l) && [L[i - 1], L[i + 1]].some(x => /^\W*(?:libert|fraternit|gouvernement)/i.test(x || ''))) hors[i] = true; });
+    // Ses autres lignes : entre la première et la dernière reconnues, et la phrase juste au-dessus.
+    const P = L.slice(0, 14).reduce((r, l, i) => PREVENTION.test(l) ? r.concat(i) : r, []);
+    for (let i = P[0]; i < P[P.length - 1]; i++) if (criee(L[i])) hors[i] = true;
+    for (let i = P[0] - 1; i >= 0 && P[0] - i < 4 && (hors[i] || (criee(L[i]) && L[i].split(/\s+/).length > 2)); i--) hors[i] = true;
+    return L.filter((l, i) => !hors[i]);
+  }
 
   function sansIcone(l) {
     let t = l.replace(/\s[|¦]\s(?=\d)/g, ' ').replace(/\s*[|¦]\s*$/, '').replace(/\s+\([a-zà-ÿ&€£$]{1,3}\)$/, '')
@@ -663,7 +690,7 @@
   /** Le texte d'une capture, remis comme celui d'un ticket écrit. Un texte déjà propre en ressort inchangé. */
   function propre(raw) {
     let L = String(raw || '').replace(/[\u202f\u00a0]/g, ' ').split(/\n/).map(l => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
-    L = tetes(L.filter((l, i) => !barre(l, i) && !navigation(l))).map(l => l === MARQUE ? l : sansIcone(enFrancais(l))).filter(l => /[A-Za-zÀ-ÿ\d]/.test(l));
+    L = tetes(sansDecor(L)).map(l => l === MARQUE ? l : sansIcone(enFrancais(l))).filter(l => /[A-Za-zÀ-ÿ\d]/.test(l));
     L = barres(sansEtat(L));
     // « PSG - Lyon * 05/12 21:00 » : la puce mal lue, ou absente ; la date garde sa ligne au lieu de se perdre.
     L = L.reduce((r, l) => { const s = sansDate(l); return r.concat(s !== l && enAffiche(s) ? [l.slice(s.length).trim(), s] : [l]); }, []);
@@ -741,6 +768,7 @@
     else {
       const sans = low.replace(/betclic [ée]lite/g, ' ');      // le championnat de basket
       for (const [w, name] of BOOK_WORDS) if (sans.includes(w)) { bookmaker = name; break; }
+      if (!bookmaker && opts.indice) bookmaker = opts.indice;
       if (!bookmaker && opts.colorCandidates?.length === 1) bookmaker = opts.colorCandidates[0];
     }
 
@@ -1277,6 +1305,8 @@
     return n > 0 || (n === 0 && sur) ? Object.assign(recus, { coupes: 0 }) : l;
   }
   function ecrans(raw, opts) {
+    // L'appli Parions Sport n'écrit pas son nom sur ses tickets, mais ses mots ne sont qu'à elle.
+    if (/scanner avant|repartir de ce pari|mes qr codes?/i.test(raw)) opts = Object.assign({ indice: 'ParionsSport' }, opts);
     const net = propre(raw), blocs = decouper(net), tout = lire(net, opts);
     if (blocs.length < 2 && !blocs.coupes) return Object.assign([tout], { coupes: 0 });
     const book = opts.forcedBook || tout.bookmaker || undefined;
@@ -1413,5 +1443,5 @@
     }
   }
 
-  BK.Ocr = { analyze, parseText, parseAll, decouper, propre, camp };
+  BK.Ocr = { analyze, parseText, parseAll, decouper, propre, sansDecor, camp };
 })(window.BK = window.BK || {});

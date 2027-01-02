@@ -248,10 +248,21 @@
     await BK.Prog.load();
     // Les journées des matchs finis, puis la fiche de ceux qui en ont besoin (buteurs, corners…).
     try { await R.lire(R.besoins(S.state.bets)); await R.lireFiches(R.fiches(S.state.bets)); } catch (e) { muet = e; }
-    var r = BK.Prog.refresh(S.state.bets);
+    noterRegles(BK.Prog.refresh(S.state.bets), n);
+    if (muet) throw muet;
+  }
+  /** « Plus de 17,5 buts sur les 6 matchs de Ligue 2 » : leurs scores, additionnés (js/multi.js). Tout compte connecté. */
+  async function passeMulti(n) {
+    var muet = null;
+    if (!S.state.bets.some(BK.Multi.attend)) return;
+    try { await BK.Resultats.lire(BK.Multi.besoins(S.state.bets)); } catch (e) { muet = e; }
+    noterRegles(BK.Multi.refresh(S.state.bets), n);
+    if (muet) throw muet;
+  }
+  /** Écrit ce qu'une source a réglé, ou laissé à trancher, et le compte. */
+  function noterRegles(r, n) {
     S.applyPatches(r.map(function (x) { return { id: x.id, patch: x.patch }; }));
     r.forEach(function (x) { if (x.regle) n.regles++; else if (x.revue) n.revues++; });
-    if (muet) throw muet;
   }
   /** MatchUp Premium : horaires et clôtures, vitesse des courts, joueurs pas encore lus. */
   async function passeMatchUp() {
@@ -287,7 +298,7 @@
   /** Un pari vient d'être noté sans son match : cherché tout de suite, pas au prochain passage. */
   function retrouver(raison) {
     var r = BK.Liens.reste(S.state.bets);
-    if (!r.mu && !r.fin && !r.prog) return;
+    if (!r.mu && !r.fin && !r.prog && !S.state.bets.some(BK.Multi.attend)) return;
     clearTimeout(app.lien);
     app.lien = setTimeout(function () { autoSettle(true, raison === 'add'); }, 500);
   }
@@ -313,6 +324,7 @@
     // Paris notés sans leur match : retrouvé d'abord, la suite les règle (js/liens.js).
     await etape('match retrouvé', async function () { var l = await BK.Liens.passer(); if (dire) annoncerLiens(l); });
     await etape('autres sports', passeSports);
+    await etape('plusieurs matchs', passeMulti);
     await etape('programme MatchUp', passeMatchUp);
     await etape('scores du tennis', passeTennis);
     annoncerReglement(n);

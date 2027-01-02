@@ -21,6 +21,8 @@
    scene(tickets, o) : la page à photographier, un ou plusieurs tickets posés sur
    une table, de travers, avec une ombre et le grain d'un appareil photo.
    ecran(corps) : la page à capturer, pour les écrans de l'appli de la FDJ.
+   BARRES, BANDEAUX, carte(), qr(), ecranQR() : son onglet « Mes QR codes » tel
+   qu'un téléphone le montre, avec sa barre et le bandeau de prévention au-dessus.
    ══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -145,7 +147,7 @@ const lu = lignes => lignes.filter(l => l !== '-' && l !== '=').map(l => l.repla
 function dire(BK, d) {
   const mk = s => {
     const c = BK.Sports.sides(s.event) || [s.event || '', ''], k = BK.Markets.parseAny(s.market, s.pick, c[0], c[1], s.sport || 'Autre');
-    return k ? [k.type, k.dc || k.score || k.mf || k.player || k.side || (k.yes === true ? 'Oui' : k.yes === false ? 'Non' : ''), k.ou, k.line].filter(x => x != null && x !== '').join(' ') : 'texte « ' + s.market + ' / ' + s.pick + ' »';
+    return k ? [k.type, k.dc || k.score || k.mf || k.player || k.side || k.n || (k.yes === true ? 'Oui' : k.yes === false ? 'Non' : ''), k.ou, k.line].filter(x => x != null && x !== '').join(' ') : 'texte « ' + s.market + ' / ' + s.pick + ' »';
   };
   return !d ? 'null' : d.selections.map(s => s.event + '|' + mk(s) + '|' + s.odds).join(' + ') + ' // ' + d.stake + ' @' + d.totalOdds + (d.isBoost ? ' boost ' + d.baseOdds : '') + ' ' + d.betType +
     (d.competition ? ' ' + d.competition : '') + (d.eventDate ? ' ' + d.eventDate : '') + (d.betDate ? ' joué ' + d.betDate : '') + (d._manque ? ' manque ' + d._manque : '');
@@ -196,4 +198,34 @@ const ECRANS = {
 };
 const ecran = nom => '<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}body{width:390px;min-height:640px;padding:18px 16px;background:#f3f5f9;color:#10204a;font:16px/1.5 "Liberation Sans",Arial,sans-serif}h1{font-size:22px;margin-bottom:14px}h2{font-size:17px}.f{background:#fff;border-radius:10px;padding:12px 14px;margin:12px 0}.o{display:flex;justify-content:space-between;gap:12px;margin:8px 0}i,u{font-style:normal;text-decoration:none}u{float:right;font-weight:700}</style>' + ECRANS[nom];
 
-module.exports = { ecran, TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire, ticket, scene, photo };
+/* ── « Mes QR codes », le pari à montrer au buraliste ─────────────────────── */
+/** Ce qui s'écrit en haut d'une capture : l'heure, l'opérateur, le réseau, la batterie, et ce que la lecture en fait. */
+const BARRES = [[], ['Orange F 11:55 ©&) ÿ'], ['SFR 4G 21:07 54 %'], ['11:55 5G 87'], ['Free 11:55'], ['Bouygues Telecom', '9:41'], ['Orange F - R.'], ['Kalixo 20:03 4G 62']];
+/** La loi impose ces phrases aux opérateurs ; d'un téléphone à l'autre, elles se coupent n'importe où. */
+const BANDEAUX = [
+  'PARCE QU\'UN PARIEUR DOIT SAVOIR QUAND QUITTER LE JEU. RENDEZ-VOUS SUR JOUEURS-INFO-SERVICE.FR (09-74-75-13-13 - APPEL NON SURTAXÉ)',
+  'LES JEUX D\'ARGENT ET DE HASARD PEUVENT ÊTRE DANGEREUX : PERTES D\'ARGENT, CONFLITS FAMILIAUX, ADDICTION… RETROUVEZ NOS CONSEILS SUR JOUEURS-INFO-SERVICE.FR (09-74-75-13-13, APPEL NON SURTAXÉ)',
+  'JOUER COMPORTE DES RISQUES : ENDETTEMENT, ISOLEMENT, DÉPENDANCE. POUR ÊTRE AIDÉ, APPELEZ LE 09-74-75-13-13 (APPEL NON SURTAXÉ)'
+];
+/** Cette phrase, en lignes de tant de lettres au plus. */
+const enLignes = (phrase, large) => phrase.split(' ').reduce((l, m) => { if (l.length && (l[l.length - 1] + ' ' + m).length <= large) l[l.length - 1] += ' ' + m; else l.push(m); return l; }, []);
+const LOGO = ['GOUVERNEMENT', 'Liberté', 'Égalité', 'Fraternité'];
+/** Un pari de l'onglet. paris : [[titre, ce qui suit le numéro, coupé en lignes, cote]]. */
+const carte = (type, paris, mise, gain, o) => ({ type, paris, mise, gain, avant: (o && o.avant) || '18h55', cote: o && o.cote });
+/** L'onglet entier, comme la lecture le rend. o : { barre, bandeau: [lignes], logo } */
+function qr(cartes, o) {
+  o = o || {};
+  return [].concat(o.barre || [], o.bandeau || [], o.logo ? LOGO : [], ['Mon panier Mes QR codes Mes paris', 'Notifications', 'Être alerté(e) 1 h avant la fin de validité de mes paris'],
+    ...cartes.map(c => [c.type, 'À scanner avant ' + c.avant].concat(...c.paris.map(([titre, lignes, cote], i) => [titre].concat(lignes.slice(0, -1).map((l, j) => (j ? '' : 'N° ' + (19329 + 7 * i) + ' ') + l), (lignes.length > 1 ? '' : 'N° ' + (19329 + 7 * i) + ' ') + lignes[lignes.length - 1] + (cote ? ' ' + cote : ''))),
+      c.cote ? ['Cote totale ' + c.cote] : [], ['Mise totale ' + c.mise + ' €', 'Gains potentiels ' + c.gain + ' €', 'Repartir de ce pari', 'QR code']))).join('\n');
+}
+/** Le même, dessiné comme sur un téléphone, à capturer en 390 de large. */
+const ecranQR = (cartes, o) => '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{margin:0;box-sizing:border-box}body{width:390px;background:#eef1f7;color:#12204a;font:15px/1.4 "Liberation Sans",Arial,sans-serif}.b{display:flex;justify-content:space-between;padding:12px 18px 8px;background:#fff;font-weight:700}' +
+  '.p{display:flex;gap:10px;align-items:center;background:#ffe500;color:#111;font:700 9.5px/1.35 "Liberation Sans",Arial,sans-serif;padding:8px 12px}.g{font:700 8px/1.2 "Liberation Serif",serif;border-left:3px solid #123a9c;padding-left:5px}.n{display:flex;background:#fff;border-bottom:1px solid #d5dbe8}.n span{flex:1;text-align:center;padding:13px 0;color:#6a7693}.n b{flex:1;text-align:center;padding:13px 0;border-bottom:3px solid #1a49d6}' +
+  '.c{background:#fff;border-radius:12px;margin:12px;padding:14px}.c h2{font-size:15px;margin:10px 0 2px}.h{display:flex;justify-content:space-between;align-items:center}.h i{width:22px;height:22px;border-radius:50%;background:#dbe3f7}.l{display:flex;justify-content:space-between;gap:16px;align-items:flex-end}.l b{font-size:17px}.s{border-top:1px solid #e3e8f2;margin-top:12px;padding-top:10px}.k{display:flex;gap:10px;margin-top:12px}.k span{flex:1;text-align:center;border:1px solid #1a49d6;border-radius:20px;padding:9px 0;color:#1a49d6;font-weight:700}.k span+span{background:#1a49d6;color:#fff}</style>' +
+  '<div class="b"><span>' + ((o && o.barre) || 'Orange F') + '</span><span>11:55</span><span>88</span></div><div class="p"><div>' + BANDEAUX[(o && o.bandeau) || 0] + '</div><div class="g">' + LOGO.join('<br>') + '</div></div><div class="n"><span>Mon panier</span><b>Mes QR codes</b><span>Mes paris</span></div>' +
+  '<div class="c h"><div><b>Notifications</b><br>Être alerté(e) 1 h avant la fin de validité de mes paris</div><i></i></div>' + cartes.map(c => '<div class="c"><div class="h"><b>' + c.type + '</b><i></i></div><div>À scanner avant ' + c.avant + '</div>' +
+    c.paris.map(([titre, lignes, cote], i) => '<h2>' + titre + '</h2><div class="l"><span>N° ' + (19329 + 7 * i) + ' ' + lignes.join('<br>') + '</span><b>' + cote + '</b></div>').join('') +
+    (c.cote ? '<div class="l s"><span>Cote totale</span><b>' + c.cote + '</b></div>' : '') + '<div class="l' + (c.cote ? '' : ' s') + '"><span>Mise totale</span><b>' + c.mise + ' €</b></div><div class="l"><span>Gains potentiels</span><b>' + c.gain + ' €</b></div><div class="k"><span>Repartir de ce pari</span><span>QR code</span></div></div>').join('');
+
+module.exports = { ecran, TEXTES, PARIS, FACONS, TABLE, tableau, lu, dire, ticket, scene, photo, BARRES, BANDEAUX, enLignes, carte, qr, ecranQR };

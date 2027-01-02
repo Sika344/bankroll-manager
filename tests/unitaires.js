@@ -56,7 +56,7 @@ function site(reponses, reglages, o) {
   };
   fenetre.window = fenetre;
   const ctx = vm.createContext(fenetre);
-  for (const f of ['config', 'core', 'sports', 'precis', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'cartes', 'publique', 'liens', 'joueurs', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'recu', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
+  for (const f of ['config', 'core', 'sports', 'precis', 'markets', 'tournois', 'abandon', 'settle', 'stats', 'mu', 'finaux', 'passes', 'resultats', 'prog', 'multi', 'cartes', 'publique', 'liens', 'joueurs', 'store', 'styles', 'bilan', 'soldes', 'regles', 'outils', 'profil', 'pdf', 'rapport', 'noms', 'phrase', 'dictee', 'recu', 'ocr', 'tableau', 'colonnes', 'titres', 'import', 'transfert']) {
     vm.runInContext(fs.readFileSync(path.join(JS, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   }
   const BK = fenetre.BK;
@@ -4295,6 +4295,28 @@ essai('page publique : l\'aperçu ne montre ni note, ni source, ni journal, ni a
   Object.assign(mal.selections[0], { event: X, pick: X, comp: X, market: X, mk: null });
   const p = P.rendu(Object.assign(P.resumer(etat([mal]), { book: true, euros: true }), { pseudo: X, nom: X }));
   assert.ok(!/<img/i.test(p) && p.includes('&lt;img'));
+});
+
+essai('page publique : ses seuls scripts écrivent chaque pari, et comme l\'outil (elle n\'a ni js/precis.js, ni js/markets.js)', () => {
+  const { BK } = site(), P = BK.Publique, f = { console };
+  f.window = f; vm.createContext(f);
+  scriptsDe('publique.html').filter(x => !/panne|page-publique/.test(x)).forEach(x => vm.runInContext(page(x), f, { filename: x }));
+  let n = 0;
+  const ecrit = sel => {
+    const b = { v: 2, id: 'seul' + String(++n).padStart(5, '0'), createdAt: '2026-05-01T08:00:00.000Z', betDate: '2026-05-01', eventDate: '2026-05-02', sport: sel.sport, competition: sel.comp, betType: 'simple', totalOdds: 2,
+      stake: 10, status: 'pending', settledAt: null, source: 'manual', notes: '', tags: [], selections: [Object.assign({ odds: 2, result: 'pending' }, sel)] };
+    const d = brut(P.resumer({ settings: { currency: 'EUR', unitValue: 10, initialBankroll: 100 }, bets: [b], mvts: [], fiches: [] }));
+    assert.equal(f.BK.Publique.rendu(d), P.rendu(d), sel.market + ' : ' + sel.pick);
+    return lisible(f.BK.Publique.liste(d.encours));
+  };
+  Object.keys(PARIS.CAMPS).forEach(sport => PARIS.quelques(BK, sport, 1).forEach(mk => {
+    const [a, b] = PARIS.CAMPS[sport], t = BK.Markets.describe(mk, a, b, sport);
+    assert.ok(ecrit({ sport, comp: 'Une compétition', event: a + ' - ' + b, market: t.market, pick: t.pick, mk }).includes(lisible(t.pick).trim()), sport + ' : ' + t.pick);
+  }));
+  assert.ok(n > 200, n + ' paris');
+  // Sur plusieurs matchs : le match et le pari, rien en double.
+  const t = ecrit({ sport: 'Football', comp: 'Ligue 2', event: '6 matchs de Ligue 2 (2/01)', market: 'Total de buts sur 6 matchs', pick: 'Plus de 17,5 buts', mk: { type: 'multi_total', n: 6, ou: 'over', line: 17.5 } });
+  assert.ok(t.includes('Plus de 17,5 buts') && t.includes('6 matchs de Ligue 2 (2/01)') && !t.includes('Total de buts') && t.split('Ligue 2').length === 2, t);
 });
 
 essai('porte d\'entrée : les anciens liens mènent à l\'outil, le visiteur lit la page, celui qui a déjà des paris est reconnu', () => {
