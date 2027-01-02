@@ -787,7 +787,7 @@
       if (n1[n1.length - 1] === n2[n2.length - 1] && n1[0].charAt(0) === n2[0].charAt(0)) noms = [noms[0].length >= noms[1].length ? noms[0] : noms[1]];
     }
     if (noms.length !== 1) return null;
-    if (court && !(BK.Noms && BK.Noms.joueurConnu(noms[0], S().canon(sport)))) {
+    if (court && !(joueurs || []).some(function (x) { return U.normName(x) === U.normName(noms[0]); }) && !(BK.Noms && BK.Noms.joueurConnu(noms[0], S().canon(sport)))) {
       if (ligne || !/\S \S/.test(noms[0]) || brut.indexOf(noms[0]) === -1 || !BK.Noms || BK.Noms.connus(noms[0]).length) return null;
     }
     if (!parle && /^p_goal/.test(type) && equipeConnue(noms[0], sp)) return null;            // « Marseille marque » : l'équipe
@@ -1106,16 +1106,25 @@
     seul = lireLibelle('', market, pa, pb, sport);
     if (!seul || (seul.deduced && seul.side !== 'X')) return null;
     if (seul.deduced) { seul = Object.assign({}, seul); delete seul.deduced; }  // « Match nul : oui »
-    // « Plus de 2 buts : oui » : trois au moins, rien n'est remboursé.
-    if (seul.ou && Math.round(seul.line) === seul.line) seul = Object.assign({}, seul, { line: seul.line + (seul.ou === 'over' ? 0.5 : -0.5) });
+    seul = sansRendu(seul);
     return /non?\b/.test(low(pick)) ? contraire(seul) : seul;
+  }
+  /** « Plus de 2 buts : oui » : trois au moins, rien n'est remboursé. */
+  function sansRendu(mk) { return mk.ou && Math.round(mk.line) === mk.line ? Object.assign({}, mk, { line: mk.line + (mk.ou === 'over' ? 0.5 : -0.5) }) : mk; }
+  // « Plus de 4,5 corners : non », d'une traite : le pari, puis sa réponse. Un « non » dont la lecture ne fait rien donnerait le pari inverse.
+  var FIN_NON = /^(.*[a-z0-9à-ÿ)].*?)\s*(?:[:,|-]\s*)?(?:^|[^a-z0-9à-ÿ])non\W*$/i;
+  function avecSonNon(market, pick, pa, pb, sport) {
+    var n = FIN_NON.exec(String(pick || '')), mk, sans;
+    if (n && !String(market || '').trim()) return repondre(n[1], 'non', pa, pb, sport);
+    mk = lireLibelle(market, pick, pa, pb, sport); sans = mk && n && lireLibelle(market, n[1], pa, pb, sport);
+    return sans && JSON.stringify(sans) === JSON.stringify(mk) ? contraire(sansRendu(mk)) : mk;
   }
   /** Lecture d'un libellé pour n'importe quel sport (tennis : parse). */
   function parseAny(market, pick, pa, pb, sport) {
     var plein = !!String(market || '').trim() && !!String(pick || '').trim();
     // « Non » au-dessus de « Penalty dans le match » : le choix, puis le marché.
     if (plein && REPONSE.test(low(market))) return repondre(pick, market, pa, pb, sport);
-    return plein && REPONSE.test(low(pick)) ? repondre(market, pick, pa, pb, sport) : lireLibelle(market, pick, pa, pb, sport);
+    return plein && REPONSE.test(low(pick)) ? repondre(market, pick, pa, pb, sport) : avecSonNon(market, pick, pa, pb, sport);
   }
   /**
    * Un pari écrit en toutes lettres (« Autre marché ») que le site sait lire : le même que par le menu, il se règle tout seul.

@@ -19,6 +19,7 @@ module.exports = function ({ essai, site, eq, brut, affiche }) {
     const lus = [], r = site((methode, corps, url) => {
       const q = new URL(url).searchParams;
       if (q.get('programme')) return { status: 200, data: { v: 1, at: new Date().toISOString(), events: o.prog || [] } };
+      if (q.get('tennis') && o.tennis) return { status: 200, data: o.tennis(q.get('tennis').split(',')) };
       if (!q.get('scores') && !q.get('details')) return { status: 404, data: {} };
       lus.push({ scores: (q.get('scores') || '').split(',').filter(Boolean), details: (q.get('details') || '').split(',').filter(Boolean) });
       if (o.panne && o.panne()) return { status: 503, data: { error: 'scores_indisponibles' } };

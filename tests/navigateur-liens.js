@@ -260,6 +260,23 @@ module.exports = ({ scenario, sim, assert, T, MOBILE, ouvrir, attendre, voir, on
     await capture(page, 'precis-4-fiche', '#bk-modal .bk-mbox', true);
     await large(page, 'fiche');
     await page.click('#bk-modal [data-act=mclose]');
+    // Dit en une phrase : « en 3 sets » n'est pas au menu, mais se règle tout seul, et « Modifier » le garde.
+    await onglet(page, 'add');
+    await page.fill('#v-add .xp textarea', 'hier Rossi bat Larsson en 3 sets, 10 € à 3,20');
+    await page.locator('#v-add .xp-t').filter({ hasText: 'en 3 sets' }).waitFor();
+    await capture(page, 'precis-5-trois-sets', '#v-add .xp');
+    await page.click('#v-add .xp-t .xp-f [data-xp=ok]');
+    await attendre(page, () => BK.Store.state.bets.length === 8 && BK.Store.state.bets.every(b => b.status !== 'pending'), null, 'le pari en 3 sets réglé');
+    const sets = () => page.evaluate(() => { const b = BK.Store.state.bets.find(x => x.selections[0].mk.type === 'win_sets'); return b && [b.id, b.status, b.totalOdds, b.selections[0].mk.side, b.selections[0].mk.n, b.selections[0].settle.score]; });
+    const [idSets, ...lu] = await sets();
+    assert.deepEqual(lu, ['won', 3.2, 'A', 3, '3-6 6-3 6-4']);
+    await onglet(page, 'hist');
+    await sousHist(page, 'fini');
+    await voir(page, 'Paolo Rossi gagne en 3 sets', '#v-hist');
+    await page.locator('#v-hist [data-act=edit][data-id="' + idSets + '"]').first().evaluate(b => b.click());
+    assert.deepEqual([await page.inputValue('#bk-modal [data-f=type]'), await page.inputValue('#bk-modal [data-f=n]')], ['win_sets', '3']);
+    await large(page, 'modifier en 3 sets');
+    await capture(page, 'precis-6-modifier', '#bk-modal .bk-mbox', true);
     assert.deepEqual([monde.data.length, monde.paires.length, monde.lecturesProgramme], [0, 0, 0], 'rien de l\'analyse MatchUp');
   });
 

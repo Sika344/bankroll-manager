@@ -50,7 +50,7 @@ module.exports = [
   ['Lyon bat Nice Embiid 25+', 'Football | Lyon - Nice | res A + Basketball |  | p_pts Joel Embiid over 24.5'],
   ['PSG - OM Gouiri, Nadir et Greenwood buteurs', 'Football | Paris Saint-Germain - Marseille | p_goal Gouiri + Football | Paris Saint-Germain - Marseille | p_goal Nadir + Football | Paris Saint-Germain - Marseille | p_goal Mason Greenwood'],
   ['PSG - OM Gouiri et Nadir buteurs et OM gagne', 'Football | Paris Saint-Germain - Marseille | p_goalduo Gouiri & Nadir + Football | Paris Saint-Germain - Marseille | res B'],
-  ['victoire de Monaco Benfica moins de 4,5 corners', 'Football | Monaco | res A + Football | Benfica | stat_team A under 4.5'],
+  ['victoire de Monaco Benfica moins de 4,5 corners', 'Football | Monaco | res A + Football | Benfica | stat_team corners A under 4.5'],
   // Le club, avec ou sans ses lettres ; un club moins connu n'est pas pris pour un autre
   ['SC Amiens gagne', 'Football | Amiens | res A'],
   ['AFC Bournemouth gagne', 'Football | Bournemouth | res A'],

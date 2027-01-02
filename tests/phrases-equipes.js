@@ -81,7 +81,7 @@ module.exports = [
   ['Sinner - Ruud ne va pas au 3e set', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou under 2.5'],
   ['Sinner - Ruud : 3e set oui', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou over 2.5'],
   ['Sinner contre Ruud plus de 2,5 sets', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou over 2.5'],
-  ['Sinner joue 3 sets contre Ruud', 'Tennis | Jannik Sinner - Casper Ruud | sets_exact'],
+  ['Sinner joue 3 sets contre Ruud', 'Tennis | Jannik Sinner - Casper Ruud | sets_exact 3'],
   ['Sinner gagne le 3e set', 'Tennis | Jannik Sinner | setn A 3'],
   ['Sinner - Ruud tie-break dans le 3e set oui', 'Tennis | Jannik Sinner - Casper Ruud | set_tb 3 oui'],
   ['Sinner ne gagne pas en 2 sets contre Ruud', 'Tennis | Jannik Sinner - Casper Ruud | « Jannik Sinner : Ne gagne pas en 2 sets »'],
@@ -93,7 +93,7 @@ module.exports = [
   ['Mbappé et Dembélé cadrent 2 tirs', 'Football |  | p_sot Kylian Mbappé over 1.5 + Football |  | p_sot Ousmane Dembélé over 1.5'],
   ['Mbappé tire 3 fois', 'Football |  | p_shots Kylian Mbappé over 2.5'],
   ['Mbappé marque 2 fois', 'Football |  | p_goals2 Kylian Mbappé'],
-  ['PSG cadre plus de 5,5 tirs contre Lyon', 'Football | Paris Saint-Germain - Lyon | stat_team A over 5.5'],
+  ['PSG cadre plus de 5,5 tirs contre Lyon', 'Football | Paris Saint-Germain - Lyon | stat_team sot A over 5.5'],
   ['PSG gagne aux tirs au but', 'Football | Paris Saint-Germain | « Paris Saint-Germain gagne aux tirs au but »'],
   // Les habitants et les surnoms
   ['les Parisiens battent les Marseillais 10 € à 1,60', 'Football | Paris Saint-Germain - Marseille | res A @1.6'],

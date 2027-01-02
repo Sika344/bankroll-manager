@@ -72,6 +72,7 @@ module.exports = function ({ essai, site, eq, brut }) {
     }
     const garde = (mk, sport) => { const id = S.addBet({ sport: sport || 'Tennis', selections: [{ event: 'A - B', mk, odds: 1.8 }], stake: 1 }).id, r = S.state.bets.find(x => x.id === id).selections[0].mk; return r && BK.Markets.valid(r); };
     for (const [mk, sport] of [[{ type: 'setn', set: 1, side: 'A' }], [{ type: 'setn', set: 6, side: 'A' }], [{ type: 'set_ou', set: 2.5, ou: 'over', line: 9.5 }], [{ type: 'set_exact', set: 1, side: 'A', score: '6-5' }], [{ type: 'sets_exact', n: 1 }], [{ type: 'set1_match', mf: 'AX' }],
+      [{ type: 'win_sets', side: 'A', n: 2 }], [{ type: 'win_sets', side: 'A', n: 6 }], [{ type: 'win_sets', n: 3 }], [{ type: 'win_sets', side: 'X', n: 3 }],
       [{ type: 'per_res', per: 'q9', side: 'A' }, 'Basketball'], [{ type: 'per_total', per: 'constructor', ou: 'over', line: 1.5 }, 'Football'], [{ type: 'margin', side: 'A', min: 0 }, 'Football'], [{ type: 'margin', side: 'A', min: 5, max: 2 }, 'Football'], [{ type: 'range', min: 1.5 }, 'Football'],
       [{ type: 'stat_team', quoi: 'toString', side: 'A', ou: 'over', line: 4.5 }, 'Football'], [{ type: 'fight_round', n: 6 }, 'MMA'], [{ type: 'clean', side: 'A' }, 'Football']]) assert.ok(!garde(mk, sport), JSON.stringify(mk));
   });
@@ -93,12 +94,16 @@ module.exports = function ({ essai, site, eq, brut }) {
       [o('set1_match', { mf: 'AA' }), 'won'], [o('set1_match', { mf: 'AB' }), 'lost'], [o('set1_match', { mf: 'BA' }), 'lost'],
       [plus('games_player', 15.5, A), 'won'], [plus('games_player', 16, B), 'void'], [moins('games_player', 16.5, B), 'won'], [plus('games_player', 16.5, A), 'lost'],
       [o('both_set', oui), 'won'], [o('both_set', non), 'lost'], [o('sets_exact', { n: 3 }), 'won'], [o('sets_exact', { n: 2 }), 'lost'],
+      [o('win_sets', { side: 'A', n: 3 }), 'won'], [o('win_sets', { side: 'A', n: 4 }), 'lost'], [o('win_sets', { side: 'B', n: 3 }), 'lost'],
       [o('win_nil', { side: 'A', yes: true }), 'lost'], [o('win_nil', { side: 'A', yes: false }), 'won'], [o('odd_even', { par: 'even' }), 'won'], [o('odd_even', { par: 'odd' }), 'lost'],
       [plus('res_total', 31.5, A), 'won'], [moins('res_total', 31.5, A), 'lost'], [plus('res_total', 31.5, B), 'lost'], [plus('res_total', 32, A), null]
     ], sur('6-4 3-6 7-6(5)'));
+    // Au meilleur des cinq : « gagne en 4 sets ».
+    verdicts([[o('win_sets', { side: 'A', n: 4 }), 'won'], [o('win_sets', { side: 'A', n: 3 }), 'lost'], [o('win_sets', { side: 'A', n: 5 }), 'lost'], [o('win_sets', { side: 'B', n: 4 }), 'lost']], sur('6-4 3-6 7-6(5) 6-2'));
+    verdicts([[o('win_sets', { side: 'B', n: 5 }), 'won'], [o('win_sets', { side: 'A', n: 5 }), 'lost']], sur('6-4 3-6 7-6(5) 2-6 4-6'));
     // 4-6 2-6 : B gagne en deux sets ; un 3e set jamais joué est remboursé.
     verdicts([
-      [o('win_nil', { side: 'B', yes: true }), 'won'], [o('win_nil', { side: 'A', yes: true }), 'lost'], [o('both_set', oui), 'lost'], [o('sets_exact', { n: 2 }), 'won'], [o('setn', { set: 3, side: 'B' }), 'void'], [o('setn', { set: 2, side: 'B' }), 'won'],
+      [o('win_nil', { side: 'B', yes: true }), 'won'], [o('win_nil', { side: 'A', yes: true }), 'lost'], [o('both_set', oui), 'lost'], [o('sets_exact', { n: 2 }), 'won'], [o('win_sets', { side: 'B', n: 3 }), 'lost'], [o('setn', { set: 3, side: 'B' }), 'void'], [o('setn', { set: 2, side: 'B' }), 'won'],
       [o('set1_match', { mf: 'BB' }), 'won'], [plus('games_player', 5.5, A), 'won'], [plus('games_player', 6.5, A), 'lost'], [o('set_exact', { set: 2, side: 'B', score: '6-2' }), 'won']
     ], sur('4-6 2-6'));
   });
@@ -113,14 +118,14 @@ module.exports = function ({ essai, site, eq, brut }) {
       [o('set_hcp', { set: 1, side: 'A', line: -2.5 }), 'won'], [o('set_hcp', { set: 2, side: 'A', line: -2.5 }), 'void'], [o('set_exact', { set: 1, side: 'A', score: '6-3' }), 'won'], [o('set_exact', { set: 1, side: 'B', score: '6-3' }), 'lost'], [o('set_exact', { set: 2, side: 'A', score: '6-1' }), 'void'],
       [o('set_tb', { set: 1, yes: false }), 'won'], [o('set_tb', { set: 2, yes: false }), 'void'], [o('set1_match', { mf: 'AA' }), 'void'], [o('set1_match', { mf: 'BA' }), 'regle'],
       [plus('games_player', 9.5, A), 'won'], [moins('games_player', 9.5, A), 'lost'], [plus('games_player', 10.5, A), 'void'], [plus('games_player', 3.5, B), 'won'], [o('both_set', oui), 'void'], [o('win_nil', { side: 'A', yes: true }), 'void'], [o('odd_even', { par: 'even' }), 'void'],
-      [plus('res_total', 13.5, A), 'void'], [moins('res_total', 13.5, A), 'regle'], [o('sets_exact', { n: 2 }), 'void'], [o('sets_exact', { n: 3 }), 'void']
+      [plus('res_total', 13.5, A), 'void'], [moins('res_total', 13.5, A), 'regle'], [o('sets_exact', { n: 2 }), 'void'], [o('sets_exact', { n: 3 }), 'void'], [o('win_sets', { side: 'A', n: 3 }), 'void'], [o('win_sets', { side: 'B', n: 3 }), 'void']
     ], chez('Unibet', un));
     verdicts([[o('both_set', oui), 'won'], [o('both_set', non), 'lost'], [o('sets_exact', { n: 3 }), 'won'], [o('sets_exact', { n: 2 }), 'lost'], [o('setn', { set: 2, side: 'B' }), 'won'], [o('setn', { set: 3, side: 'A' }), 'void']], chez('Unibet', egal));
     verdicts([[o('set_tb', { set: 2, yes: true }), 'won'], [o('set_tb', { set: 2, yes: false }), 'lost']], chez('Unibet', '6-3 6-6 ret.'));
     // Pinnacle ne garde que le vainqueur et le 1er set : un autre set déjà fini, sa règle n'en parle pas.
     verdicts([[o('setn', { set: 2, side: 'B' }), 'regle'], [plus('set_ou', 8.5, { set: 1 }), 'regle'], [o('setn', { set: 3, side: 'A' }), 'void'], [plus('games_player', 5.5, A), 'void'], [o('both_set', oui), 'void']], chez('Pinnacle', egal));
     // Forfait : tout est remboursé.
-    verdicts([[o('setn', { set: 2, side: 'A' }), 'void'], [o('set1_match', { mf: 'BA' }), 'void'], [plus('games_player', 5.5, A), 'void']], chez('Unibet', 'W/O'));
+    verdicts([[o('setn', { set: 2, side: 'A' }), 'void'], [o('set1_match', { mf: 'BA' }), 'void'], [plus('games_player', 5.5, A), 'void'], [o('win_sets', { side: 'A', n: 3 }), 'void']], chez('Unibet', 'W/O'));
   });
 
   essai('foot : 2e mi-temps, écart, sans encaisser, qualification, corners et cartons d\'une équipe… réglés sur les faits du match', () => {
@@ -279,6 +284,14 @@ module.exports = function ({ essai, site, eq, brut }) {
     ]) eq([lis(BK, sport, m, 'Oui'), lis(BK, sport, m, 'Non'), lis(BK, sport, 'Oui', m)], [voulu, non, voulu], m);
     eq([lis(BK, 'Football', 'Nombre de cartons rouges', 'Plus de 0,5'), lis(BK, 'Football', 'Nombre de cartons rouges', 'Moins de 0,5'), lis(BK, 'Football', 'Nombre de cartons rouges', 'Plus de 1,5'), lis(BK, 'Football', '', '2 cartons rouges'), lis(BK, 'Football', '', 'Plus d\'un penalty'), lis(BK, 'Tennis', 'Nombre de tie-breaks', 'Plus de 0,5'), lis(BK, 'Tennis', 'Nombre de tie-breaks', 'Plus de 1,5')],
       ['red oui', 'red non', 'libre', 'libre', 'libre', 'tiebreak oui', 'libre']);
+    // « … : non » au bout d'un seul texte : le contraire, ou rien du tout. Jamais le pari lui-même.
+    for (const [sport, t, voulu] of [
+      ['Football', 'Plus de 4,5 corners : non', 'corners under 4.5'], ['Football', 'Moins de 4,5 corners - Non', 'corners over 4.5'], ['Football', 'Plus de 4 corners : non', 'corners under 4.5'], ['Football', 'Lyon plus de 4,5 corners : non', 'stat_team corners A under 4.5'],
+      ['Football', 'Plus de 24,5 tirs : non', 'stat_ou shots under 24.5'], ['Football', 'Plus de 2,5 buts : non', 'total under 2.5'], ['Football', 'Plus de 1,5 but en 2e mi-temps : non', 'per_total h2 under 1.5'], ['Football', 'Lyon marque en 2e mi-temps : non', 'per_team h2 A under 0.5'],
+      ['Football', 'Les deux équipes marquent : non', 'btts non'], ['Football', 'Lyon gagne sans encaisser : non', 'win_nil A non'], ['Football', 'Lyon gagne : non', 'libre'], ['Football', 'Lyon gagne par 2 buts : non', 'libre'], ['Football', 'Les 2 équipes marquent et plus de 2,5 buts : non', 'libre'],
+      ['Football', 'Plus de 4,5 corners : oui', 'corners over 4.5'], ['Football', 'Plus de 4,5 corners', 'corners over 4.5'], ['Tennis', 'Plus de 9,5 jeux au 1er set : non', 'set_ou 1 under 9.5'], ['Tennis', 'Sinner plus de 12,5 jeux : non', 'games_player A under 12.5'],
+      ['Tennis', 'Plus de 22,5 jeux : non', 'games_ou under 22.5'], ['Tennis', 'Les deux joueurs gagnent un set : non', 'both_set non'], ['Tennis', 'Sinner ne perd pas un set : non', 'win_nil A non'], ['Tennis', 'Sinner gagne un set : non', 'libre'], ['Tennis', 'Sinner gagne en 3 sets : non', 'libre']
+    ]) assert.equal(lis(BK, sport, '', t), voulu, t);
     // Deux conditions en un seul pari : ni l'une ni l'autre toute seule.
     for (const t of ['Lyon gagne et se qualifie', 'Qualification et vainqueur : Lyon']) assert.equal(lis(BK, 'Football', '', t), 'libre', t);
   });

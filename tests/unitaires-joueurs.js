@@ -39,6 +39,45 @@ module.exports = function ({ essai, eq, siteMonde, TOUT }) {
     });
   }
   const points = (player, line, ou) => ({ type: 'p_pts', player, ou: ou || 'over', line });
+
+  essai('match retrouvé : un pari noté après minuit est celui de la soirée, pas encore celui du lendemain', async () => {
+    const foot = (id, quand, a, b, fin) => match(id, quand, 'football', 'Ligue 1', a, b, {}, { fin }), un = { type: 'res', side: 'A' };
+    const saison = () => [foot(1, '29/12 21:00', 'Paris Saint Germain', 'Lens', [2, 1]), foot(2, '29/12 23:30', 'Lyon', 'Nice', [0, 1]), foot(3, '31/12 21:00', 'Monaco', 'Paris Saint Germain', [0, 0])].concat(NBA());
+    const noter = heure => {
+      const x = scene(saison(), heure), n = (event, sport, mk) => x.noter(mk || un, { sport: sport || 'Football', event });
+      return Object.assign(x, { deux: n('Paris Saint-Germain - Lens'), finie: n('Paris Saint-Germain'), encours: n('Lyon'), nba: n('Chicago Bulls - Oklahoma City Thunder', 'Basketball', { type: 'winner', side: 'B' }) });
+    };
+    const x = noter('30/12 00:40');
+    // Le lendemain matin : les deux équipes dites, c'est le match de la soirée. Une seule : son match encore en jeu à minuit, jamais celui déjà fini.
+    x.a('30/12 09:00');
+    await x.passe();
+    eq([x.deux, x.finie, x.encours, x.nba].map(x.vu), [['Paris Saint Germain – Lens 29/12 21:00', 'won', 'Paris Saint Germain 2-1 Lens'], ['', 'pending'], ['Lyon – Nice 29/12 23:30', 'lost', 'Lyon 0-1 Nice'], ['Chicago Bulls – Oklahoma City Thunder 30/12 02:00', 'lost', 'Chicago Bulls 100-90 Oklahoma City Thunder']]);
+    eq(x.de(x.deux).eventDate, jour('29/12'), 'la date du match, pas celle de la nuit');
+    // Noté au matin : la veille est passée, « PSG - Lens » n'est plus à jouer.
+    const y = noter('30/12 09:00');
+    y.a('30/12 12:00');
+    await y.passe();
+    eq([y.deux, y.finie, y.encours].map(y.vu), [['', 'pending'], ['', 'pending'], ['', 'pending']]);
+  });
+
+  essai('tennis : un pari noté après minuit retrouve le match de la soirée', async () => {
+    const soir = { atp: { 'Paolo Rossi': [['20261229', 'Emil Larsson', 'Paris Indoor', 'H', '3-6 6-3 6-4', 'R16', 1]], 'Emil Larsson': [['20261229', 'Paolo Rossi', 'Paris Indoor', 'H', '6-3 3-6 4-6', 'R16', 0]] }, wta: {} };
+    const tennis = jours => Object.assign({ v: 1, jours, maj: { atp: null, wta: null }, cat: { atp: { 'Paris Indoor': ['ATP 250', 'ATP 250'] }, wta: {} } }, jours.includes('2026-12-29') ? soir : { atp: {}, wta: {} });
+    const note = async (heure, l) => {
+      const x = scene([], heure, { tennis });
+      x.BK.Auth = { user: { id: 'u1' }, token: async () => 'jeton' };
+      const ids = l.map(([event, mk]) => x.noter(mk, { sport: 'Tennis', event }));
+      x.a('30/12 09:30');
+      await x.passe();
+      x.S.applyPatches((await x.BK.Settle.run(() => x.S.state.bets)).patches);
+      return ids.map(id => { const b = x.de(id), s = b.selections[0]; return [b.status, b.eventDate, s.settle ? s.settle.score : '']; });
+    };
+    const gagne = { type: 'winner', side: 'A' }, trois = { type: 'win_sets', side: 'A', n: 3 };
+    eq(await note('30/12 00:40', [['Paolo Rossi - Emil Larsson', gagne], ['Rossi - Larsson', trois], ['Paolo Rossi', gagne]]),
+      [['won', '2026-12-29', '3-6 6-3 6-4'], ['won', '2026-12-29', '3-6 6-3 6-4'], ['pending', '2026-12-30', '']]);
+    // Au matin, « aujourd'hui » est le lendemain.
+    eq(await note('30/12 08:30', [['Paolo Rossi - Emil Larsson', gagne]]), [['pending', '2026-12-30', '']]);
+  });
   const nuit = SAC + ' – ' + PHI + ' 30/12 04:00', demain = PHX + ' – ' + PHI + ' 31/12 03:00', hier = LAC + ' – ' + PHI + ' 28/12 03:00';
   /** La même affiche dans une question : « Joel Embiid Sacramento Kings – Philadelphia 76ers 30 04:00 ». */
   const q = (nom, m) => nom + ' ' + m.replace(/\/\d\d /, ' ');

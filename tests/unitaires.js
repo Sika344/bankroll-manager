@@ -2771,7 +2771,7 @@ essai('phrase : un nom inconnu n\'est jamais remplacé par une vedette, même s\
 
 /** Ce qu'une phrase donne, pari par pari : « sport | camp A - camp B | pari @cote », puis « || site ». */
 function parisDits(r) {
-  const ordre = ['type', 'per', 'player', 'side', 'fin', 'ou', 'line', 'dc', 'mf', 'set', 'score', 'yes'];
+  const ordre = ['type', 'quoi', 'per', 'player', 'side', 'n', 'fin', 'ou', 'line', 'dc', 'mf', 'set', 'score', 'yes'];
   const ecrire = mk => ordre.filter(k => mk[k] !== undefined).map(k => (mk[k] === true ? 'oui' : mk[k] === false ? 'non' : mk[k])).join(' ');
   return r && r.lignes.map(s => [s.sport || '?', [s.nomA, s.nomB].filter(Boolean).join(' - '), (s.mk ? ecrire(s.mk) : s.texte ? '« ' + s.texte + ' »' : '-') + (s.deduit ? ' ?' : '') + (s.odds ? ' @' + s.odds : '')].join(' | ')).join(' + ') + (r.livre ? ' || ' + r.livre : '');
 }
@@ -2826,6 +2826,33 @@ essai('phrase : « les Bleues », « au hand », « les Lions de l\'Atlas » son
     ['Sinner et Ruud jouent plus de 22,5 jeux', 'Tennis | Jannik Sinner - Casper Ruud | games_ou over 22.5'], ['Sinner et Ruud vont au 3e set', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou over 2.5'],
     ['Sinner et Alcaraz vont au 3e set', 'Tennis | Jannik Sinner - Casper Ruud | sets_ou over 2.5 + Tennis | Carlos Alcaraz - Alexander Zverev | sets_ou over 2.5'], ['Sinner et Ruud font plus de 8,5 jeux', 'Tennis | Jannik Sinner - Casper Ruud | games_player A over 8.5 + Tennis | Jannik Sinner - Casper Ruud | games_player B over 8.5'],
     ['Lakers et Celtics marquent plus de 110,5 points', 'Basketball | Los Angeles Lakers - Boston Celtics | team_total A over 110.5 + Basketball | Los Angeles Lakers - Boston Celtics | team_total B over 110.5'], ['Toulouse et Toulon marquent plus de 40,5 points', 'Rugby | Toulouse - Toulon | total over 40.5']
+  ]);
+});
+
+essai('phrase : deux paris côte à côte, sur le même match, séparés par « / » ou « - » ; un pari dit une fois pour plusieurs ; les corners d\'une équipe ou du match', () => {
+  const { lire } = lecteurDePhrases(), l = require('./phrases-plusieurs'), dire = t => parisDits(lire(t));
+  assert.ok(l.length > 110);
+  lues(dire, l);
+  // En capitales (sauf un nom qu'elles confondent avec « tu », « ma »), en minuscules, avec la mise et la cote devant ou derrière : les mêmes paris.
+  const court = r => r.lignes.map(s => [s.sport, s.nomA, s.nomB, s.mk ? Object.assign({}, s.mk, s.mk.player && { player: s.mk.player.toLowerCase() }) : s.texte.toLowerCase()]);
+  l.filter(([t]) => !/ (?:Tu|Ma) /.test(t)).forEach(([t]) => [t.toUpperCase(), t.toLowerCase()].concat(/€|\d$/.test(t) ? [] : [t + ', 10 € à 1,85', '10€ ' + t + ' @1,85']).forEach(x => eq(court(lire(x)), court(lire(t)), x)));
+  l.forEach(([t]) => t.split(' ').forEach((_, n, m) => lire(m.slice(0, n + 1).join(' '))));
+  // Tout en capitales : un nom inconnu s'écrit comme un nom, un sigle et l'orthographe de l'abonné restent.
+  const miens = lecteur([], [['ASPTT', 'Handball'], ['KCORP', 'eSport'], ['GRIVOT', 'Tennis']]).lire, camps = t => miens(t).lignes.map(s => [s.nomA, s.nomB].filter(Boolean).join(' - ')).join(' + ');
+  lues(camps, [['TRUCMUCHE - ASPTT 1', 'Trucmuche - ASPTT'], ['BDS - KCORP 1', 'BDS - KCORP'], ['KCORP GAGNE', 'KCORP'], ['GRIVOT GAGNE', 'GRIVOT'], ['grivot gagne', 'GRIVOT'], ['PSG GAGNE', 'Paris Saint-Germain'], ['MOISE KOUAMÉ - LUCA VAN ASSCHE 1', 'Moise Kouamé - Luca Van Assche']]);
+  // Les matchs du soir sont connus : chacun le sien, ou leur match à tous les deux.
+  const soir = lecteur([['Football', 'Ligue 1', 'Paris Saint-Germain', 'Marseille', 6], ['Football', 'Ligue 1', 'Lens', 'Lille', 6], ['Tennis', 'ATP 250', 'Jannik Sinner', 'Casper Ruud', 3], ['Tennis', 'ATP 250', 'Carlos Alcaraz', 'Alexander Zverev', 3], ['Basketball', 'NBA', 'Los Angeles Lakers', 'Boston Celtics', 9]]).lire;
+  const P = 'Football | Paris Saint-Germain - Marseille | ', N = 'Football | Lens - Lille | ', S = 'Tennis | Jannik Sinner - Casper Ruud | ', Z = 'Tennis | Carlos Alcaraz - Alexander Zverev | ';
+  lues(t => parisDits(soir(t)), [
+    ['PSG et OM plus de 2,5 buts', P + 'total over 2.5'], ['PSG et Lens plus de 2,5 buts', P + 'total over 2.5 + ' + N + 'total over 2.5'],
+    ['PSG et OM plus de 9,5 corners', P + 'corners over 9.5'], ['PSG et Lens plus de 9,5 corners', P + 'corners over 9.5 + ' + N + 'corners over 9.5'],
+    ['PSG et OM plus de 4,5 corners', P + 'stat_team corners A over 4.5 + ' + P + 'stat_team corners B over 4.5'], ['plus de 4,5 cartons dans le match de Lille', N + 'cards over 4.5'],
+    ['PSG et OM 2-1', P + 'score 2-1'], ['PSG et Lens 2-1', P + 'score 2-1 + ' + N + 'score 2-1'], ['PSG ou Lens gagne', 'Football | Paris Saint-Germain | « Paris Saint-Germain ou Lens gagne »'],
+    ['PSG marque, OM marque', P + 'team_total A over 0.5 + ' + P + 'team_total B over 0.5'], ['PSG marque, Lens marque', P + 'team_total A over 0.5 + ' + N + 'team_total A over 0.5'],
+    ['PSG gagne / Lens gagne', P + 'res A + ' + N + 'res A'], ['PSG gagne - Lens gagne - 2,45 - 10€', P + 'res A + ' + N + 'res A'], ['PSG N', P + 'res X'], ['OM - 1,5 - 1,85 - 10€', P + 'hcp B -1.5 @1.85'],
+    ['Sinner et Ruud plus de 22,5 jeux', S + 'games_ou over 22.5'], ['Sinner et Alcaraz plus de 22,5 jeux', S + 'games_ou over 22.5 + ' + Z + 'games_ou over 22.5'],
+    ['Ruud gagne 1 set', S + 'win_a_set B'], ['Ruud gagne en 3 sets', S + 'win_sets B 3'], ['Ruud perd moins de 8,5 jeux', S + 'games_player A under 8.5'], ['Sinner gagne le 1er set et Ruud le 2e', S + 'set1 A + ' + S + 'setn B 2'],
+    ['Lakers et Celtics plus de 220,5 points', 'Basketball | Los Angeles Lakers - Boston Celtics | total over 220.5']
   ]);
 });
 
