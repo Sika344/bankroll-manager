@@ -917,7 +917,7 @@
       // « PSG gagne la 1re mi-temps et le match » : un seul pari sur les deux moments, pas le résultat à la mi-temps.
       o = deuxMoments(enCamps(all, pa, pb));
       if (o != null) return o ? { type: 'ht_ft', mf: o } : null;
-      if (/\b(?:2|2e|2nde?|2eme|deux|deuxieme|seconde?|2nd|chaque|quelle|meilleure|both)\b.{0,12}(?:mi-?temps|periode|half)|mi-?temps (?:la plus|avec)|double chance|handicap|score exact|equipes|\bpair|impair|rembourse|marque|gagne au moins|quart|\d ?min\b/.test(all)) return null;
+      if (/\b(?:2|2e|2nde?|2eme|deux|deuxieme|seconde?|2nd|chaque|quelle|meilleure|both)\b.{0,12}(?:mi-?temps|periode|half)|mi-?temps (?:la plus|avec)|double chance|handicap|score exact|equipes|\bpair|impair|rembourse|marque|gagne au moins|(?:gagne|remporte)(?:nt|r|ra|ront)? une mi-?temps|quart|\d ?min\b/.test(all)) return null;
       if (ou) return n != null && !camp && !motDeTrop(all.replace(/\b(?:mi-?temps|half-?time|half|periode|ht|premiere|1st|1re|1ere)\b/g, ' '), pa, pb) ? { type: 'ht_total', ou: ou, line: Math.abs(n) } : null;
       // « Lakers -3,5 à la mi-temps » : un handicap, pas le résultat (js/precis.js).
       return side && !/\bou\b|\d{2}|\d\.\d|[+-] ?\d|\b(?:ne|pas|aucune?|jamais|perd\w*)\b/.test(p) && !/\b(?:\d|un|deux|trois) (?:buts?|points?)\b|\bavance\b/.test(all) ? { type: 'ht_res', side: side } : null;

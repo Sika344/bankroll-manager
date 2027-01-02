@@ -721,6 +721,7 @@
     ['fouls', /\b(?:nombre |total )?(?:de |des |du )?fautes?(?: commises?)?\b/], ['offs', /\b(?:nombre |total )?(?:de |des |du )?hors[- ]jeux?\b|\boffsides?\b/]
   ];
   // Ce qui dit que le texte parle d'un de ces marchés. Rien de tout ça : on laisse js/markets.js lire.
+  var UNE_MT = /\b((?:gagne|remporte)(?:r|ra)?) une mi-?temps\b/;
   var PARLE = new RegExp('mi-?temps|\\bhalf\\b|\\bperiode|tiers|quart|\\bq ?[1-4]\\b|\\bqt ?[1-4]\\b|\\b[12](?:re|ere|e|eme)? ?mt\\b|\\bmt ?[12]\\b|corner|carton|\\btirs?\\b|frappe|faute|hors[- ]jeu|penalt|qualif|qualify|tour suivant|clean|encaiss|inviolee|vierge|marge|\\becart|difference|' +
     'dernie|last team|win to nil|mene(?:ra|r)? (?:de |d\'|par |avec )|buts? d\'avance|paiement anticipe|sans (?:prendre|conceder)|fourchette|intervalle|multi-?buts|exact|prolongation|red card|expulsion|offside|(?:nombre|total) de buts');
   // Les mots qui ne changent rien au pari.
@@ -747,7 +748,8 @@
   }
   /** Sports à score : le même contrat que lireTennis. */
   function lireEquipes(m, p, market, pick, pa, pb, I) {
-    m = auSingulier(m); p = auSingulier(p).replace(/\bau moins 1 (?=mi-?temps|equipe)/g, 'au moins une ').replace(/\b(?:d'|de |par |avec )un(?: seul| petit)? (but|point)(?= d'(?:ecart|avance)\b)/, 'de 1 $1').replace(/\b(par|de) plus d'un (but|point)\b/, '$1 plus de 1 $2');
+    // « Gagne une mi-temps » : l'une des deux, pas la première.
+    m = auSingulier(m.replace(UNE_MT, '$1 au moins une mi-temps')); p = auSingulier(p.replace(UNE_MT, '$1 au moins une mi-temps')).replace(/\bau moins 1 (?=mi-?temps|equipe)/g, 'au moins une ').replace(/\b(?:d'|de |par |avec )un(?: seul| petit)? (but|point)(?= d'(?:ecart|avance)\b)/, 'de 1 $1').replace(/\b(par|de) plus d'un (but|point)\b/, '$1 plus de 1 $2');
     var tout = m + ' | ' + p, volley = I.name === 'Volleyball', parle = PARLE.test(tout) || (volley && /\bpoints?\b|\bset\b/.test(tout));
     var x, f = {}, t = ' ' + tout + ' ', camps, who, per = null, ou, line, yes, deuxPeriodes = false;
     function ok(mk) { mk = range1(mk); return M().valid(mk) ? mk : null; }
@@ -856,7 +858,8 @@
     // Une moitié, l'autre, ou les deux.
     if (f.deuxmt || f.unemt) {
       if (!who || per || ou || f.btts || f.dc || nul) return null;
-      if (f.res) return ok({ type: f.deuxmt ? 'win_both' : 'win_half', side: who, yes: siOui() });
+      // « Gagne et marque dans les deux mi-temps » : deux conditions.
+      if (f.res) return /\bmarque/.test(tout) ? null : ok({ type: f.deuxmt ? 'win_both' : 'win_half', side: who, yes: siOui() });
       return f.deuxmt && /\bmarque|\bbut/.test(tout) ? ok({ type: 'both_halves', side: who, yes: siOui() }) : null;
     }
     if (per) {
